@@ -1,8 +1,5 @@
 package com.devil.phoenixproject.data.repository
 
-import com.devil.phoenixproject.data.integration.intervals.IntervalsChildKind
-import com.devil.phoenixproject.data.integration.intervals.IntervalsCompletionCapture
-import com.devil.phoenixproject.data.integration.intervals.IntervalsLocalKind
 import com.devil.phoenixproject.domain.model.BiomechanicsRepResult
 import com.devil.phoenixproject.domain.model.CompletedSet
 import com.devil.phoenixproject.domain.model.HrmBeatSample
@@ -64,25 +61,6 @@ interface WorkoutRepository {
     )
 
     /**
-     * Issue #1384 (packet P2): the completion-aware entry point. Commits the workout set
-     * data atomically in its own transaction (identical to [commitCompletedSet]), and then
-     * records the Intervals completion side effects — either the routine child membership
-     * with its replay payload cleared, or the [IntervalsLocalKind.STANDALONE] FINALIZED
-     * receipt + export intent — in a second guarded transaction that never rolls back or
-     * fails a durable workout set write. Ordinary [saveSession] and [commitCompletedSet]
-     * never manufacture export eligibility: only this entry point accepts completion
-     * metadata, and only from the finalizer or the completion-aware engine paths.
-     */
-    suspend fun commitCompletedSetWithCompletion(
-        session: WorkoutSession,
-        metrics: List<WorkoutMetric>,
-        completedSet: CompletedSet?,
-        repMetrics: List<RepMetricData>,
-        repBiomechanics: List<BiomechanicsRepResult>,
-        completion: WorkoutCompletionMembership,
-    )
-
-    /**
      * Issue #1392 — evidence-aware overload (P3 ↔ P4 contract). Delegates to the
      * evidence-less transaction by default so legacy fakes compile; the production
      * `SqlDelightWorkoutRepository` overrides this to commit the deep-frozen
@@ -98,19 +76,6 @@ interface WorkoutRepository {
         powerLossEvidence: com.devil.phoenixproject.domain.powerloss.PowerLossSetEvidence?,
     ) {
         commitCompletedSet(session, metrics, completedSet, repMetrics, repBiomechanics)
-    }
-
-    /** See [commitCompletedSet] — completion-aware evidence overload (same contract). */
-    suspend fun commitCompletedSetWithCompletion(
-        session: WorkoutSession,
-        metrics: List<WorkoutMetric>,
-        completedSet: CompletedSet?,
-        repMetrics: List<RepMetricData>,
-        repBiomechanics: List<BiomechanicsRepResult>,
-        completion: WorkoutCompletionMembership,
-        powerLossEvidence: com.devil.phoenixproject.domain.powerloss.PowerLossSetEvidence?,
-    ) {
-        commitCompletedSetWithCompletion(session, metrics, completedSet, repMetrics, repBiomechanics, completion)
     }
 
     /**
@@ -193,6 +158,9 @@ interface WorkoutRepository {
      * Get completed workout sessions belonging to a routine session.
      */
     suspend fun getSessionsForRoutineSession(profileId: String, routineSessionId: String): List<WorkoutSession>
+
+    /** Persist the finish of a routine and make its saved sets eligible for push. */
+    suspend fun markRoutineWorkoutComplete(profileId: String, routineSessionId: String, completedAtMs: Long) = Unit
 
     /**
      * Get completed local sessions that can be exported to platform health stores.
@@ -325,24 +293,3 @@ interface WorkoutRepository {
 /** A routine a CSV import was going to overwrite was deleted or moved to another profile (#772). */
 class RoutineCsvImportConflictException(routineId: String) :
     IllegalStateException("Routine $routineId changed since the import was previewed")
-
-/**
- * Member/ownership metadata for one completion-aware set commit (issue #1384).
- *
- * Identifies exactly which completion this set write belongs to and which journal child
- * it satisfies. [timedModeEvidence] carries the captured timed-mode fact (cable-hold /
- * `TIMER_EXPIRED`) so a qualifying timed hold is never dropped and never invents reps.
- * [standaloneCapture] is set ONLY for standalone commits: it is the immutable
- * capture-time context whose FINALIZED receipt + export intent are written atomically in
- * the same transaction as the set write.
- */
-data class WorkoutCompletionMembership(
-    val profileId: String,
-    val localKind: IntervalsLocalKind,
-    val completionId: String,
-    val sessionId: String,
-    val childKey: String,
-    val childKind: IntervalsChildKind,
-    val timedModeEvidence: Boolean = false,
-    val standaloneCapture: IntervalsCompletionCapture? = null,
-)

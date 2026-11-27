@@ -164,6 +164,7 @@ internal class ResilientMigratingSchema(
 
         NSLog("iOS DB: Migrating from version $oldVersion to $newVersion")
 
+        reconcileForkedMigrationHistory(driver, oldVersion)
         for (version in oldVersion until newVersion) {
             val stepTo = version + 1
             try {
