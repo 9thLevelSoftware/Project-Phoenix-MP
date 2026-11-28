@@ -132,6 +132,18 @@ class PowerLossAcquisitionTest {
     }
 
     @Test
+    fun `a counted gap contaminates the computed power window`() {
+        val acc = OrderedSampleAccumulator()
+        assertTrue(acc.submit(sample(ts = 1_000L)))
+        assertTrue(acc.submit(sample(ts = 1_010L)))
+        assertTrue(acc.submit(sample(ts = 1_110L)))
+
+        val result = MeanConcentricPower.compute(acc.drain(), overflowed = acc.overflowed)
+        assertNull(result.mcpWatts)
+        assertEquals(McpQualityReason.SAMPLE_GAP, result.qualityReason)
+    }
+
+    @Test
     fun `accumulator overflow is counted and the window is marked unusable`() {
         val acc = OrderedSampleAccumulator(capacity = 2)
         acc.submit(sample(ts = 1_000L))
