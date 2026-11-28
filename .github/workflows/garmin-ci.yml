@@ -131,9 +131,12 @@ jobs:
       - name: Run simulator protocol/input checks (monkeydo -t)
         id: phoenix
         run: |
-          bash garmin/tests/run-simulator-tests.sh \
-            "$GITHUB_WORKSPACE/build/phoenix-tests-${{ matrix.device }}.prg" \
-            "${{ matrix.device }}"
+          # Match the passing control's short filename and runner-temp location.
+          # Each device has its own runner. Prove the full suite is byte-identical.
+          original="$GITHUB_WORKSPACE/build/phoenix-tests-${{ matrix.device }}.prg"
+          cp "$original" "$RUNNER_TEMP/test.prg"
+          cmp "$original" "$RUNNER_TEMP/test.prg"
+          bash garmin/tests/run-simulator-tests.sh "$RUNNER_TEMP/test.prg" "${{ matrix.device }}"
 
       - name: Retain the simulator error dialog if observed (diagnosis only)
         if: failure() && matrix.device == 'fenix7' && steps.phoenix.outcome == 'failure'
