@@ -321,8 +321,8 @@ android {
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Fail fast if CI injects an invalid version code instead of silently shipping a default.
-        versionCode = injectedVersionCode ?: 15
-        versionName = "1.1.1"
+        versionCode = injectedVersionCode ?: 16
+        versionName = "1.1.2"
 
         // Supabase config injected from local.properties
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
