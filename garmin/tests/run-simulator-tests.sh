@@ -75,6 +75,16 @@ exec timeout --signal=TERM --kill-after=10s 480s \
         trap "exit 143" TERM
         trap "exit 130" INT
 
+        # Bare Xvfb does not manage transient-window stacking: the last
+        # fenix7 Error-window image showed only flat background rectangles.
+        # Let a window manager map the modal normally; never dismiss it.
+        if [[ "$device" == fenix7 ]] && command -v openbox >/dev/null; then
+            openbox >"$log_dir/openbox.log" 2>&1 &
+            for (( attempt=0; attempt<30; attempt++ )); do
+                if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; then break; fi
+                sleep 0.1
+            done
+        fi
         "$CONNECT_IQ_HOME/bin/simulator" >"$log_dir/simulator.log" 2>&1 &
         simulator_pid=$!
 

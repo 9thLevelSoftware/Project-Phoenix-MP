@@ -126,7 +126,7 @@ jobs:
           sha256sum build/phoenix-tests-fenix7.prg > "$RUNNER_TEMP/phoenix-prg.sha256"
           sha256sum --check "$RUNNER_TEMP/phoenix-prg.sha256"
           sha256sum build/phoenix-tests-fenix7.prg
-          sudo apt-get update && sudo apt-get install -y x11-utils x11-apps imagemagick python3-pyatspi at-spi2-core
+          sudo apt-get update && sudo apt-get install -y x11-utils x11-apps imagemagick python3-pyatspi at-spi2-core openbox
 
       - name: Run simulator protocol/input checks (monkeydo -t)
         id: phoenix
