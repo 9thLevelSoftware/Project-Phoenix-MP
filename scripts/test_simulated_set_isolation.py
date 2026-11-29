@@ -28,6 +28,17 @@ class SimulatedSetIsolation(unittest.TestCase):
                 self.assertNotRegex(body, r'\b(?:com\.devil|java\.io|java\.net|platform\.|org\.koin|io\.ktor|kotlinx\.io)')
                 self.assertNotRegex(code, r'\b(?:rememberSaveable|SavedStateHandle|LocalContext|LocalPlatformContext)\b')
 
+    def test_fixture_has_no_platform_or_application_dependencies(self):
+        sources = list(SRC.glob('*Main/kotlin/**/domain/powerloss/*.kt'))
+        self.assertTrue(sources)
+        for source in sources:
+            code = source.read_text()
+            with self.subTest(source=source.name):
+                for name in re.findall(r'^import (\S+)', code, re.M):
+                    self.assertTrue(name.startswith('kotlin.math.'), name)
+                body = re.sub(r'^(?:import|package) .+$', '', code, flags=re.M)
+                self.assertNotRegex(body, r'\b(?:com\.devil|java\.|platform\.|org\.koin|io\.ktor|kotlinx\.|kotlin\.io\.)')
+
     def test_only_internal_home_references_the_preview(self):
         references = []
         for source in SRC.glob('*Main/kotlin/**/*.kt'):
