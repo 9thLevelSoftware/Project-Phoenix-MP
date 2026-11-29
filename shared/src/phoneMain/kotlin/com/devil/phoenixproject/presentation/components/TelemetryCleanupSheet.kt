@@ -238,7 +238,7 @@ private fun DoneContent(state: TelemetryCleanupUiState.Done) {
     val result = state.result
     val vacuumRan = result.vacuum as? com.devil.phoenixproject.data.maintenance.VacuumOutcome.Ran
     when {
-        result.rowsDeleted == 0 -> {
+        result.rowsDeleted == 0 && vacuumRan == null -> {
             Text(stringResource(Res.string.telemetry_cleanup_done_noop), style = MaterialTheme.typography.bodyLarge)
         }
         vacuumRan != null && !vacuumRan.checkpointBusy &&

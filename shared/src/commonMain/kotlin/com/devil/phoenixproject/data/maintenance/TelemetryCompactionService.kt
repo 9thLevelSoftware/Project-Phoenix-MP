@@ -115,7 +115,6 @@ class TelemetryCompactionService(
     ): CompactionResult = passMutex.withLock {
         val startedAt = nowEpochMs()
         val databaseBytesBeforePass = databaseMaintenance.measure().logicalBytes
-        val epochRepairApplied = epochRepairApplied()
         val total = countCandidates(rescanAll = false)
         var setsCleaned = 0
         var rowsDeleted = 0
@@ -130,7 +129,7 @@ class TelemetryCompactionService(
                     stoppedAfterSet = true
                     return@loop
                 }
-                val outcome = compactOneSet(row, epochRepairApplied)
+                val outcome = compactOneSet(row.sessionId)
                 if (outcome.aborted) {
                     abortedActiveWorkout = true
                     return@loop
@@ -155,7 +154,6 @@ class TelemetryCompactionService(
         val vacuumOutcome = runVacuumStep(
             requested = vacuum,
             abortedActiveWorkout = abortedActiveWorkout,
-            rowsDeleted = rowsDeleted,
         )
         val result = CompactionResult(
             setsCleaned = setsCleaned,
@@ -181,10 +179,7 @@ class TelemetryCompactionService(
         val preserveReason: PreserveReason? = null,
     )
 
-    private suspend fun compactOneSet(
-        row: CandidateRow,
-        epochRepairApplied: Boolean,
-    ): SetOutcome = barrier.withExclusive {
+    private suspend fun compactOneSet(sessionId: String): SetOutcome = barrier.withExclusive {
         // G0 (I3): session guard + atomic reservation, held only around this transaction.
         if (workoutSessionGuard() || !activityTracker.tryReserveRecovery()) {
             return@withExclusive SetOutcome(aborted = true)
@@ -196,13 +191,17 @@ class TelemetryCompactionService(
             database.transaction {
                 // In-transaction id-ordered re-plan (signoff #3): never derive the boundary
                 // from a timestamp-ordered read.
-                val archival = readArchivalSet(row.sessionId)
+                // A page is only a worklist. Session/exercise eligibility may have changed
+                // (or the session disappeared) since the preceding set committed.
+                val row = queries.selectTelemetryCompactionCandidateById(sessionId, ::CandidateRow)
+                    .executeAsOneOrNull() ?: return@transaction
+                val archival = readArchivalSet(sessionId)
                 val plan = RetroactiveTelemetryCompactionPlanner.plan(
                     candidate = row.toCompactionCandidate(),
                     samples = archival.samples,
                     minUnitVersion = archival.minUnitVersion,
                     firstRepStartMs = archival.firstRepStartMs,
-                    epochRepairApplied = epochRepairApplied,
+                    epochRepairApplied = epochRepairApplied(),
                 )
                 when (plan) {
                     is SetCompactionPlan.Preserve -> preserveReason = plan.reason
@@ -236,14 +235,10 @@ class TelemetryCompactionService(
     private suspend fun runVacuumStep(
         requested: Boolean,
         abortedActiveWorkout: Boolean,
-        rowsDeleted: Int,
     ): VacuumOutcome {
         if (!requested) return VacuumOutcome.Skipped(VacuumSkipReason.NOT_REQUESTED)
-        if (abortedActiveWorkout || rowsDeleted == 0) {
-            return VacuumOutcome.Skipped(
-                if (abortedActiveWorkout) VacuumSkipReason.ACTIVE_WORKOUT else VacuumSkipReason.INSUFFICIENT_FREELIST,
-            )
-        }
+        if (abortedActiveWorkout) return VacuumOutcome.Skipped(VacuumSkipReason.ACTIVE_WORKOUT)
+        // The freelist can come from an earlier, backup-only pass.
         val precheck = databaseMaintenance.canVacuum()
         if (precheck is VacuumPrecheck.Blocked) return VacuumOutcome.Skipped(precheck.reason)
         return barrier.withExclusive {
@@ -335,19 +330,11 @@ class TelemetryCompactionService(
                 afterTimestamp = afterTimestamp,
                 afterSessionId = afterSessionId,
                 limitCount = CANDIDATE_PAGE_LIMIT.toLong(),
+                mapper = ::CandidateRow,
             ).executeAsList()
             if (page.isEmpty()) return
             for (row in page) {
-                block(
-                    CandidateRow(
-                        sessionId = row.sessionId,
-                        timestamp = row.timestamp,
-                        targetReps = row.targetReps,
-                        exerciseId = row.exerciseId,
-                        exerciseIsBodyweight = row.exerciseIsBodyweight,
-                        exerciseEquipment = row.exerciseEquipment,
-                    ),
-                )
+                block(row)
             }
             val last = page.last()
             afterTimestamp = last.timestamp

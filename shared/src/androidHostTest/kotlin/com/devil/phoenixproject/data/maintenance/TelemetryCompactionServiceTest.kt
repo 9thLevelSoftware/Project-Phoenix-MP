@@ -168,6 +168,28 @@ class TelemetryCompactionServiceTest {
     // ===== T2.6: transactional =====
 
     @Test
+    fun `later candidate uses current session exercise and repair state`() {
+        for (mutation in listOf(
+            "UPDATE WorkoutSession SET targetReps = 0 WHERE id = '$S_SAFETY'",
+            "UPDATE Exercise SET isBodyweight = 1 WHERE id = '$EX_CABLE'",
+            "DELETE FROM AppliedDataRepair WHERE repair_key = '${TelemetryCompactionService.EPOCH_ZERO_REPAIR_KEY}'",
+        )) {
+            val fixture = Fixture()
+            fixture.seedAll()
+            val result = runBlocking {
+                fixture.service.compact(vacuum = false, progress = { checked, _ ->
+                    // The zero-timestamp set and S_ELIGIBLE have committed; S_SAFETY is on the same page.
+                    if (checked == 2) fixture.driver.execute(null, mutation, 0)
+                })
+            }
+            assertEquals(4, result.rowsDeleted, mutation)
+            assertEquals(1, result.setsCleaned, mutation)
+            assertEquals((5L..13L).toList(), fixture.sampleIdsOf(S_ELIGIBLE), mutation)
+            assertEquals(fixture.sampleIdsSnapshotBefore[S_SAFETY], fixture.sampleIdsOf(S_SAFETY), mutation)
+        }
+    }
+
+    @Test
     fun `count mismatch rolls back only the failing set`() {
         val fixture = Fixture(changesOverride = { 999L })
         fixture.seedAll()
@@ -275,7 +297,7 @@ class TelemetryCompactionServiceTest {
         guard: () -> Boolean = { false },
         private val changesOverride: (() -> Long?)? = null,
     ) {
-        private val driver: SqlDriver = FaultInjectingDriver(
+        val driver: SqlDriver = FaultInjectingDriver(
             delegate = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY),
             changesOverride = changesOverride,
         ).also(::createTestSchema)

@@ -88,6 +88,51 @@ class TelemetryCompactionMaintenanceTest {
         driver.close()
     }
 
+    @Test
+    fun `on demand cleanup reclaims pages left by backup without deleting more rows`() = runBlocking {
+        val dir = createTempDir("telemetry-deferred-vacuum")
+        val file = File(dir, "telemetry.db")
+        val driver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}")
+        try {
+            PhoenixDatabase.Schema.create(driver)
+            val fixture = Fixture(driver)
+            var active = false
+            var freeBytes = Long.MAX_VALUE
+            val maintenance = fixture.maintenance(volumeBytes = { freeBytes }, guard = { active })
+            val service = fixture.service(maintenance)
+
+            val backup = service.compact(vacuum = false)
+            assertTrue(backup.rowsDeleted > 0)
+            assertEquals(VacuumOutcome.Skipped(VacuumSkipReason.NOT_REQUESTED), backup.vacuum)
+            val before = maintenance.measure()
+            val fileBefore = file.length()
+            assertTrue(before.freelistCount * before.pageSize >= DatabaseMaintenance.MIN_RECLAIMABLE_BYTES)
+            assertEquals(0, service.analyze().setsScanned)
+
+            active = true
+            assertEquals(VacuumOutcome.Skipped(VacuumSkipReason.ACTIVE_WORKOUT), service.compact().vacuum)
+            active = false
+            freeBytes = 0L
+            assertEquals(VacuumOutcome.Skipped(VacuumSkipReason.INSUFFICIENT_FREE_VOLUME), service.compact().vacuum)
+            assertEquals(before, maintenance.measure())
+
+            freeBytes = Long.MAX_VALUE
+            val manual = service.compact()
+            assertEquals(0, manual.rowsDeleted)
+            assertEquals(0, manual.setsCleaned)
+            assertIs<VacuumOutcome.Ran>(manual.vacuum)
+            val after = maintenance.measure()
+            assertEquals(before.logicalBytes, manual.databaseBytesBefore)
+            assertEquals(after.logicalBytes, manual.databaseBytesAfter)
+            assertEquals(0L, after.freelistCount)
+            assertTrue(after.logicalBytes < before.logicalBytes)
+            assertTrue(file.length() < fileBefore)
+        } finally {
+            driver.close()
+            dir.deleteRecursively()
+        }
+    }
+
     // ===== T3.2: backup size =====
 
     @Test

@@ -1331,6 +1331,14 @@ WHERE (s.timestamp > :afterTimestamp OR (s.timestamp = :afterTimestamp AND s.id 
 ORDER BY s.timestamp ASC, s.id ASC
 LIMIT :limitCount;
 
+-- Refresh the paged candidate inside the set's delete transaction.
+selectTelemetryCompactionCandidateById:
+SELECT s.id AS sessionId, s.timestamp, s.targetReps, s.exerciseId,
+       e.isBodyweight AS exerciseIsBodyweight, e.equipment AS exerciseEquipment
+FROM WorkoutSession AS s
+LEFT JOIN Exercise AS e ON e.id = s.exerciseId
+WHERE s.id = :sessionId;
+
 -- Archival read in arrival order (I2): timestamp ordering hides arrival order and defeats
 -- the policy's non-monotonic guard, so the planner and the in-transaction re-plan use id order.
 selectArchivalMetricsBySession:
