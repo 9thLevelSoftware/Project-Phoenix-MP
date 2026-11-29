@@ -2152,6 +2152,8 @@
     <string name="telemetry_cleanup_done_reusable">L'espace libéré sera réutilisé par les nouveaux entraînements.</string>
     <string name="telemetry_cleanup_done_restart">L'espace libéré est rendu au redémarrage de l'application.</string>
     <string name="telemetry_cleanup_done_noop">Rien à supprimer — vos données sont déjà nettoyées.</string>
+    <string name="telemetry_cleanup_done_stopped">Nettoyage arrêté. Certaines séries restent peut-être à nettoyer.</string>
+    <string name="telemetry_cleanup_done_workout">Nettoyage arrêté car un entraînement a commencé. Terminez votre entraînement puis réessayez.</string>
     <string name="telemetry_cleanup_blocked_workout">Terminez d'abord votre entraînement</string>
     <string name="telemetry_cleanup_blocked_backup">Attendez la fin de la sauvegarde ou de la restauration</string>
     <string name="telemetry_cleanup_reassurance">Répétitions poids résumés et événements de sécurité ne sont jamais modifiés.</string>

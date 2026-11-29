@@ -27,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import com.devil.phoenixproject.presentation.manager.BlockedReason
+import com.devil.phoenixproject.presentation.manager.CleanupResultKind
+import com.devil.phoenixproject.presentation.manager.presentationKind
 import com.devil.phoenixproject.presentation.manager.TelemetryCleanupUiState
 import com.devil.phoenixproject.ui.theme.Spacing
 import org.jetbrains.compose.resources.stringResource
@@ -41,6 +43,8 @@ import projectphoenix.shared.generated.resources.telemetry_cleanup_clean_action
 import projectphoenix.shared.generated.resources.telemetry_cleanup_cleaning_progress
 import projectphoenix.shared.generated.resources.telemetry_cleanup_done_db
 import projectphoenix.shared.generated.resources.telemetry_cleanup_done_noop
+import projectphoenix.shared.generated.resources.telemetry_cleanup_done_stopped
+import projectphoenix.shared.generated.resources.telemetry_cleanup_done_workout
 import projectphoenix.shared.generated.resources.telemetry_cleanup_done_removed_one
 import projectphoenix.shared.generated.resources.telemetry_cleanup_done_removed_other
 import projectphoenix.shared.generated.resources.telemetry_cleanup_done_restart
@@ -238,7 +242,24 @@ private fun DoneContent(state: TelemetryCleanupUiState.Done) {
     val result = state.result
     val vacuumRan = result.vacuum as? com.devil.phoenixproject.data.maintenance.VacuumOutcome.Ran
     when {
-        result.rowsDeleted == 0 && vacuumRan == null -> {
+        result.presentationKind() == CleanupResultKind.STOPPED ||
+            result.presentationKind() == CleanupResultKind.WORKOUT_ABORTED -> {
+            Text(
+                stringResource(if (result.presentationKind() == CleanupResultKind.WORKOUT_ABORTED)
+                    Res.string.telemetry_cleanup_done_workout else Res.string.telemetry_cleanup_done_stopped),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            if (result.rowsDeleted > 0) {
+                Text(
+                    stringResource(if (result.rowsDeleted == 1) Res.string.telemetry_cleanup_done_removed_one
+                        else Res.string.telemetry_cleanup_done_removed_other, result.rowsDeleted) + " " +
+                        stringResource(if (result.setsCleaned == 1) Res.string.telemetry_cleanup_done_sets_one
+                            else Res.string.telemetry_cleanup_done_sets_other, result.setsCleaned),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        result.presentationKind() == CleanupResultKind.CLEAN -> {
             Text(stringResource(Res.string.telemetry_cleanup_done_noop), style = MaterialTheme.typography.bodyLarge)
         }
         vacuumRan != null && !vacuumRan.checkpointBusy &&

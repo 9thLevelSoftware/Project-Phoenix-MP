@@ -2172,6 +2172,8 @@
     <string name="telemetry_cleanup_done_reusable">De vrijgekomen ruimte wordt hergebruikt door nieuwe workouts.</string>
     <string name="telemetry_cleanup_done_restart">De vrijgekomen ruimte wordt vrijgegeven wanneer de app opnieuw start.</string>
     <string name="telemetry_cleanup_done_noop">Niets om te verwijderen — je gegevens zijn al schoon.</string>
+    <string name="telemetry_cleanup_done_stopped">Opschonen gestopt. Sommige sets moeten mogelijk nog worden opgeschoond.</string>
+    <string name="telemetry_cleanup_done_workout">Opschonen gestopt omdat een training is gestart. Rond je training af en probeer het opnieuw.</string>
     <string name="telemetry_cleanup_blocked_workout">Rond eerst je workout af</string>
     <string name="telemetry_cleanup_blocked_backup">Wacht tot de back-up of herstel klaar is</string>
     <string name="telemetry_cleanup_reassurance">Herhalingen gewichten samenvattingen en veiligheidsgebeurtenissen worden nooit gewijzigd.</string>

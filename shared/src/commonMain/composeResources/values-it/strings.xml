@@ -1674,6 +1674,8 @@
     <string name="telemetry_cleanup_done_reusable">Lo spazio liberato verrà riutilizzato dai nuovi allenamenti.</string>
     <string name="telemetry_cleanup_done_restart">Lo spazio liberato viene restituito al riavvio dell'app.</string>
     <string name="telemetry_cleanup_done_noop">Niente da rimuovere — i tuoi dati sono già puliti.</string>
+    <string name="telemetry_cleanup_done_stopped">Pulizia interrotta. Alcune serie potrebbero richiedere ancora la pulizia.</string>
+    <string name="telemetry_cleanup_done_workout">Pulizia interrotta perché è iniziato un allenamento. Termina l’allenamento e riprova.</string>
     <string name="telemetry_cleanup_blocked_workout">Prima termina l'allenamento</string>
     <string name="telemetry_cleanup_blocked_backup">Attendi la fine del backup o del ripristino</string>
     <string name="telemetry_cleanup_reassurance">Ripetizioni pesi riepiloghi ed eventi di sicurezza non vengono mai modificati.</string>

@@ -1693,6 +1693,8 @@
     <string name="telemetry_cleanup_done_reusable">Freed space will be reused by new workouts.</string>
     <string name="telemetry_cleanup_done_restart">Freed space is released when the app restarts.</string>
     <string name="telemetry_cleanup_done_noop">Nothing to remove — your data is already clean.</string>
+    <string name="telemetry_cleanup_done_stopped">Cleanup stopped. Some sets may still need cleaning.</string>
+    <string name="telemetry_cleanup_done_workout">Cleanup stopped because a workout started. Finish your workout and try again.</string>
     <string name="telemetry_cleanup_blocked_workout">Finish your workout first</string>
     <string name="telemetry_cleanup_blocked_backup">Wait for the backup or restore to finish first</string>
     <string name="telemetry_cleanup_reassurance">Reps, weights, summaries, and safety events are never changed.</string>
