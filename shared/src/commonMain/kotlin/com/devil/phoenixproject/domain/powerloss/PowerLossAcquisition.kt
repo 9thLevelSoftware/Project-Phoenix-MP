@@ -182,16 +182,14 @@ class OrderedSampleAccumulator(
             rejectedCount++
             return false
         }
-        if (lastTimestampMs != Long.MIN_VALUE &&
+        val gapBefore = lastTimestampMs != Long.MIN_VALUE &&
             sample.monotonicTimestampMs - lastTimestampMs >= ValidatedPairedSample.MAX_SAMPLE_GAP_MS
-        ) {
-            gapCount++
-        }
+        if (gapBefore) gapCount++
         if (pending.size >= capacity) {
             overflowCount++
             return false
         }
-        pending.add(sample)
+        pending.add(if (gapBefore) sample.copy(quality = sample.quality.copy(gapBefore = true)) else sample)
         lastTimestampMs = sample.monotonicTimestampMs
         return true
     }
