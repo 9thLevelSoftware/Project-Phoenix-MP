@@ -14330,7 +14330,34 @@ class ActiveSessionEngine(
                     phase = "persist",
                     ownerGeneration = ownerGeneration,
                 )
-                if (!replaceRuntimeDocument(updatedDocument)) {
+                val version = activeRuntimeDocumentVersion
+                fun publishIfStillOwned(): Boolean {
+                    val resting = coordinator._workoutState.value as? WorkoutState.Resting ?: return false
+                    if (activeRuntimeDocumentVersion != version || activeRuntimeDocument != document ||
+                        coordinator._restTransitionPlan.value != plan || !hasRestTransitionAuthority(document, plan, lease)
+                    ) return false
+                    setActiveRuntimeDocument(updatedDocument)
+                    coordinator._restTransitionPlan.value = updatedDocument.restTransitionPlan
+                    acceptedRetryPermission = null
+                    publish()
+                    coordinator._workoutState.value = resting.copy(restSecondsRemaining = coordinator._restSecondsRemaining.value)
+                    return true
+                }
+                val replaced = try {
+                    replaceRuntimeDocument(updatedDocument)
+                } catch (cancelled: CancellationException) {
+                    // SQLDelight can commit on IO before prompt cancellation on return. Without
+                    // reconciliation, live ticks continue publishing the old deadline or pause flag.
+                    try {
+                        if (runtimeDocumentCommitStatus(updatedDocument, document) == RuntimeDocumentCommitStatus.COMMITTED) {
+                            publishIfStillOwned()
+                        }
+                    } catch (failure: Exception) {
+                        cancelled.addSuppressed(failure)
+                    }
+                    throw cancelled
+                }
+                if (!replaced) {
                     // Issue #1360: a committed-but-drifted write must be distinguishable from
                     // a persistence failure that never landed. Never replay or roll back here.
                     when (runtimeDocumentCommitStatus(updatedDocument, document)) {
@@ -14355,22 +14382,9 @@ class ActiveSessionEngine(
                     }
                     return@withLock
                 }
-                if (activeRuntimeDocument != document || !hasRestTransitionAuthority(document, plan, lease)) {
-                    // Post-write drift: the durable write committed but ownership or state
-                    // moved on before revalidated publication.
+                if (!publishIfStillOwned()) {
                     rejection = RestControlRejection.PostWriteDrift
                     rejectedAtPhase = "revalidate"
-                    return@withLock
-                }
-                setActiveRuntimeDocument(updatedDocument)
-                coordinator._restTransitionPlan.value = updatedDocument.restTransitionPlan
-                acceptedRetryPermission = null
-                publish()
-                val resting = coordinator._workoutState.value as? WorkoutState.Resting
-                if (resting != null) {
-                    coordinator._workoutState.value = resting.copy(
-                        restSecondsRemaining = coordinator._restSecondsRemaining.value,
-                    )
                 }
             }
             val finalRejection = rejection
