@@ -113,6 +113,7 @@ internal fun PartnerSetupScreen(
                         ConnectionState.Connecting -> stringResource(Res.string.connecting)
                         is ConnectionState.Error -> stringResource(Res.string.connection_failed)
                     })
+                    Text(stringResource(Res.string.partner_machine_unknown))
                     Text(stringResource(Res.string.partner_limit))
                 }
                 TextButton(onClick = onExit) { Text(stringResource(Res.string.partner_exit)) }

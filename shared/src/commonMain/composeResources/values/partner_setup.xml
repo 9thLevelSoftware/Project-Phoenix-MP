@@ -1,15 +1,15 @@
 <resources>
     <string name="partner_entry">Partner workout setup</string>
-    <string name="partner_kicker">WORKOUT / PARTNER MODE</string>
-    <string name="partner_title">Train together</string>
-    <string name="partner_intro">Choose who will share this trainer. Your active profile stays the same.</string>
+    <string name="partner_kicker">INTERNAL PREVIEW / NOT A WORKOUT</string>
+    <string name="partner_title">Partner setup preview</string>
+    <string name="partner_intro">Review a sample partner setup. Nothing here starts a workout or changes your active profile.</string>
     <string name="partner_first">First lifter</string>
     <string name="partner_second">Second lifter</string>
     <string name="partner_first_named">First lifter: %1$s</string>
     <string name="partner_second_named">Second lifter: %1$s</string>
     <string name="partner_guest">Guest (no profile)</string>
     <string name="partner_no_save">Guest sets and heart-rate data are not saved or shared.</string>
-    <string name="partner_history">History destination: %1$s’s local profile</string>
+    <string name="partner_history">Sample history destination: %1$s’s local profile (not saved in preview)</string>
     <string name="partner_missing">A local profile must be available before you can review setup.</string>
     <string name="partner_turns">After each set</string>
     <string name="partner_auto">Auto-select the next lifter</string>
@@ -20,7 +20,8 @@
     <string name="partner_review">Review setup</string>
     <string name="partner_edit">Edit setup</string>
     <string name="partner_exit">Back to Home</string>
-    <string name="partner_trainer">Trainer status</string>
+    <string name="partner_trainer">Connection status (not readiness)</string>
+    <string name="partner_machine_unknown">Machine state unknown. Connection does not confirm resistance is off.</string>
     <string name="partner_connected">Connected to %1$s</string>
     <string name="partner_disconnected">Disconnected</string>
     <string name="partner_scanning">Scanning for a trainer…</string>
