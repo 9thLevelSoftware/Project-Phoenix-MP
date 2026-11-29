@@ -35,10 +35,6 @@ import kotlin.math.abs
  * command-resolution clamp cannot pass the suite.
  */
 class FakeBleRepository : BleRepository {
-    var powerMonitorLeaseReads = 0
-        private set
-
-    override fun powerMonitorSnapshot() = super<BleRepository>.powerMonitorSnapshot().also { powerMonitorLeaseReads++ }
 
     private companion object {
         const val MAX_ECHO_ECCENTRIC_PERCENT = 150

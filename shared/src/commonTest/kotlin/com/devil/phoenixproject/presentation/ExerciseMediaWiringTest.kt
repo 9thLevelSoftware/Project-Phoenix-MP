@@ -113,8 +113,7 @@ class ExerciseMediaWiringTest {
     //     67: record the workout completion for portal sync;
     //     68: deduplicate RpgAttributes and enforce unique profile index;
     //     69: add missing FK/lookup/retention indexes;
-    //     70: persist the calculation method for rep power;
-    //     71/72: issue #1392 power-loss companions and per-exercise configuration).
+    //     70: persist the calculation method for rep power).
     // (b) the only migration allowed to mention ExerciseImage is 43.sqm, the
     //     historical migration that CREATED the table; nothing may ALTER/DROP it.
     @Test
@@ -129,8 +128,8 @@ class ExerciseMediaWiringTest {
             if (src.contains("ExerciseImage")) mentions.add("$n.sqm")
         }
         assertTrue(
-            maxSeen <= 72,
-            "Phase 1 adds no schema migration — found $maxSeen.sqm beyond the base 72.sqm (T6/AC13).",
+            maxSeen <= 70,
+            "Phase 1 adds no schema migration — found $maxSeen.sqm beyond the base 70.sqm (T6/AC13).",
         )
         assertTrue(
             mentions == listOf("43.sqm"),

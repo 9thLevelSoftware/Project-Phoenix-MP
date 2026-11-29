@@ -18,8 +18,6 @@ import com.devil.phoenixproject.domain.model.ExerciseConfig
 import com.devil.phoenixproject.domain.model.ProgramMode
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.percentLabel
-import com.devil.phoenixproject.domain.powerloss.PowerLossProtocolFamily
-import com.devil.phoenixproject.presentation.powerloss.PowerLossConfigDraftState
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
 import com.devil.phoenixproject.presentation.util.WeightDisplayFormatter
 import com.devil.phoenixproject.ui.theme.Spacing
@@ -57,8 +55,6 @@ fun ExerciseConfigModal(
     weightStepKg: Float = 2.5f, // Issue #266: Configurable weight step in kg
     // No default: a caller that forgot it would silently get the widest (Trainer+) ceiling.
     planningMaxWeightPerCableKg: Float,
-    // Callers with an execution plan supply its protocol-specific working-rep ceiling.
-    maxAllowedWorkingReps: Int = 254,
     weightUnit: WeightUnit = WeightUnit.KG,
     kgToDisplay: (Float, WeightUnit) -> Float = { kg, unit ->
         WeightDisplayFormatter.toPerCableDisplayWeight(kg, unit)
@@ -77,33 +73,12 @@ fun ExerciseConfigModal(
     var config by remember { mutableStateOf(initialConfig) }
     val reduceMotion = LocalPlatformAccessibilitySettings.current.reduceMotion
 
-    var powerDraft by remember {
-        mutableStateOf(
-            PowerLossConfigDraftState.seededFrom(
-                config = initialConfig.powerLoss.copy(
-                    savedNominalReps = initialConfig.powerLoss.savedNominalReps ?: templateReps,
-                ),
-                maxAllowedWorkingReps = maxAllowedWorkingReps,
-                protocolFamily = PowerLossProtocolFamily.of(initialConfig.mode, isJustLiftExecutionStyle = false),
-            ),
-        )
-    }
-    val currentProtocolFamily = PowerLossProtocolFamily.of(config.mode, isJustLiftExecutionStyle = false)
-    LaunchedEffect(currentProtocolFamily) {
-        if (powerDraft.protocolFamily != currentProtocolFamily) {
-            powerDraft = powerDraft.copy(protocolFamily = currentProtocolFamily)
-        }
-    }
-
     PhoenixModalDialogFrame(
         title = exerciseName,
         onDismiss = onDismiss,
         actions = {
             OutlinedButton(
-                onClick = {
-                    powerDraft = powerDraft.cancel()
-                    onDismiss()
-                },
+                onClick = onDismiss,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
@@ -117,12 +92,7 @@ fun ExerciseConfigModal(
             }
 
             Button(
-                onClick = {
-                    val committed = powerDraft.apply()
-                    powerDraft = committed
-                    onConfirm(config.copy(powerLoss = committed.committed))
-                },
-                enabled = powerDraft.canApply,
+                onClick = { onConfirm(config) },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
@@ -245,9 +215,6 @@ fun ExerciseConfigModal(
                 }
             }
         }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        PowerLossSetTargetSection(draft = powerDraft, onDraftChange = { powerDraft = it })
     }
 }
 

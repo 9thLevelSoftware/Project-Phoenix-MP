@@ -118,7 +118,6 @@ class IntegrationsViewModelTest {
             healthBodyWeightSyncManager = bodyWeightSyncManager,
             userProfileRepository = userProfileRepo,
             portalTokenStorage = portalTokenStorage,
-            powerHistoryExporter = mockk(),
         )
     }
 

@@ -117,7 +117,6 @@ class IntegrationsScreenTest {
             healthBodyWeightSyncManager = bodyWeightSyncManager,
             userProfileRepository = profileRepo,
             portalTokenStorage = portalTokenStorage,
-            powerHistoryExporter = mockk(),
         )
 
         stopKoin()

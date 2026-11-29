@@ -284,8 +284,6 @@ class KableBleRepository internal constructor(
         pollingEngine.restartAll(p)
     }
 
-    override fun powerMonitorSnapshot() = pollingEngine.powerMonitor.snapshot()
-
     override fun stopPolling() = pollingEngine.stopAll()
 
     // ===== Parsing methods (stay in facade) =====

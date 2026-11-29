@@ -47,7 +47,6 @@ actual class DriverFactory(private val context: Context) {
 
                 override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
                     Log.i(TAG, "Upgrading database from version $oldVersion to $newVersion")
-                    reconcileForkedMigrationHistory(callbackDriver(db), oldVersion.toLong())
                     for (version in oldVersion until newVersion) {
                         try {
                             PhoenixDatabase.Schema.migrate(
@@ -65,11 +64,6 @@ actual class DriverFactory(private val context: Context) {
                             val results = applyMigrationResilient(callbackDriver(db), version)
                             val failures = results.count { result -> !result.success && !result.recoverable }
                             if (failures > 0) {
-                                if (version >= 66) throw DatabaseFileMigrationException(
-                                    DatabaseMigrationFailureCode.TARGET_VALIDATION_FAILED,
-                                    "The Phoenix database migration from version $version failed.",
-                                    e,
-                                )
                                 Log.w(TAG, "Migration ${version + 1} had $failures non-recoverable statements")
                             }
                         }

@@ -1,7 +1,6 @@
 package com.devil.phoenixproject.data.repository
 
 import com.devil.phoenixproject.data.ble.DiagnosticPacket
-import com.devil.phoenixproject.data.ble.PowerMonitorSnapshot
 import com.devil.phoenixproject.domain.model.ConnectionState
 import com.devil.phoenixproject.domain.model.PhoenixModel
 import com.devil.phoenixproject.domain.model.WorkoutMetric
@@ -132,9 +131,6 @@ data class ReconnectionRequest(val deviceName: String?, val deviceAddress: Strin
  * Implementation: KableBleRepository (commonMain) - Kable-based implementation for Android/iOS
  */
 interface BleRepository {
-    /** Query at lease creation. Other backends have no certified acquisition source either. */
-    fun powerMonitorSnapshot(): PowerMonitorSnapshot = PowerMonitorSnapshot()
-
     val connectionState: StateFlow<ConnectionState>
     val metricsFlow: Flow<WorkoutMetric>
     val scannedDevices: StateFlow<List<ScannedDevice>>

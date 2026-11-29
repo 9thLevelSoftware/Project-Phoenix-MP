@@ -158,33 +158,6 @@ fun IntegrationsScreen(
         )
     }
 
-    // ── Power-history file saver (issue #1392 `Export power data`) ────────────
-    var triggerPowerSave by remember { mutableStateOf(false) }
-
-    LaunchedEffect(uiState.powerExportResult) {
-        if (uiState.powerExportResult != null) {
-            triggerPowerSave = true
-        }
-    }
-
-    if (triggerPowerSave && uiState.powerExportResult != null) {
-        val filePicker = rememberFilePicker()
-        val powerExport = uiState.powerExportResult!!
-        filePicker.LaunchFileSaver(
-            fileName = powerExport.displayName,
-            content = powerExport.content,
-            onSaved = { path ->
-                triggerPowerSave = false
-                viewModel.clearPowerExportContent()
-                if (path != null) {
-                    scope.launch {
-                        snackbarHostState.showSnackbar("Power data saved successfully")
-                    }
-                }
-            },
-        )
-    }
-
     // ── CSV file picker (import) ──────────────────────────────────────────────
     var triggerCsvImport by remember { mutableStateOf(false) }
 
@@ -664,7 +637,6 @@ fun IntegrationsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-
                 }
 
                 Text(
@@ -686,7 +658,7 @@ fun IntegrationsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     OutlinedButton(
-                        onClick = { viewModel.requestLegacyExport() },
+                        onClick = { viewModel.exportCsv(csvWeightUnit) },
                         enabled = !uiState.isExporting,
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
@@ -735,44 +707,6 @@ fun IntegrationsScreen(
                             )
                         }
                     }
-                }
-
-                val powerLossExportUi = remember { com.devil.phoenixproject.presentation.powerloss.PowerLossExportUi() }
-                OutlinedButton(
-                    onClick = { viewModel.exportPowerData() },
-                    enabled = !uiState.isPowerExporting && !uiState.isExporting,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) {
-                    if (uiState.isPowerExporting) {
-                        LoadingIndicator(LoadingIndicatorSize.Small)
-                    } else {
-                        Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(powerLossExportUi.entryLabel, style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-                Text(
-                    powerLossExportUi.localDataDisclosure,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                uiState.legacyExportConfirmation?.let { confirmation ->
-                    AlertDialog(
-                        onDismissRequest = { viewModel.dismissLegacyExportConfirmation() },
-                        text = { Text(confirmation.disclosure) },
-                        confirmButton = {
-                            TextButton(onClick = { viewModel.choosePowerDataExport() }) {
-                                Text(confirmation.primaryAction)
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { viewModel.exportWithoutPowerDetails(csvWeightUnit) }) {
-                                Text(confirmation.secondaryAction)
-                            }
-                        },
-                    )
                 }
             }
 

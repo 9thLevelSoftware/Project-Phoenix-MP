@@ -398,9 +398,6 @@ class SqlDelightWorkoutRepository(
                 RoutineExercise(
                     id = row.id,
                     exercise = exerciseWithBodyweightFlag,
-                    // Issue #1392: per-exercise power-loss config (absent row = inert
-                    // REP defaults with nulls, never zeros; strict reader fails safe).
-                    powerLoss = PowerLossConfigStore.readConfig(queries, row.id),
                     orderIndex = row.orderIndex.toInt(),
                     setReps = setReps,
                     weightPerCableKg = row.weightPerCableKg.toFloat(),
@@ -531,12 +528,6 @@ class SqlDelightWorkoutRepository(
         }
     }
 
-    /** Issue #1392: read-side power-loss evidence (newest set first). */
-    override suspend fun powerLossEvidenceForSession(sessionId: String): List<com.devil.phoenixproject.domain.powerloss.PowerLossSetEvidence> =
-        withContext(Dispatchers.IO) {
-            PowerLossCompanionStore.readEvidence(queries, sessionId)
-        }
-
     /**
      * F-012: the whole completion in one transaction. See
      * [WorkoutRepository.commitCompletedSet] for the contract; the guards here
@@ -548,17 +539,6 @@ class SqlDelightWorkoutRepository(
         completedSet: com.devil.phoenixproject.domain.model.CompletedSet?,
         repMetrics: List<com.devil.phoenixproject.domain.model.RepMetricData>,
         repBiomechanics: List<com.devil.phoenixproject.domain.model.BiomechanicsRepResult>,
-    ) {
-        commitCompletedSet(session, metrics, completedSet, repMetrics, repBiomechanics, powerLossEvidence = null)
-    }
-
-    override suspend fun commitCompletedSet(
-        session: WorkoutSession,
-        metrics: List<com.devil.phoenixproject.domain.model.WorkoutMetric>,
-        completedSet: com.devil.phoenixproject.domain.model.CompletedSet?,
-        repMetrics: List<com.devil.phoenixproject.domain.model.RepMetricData>,
-        repBiomechanics: List<com.devil.phoenixproject.domain.model.BiomechanicsRepResult>,
-        powerLossEvidence: com.devil.phoenixproject.domain.powerloss.PowerLossSetEvidence?,
     ) {
         withContext(Dispatchers.IO) {
             db.transaction {
@@ -578,9 +558,6 @@ class SqlDelightWorkoutRepository(
                 repMetrics.forEach { metric -> queries.insertRepMetricRow(session.id, metric) }
                 queries.deleteRepBiomechanicsBySession(session.id)
                 repBiomechanics.forEach { result -> queries.insertRepBiomechanicsRow(session.id, result) }
-                if (powerLossEvidence != null) {
-                    PowerLossCompanionStore.commitEvidence(queries, powerLossEvidence, currentTimeMillis())
-                }
                 if (session.routineSessionId == null) {
                     queries.markStandaloneWorkoutComplete(
                         completedAtMs = currentTimeMillis().coerceAtLeast(session.timestamp),
@@ -1469,11 +1446,6 @@ class SqlDelightWorkoutRepository(
                 dropSetMinWeightKg = dropSetMinWeightKg,
             )
         }
-
-        // Issue #1392: persist the per-exercise power-loss target config alongside the
-        // row write (delete + reinsert inside the caller's transaction; a default
-        // config removes the row so absent always means inert REP defaults).
-        PowerLossConfigStore.writeConfig(queries, exerciseRowId, exercise.powerLoss, currentTimeMillis())
 
         // Portal sync (PR 13): the duration is known to be current when this build
         // created the row, when it was already known, or when the user changed it.

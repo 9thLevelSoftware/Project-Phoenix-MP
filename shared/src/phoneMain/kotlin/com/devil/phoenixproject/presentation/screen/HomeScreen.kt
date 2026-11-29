@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,6 +59,9 @@ import com.devil.phoenixproject.presentation.util.AchievedLoadPresentation
 import com.devil.phoenixproject.presentation.components.AnimatedActionButton
 import com.devil.phoenixproject.presentation.components.IconAnimation
 import com.devil.phoenixproject.presentation.navigation.NavigationRoutes
+import com.devil.phoenixproject.presentation.preview.PreviewPage
+import com.devil.phoenixproject.presentation.preview.SimulatedSetScreen
+import com.devil.phoenixproject.presentation.preview.rememberSimulatedSetHost
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
 import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
 import com.devil.phoenixproject.presentation.util.WindowHeightSizeClass
@@ -65,6 +69,7 @@ import com.devil.phoenixproject.presentation.util.WindowWidthSizeClass
 import com.devil.phoenixproject.presentation.viewmodel.MainViewModel
 import com.devil.phoenixproject.presentation.viewmodel.RoutineResumeEntryPoint
 import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
+import com.devil.phoenixproject.util.DeviceInfo
 import com.devil.phoenixproject.util.KmpUtils
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -113,6 +118,10 @@ private const val HOME_CONTENT_MAX_WIDTH = 720
 
 @Composable
 fun HomeScreen(navController: NavController, viewModel: MainViewModel) {
+    val preview = if (DeviceInfo.isDebugBuild) {
+        rememberSimulatedSetHost(viewModel.connectionState, viewModel.workoutState,
+            viewModel.routineFlowState, viewModel.machineTeardownState)
+    } else null
     val routines by viewModel.routines.collectAsState()
     val workoutStreak by viewModel.workoutStreak.collectAsState()
     val recentSessions by viewModel.allWorkoutSessions.collectAsState()
@@ -142,6 +151,13 @@ fun HomeScreen(navController: NavController, viewModel: MainViewModel) {
 
     LaunchedEffect(Unit) {
         viewModel.updateTopBarTitle("")
+    }
+
+    // Keep Home's existing subscriptions and cycle refresh mounted across preview entry/exit.
+    val previewFrame = preview?.frame
+    if (preview != null && previewFrame != null && previewFrame.page != PreviewPage.Home) {
+        SimulatedSetScreen(preview, previewFrame)
+        return
     }
 
     val currentCycleDayNumber = cycleProgress?.currentDayNumber ?: 1
@@ -212,6 +228,14 @@ fun HomeScreen(navController: NavController, viewModel: MainViewModel) {
                         .fillMaxWidth()
                         .widthIn(max = HOME_CONTENT_MAX_WIDTH.dp),
                 )
+            }
+
+            if (preview != null && previewFrame != null) {
+                item(key = "disconnected-simulated-set") {
+                    OutlinedButton(onClick = { preview.open(previewFrame) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Simulated set")
+                    }
+                }
             }
 
             item(key = "weekly-compliance") {

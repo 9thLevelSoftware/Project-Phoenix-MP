@@ -25,32 +25,6 @@ import kotlinx.coroutines.test.runTest
 @OptIn(ExperimentalCoroutinesApi::class)
 class MetricPollingEngineTest {
 
-    @Test
-    fun `raw read outcomes are ordered and unsupported even with prompt signed pairs`() = runTest {
-        withConnectedEngine { engine, fake ->
-            var tick = 0
-            fake.monitorResponse = {
-                ByteArray(16).also { bytes ->
-                    bytes[0] = (++tick).toByte()
-                    bytes[6] = tick.toByte()
-                    bytes[12] = (-32).toByte()
-                    bytes[13] = (-1).toByte()
-                }
-            }
-            engine.startMonitorPolling(fake)
-            advanceTimeBy(35)
-            val reads = engine.powerMonitor.drain()
-            assertEquals(listOf(1, 2, 3), reads.map { it.packet?.firmwareVelA })
-            assertTrue(reads.all { it.packet?.firmwareVelB == -32 && !it.statusPresent })
-            assertFalse(engine.powerMonitor.snapshot().pairedSamplesValidated)
-            fake.monitorReadFailure = IllegalStateException("read failed")
-            advanceTimeBy(15)
-            assertEquals(MonitorReadQuality.READ_FAILURE, engine.powerMonitor.drain().single().quality)
-            engine.stopAll()
-            assertNull(engine.powerMonitor.snapshot().epoch)
-        }
-    }
-
     private fun createTestEngine(
         dispatcher: CoroutineDispatcher,
         onConnectionLost: suspend () -> Unit = {},
