@@ -393,6 +393,17 @@ internal fun reconcileFullSchema(driver: SqlDriver): SchemaReconciliationReport 
     return report
 }
 
+internal fun healSchemaTablesAndColumns(driver: SqlDriver): SchemaReconciliationReport {
+    val report = SchemaReconciliationReport()
+    for (op in manifestTables) {
+        report.add(applyTableCreate(driver, op))
+    }
+    for (op in manifestColumns) {
+        report.add(applyColumnHeal(driver, op))
+    }
+    return report
+}
+
 // ============================================================
 // TASK 3: manifestTables -- 58 reconciled tables
 //
@@ -738,6 +749,7 @@ internal val manifestTables: List<SchemaTableOperation> = listOf(
                 rangeOfMotionMm REAL NOT NULL,
                 peakPowerWatts REAL NOT NULL,
                 avgPowerWatts REAL NOT NULL,
+                power_method TEXT,
                 updatedAt INTEGER,
                 serverId TEXT,
                 metric_unit_version INTEGER NOT NULL DEFAULT 1 CHECK(metric_unit_version IN (1, 2)),
@@ -1732,7 +1744,7 @@ internal val manifestTables: List<SchemaTableOperation> = listOf(
         """.trimIndent(),
     ),
 
-    // Issue #1392 (packet P4, migration 68.sqm): power-loss autostop durable
+    // Issue #1392 (packet P4, migration 71.sqm): power-loss autostop durable
     // companions. Additive nullable companions; legacy rows keep REP semantics
     // with NULL new metrics (never zeros). Attempt rows carry no FK to RepMetric
     // so completion rep-row replacement can never cascade them away.
@@ -1794,7 +1806,7 @@ internal val manifestTables: List<SchemaTableOperation> = listOf(
         """.trimIndent(),
     ),
 
-    // Issue #1392 (packet P4 remainder, migration 69.sqm): per-exercise
+    // Issue #1392 (packet P4 remainder, migration 72.sqm): per-exercise
     // power-loss target config. Absent row = inert REP_TARGET defaults with
     // NULLs — never fabricated zeros. Local-only: no sync wire semantics.
     SchemaTableOperation(
@@ -2108,6 +2120,11 @@ internal val manifestColumns: List<SchemaHealOperation> = listOf(
     ),
     SchemaHealOperation(
         "RepMetric",
+        "power_method",
+        "ALTER TABLE RepMetric ADD COLUMN power_method TEXT",
+    ),
+    SchemaHealOperation(
+        "RepMetric",
         "metric_unit_version",
         "ALTER TABLE RepMetric ADD COLUMN metric_unit_version INTEGER NOT NULL DEFAULT 1 CHECK(metric_unit_version IN (1, 2))",
     ),
@@ -2225,6 +2242,11 @@ internal val manifestIndexes: List<SchemaIndexOperation> = listOf(
         "idx_session_routine_session",
         "CREATE INDEX IF NOT EXISTS idx_session_routine_session ON WorkoutSession(routineSessionId)",
     ),
+    // Migration 69.
+    SchemaIndexOperation(
+        "idx_session_server_id",
+        "CREATE INDEX IF NOT EXISTS idx_session_server_id ON WorkoutSession(serverId)",
+    ),
 
     // ── MetricSample ────────────────────────────────────────────────────
     SchemaIndexOperation("idx_metric_sample_session", "CREATE INDEX IF NOT EXISTS idx_metric_sample_session ON MetricSample(sessionId)"),
@@ -2232,8 +2254,9 @@ internal val manifestIndexes: List<SchemaIndexOperation> = listOf(
     // ── PolarBeatSample (migration 59) ──────────────────────────────────
     SchemaIndexOperation("idx_polar_beat_sample_session_ts", "CREATE INDEX IF NOT EXISTS idx_polar_beat_sample_session_ts ON PolarBeatSample(sessionId, timestampMs)"),
 
-    // ── PolarEcgSegment (migration 59) ──────────────────────────────────
+    // ── PolarEcgSegment (migration 59, 69) ──────────────────────────────
     SchemaIndexOperation("idx_polar_ecg_segment_session_wall", "CREATE INDEX IF NOT EXISTS idx_polar_ecg_segment_session_wall ON PolarEcgSegment(sessionId, wallClockTimestampMs)"),
+    SchemaIndexOperation("idx_polar_ecg_segment_wall", "CREATE INDEX IF NOT EXISTS idx_polar_ecg_segment_wall ON PolarEcgSegment(wallClockTimestampMs)"),
 
     // ── PersonalRecord ──────────────────────────────────────────────────
     // idx_pr_unique changed shape: migration 19 added phase, migration 21 added profile_id.
@@ -2286,6 +2309,7 @@ internal val manifestIndexes: List<SchemaIndexOperation> = listOf(
 
     // ── Routine ─────────────────────────────────────────────────────────
     SchemaIndexOperation("idx_routine_profile", "CREATE INDEX IF NOT EXISTS idx_routine_profile ON Routine(profile_id)"),
+    SchemaIndexOperation("idx_routine_group", "CREATE INDEX IF NOT EXISTS idx_routine_group ON Routine(groupId)"),
 
     // ── Superset ────────────────────────────────────────────────────────
     SchemaIndexOperation("idx_superset_routine", "CREATE INDEX IF NOT EXISTS idx_superset_routine ON Superset(routineId)"),
@@ -2320,6 +2344,7 @@ internal val manifestIndexes: List<SchemaIndexOperation> = listOf(
     // ── AssessmentResult ────────────────────────────────────────────────
     SchemaIndexOperation("idx_assessment_result_exercise", "CREATE INDEX IF NOT EXISTS idx_assessment_result_exercise ON AssessmentResult(exerciseId)"),
     SchemaIndexOperation("idx_assessment_profile", "CREATE INDEX IF NOT EXISTS idx_assessment_profile ON AssessmentResult(profile_id)"),
+    SchemaIndexOperation("idx_assessment_result_session", "CREATE INDEX IF NOT EXISTS idx_assessment_result_session ON AssessmentResult(assessmentSessionId)"),
 
     // ── EarnedBadge ─────────────────────────────────────────────────────
     SchemaIndexOperation("idx_earned_badge_profile", "CREATE UNIQUE INDEX IF NOT EXISTS idx_earned_badge_profile ON EarnedBadge(badgeId, profile_id)"),
@@ -2361,7 +2386,32 @@ internal val manifestIndexes: List<SchemaIndexOperation> = listOf(
     ),
 
     // ── RpgAttributes ───────────────────────────────────────────────────
-    SchemaIndexOperation("idx_rpg_attributes_profile", "CREATE INDEX IF NOT EXISTS idx_rpg_attributes_profile ON RpgAttributes(profile_id)"),
+    SchemaIndexOperation(
+        name = "idx_rpg_attributes_profile",
+        createSql = "CREATE UNIQUE INDEX IF NOT EXISTS idx_rpg_attributes_profile ON RpgAttributes(profile_id)",
+        preDropSql = "DROP INDEX IF EXISTS idx_rpg_attributes_profile",
+        beforeCreateSql = listOf(
+            """
+            DELETE FROM RpgAttributes
+            WHERE id IN (
+                SELECT duplicate.id
+                FROM RpgAttributes AS duplicate
+                WHERE EXISTS (
+                    SELECT 1
+                    FROM RpgAttributes AS keeper
+                    WHERE keeper.profile_id = duplicate.profile_id
+                      AND (
+                          COALESCE(keeper.lastComputed, 0) > COALESCE(duplicate.lastComputed, 0)
+                          OR (
+                              COALESCE(keeper.lastComputed, 0) = COALESCE(duplicate.lastComputed, 0)
+                              AND keeper.id > duplicate.id
+                          )
+                      )
+                )
+            )
+            """.trimIndent(),
+        ),
+    ),
 
     // ── TrainingCycle ───────────────────────────────────────────────────
     SchemaIndexOperation("idx_cycle_profile", "CREATE INDEX IF NOT EXISTS idx_cycle_profile ON TrainingCycle(profile_id)"),
@@ -2382,6 +2432,7 @@ internal val manifestIndexes: List<SchemaIndexOperation> = listOf(
 
     // ── CycleDay ────────────────────────────────────────────────────────
     SchemaIndexOperation("idx_cycle_day_cycle", "CREATE INDEX IF NOT EXISTS idx_cycle_day_cycle ON CycleDay(cycle_id)"),
+    SchemaIndexOperation("idx_cycle_day_routine", "CREATE INDEX IF NOT EXISTS idx_cycle_day_routine ON CycleDay(routine_id)"),
 
     // ── CycleProgress ───────────────────────────────────────────────────
     SchemaIndexOperation("idx_cycle_progress_cycle", "CREATE INDEX IF NOT EXISTS idx_cycle_progress_cycle ON CycleProgress(cycle_id)"),
@@ -2391,6 +2442,7 @@ internal val manifestIndexes: List<SchemaIndexOperation> = listOf(
 
     // ── CompletedSet ────────────────────────────────────────────────────
     SchemaIndexOperation("idx_completed_set_session", "CREATE INDEX IF NOT EXISTS idx_completed_set_session ON CompletedSet(session_id)"),
+    SchemaIndexOperation("idx_completed_set_planned_set", "CREATE INDEX IF NOT EXISTS idx_completed_set_planned_set ON CompletedSet(planned_set_id)"),
     SchemaIndexOperation("idx_completed_set_completed_at", "CREATE INDEX IF NOT EXISTS idx_completed_set_completed_at ON CompletedSet(completed_at)"),
 
     // ── ProgressionEvent ────────────────────────────────────────────────
@@ -2471,7 +2523,7 @@ internal val manifestIndexes: List<SchemaIndexOperation> = listOf(
     // ── VelocityOneRepMaxEstimate (issue #517, migration 36.sqm) ──────
     SchemaIndexOperation("idx_velocity_1rm_exercise", "CREATE INDEX IF NOT EXISTS idx_velocity_1rm_exercise ON VelocityOneRepMaxEstimate(exerciseId, profile_id)"),
 
-    // ── Power-loss companions (issue #1392, migration 68.sqm) ──────────
+    // ── Power-loss companions (issue #1392, migration 71.sqm) ──────────
     SchemaIndexOperation("idx_power_loss_set_session", "CREATE INDEX IF NOT EXISTS idx_power_loss_set_session ON PowerLossSetCompanion(session_id)"),
     SchemaIndexOperation("idx_power_loss_attempt_session_set", "CREATE INDEX IF NOT EXISTS idx_power_loss_attempt_session_set ON PowerLossAttemptCompanion(session_id, set_id)"),
 )

@@ -23,7 +23,7 @@ import org.robolectric.annotation.SQLiteMode
 
 /**
  * Android-driver reproduction of a canonical 1.0.8 (v59) database opening in the
- * current build (v70). The old DDL is pinned to the released tag, not reconstructed from today's
+ * current build (v73). The old DDL is pinned to the released tag, not reconstructed from today's
  * schema. Native SQLite exercises Android's open-helper callbacks without JDBC.
  *
  * SDK 35 is a representative Pixel 9 platform, not evidence of the reporting
@@ -45,7 +45,7 @@ class Android109UpgradeTest {
 
     @Test
     fun v108Database_upgradesThroughProductionDriver_andReopensWithOldAndNewData() {
-        assertEquals(70L, PhoenixDatabase.Schema.version, "Revisit this release-specific fixture when the schema advances")
+        assertEquals(73L, PhoenixDatabase.Schema.version, "Revisit this release-specific fixture when the schema advances")
         seedReleased108Database()
 
         val upgraded = DriverFactory(context).createDriver()
@@ -97,6 +97,11 @@ class Android109UpgradeTest {
     @Test fun main68Upgrades() = checkForkUpgrade(68, feature = false)
     @Test fun feature67Upgrades() = checkForkUpgrade(67, feature = true)
     @Test fun feature68Upgrades() = checkForkUpgrade(68, feature = true)
+    @Test fun main69Upgrades() = checkForkUpgrade(69, feature = false)
+    @Test fun main70Upgrades() = checkForkUpgrade(70, feature = false)
+    @Test fun main71Upgrades() = checkForkUpgrade(71, feature = false)
+    @Test fun feature69Upgrades() = checkForkUpgrade(69, feature = true)
+    @Test fun feature70Upgrades() = checkForkUpgrade(70, feature = true)
 
     private fun checkForkUpgrade(version: Int, feature: Boolean) {
         seedFork(version, feature)
@@ -106,10 +111,10 @@ class Android109UpgradeTest {
                 assertHealthyUpgrade(driver)
                 assertReleasedDataPreserved(driver)
                 assertEquals(0L, driver.longValue("SELECT count(*) FROM sqlite_master WHERE name IN ('IntervalsConnection', 'IntervalsOutbox', 'IntervalsExternalIdReservation', 'WorkoutCompletionJournal', 'WorkoutCompletionJournalChild', 'WorkoutCompletionReceipt')"))
-                assertEquals(if (!feature && version == 68) 1234L else -1L, driver.longValue("SELECT COALESCE(workout_completed_at_ms, -1) FROM WorkoutSession"))
+                assertEquals(if (version >= 69 || (!feature && version == 68)) 1234L else -1L, driver.longValue("SELECT COALESCE(workout_completed_at_ms, -1) FROM WorkoutSession"))
                 assertEquals(if (feature) 35L else 0L, driver.longValue("SELECT COALESCE(sum(threshold_percent), 0) FROM PowerLossSetCompanion"))
                 assertEquals(if (feature) 117L else 0L, driver.longValue("SELECT COALESCE(sum(mcp_watts), 0) FROM PowerLossAttemptCompanion"))
-                assertEquals(if (feature && version == 68) 23L else 0L, driver.longValue("SELECT COALESCE(sum(threshold_percent), 0) FROM PowerLossExerciseConfig"))
+                assertEquals(if (feature && version in listOf(68, 70)) 23L else 0L, driver.longValue("SELECT COALESCE(sum(threshold_percent), 0) FROM PowerLossExerciseConfig"))
             } finally {
                 driver.close()
             }
@@ -143,17 +148,25 @@ class Android109UpgradeTest {
                 }
             }
             db.execSQL("INSERT INTO IntervalsExternalIdReservation VALUES ('athlete','external','default','STANDALONE','session',1)")
-            // Feature's original 66/67 SQL is now at 68/69; main's slots are unchanged.
-            for (step in 66 until version) getMigrationStatements(if (feature) step + 2 else step).forEach(db::execSQL)
+            // Both feature lineages used the same companion DDL in different slots.
+            for (step in 66 until version) {
+                val slot = when {
+                    feature && version <= 68 -> step + 5
+                    feature && step >= 68 -> step + 3
+                    else -> step
+                }
+                getMigrationStatements(slot).forEach(db::execSQL)
+            }
             if (feature) {
                 db.execSQL("INSERT INTO PowerLossSetCompanion(session_id,set_id,target_mode,threshold_percent,active_cables,active_cable_provenance,created_at) VALUES ('$SESSION_ID','set','POWER_LOSS',35,'A','fixture',1)")
                 db.execSQL("INSERT INTO PowerLossAttemptCompanion(session_id,set_id,working_concentric_ordinal,mcp_watts) VALUES ('$SESSION_ID','set',1,117)")
-                if (version == 68) {
+                if (version in listOf(68, 70)) {
                     db.execSQL("INSERT INTO Routine(id,name,createdAt) VALUES ('routine','Fixture',1)")
                     db.execSQL("INSERT INTO RoutineExercise(id,routineId,exerciseName,orderIndex) VALUES ('exercise','routine','Fixture',0)")
                     db.execSQL("INSERT INTO PowerLossExerciseConfig(routine_exercise_id,target_mode,threshold_percent,updated_at) VALUES ('exercise','POWER_LOSS',23,1)")
                 }
-            } else if (version == 68) {
+            }
+            if (version >= 69 || (!feature && version == 68)) {
                 db.execSQL("UPDATE WorkoutSession SET workout_completed_at_ms = 1234")
             }
             db.version = version
@@ -203,7 +216,10 @@ class Android109UpgradeTest {
     }
 
     private fun assertHealthyUpgrade(driver: SqlDriver) {
-        assertEquals(70L, driver.longValue("PRAGMA user_version"))
+        assertEquals(73L, driver.longValue("PRAGMA user_version"))
+        assertEquals(1L, driver.longValue("SELECT COUNT(*) FROM pragma_table_info('RepMetric') WHERE name = 'power_method'"))
+        assertEquals(1L, driver.longValue("SELECT COUNT(*) FROM pragma_index_list('RpgAttributes') WHERE name = 'idx_rpg_attributes_profile' AND [unique] = 1"))
+        assertEquals(1L, driver.longValue("SELECT COUNT(*) FROM pragma_index_list('WorkoutSession') WHERE name = 'idx_session_server_id'"))
         assertEquals("ok", driver.textValue("PRAGMA quick_check"))
         assertEquals(1L, driver.longValue("PRAGMA foreign_keys"))
         driver.executeQuery(null, "PRAGMA foreign_key_check", { cursor ->
