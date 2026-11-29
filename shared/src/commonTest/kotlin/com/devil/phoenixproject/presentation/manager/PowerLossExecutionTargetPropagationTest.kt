@@ -266,6 +266,8 @@ class PowerLossExecutionTargetPropagationTest {
             },
         )
         try {
+            // Keep the summary observable after advanceUntilIdle drains virtual time.
+            harness.setActiveSummaryCountdownSeconds(0)
             selectPowerSettings(cap = 20, nominal = 12)
             val lease = startTrackedCableSet(harness, targetReps = 12)
             harness.coordinator._repCount.value = RepCount(workingReps = 5, totalReps = 5, isWarmupComplete = true)

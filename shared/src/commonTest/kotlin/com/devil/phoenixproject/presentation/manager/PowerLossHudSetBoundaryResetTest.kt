@@ -75,6 +75,8 @@ class PowerLossHudSetBoundaryResetTest {
     fun `completion clears the frozen power hud before the next set`() = runTest {
         val harness = DWSMTestHarness(this, powerLossControlSource = SyntheticPowerControlSource())
         try {
+            // Keep the summary observable after advanceUntilIdle drains virtual time.
+            harness.setActiveSummaryCountdownSeconds(0)
             selectPowerSettings(cap = 20, nominal = 12)
             val lease = startTrackedCableSet(harness, targetReps = 12)
 
