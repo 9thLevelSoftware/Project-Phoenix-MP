@@ -19,6 +19,13 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class IosGarminCompanionTransportTest {
+    @Test
+    fun helloVersionsSurviveNativeDecodeWithoutTruncation() {
+        fun decode(versions: List<*>) = IosGarminCompanionTransport.decodeBoundedDictionary(mapOf("supportedVersions" to versions))
+        assertEquals(listOf(1, 2), decode(listOf(1.0, 2))?.get("supportedVersions"))
+        assertEquals(null, decode(listOf(1, 2, 3, 4)))
+        assertEquals(null, decode(listOf(1, 2.5)))
+    }
 
     private class FakeNativeBridge : GarminNativeBridge {
         val initializeSchemes = mutableListOf<String>()
@@ -69,7 +76,10 @@ class IosGarminCompanionTransportTest {
             allAppUnregs++
         }
 
-        override fun queryAppInstalled(deviceRef: String, appUuid: String, requestId: Long) = Unit
+        val installQueries = mutableListOf<Triple<String, String, Long>>()
+        override fun queryAppInstalled(deviceRef: String, appUuid: String, requestId: Long) {
+            installQueries += Triple(deviceRef, appUuid, requestId)
+        }
 
         override fun send(deviceRef: String, appUuid: String, message: Map<String, Any?>, requestId: Long) {
             sends += Triple(deviceRef, appUuid, requestId)
@@ -134,6 +144,35 @@ class IosGarminCompanionTransportTest {
         // App-message registration happens after device registration, on the selected device.
         assertEquals(listOf("d1" to APP_UUID), fixture.bridge.appRegs)
         assertEquals(listOf("d1"), transport.devices.value.map { it.deviceRef })
+        assertEquals(null, transport.devices.value.single().watchAppInstalled)
+        val (ref, uuid, installId) = fixture.bridge.installQueries.single()
+        assertEquals("d1" to APP_UUID, ref to uuid)
+        transport.onNativeAppInstalledResult(installId, "installed")
+        advanceUntilIdle()
+        assertEquals(true, transport.devices.value.single().watchAppInstalled)
+        transport.onNativeAppInstalledResult(installId, "not_installed")
+        advanceUntilIdle()
+        assertEquals(true, transport.devices.value.single().watchAppInstalled, "request is single use")
+    }
+
+    @Test
+    fun `callback from previous transport cannot mark the replacement installed`() = runTest {
+        fun attachAndSelect(ref: String): Fixture {
+            val fixture = Fixture(StandardTestDispatcher(testScheduler), APP_UUID)
+            fixture.transport.attach(1L)
+            fixture.selectConfirmed(mutableListOf(), ref, "Watch")
+            advanceUntilIdle()
+            fixture.transport.onNativeDeviceStatusResult(fixture.bridge.statusQueries.single().second, ref, "connected")
+            advanceUntilIdle()
+            return fixture
+        }
+        val old = attachAndSelect("old")
+        val oldId = old.bridge.installQueries.single().third
+        old.transport.shutdown()
+        val replacement = attachAndSelect("new")
+        GarminCompanionBridgeRegistry.events!!.onNativeAppInstalledResult(oldId, "installed")
+        advanceUntilIdle()
+        assertEquals(null, replacement.transport.devices.value.single().watchAppInstalled)
     }
 
     @Test

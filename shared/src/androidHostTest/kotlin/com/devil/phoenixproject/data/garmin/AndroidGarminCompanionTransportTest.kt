@@ -24,6 +24,13 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 class AndroidGarminCompanionTransportTest {
+    @Test
+    fun helloVersionsSurviveNativeDecodeWithoutTruncation() {
+        fun decode(versions: List<*>) = AndroidGarminCompanionTransport.decodeBoundedDictionary(mapOf("supportedVersions" to versions))
+        assertEquals(listOf(1, 2), decode(listOf(1L, 2))?.get("supportedVersions"))
+        assertEquals(null, decode(listOf(1, 2, 3, 4)))
+        assertEquals(null, decode(listOf(1, "2")))
+    }
 
     private class FakeCiqSdk : GarminCiqSdk {
         var initializeCalls = 0

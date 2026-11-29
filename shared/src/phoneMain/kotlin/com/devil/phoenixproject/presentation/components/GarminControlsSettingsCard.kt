@@ -63,7 +63,7 @@ import projectphoenix.shared.generated.resources.garmin_controls_last_command
 import projectphoenix.shared.generated.resources.garmin_controls_local_opt_in
 import projectphoenix.shared.generated.resources.garmin_controls_local_opt_in_desc
 import projectphoenix.shared.generated.resources.garmin_controls_recovery_body
-import projectphoenix.shared.generated.resources.garmin_controls_setup_body
+import projectphoenix.shared.generated.resources.garmin_strip_phone_input
 import projectphoenix.shared.generated.resources.garmin_controls_status_armed
 import projectphoenix.shared.generated.resources.garmin_controls_status_connected
 import projectphoenix.shared.generated.resources.garmin_controls_status_error
@@ -263,20 +263,12 @@ fun GarminControlsSettingsCard(
 
                 GarminControlsCardState.SETUP -> {
                     Text(
-                        stringResource(Res.string.garmin_controls_setup_body),
+                        stringResource(Res.string.garmin_strip_phone_input),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        stringResource(Res.string.garmin_controls_install_hint),
-                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(modifier = Modifier.height(Spacing.extraSmall))
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
-                        Button(onClick = { uriHandler.openUri(GARMIN_CONNECT_IQ_STORE_URL) }) {
-                            Text(stringResource(Res.string.garmin_controls_install_action))
-                        }
                         OutlinedButton(onClick = garminController::beginDeviceSelection) {
                             Text(stringResource(Res.string.garmin_controls_choose_device))
                         }
@@ -444,8 +436,8 @@ internal fun garminControlsCardState(
     connection: GarminConnectionUiState,
     arm: GarminArmUiState,
 ): GarminControlsCardState = when {
-    !connection.enabled -> GarminControlsCardState.OFF
     !connection.watchAppMatched -> GarminControlsCardState.UNAVAILABLE
+    !connection.enabled -> GarminControlsCardState.OFF
     else -> when (connection.availability) {
         GarminAvailability.OFF -> GarminControlsCardState.OFF
         GarminAvailability.UNAVAILABLE -> GarminControlsCardState.UNAVAILABLE

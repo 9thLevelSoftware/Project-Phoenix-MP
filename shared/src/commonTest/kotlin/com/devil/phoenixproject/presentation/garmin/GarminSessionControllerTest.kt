@@ -39,7 +39,7 @@ private const val APP = "production-watch-app-uuid"
 
 private class FakeGarminTransport : GarminCompanionTransport {
     override val state: StateFlow<GarminTransportState> = MutableStateFlow(GarminTransportState.Ready)
-    override val devices: StateFlow<List<GarminDeviceSnapshot>> = MutableStateFlow(
+    override val devices = MutableStateFlow(
         listOf(GarminDeviceSnapshot(DEV, "Forerunner 965", isConnected = true, watchAppInstalled = true)),
     )
     override val inbound = MutableSharedFlow<GarminInboundEnvelope>(extraBufferCapacity = 128)
@@ -70,6 +70,7 @@ private class Ctx(
     val transport: FakeGarminTransport,
     val prefs: GarminControlPreferences,
     val controller: GarminSessionController,
+    val owner: MutableStateFlow<GarminOwnerSnapshot>,
     private val clock: FakeClock,
 ) {
     val clockMs: Long get() = clock.nowMs
@@ -111,8 +112,9 @@ class GarminSessionControllerTest {
         val transport = FakeGarminTransport()
         val prefs = GarminControlPreferences(MapSettings())
         val clock = FakeClock()
-        val controller = GarminSessionController(transport, prefs, harness.dwsm, backgroundScope) { clock.nowMs }
-        val ctx = Ctx(harness, transport, prefs, controller, clock)
+        val owner = MutableStateFlow(GarminOwnerSnapshot(1, "local-profile"))
+        val controller = GarminSessionController(transport, prefs, harness.dwsm, backgroundScope, { owner.value }) { clock.nowMs }
+        val ctx = Ctx(harness, transport, prefs, controller, owner, clock)
         try {
             // A real suspension (virtual delay) guarantees the background collectors
             // dispatch and subscribe before any inbound traffic; advanceUntilIdle alone
@@ -133,10 +135,12 @@ class GarminSessionControllerTest {
     }
 
     private suspend fun TestScope.enableAndPrepare(ctx: Ctx, arm: Boolean = true) {
+        ctx.controller.setPhoneForeground(true)
         ctx.prefs.watchAppUuid = APP
         ctx.prefs.selectedDeviceRef = DEV
         ctx.controller.setEnabled(true)
         settle()
+        emitHello(ctx)
         if (arm) {
             ctx.controller.arm()
             settle()
@@ -203,6 +207,83 @@ class GarminSessionControllerTest {
     // =====================================================================
     //  Release boundary / association
     // =====================================================================
+
+    @Test
+    fun installAloneCannotArmAndReconnectRequiresNewHello() = runControllerTest { ctx ->
+        prepareRoutineSetReady(ctx)
+        ctx.controller.setPhoneForeground(true)
+        ctx.prefs.watchAppUuid = APP
+        ctx.prefs.selectedDeviceRef = DEV
+        ctx.controller.setEnabled(true)
+        ctx.controller.arm()
+        assertEquals(GarminAvailability.UNAVAILABLE, ctx.controller.connectionState.value.availability)
+        assertFalse(ctx.controller.armState.value.armed)
+        val hello = assertNotNull(GarminProtocol.buildHello("watch-instance-1"))
+        ctx.transport.inbound.emit(GarminInboundEnvelope(hello, "other-device", APP, ctx.clockMs))
+        ctx.transport.inbound.emit(GarminInboundEnvelope(hello, DEV, "other-app", ctx.clockMs))
+        settle()
+        assertFalse(ctx.controller.connectionState.value.watchAppMatched)
+        emitHello(ctx)
+        ctx.controller.arm()
+        assertTrue(ctx.controller.armState.value.armed)
+        val connected = ctx.transport.devices.value.single()
+        ctx.transport.devices.value = listOf(connected.copy(isConnected = false))
+        settle()
+        ctx.transport.devices.value = listOf(connected)
+        settle()
+        ctx.controller.arm()
+        assertFalse(ctx.controller.armState.value.armed)
+        emitHello(ctx)
+        assertEquals(GarminAvailability.CONNECTED, ctx.controller.connectionState.value.availability)
+        ctx.controller.arm()
+        val incompatible = assertNotNull(GarminProtocol.buildHello("new-instance")) + ("supportedVersions" to listOf(2))
+        ctx.transport.inbound.emit(GarminInboundEnvelope(incompatible, DEV, APP, ctx.clockMs))
+        settle()
+        assertEquals(GarminAvailability.UNAVAILABLE, ctx.controller.connectionState.value.availability)
+        assertFalse(ctx.controller.armState.value.armed)
+    }
+
+    @Test
+    fun recoveryFromFailedMachineTeardownDisarmsWithoutAnotherGesture() = runControllerTest { ctx ->
+        prepareActiveSet(ctx)
+        enableAndPrepare(ctx)
+        ctx.harness.fakeBleRepo.stopWorkoutBlock = { Result.failure(IllegalStateException("RESET failed")) }
+        ctx.harness.dwsm.stopAndReturnToSetReady()
+        settle()
+        assertEquals(GarminAvailability.RECOVERY, ctx.controller.connectionState.value.availability)
+        assertEquals(GarminReadiness.RECOVERY_REQUIRED, ctx.controller.armState.value.readiness)
+        assertFalse(ctx.controller.armState.value.armed)
+    }
+
+    @Test
+    fun targetPreparationAndReplacementUpdateCardWithoutAnotherHello() = runControllerTest { ctx ->
+        enableAndPrepare(ctx, arm = false)
+        assertEquals(GarminAvailability.SETUP, ctx.controller.connectionState.value.availability)
+        prepareRoutineSetReady(ctx)
+        assertEquals(GarminAvailability.CONNECTED, ctx.controller.connectionState.value.availability)
+        ctx.controller.arm()
+        ctx.harness.coordinator._loadedRoutine.value = routine().copy(id = "second-workout")
+        settle()
+        assertFalse(ctx.controller.armState.value.armed)
+        assertEquals(GarminAvailability.CONNECTED, ctx.controller.connectionState.value.availability)
+    }
+
+    @Test
+    fun previousLinkHelloCannotMatchAReconnectedDevice() = runControllerTest { ctx ->
+        prepareRoutineSetReady(ctx)
+        enableAndPrepare(ctx)
+        val watch = ctx.transport.devices.value.single()
+        // Even if the collector misses the intermediate disconnected snapshot.
+        ctx.transport.devices.value = listOf(watch.copy(linkGeneration = 1L))
+        emitHello(ctx) // old generation
+        ctx.controller.arm()
+        assertFalse(ctx.controller.connectionState.value.watchAppMatched)
+        assertFalse(ctx.controller.armState.value.armed)
+        val hello = assertNotNull(GarminProtocol.buildHello("watch-instance-1"))
+        ctx.transport.inbound.emit(GarminInboundEnvelope(hello, DEV, APP, ctx.clockMs, linkGeneration = 1L))
+        settle()
+        assertEquals(GarminAvailability.CONNECTED, ctx.controller.connectionState.value.availability)
+    }
 
     @Test
     fun unmatchedWatchAppKeepsCardUnavailableWithoutArm() = runControllerTest { ctx ->
@@ -587,6 +668,83 @@ class GarminSessionControllerTest {
         assertEquals(listOf(GarminProtocol.STAGE_ACCEPTED, GarminProtocol.STAGE_APPLIED), results.map { it.stage })
         assertFalse(ctx.harness.coordinator.workoutState.value is WorkoutState.Idle)
         assertNull(ctx.harness.coordinator.loadedRoutine.value, "the watch must never load or select anything")
+    }
+
+    @Test
+    fun armNeedsPositiveForegroundSignal() = runControllerTest { ctx ->
+        prepareRoutineSetReady(ctx)
+        ctx.prefs.watchAppUuid = APP
+        ctx.prefs.selectedDeviceRef = DEV
+        ctx.controller.setEnabled(true)
+        ctx.controller.arm()
+        assertFalse(ctx.controller.armState.value.armed)
+        emitHello(ctx)
+        assertTrue(ctx.controller.connectionState.value.watchAppMatched)
+        ctx.controller.arm()
+        assertFalse(ctx.controller.armState.value.armed)
+    }
+
+    @Test
+    fun accountGenerationChangeForgetsAssociationBeforeQueuedCommand() = runControllerTest { ctx ->
+        prepareRoutineSetReady(ctx)
+        enableAndPrepare(ctx)
+        emitCommand(ctx, GarminProtocol.ACTION_START_NEXT, "old-owner")
+        ctx.owner.value = ctx.owner.value.copy(accountGeneration = 2)
+        settle()
+        assertNull(ctx.prefs.selectedDeviceRef)
+        assertFalse(ctx.controller.armState.value.armed)
+        assertTrue(ctx.harness.coordinator.workoutState.value is WorkoutState.Idle)
+    }
+
+    @Test
+    fun replacementOwnerCannotReuseFirstArmEpoch() = runControllerTest { ctx ->
+        prepareRoutineSetReady(ctx)
+        enableAndPrepare(ctx)
+        val oldEpoch = ctx.currentState().controlEpoch
+        ctx.controller.dispose()
+        val replacement = GarminSessionController(ctx.transport, ctx.prefs, ctx.harness.dwsm, backgroundScope, { ctx.owner.value }) { ctx.clockMs }
+        assertFalse(replacement.armState.value.armed)
+        replacement.setPhoneForeground(true)
+        replacement.arm()
+        assertFalse(replacement.armState.value.armed)
+        settle()
+        emitHello(ctx)
+        replacement.arm()
+        assertTrue(replacement.armState.value.armed)
+        assertTrue(oldEpoch != ctx.currentState().controlEpoch)
+        replacement.dispose()
+    }
+
+    @Test
+    fun switchingProfileBlocksArmAndReadySuccessorRequiresExplicitArm() = runControllerTest { ctx ->
+        prepareRoutineSetReady(ctx)
+        enableAndPrepare(ctx)
+        ctx.owner.value = ctx.owner.value.copy(profileId = null)
+        ctx.controller.refreshOwnerAuthority()
+        assertEquals(GarminAvailability.RECOVERY, ctx.controller.connectionState.value.availability)
+        ctx.controller.arm()
+        assertFalse(ctx.controller.armState.value.armed)
+        ctx.owner.value = ctx.owner.value.copy(profileId = "other")
+        ctx.controller.refreshOwnerAuthority()
+        assertFalse(ctx.controller.armState.value.armed)
+        ctx.controller.arm()
+        assertTrue(ctx.controller.armState.value.armed)
+    }
+
+    @Test
+    fun backgroundAndResumeRequireFreshExplicitArm() = runControllerTest { ctx ->
+        prepareRoutineSetReady(ctx)
+        enableAndPrepare(ctx)
+        emitHello(ctx)
+        val old = ctx.currentState()
+        ctx.controller.setPhoneForeground(false)
+        ctx.controller.setPhoneForeground(true)
+        settle()
+        assertFalse(ctx.controller.armState.value.armed, "background must revoke authority even after resume")
+        emitCommand(ctx, GarminProtocol.ACTION_START_NEXT, "cmd-old-after-resume", grant = old.actionGrant, epoch = old.controlEpoch, revision = old.revision, contextId = old.contextId)
+        settle()
+        assertEquals(GarminProtocol.STAGE_REJECTED, ctx.transport.results().last().stage)
+        assertTrue(ctx.harness.coordinator.workoutState.value is WorkoutState.Idle)
     }
 
     @Test

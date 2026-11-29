@@ -392,10 +392,34 @@ object GarminProtocol {
         if (!versionOk(msg) || msg["type"] != TYPE_HELLO) return null
         val instanceId = msg["watchInstanceId"] as? String ?: return null
         if (!isValidId(instanceId)) return null
-        val versions = msg["supportedVersions"] as? List<*> ?: return null
-        val parsed = versions.map { asBoundedInt(it) ?: return null }
-        if (parsed.isEmpty() || parsed.size > MAX_ARRAY_ELEMENTS) return null
+        val parsed = boundedVersions(msg["supportedVersions"]) ?: return null
         return HelloMessage(instanceId, parsed)
+    }
+
+    internal fun boundedVersions(raw: Any?): List<Int>? {
+        val versions = raw as? List<*> ?: return null
+        if (versions.size !in 1..MAX_ARRAY_ELEMENTS) return null
+        return versions.map { asBoundedInt(it) ?: return null }
+    }
+
+    /** Both SDK bridges call this only after their native provenance checks. */
+    internal fun decodeNativeDictionary(raw: Any?): Map<String, Any?>? {
+        val map = raw as? Map<*, *> ?: return null
+        if (map.size > MAX_DICT_KEYS) return null
+        // Never sanitize an invalid HELLO into proof of compatibility by dropping fields.
+        if (map["type"] == TYPE_HELLO && map.keys != HELLO_REQUIRED) return null
+        val result = LinkedHashMap<String, Any?>()
+        for ((key, value) in map) {
+            if (key !is String) continue
+            result[key] = when {
+                key == "supportedVersions" -> boundedVersions(value) ?: return null
+                value is String -> if (value.length <= MAX_MESSAGE_BYTES) value else return null
+                value == null || value is Boolean || value is Byte || value is Short || value is Int ||
+                    value is Long || value is Float || value is Double -> value
+                else -> continue
+            }
+        }
+        return result
     }
 
     fun parseCommand(msg: Map<String, Any?>): CommandMessage? {

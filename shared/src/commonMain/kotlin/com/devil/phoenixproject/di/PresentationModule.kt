@@ -27,7 +27,7 @@ val presentationModule = module {
     // with koinInject() without a second session manager entering the graph.
     single { com.devil.phoenixproject.data.garmin.GarminControlPreferences(get()) }
     single { com.devil.phoenixproject.presentation.garmin.GarminSessionControllerHolder() }
-    single<com.devil.phoenixproject.presentation.garmin.GarminSessionController> {
+    factory<com.devil.phoenixproject.presentation.garmin.GarminSessionController> {
         get<com.devil.phoenixproject.presentation.garmin.GarminSessionControllerHolder>().requireController()
     }
     // ViewModels

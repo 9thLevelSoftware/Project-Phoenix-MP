@@ -1,5 +1,7 @@
 package com.devil.phoenixproject.data.garmin
 
+import com.devil.phoenixproject.presentation.garmin.GarminProtocol
+
 import co.touchlab.kermit.Logger
 import com.devil.phoenixproject.util.withPlatformLock
 import kotlinx.coroutines.CoroutineDispatcher
@@ -164,16 +166,17 @@ internal class IosGarminCompanionTransport(
     private val appEventsRegistered = LinkedHashMap<String, String>()
 
     private val deviceFacts = LinkedHashMap<String, GarminDeviceSnapshot>()
+    private var linkSequence = 0L
 
     /** In-flight send completions; late completions for old generations are dropped. */
     private val sendRequests = HashMap<Long, SendRequest>()
 
-    private val appInstalledRequests = HashMap<Long, Pair<Long, String>>()
+    private data class AppQuery(val generation: Long, val deviceRef: String, val appUuid: String)
+    private val appInstalledRequests = HashMap<Long, AppQuery>()
 
     private var selectionSession: SelectionSession? = null
     private val selectionStatusRequests = HashMap<Long, String>() // requestId -> deviceRef
 
-    private var lastRequestId: Long = 0L
 
     private data class SendRequest(
         val generation: Long,
@@ -433,10 +436,20 @@ internal class IosGarminCompanionTransport(
         }
         withPlatformLock(lock) {
             // Replace/cache only the latest authorized device set; clear old native references.
+            appInstalledRequests.clear()
             replaceAuthorizedSetLocked(confirmed)
             val appUuid = watchAppUuid()
-            if (appUuid != null) {
-                ensureAppRegisteredLocked(confirmed.first().deviceRef, appUuid)
+            val ref = confirmed.first().deviceRef
+            if (!appUuid.isNullOrBlank() && ref in deviceEventsRegistered) {
+                ensureAppRegisteredLocked(ref, appUuid)
+                val id = nextRequestIdLocked()
+                appInstalledRequests[id] = AppQuery(session.generation, ref, appUuid)
+                try {
+                    registry.bridge?.queryAppInstalled(ref, appUuid, id)
+                } catch (e: Exception) {
+                    appInstalledRequests.remove(id)
+                    log.w(e) { "Garmin app status unavailable" }
+                }
             }
         }
         completeSelection(session, GarminDeviceSelectionResult.Selected(confirmed.first()))
@@ -455,8 +468,8 @@ internal class IosGarminCompanionTransport(
 
     override fun onNativeAppInstalledResult(requestId: Long, installed: String) = post {
         withPlatformLock(lock) {
-            val (generation, deviceRef) = appInstalledRequests.remove(requestId) ?: return@post
-            if (generation != ownerGeneration) return@post
+            val (generation, deviceRef, uuid) = appInstalledRequests.remove(requestId) ?: return@post
+            if (generation != ownerGeneration || uuid != watchAppUuid() || appEventsRegistered[deviceRef] != uuid) return@post
             val previous = deviceFacts[deviceRef] ?: return@post
             deviceFacts[deviceRef] = previous.copy(
                 watchAppInstalled = when (installed) {
@@ -483,6 +496,7 @@ internal class IosGarminCompanionTransport(
             deviceFacts[deviceRef] = previous.copy(
                 name = name.ifEmpty { previous.name },
                 isConnected = status == "connected",
+                linkGeneration = if (previous.isConnected != (status == "connected")) ++linkSequence else previous.linkGeneration,
             )
             _devices.value = deviceFacts.values.toList()
         }
@@ -505,6 +519,7 @@ internal class IosGarminCompanionTransport(
                 deviceRef = deviceRef,
                 appUuid = appUuid,
                 receivedAtMonotonicMs = monotonicNowMs(),
+                linkGeneration = withPlatformLock(lock) { deviceFacts[deviceRef]?.linkGeneration } ?: return@post,
             ),
         )
     }
@@ -543,6 +558,7 @@ internal class IosGarminCompanionTransport(
     }
 
     private fun unregisterDeviceLocked(deviceRef: String) {
+        appInstalledRequests.entries.removeAll { it.value.deviceRef == deviceRef }
         appEventsRegistered.remove(deviceRef)?.let { previous ->
             runCatching { registry.bridge?.unregisterAppMessages(deviceRef, previous) }
         }
@@ -562,6 +578,8 @@ internal class IosGarminCompanionTransport(
         }
         sendRequests.clear()
         appInstalledRequests.clear()
+        deviceFacts.clear()
+        _devices.value = emptyList()
         selectionStatusRequests.clear()
         if (failSession) {
             selectionSession?.let { session ->
@@ -576,9 +594,7 @@ internal class IosGarminCompanionTransport(
         (deviceFacts.keys - replacementRefs).forEach { dropped -> unregisterDeviceLocked(dropped) }
         val replaced = LinkedHashMap<String, GarminDeviceSnapshot>()
         replacement.forEach { snapshot ->
-            replaced[snapshot.deviceRef] = snapshot.copy(
-                watchAppInstalled = deviceFacts[snapshot.deviceRef]?.watchAppInstalled ?: snapshot.watchAppInstalled,
-            )
+            replaced[snapshot.deviceRef] = snapshot.copy(watchAppInstalled = null, linkGeneration = ++linkSequence)
         }
         deviceFacts.clear()
         deviceFacts.putAll(replaced)
@@ -605,7 +621,9 @@ internal class IosGarminCompanionTransport(
         post { session.onComplete(result) }
     }
 
-    private fun nextRequestIdLocked(): Long = ++lastRequestId
+    // Native completions route through the current registry receiver, so request IDs
+    // must not restart when that receiver is replaced in the same process.
+    private fun nextRequestIdLocked(): Long = withPlatformLock(requestIdLock) { ++lastRequestId }
 
     private fun post(block: () -> Unit) {
         val context = kotlin.coroutines.EmptyCoroutineContext
@@ -617,30 +635,11 @@ internal class IosGarminCompanionTransport(
     }
 
     companion object {
+        private val requestIdLock = Any()
+        private var lastRequestId = 0L
         private const val MAX_SELECTED_DEVICES = 16
 
-        /**
-         * Decode one raw message dictionary into a bounded dictionary, or null when the
-         * raw value is not a dictionary. Only primitive/short-string values survive. Runs
-         * AFTER receive-status and provenance checks.
-         */
-        internal fun decodeBoundedDictionary(raw: Any?): Map<String, Any?>? {
-            val map = raw as? Map<*, *> ?: return null
-            val bounded = LinkedHashMap<String, Any?>()
-            for ((key, value) in map) {
-                if (bounded.size >= MAX_MESSAGE_ENTRIES) break
-                val stringKey = key as? String ?: continue
-                bounded[stringKey] = when (value) {
-                    null, is Boolean, is Byte, is Short, is Int, is Long, is Float, is Double -> value
-                    is String -> value.take(MAX_MESSAGE_STRING_CHARS)
-                    else -> continue
-                }
-            }
-            return bounded
-        }
-
-        private const val MAX_MESSAGE_ENTRIES = 64
-        private const val MAX_MESSAGE_STRING_CHARS = 4096
+        internal fun decodeBoundedDictionary(raw: Any?) = GarminProtocol.decodeNativeDictionary(raw)
     }
 }
 

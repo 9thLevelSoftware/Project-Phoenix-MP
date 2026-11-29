@@ -25,6 +25,7 @@ data class GarminInboundEnvelope(
     val appUuid: String,
     /** Phone monotonic receive timestamp (ms). */
     val receivedAtMonotonicMs: Long,
+    val linkGeneration: Long = 0,
 )
 
 sealed class GarminTransportState {
@@ -54,6 +55,8 @@ data class GarminDeviceSnapshot(
     val isConnected: Boolean,
     /** Whether the production watch app is installed on the device; null = not yet known. */
     val watchAppInstalled: Boolean?,
+    /** Changes across native link lifetimes even if StateFlow conflates disconnect/reconnect. */
+    val linkGeneration: Long = 0,
 )
 
 enum class GarminSendStatus {

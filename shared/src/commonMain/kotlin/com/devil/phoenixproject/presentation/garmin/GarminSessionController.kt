@@ -118,11 +118,15 @@ sealed class GarminControlEvent {
     data class UnknownResult(val commandId: String, val action: String) : GarminControlEvent()
 }
 
+/** Process-local owner fence. A null profile means switching, recovery, or unresolved identity. */
+data class GarminOwnerSnapshot(val accountGeneration: Long, val profileId: String?, val profileGeneration: Long = 0)
+
 class GarminSessionController(
     private val transport: GarminCompanionTransport,
     private val preferences: GarminControlPreferences,
     private val session: DefaultWorkoutSessionManager,
     private val scope: CoroutineScope,
+    private val readOwner: () -> GarminOwnerSnapshot,
     private val monotonicNowMs: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
 ) {
     private val _connectionState = MutableStateFlow(GarminConnectionUiState())
@@ -135,15 +139,16 @@ class GarminSessionController(
     val lastEvent: StateFlow<GarminControlEvent?> = _lastEvent.asStateFlow()
 
     // ---- Owner generation: late native callbacks after dispose are dropped ----
-    private var ownerGeneration = 0L
+    private var ownerGeneration = kotlin.random.Random.nextLong()
     private var disposed = false
 
     // ---- Arming / epochs / revisions (memory-only authority) ----
     private var armed = false
+    private var armedRoutineId: String? = null
     private var controlEpoch: String = "epoch-0"
-    private var epochSeq = 0L
+
     private var semanticRevision = 0
-    private var lastSemanticKey: String? = null
+    private var lastSemanticKey: List<Any?>? = null
 
     // ---- Freshness: phone-issued grant + confirmation (volatile, monotonic clock) ----
     private var actionGrant: String? = null
@@ -179,10 +184,30 @@ class GarminSessionController(
     // ---- Start block latch: UNKNOWN_RESULT / SAVE_FAILED until the save resolves ----
     private var startBlockReason: String? = null
 
-    private var phoneForeground = true
+    private var phoneForeground = false
+    private var owner = readOwner()
+
+    fun refreshOwnerAuthority() {
+        if (disposed) return
+        val current = readOwner()
+        if (owner == current) return
+        val accountChanged = current.accountGeneration != owner.accountGeneration
+        owner = current
+        if (accountChanged) {
+            ownerGeneration++ // selection callbacks from the former account cannot restore association
+            preferences.forgetAssociation()
+            transport.detach()
+            transportAttached = false
+            helloPeer = null
+        }
+        onAuthorityInvalidated()
+    }
 
     /** Transport listeners are registered once per owner generation, paired with [detach]. */
     private var transportAttached = false
+    private data class Peer(val device: String, val app: String, val link: Long)
+    private var helloPeer: Peer? = null
+    private var watchInstance: String? = null
 
     private fun attachTransport() {
         if (disposed || transportAttached) return
@@ -198,6 +223,19 @@ class GarminSessionController(
             transport.state.collect { onTransportState(it) }
         }
         scope.launch {
+            transport.devices.collect {
+                if (!disposed) {
+                    val wasMatched = _connectionState.value.watchAppMatched
+                    refreshConnectionState()
+                    if (!wasMatched && watchAppMatched()) pushState()
+                }
+            }
+        }
+        scope.launch { session.machineTeardownState.collect { refreshSemanticRevision() } }
+        scope.launch { session.coordinator.loadedRoutine.collect { refreshSemanticRevision() } }
+        scope.launch { session.coordinator.currentExerciseIndex.collect { refreshSemanticRevision() } }
+        scope.launch { session.coordinator.currentSetIndex.collect { refreshSemanticRevision() } }
+        scope.launch {
             session.coordinator.workoutState.collect { refreshSemanticRevision() }
         }
         scope.launch {
@@ -209,6 +247,7 @@ class GarminSessionController(
         scope.launch {
             session.coordinator.workoutSaveFailureOffer.collect { onOfferChanged(it != null) }
         }
+        if (preferences.enabled) attachTransport()
         refreshConnectionState()
     }
 
@@ -219,6 +258,8 @@ class GarminSessionController(
         if (disposed) return
         preferences.enabled = enabled
         if (!enabled) {
+            helloPeer = null
+            ownerGeneration++
             revokeAuthority()
             semanticRevision += 1
             transport.detach()
@@ -236,11 +277,13 @@ class GarminSessionController(
         if (disposed) return
         val generation = ownerGeneration
         transport.startDeviceSelection { result ->
+            refreshOwnerAuthority()
             if (disposed || generation != ownerGeneration) return@startDeviceSelection
             when (result) {
                 is GarminDeviceSelectionResult.Selected -> {
                     val previous = preferences.selectedDeviceRef
                     if (previous != result.device.deviceRef) {
+                        helloPeer = null
                         // A different watch: every grant/epoch/confirmation dies with the old one.
                         revokeAuthority()
                         preferences.selectedDeviceRef = result.device.deviceRef
@@ -249,12 +292,7 @@ class GarminSessionController(
                     pushState()
                 }
                 is GarminDeviceSelectionResult.Cancelled -> refreshConnectionState()
-                is GarminDeviceSelectionResult.Failed -> {
-                    _connectionState.value = _connectionState.value.copy(
-                        availability = GarminAvailability.ERROR,
-                        statusDetailCode = result.code,
-                    )
-                }
+                is GarminDeviceSelectionResult.Failed -> refreshConnectionState(errorCode = result.code)
             }
         }
     }
@@ -262,14 +300,20 @@ class GarminSessionController(
     /** Forget the selected watch: clears association and revokes all authority. */
     fun forgetDevice() {
         if (disposed) return
+        helloPeer = null
+        ownerGeneration++
         revokeAuthority()
         preferences.forgetAssociation()
+        transport.detach()
+        transportAttached = false
         refreshConnectionState()
     }
 
     /** Arm control for the current prepared workout only (fresh epoch). */
     fun arm() {
         if (disposed) return
+        refreshOwnerAuthority()
+        if (!phoneForeground || owner.profileId == null) return
         if (!preferences.enabled || preferences.watchAppUuid == null || preferences.selectedDeviceRef == null) {
             refreshConnectionState()
             return
@@ -286,6 +330,7 @@ class GarminSessionController(
         }
         rotateEpoch() // fresh epoch per arm
         armed = true
+        armedRoutineId = session.coordinator.loadedRoutine.value?.id
         semanticRevision += 1 // arm is an actionable authority change
         refreshConnectionState()
         pushState()
@@ -336,13 +381,12 @@ class GarminSessionController(
      * disclosure); foregrounding never drains or auto-replays anything.
      */
     fun setPhoneForeground(foreground: Boolean) {
-        if (disposed) return
+        if (disposed || phoneForeground == foreground) return
         phoneForeground = foreground
         if (!foreground) {
-            inFlight?.takeIf { !it.mutationStarted }?.job?.cancel()
-            inFlight = null
+            revokeAuthority()
         }
-        refreshArmState()
+        refreshConnectionState()
         if (armed) pushState()
     }
 
@@ -352,6 +396,7 @@ class GarminSessionController(
 
     private fun onTransportState(state: GarminTransportState) {
         if (disposed) return
+        if (state != GarminTransportState.Ready) helloPeer = null
         when (state) {
             is GarminTransportState.ShutDown, is GarminTransportState.Initializing,
             is GarminTransportState.ClientUnavailable, is GarminTransportState.Error,
@@ -370,6 +415,7 @@ class GarminSessionController(
 
     private fun onInbound(envelope: GarminInboundEnvelope) {
         if (disposed) return // post-disposal callbacks dropped (owner generation)
+        refreshOwnerAuthority()
         val msg = envelope.message
 
         // Native provenance first — device/app identity is SDK-delivered, never a
@@ -377,7 +423,7 @@ class GarminSessionController(
         val selectedRef = preferences.selectedDeviceRef
         val configuredApp = preferences.watchAppUuid
         if (selectedRef == null || envelope.deviceRef != selectedRef ||
-            configuredApp == null || envelope.appUuid != configuredApp
+            configuredApp.isNullOrBlank() || !configuredApp.equals(envelope.appUuid, ignoreCase = true)
         ) {
             // A wrong device is dropped silently (no leak). The correct device running an
             // unmatched app gets an addressed rejection so it can clear its gesture.
@@ -405,11 +451,17 @@ class GarminSessionController(
     }
 
     private fun handleHello(msg: Map<String, Any?>, envelope: GarminInboundEnvelope) {
-        val hello = GarminProtocol.parseHello(msg) ?: return // unparseable HELLO: redacted drop
-        if (!hello.supportedVersions.contains(GarminProtocol.PROTOCOL_VERSION)) {
-            refreshConnectionState(errorCode = "unsupported_version")
+        val peer = livePeer() ?: return
+        if (envelope.linkGeneration != peer.link) return
+        val hello = GarminProtocol.parseHello(msg)
+        if (hello == null || GarminProtocol.PROTOCOL_VERSION !in hello.supportedVersions) {
+            helloPeer = null
+            refreshConnectionState()
             return
         }
+        if (armed && (helloPeer != peer || watchInstance != hello.watchInstanceId)) revokeAuthority()
+        helloPeer = peer
+        watchInstance = hello.watchInstanceId
         // HELLO is handshake only, never Arm. It earns a fresh STATE; when armed the
         // STATE carries a fresh single-gesture grant.
         refreshConnectionState()
@@ -462,7 +514,7 @@ class GarminSessionController(
             reject(cmd, GarminProtocol.REASON_DISABLED)
             return
         }
-        if (!armed) {
+        if (!armed || !sameArmedWorkout() || !watchAppMatched() || envelope.linkGeneration != helloPeer?.link) {
             reject(cmd, GarminProtocol.REASON_NOT_READY)
             return
         }
@@ -615,6 +667,8 @@ class GarminSessionController(
     private var observedBeforeFlow: RoutineFlowState? = null
 
     private suspend fun execute(cmd: GarminProtocol.CommandMessage, record: DedupeRecord, deviceRef: String) {
+        refreshOwnerAuthority()
+        if (disposed || !phoneForeground || !armed || !sameArmedWorkout() || !watchAppMatched() || recoveryRequired() || cmd.controlEpoch != controlEpoch) return
         observedBeforeWorkout = session.coordinator.workoutState.value
         observedBeforeFlow = session.coordinator.routineFlowState.value
         try {
@@ -629,7 +683,7 @@ class GarminSessionController(
         } catch (failure: Exception) {
             conclude(cmd, record, deviceRef, GarminProtocol.STAGE_REJECTED, GarminProtocol.REASON_NOT_READY)
         } finally {
-            if (inFlight?.commandId == cmd.commandId) inFlight = null
+            if (controlEpoch == cmd.controlEpoch && inFlight?.commandId == cmd.commandId) inFlight = null
         }
     }
 
@@ -798,6 +852,8 @@ class GarminSessionController(
         stage: String,
         reason: String?,
     ) {
+        refreshOwnerAuthority()
+        if (disposed || !armed || !watchAppMatched() || cmd.controlEpoch != controlEpoch) return
         val result = buildResult(cmd, stage, reason)
         record.latestResult = result
         transport.send(deviceRef, result) { }
@@ -817,8 +873,7 @@ class GarminSessionController(
     }
 
     private fun rotateEpoch() {
-        epochSeq += 1
-        controlEpoch = "epoch-$epochSeq"
+        controlEpoch = kotlin.uuid.Uuid.random().toString()
         actionGrant = null
         confirmation = null
         dedupe.clear()
@@ -842,12 +897,15 @@ class GarminSessionController(
         val coordinator = session.coordinator
         val key = listOf(
             currentContextId(),
+            coordinator.loadedRoutine.value?.id,
+            session.machineTeardownState.value::class.simpleName,
+            armableTargetExists().toString(),
             coordinator.workoutState.value::class.simpleName ?: "?",
             coordinator.routineFlowState.value::class.simpleName ?: "?",
             coordinator.currentExerciseIndex.value.toString(),
             coordinator.currentSetIndex.value.toString(),
-            coordinator.workoutParameters.value.selectedExerciseId ?: "",
-        ).joinToString("|")
+            coordinator.workoutParameters.value,
+        )
         if (key != lastSemanticKey) {
             val hadKey = lastSemanticKey != null
             lastSemanticKey = key
@@ -869,7 +927,7 @@ class GarminSessionController(
                     startBlockReason = null
                 }
             }
-            refreshArmState()
+            refreshConnectionState()
             if (armed) pushState()
         }
     }
@@ -890,7 +948,7 @@ class GarminSessionController(
                 startBlockReason = null
             }
         }
-        refreshArmState()
+        refreshConnectionState()
     }
 
     private fun currentContextId(): String {
@@ -910,37 +968,46 @@ class GarminSessionController(
         return params.isJustLift || !params.selectedExerciseId.isNullOrBlank()
     }
 
-    private fun watchAppMatched(): Boolean {
-        val device = transport.devices.value.firstOrNull { it.deviceRef == preferences.selectedDeviceRef }
-        return preferences.watchAppUuid != null && device?.watchAppInstalled == true
+    private fun selectedDevice() = transport.devices.value.firstOrNull { it.deviceRef == preferences.selectedDeviceRef }
+
+    private fun livePeer(): Peer? {
+        if (!transportAttached || transport.state.value != GarminTransportState.Ready) return null
+        val app = preferences.watchAppUuid?.takeIf { it.isNotBlank() } ?: return null
+        val device = selectedDevice() ?: return null
+        // The watch can send HELLO before the asynchronous installation query completes.
+        return if (device.isConnected && device.watchAppInstalled != false) Peer(device.deviceRef, app, device.linkGeneration) else null
     }
+
+    private fun watchAppMatched() = helloPeer != null && helloPeer == livePeer() && selectedDevice()?.watchAppInstalled == true
+
+    private fun sameArmedWorkout() = armedRoutineId == session.coordinator.loadedRoutine.value?.id
+
+    private fun recoveryRequired() = owner.profileId == null || session.machineTeardownState.value is MachineTeardownState.RecoveryRequired
 
     // =====================================================================
     //  UI state projection (single source of truth for B3)
     // =====================================================================
 
     private fun refreshConnectionState(errorCode: String? = null) {
-        val enabled = preferences.enabled
-        val deviceRef = preferences.selectedDeviceRef
-        val device = transport.devices.value.firstOrNull { it.deviceRef == deviceRef }
         val matched = watchAppMatched()
-        val availability = when {
-            !enabled -> GarminAvailability.OFF
-            errorCode != null -> GarminAvailability.ERROR
-            // Release boundary (signoff correction 7): without a matched production
-            // watch-app UUID the card is unavailable — no Install/Arm.
-            preferences.watchAppUuid == null -> GarminAvailability.UNAVAILABLE
-            deviceRef == null -> GarminAvailability.SETUP
-            armed -> GarminAvailability.ARMED
-            device != null -> GarminAvailability.CONNECTED
-            else -> GarminAvailability.SETUP
+        if (helloPeer != livePeer()) helloPeer = null
+        if (armed && (!matched || recoveryRequired() || !sameArmedWorkout())) {
+            revokeAuthority()
+            semanticRevision++
         }
-        _connectionState.value = GarminConnectionUiState(
-            enabled = enabled,
-            availability = availability,
-            deviceName = device?.name,
+        _connectionState.value = projectGarminConnection(
+            enabled = preferences.enabled,
+            selectedDevice = selectedDevice(),
             watchAppMatched = matched,
-            statusDetailCode = errorCode,
+            transportState = transport.state.value,
+            preparedTarget = armableTargetExists(),
+            recoveryRequired = recoveryRequired(),
+            armed = armed,
+            errorCode = errorCode ?: when {
+                startBlockReason == GarminProtocol.REASON_SAVE_FAILED -> "save_failed"
+                session.coordinator.workoutState.value is WorkoutState.Error -> "workout_error"
+                else -> null
+            },
         )
         refreshArmState()
     }
@@ -951,6 +1018,7 @@ class GarminSessionController(
         val readiness = when {
             !preferences.enabled -> GarminReadiness.DISABLED
             !watchAppMatched() -> GarminReadiness.UNAVAILABLE
+            recoveryRequired() -> GarminReadiness.RECOVERY_REQUIRED
             preferences.selectedDeviceRef == null -> GarminReadiness.SETUP
             startBlockReason == GarminProtocol.REASON_SAVE_FAILED -> GarminReadiness.ERROR
             state is WorkoutState.Error -> GarminReadiness.ERROR
@@ -998,13 +1066,16 @@ class GarminSessionController(
     private fun armableTargetExists(): Boolean {
         val coordinator = session.coordinator
         val state = coordinator.workoutState.value
-        val hasTarget = coordinator.loadedRoutine.value != null || justLiftPrepared()
+        val preparedIdle = state is WorkoutState.Idle && if (coordinator.loadedRoutine.value != null) {
+            coordinator.routineFlowState.value is RoutineFlowState.SetReady
+        } else justLiftPrepared()
         val teardownReady = session.machineTeardownState.value is MachineTeardownState.Ready
         return teardownReady && phoneForeground &&
-            (hasTarget || state is WorkoutState.Active || state is WorkoutState.SetSummary || state is WorkoutState.Resting)
+            (preparedIdle || state is WorkoutState.Active || state is WorkoutState.SetSummary || state is WorkoutState.Resting)
     }
 
     private fun allowedActionsNow(): Set<String> {
+        if (!watchAppMatched() || recoveryRequired()) return emptySet()
         val coordinator = session.coordinator
         val state = coordinator.workoutState.value
         val routine = coordinator.loadedRoutine.value
@@ -1051,6 +1122,7 @@ class GarminSessionController(
      * bound to epoch + context + semantic revision (10 s, display-only label).
      */
     private fun pushState(targetDevice: String? = null) {
+        if (!watchAppMatched()) return
         val deviceRef = targetDevice ?: preferences.selectedDeviceRef ?: return
         val epoch = controlEpoch
         val contextId = currentContextId()

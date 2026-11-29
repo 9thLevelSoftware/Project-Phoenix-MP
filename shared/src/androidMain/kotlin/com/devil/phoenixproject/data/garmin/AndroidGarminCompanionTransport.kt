@@ -1,5 +1,7 @@
 package com.devil.phoenixproject.data.garmin
 
+import com.devil.phoenixproject.presentation.garmin.GarminProtocol
+
 import android.content.Context
 import android.os.SystemClock
 import co.touchlab.kermit.Logger
@@ -335,6 +337,7 @@ internal class AndroidGarminCompanionTransport(
     private val appEventsRegistered = LinkedHashMap<String, String>()
 
     private val deviceFacts = LinkedHashMap<String, GarminDeviceSnapshot>()
+    private var linkSequence = 0L
 
     // ---- lifecycle ----
 
@@ -470,7 +473,7 @@ internal class AndroidGarminCompanionTransport(
         // App-install facts arrive asynchronously and update the cached snapshots.
         val appUuid = watchAppUuid()
         if (appUuid != null) {
-            merged.forEach { device -> queryAppInstalled(device.deviceRef, appUuid) }
+            merged.forEach { device -> queryAppInstalled(device.deviceRef, appUuid, generation) }
         }
 
         val result: GarminDeviceSelectionResult = when {
@@ -529,6 +532,7 @@ internal class AndroidGarminCompanionTransport(
                     deviceRef = inbound.deviceRef,
                     appUuid = inbound.appUuid,
                     receivedAtMonotonicMs = receivedAt,
+                    linkGeneration = deviceFactsSnapshot(inbound.deviceRef)?.linkGeneration ?: continue,
                 ),
             )
         }
@@ -581,6 +585,7 @@ internal class AndroidGarminCompanionTransport(
                 deviceFacts[deviceRef] = previous.copy(
                     name = name.ifEmpty { previous.name },
                     isConnected = connected,
+                    linkGeneration = if (connected != previous.isConnected) ++linkSequence else previous.linkGeneration,
                 )
                 _devices.value = deviceFacts.values.toList()
             }
@@ -591,10 +596,11 @@ internal class AndroidGarminCompanionTransport(
         override fun onMessageReceived(inbound: GarminCiqNativeInbound) = onNativeInbound(inbound, generation)
     }
 
-    private fun queryAppInstalled(deviceRef: String, appUuid: String) {
+    private fun queryAppInstalled(deviceRef: String, appUuid: String, generation: Long) {
         try {
             sdk.queryAppInfo(deviceRef, appUuid, object : GarminCiqSdkAppInfoListener {
                 override fun onAppInfo(status: String) = post {
+                    if (generation != ownerGeneration || appUuid != watchAppUuid()) return@post
                     updateWatchAppInstalled(deviceRef, when (status) {
                         "installed" -> true
                         "not_installed" -> false
@@ -603,6 +609,7 @@ internal class AndroidGarminCompanionTransport(
                 }
 
                 override fun onAppNotInstalled() = post {
+                    if (generation != ownerGeneration || appUuid != watchAppUuid()) return@post
                     updateWatchAppInstalled(deviceRef, false)
                 }
             })
@@ -663,6 +670,9 @@ internal class AndroidGarminCompanionTransport(
             runCatching { sdk.unregisterDeviceEvents(deviceRef) }
         }
         deviceEventsRegistered.clear()
+        // A detached/restarted SDK has a new link lifetime even for cached device refs.
+        deviceFacts.entries.forEach { entry -> entry.setValue(entry.value.copy(linkGeneration = ++linkSequence)) }
+        _devices.value = deviceFacts.values.toList()
     }
 
     /** Replace the cached authorized device set; clear native references for dropped refs. */
@@ -684,6 +694,7 @@ internal class AndroidGarminCompanionTransport(
                 name = device.name,
                 isConnected = device.deviceRef in connectedRefs,
                 watchAppInstalled = deviceFacts[device.deviceRef]?.watchAppInstalled,
+                linkGeneration = deviceFacts[device.deviceRef]?.takeIf { it.isConnected == (device.deviceRef in connectedRefs) }?.linkGeneration ?: ++linkSequence,
             )
         }
         deviceFacts.clear()
@@ -714,28 +725,7 @@ internal class AndroidGarminCompanionTransport(
     companion object {
         const val DEFAULT_TETHERED_ADB_PORT = 7381
 
-        /**
-         * Decode one raw SDK message object into a bounded dictionary, or null when the
-         * object is not a dictionary. Only primitive/short-string values survive; keys must
-         * be strings. This runs AFTER receive-status and provenance checks.
-         */
-        internal fun decodeBoundedDictionary(raw: Any?): Map<String, Any?>? {
-            val map = raw as? Map<*, *> ?: return null
-            val bounded = LinkedHashMap<String, Any?>()
-            for ((key, value) in map) {
-                if (bounded.size >= MAX_MESSAGE_ENTRIES) break
-                val stringKey = key as? String ?: continue
-                bounded[stringKey] = when (value) {
-                    null, is Boolean, is Byte, is Short, is Int, is Long, is Float, is Double -> value
-                    is String -> value.take(MAX_MESSAGE_STRING_CHARS)
-                    else -> continue
-                }
-            }
-            return bounded
-        }
-
-        private const val MAX_MESSAGE_ENTRIES = 64
-        private const val MAX_MESSAGE_STRING_CHARS = 4096
+        internal fun decodeBoundedDictionary(raw: Any?) = GarminProtocol.decodeNativeDictionary(raw)
     }
 }
 

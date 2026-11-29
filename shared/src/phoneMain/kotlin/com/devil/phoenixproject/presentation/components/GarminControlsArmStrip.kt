@@ -1,10 +1,6 @@
 package com.devil.phoenixproject.presentation.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -97,33 +93,26 @@ fun GarminControlsArmStrip(
         ?: return
     val connection by garminController.connectionState.collectAsState()
     val arm by garminController.armState.collectAsState()
-    var showCancelSheet by remember { mutableStateOf(false) }
+    val stripState = garminStripState(connection, arm) ?: return
+    var showCancelSheet by remember(stripState, arm.cancelConfirmationLabel) { mutableStateOf(false) }
 
-    val stripState = garminStripState(connection, arm)
-
-    AnimatedVisibility(
-        visible = stripState != null,
-        enter = fadeIn() + expandVertically(),
-        exit = fadeOut() + shrinkVertically(),
-    ) {
-        GarminControlsArmStripContent(
-            modifier = modifier,
-            stripState = stripState ?: GarminStripState.NOT_ARMED,
-            connection = connection,
-            arm = arm,
-            onArm = garminController::arm,
-            onDisarm = garminController::disarm,
-            onRequestCancelConfirmation = {
-                if (arm.cancelConfirmationLabel != null && onConfirmSkipExercise != null) {
-                    showCancelSheet = true
-                }
-            },
-            onCancelAvailable = arm.cancelConfirmationLabel != null && onConfirmSkipExercise != null,
-        )
-    }
+    GarminControlsArmStripContent(
+        modifier = modifier,
+        stripState = stripState,
+        connection = connection,
+        arm = arm,
+        onArm = garminController::arm,
+        onDisarm = garminController::disarm,
+        onRequestCancelConfirmation = {
+            if (arm.cancelConfirmationLabel != null && onConfirmSkipExercise != null) {
+                showCancelSheet = true
+            }
+        },
+        onCancelAvailable = arm.cancelConfirmationLabel != null && onConfirmSkipExercise != null,
+    )
 
     val cancelLabel = arm.cancelConfirmationLabel
-    if (showCancelSheet && cancelLabel != null) {
+    if (stripState == GarminStripState.ARMED && showCancelSheet && cancelLabel != null) {
         GarminCancelExerciseConfirmation(
             exerciseLabel = cancelLabel,
             onConfirm = {
