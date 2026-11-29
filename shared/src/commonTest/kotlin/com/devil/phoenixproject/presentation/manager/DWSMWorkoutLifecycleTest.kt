@@ -1,6 +1,7 @@
 package com.devil.phoenixproject.presentation.manager
 
 import app.cash.turbine.test
+import com.devil.phoenixproject.data.repository.ActiveCycleAction
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeDocument
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeLoadResult
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeResumeResult
@@ -8880,7 +8881,7 @@ class DWSMWorkoutLifecycleTest {
     }
 
     @Test
-    fun `final normal transition advances its captured cycle after coordinator replacement`() = runTest {
+    fun `final normal transition submits its captured cycle not the replacement`() = runTest {
         val harness = DWSMTestHarness(this)
         val releaseClear = CompletableDeferred<Unit>()
         try {
@@ -8925,8 +8926,10 @@ class DWSMWorkoutLifecycleTest {
             releaseClear.complete(Unit)
             advanceUntilIdle()
 
-            assertEquals(setOf(1), harness.fakeTrainingCycleRepo.getCycleProgress(cycleA.id)?.completedDays)
-            assertTrue(harness.fakeTrainingCycleRepo.getCycleProgress(cycleB.id)?.completedDays.orEmpty().isEmpty())
+            assertEquals<List<Triple<String, String, ActiveCycleAction>>>(listOf(Triple("default", cycleA.id, ActiveCycleAction.Complete(1))), harness.fakeTrainingCycleRepo.activeActionAttempts)
+            assertEquals(emptySet(), harness.fakeTrainingCycleRepo.getCycleProgress(cycleA.id)?.completedDays)
+            assertEquals(emptySet(), harness.fakeTrainingCycleRepo.getCycleProgress(cycleB.id)?.completedDays)
+            assertNull(harness.coordinator.cycleDayCompletionEvent.value)
             assertEquals(cycleB.id, harness.coordinator.activeCycleId)
             assertEquals(1, harness.coordinator.activeCycleDayNumber)
         } finally {

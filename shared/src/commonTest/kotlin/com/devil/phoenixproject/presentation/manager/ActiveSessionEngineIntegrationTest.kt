@@ -1,6 +1,7 @@
 package com.devil.phoenixproject.presentation.manager
 
 import com.devil.phoenixproject.data.preferences.SingleExerciseDefaults
+import com.devil.phoenixproject.data.repository.ActiveCycleAction
 import com.devil.phoenixproject.data.repository.ActiveProfileContext
 import com.devil.phoenixproject.data.repository.BleRepository
 import com.devil.phoenixproject.data.repository.HandleState
@@ -311,7 +312,6 @@ class ActiveSessionEngineIntegrationTest {
         val harness = DWSMTestHarness(this)
         try {
             val cycle = seedFiveThreeOneCycle(harness)
-            harness.fakeTrainingCycleRepo.initializeProgress(cycle.id)
             harness.fakeBleRepo.simulateConnect("Vee_Test")
 
             completeCycleWorkoutDay(
@@ -339,7 +339,6 @@ class ActiveSessionEngineIntegrationTest {
         val harness = DWSMTestHarness(this)
         try {
             val cycle = seedFiveThreeOneCycle(harness, templateId = null)
-            harness.fakeTrainingCycleRepo.initializeProgress(cycle.id)
             harness.fakeBleRepo.simulateConnect("Vee_Test")
 
             completeCycleWorkoutDay(
@@ -377,7 +376,6 @@ class ActiveSessionEngineIntegrationTest {
                 shoulderPressId = FiveThreeOneRoutineDetector.LEGACY_SHOULDER_PRESS_ID,
                 deadliftId = FiveThreeOneRoutineDetector.LEGACY_DEADLIFT_ID,
             )
-            harness.fakeTrainingCycleRepo.initializeProgress(cycle.id)
             harness.fakeBleRepo.simulateConnect("Vee_Test")
 
             completeCycleWorkoutDay(
@@ -404,7 +402,6 @@ class ActiveSessionEngineIntegrationTest {
         val harness = DWSMTestHarness(this)
         try {
             val cycle = seedFiveThreeOneCycle(harness)
-            harness.fakeTrainingCycleRepo.initializeProgress(cycle.id)
             harness.fakeBleRepo.simulateConnect("Vee_Test")
 
             assertTrue(harness.dwsm.loadRoutineFromCycleAsync("routine-deadlift", cycle.id, dayNumber = 4))
@@ -418,6 +415,7 @@ class ActiveSessionEngineIntegrationTest {
             advanceUntilIdle()
 
             assertNull(harness.coordinator.cycleDayCompletionEvent.value)
+            assertTrue(harness.fakeTrainingCycleRepo.activeActionAttempts.isEmpty())
             assertEquals(1, harness.fakeTrainingCycleRepo.getCycleById(cycle.id)?.weekNumber)
             assertEquals(cycle.id, harness.coordinator.activeCycleId)
             assertEquals(4, harness.coordinator.activeCycleDayNumber)
@@ -431,7 +429,6 @@ class ActiveSessionEngineIntegrationTest {
         val harness = DWSMTestHarness(this)
         try {
             val cycle = seedFiveThreeOneCycle(harness)
-            harness.fakeTrainingCycleRepo.initializeProgress(cycle.id)
             harness.fakeBleRepo.simulateConnect("Vee_Test")
 
             completeCycleWorkoutDay(
@@ -450,6 +447,8 @@ class ActiveSessionEngineIntegrationTest {
             assertFalse(completionEvent.tmBumped)
             assertEquals(2, harness.fakeTrainingCycleRepo.getCycleById(cycle.id)?.weekNumber)
 
+            // Return to day four in the next rotation, not a duplicate finish of this day.
+            repeat(cycle.days.size) { harness.fakeTrainingCycleRepo.advanceToNextDay(cycle.id) }
             completeCycleWorkoutDay(
                 harness = harness,
                 routineId = "routine-deadlift",
@@ -476,7 +475,6 @@ class ActiveSessionEngineIntegrationTest {
         var nullUseCaseEngine: ActiveSessionEngine? = null
         try {
             val cycle = seedFiveThreeOneCycle(harness)
-            harness.fakeTrainingCycleRepo.initializeProgress(cycle.id)
             harness.fakeBleRepo.simulateConnect("Vee_Test")
 
             nullUseCaseEngine = ActiveSessionEngine(
@@ -538,7 +536,6 @@ class ActiveSessionEngineIntegrationTest {
         val harness = DWSMTestHarness(this)
         try {
             val cycle = seedFiveThreeOneCycle(harness, weekNumber = 4)
-            harness.fakeTrainingCycleRepo.initializeProgress(cycle.id)
             harness.fakeBleRepo.simulateConnect("Vee_Test")
 
             completeCycleWorkoutDay(
@@ -569,7 +566,7 @@ class ActiveSessionEngineIntegrationTest {
         }
     }
 
-    private fun seedFiveThreeOneCycle(
+    private suspend fun seedFiveThreeOneCycle(
         harness: DWSMTestHarness,
         weekNumber: Int = 1,
         templateId: String? = "template_531",
@@ -658,6 +655,8 @@ class ActiveSessionEngineIntegrationTest {
             ),
         )
         harness.fakeTrainingCycleRepo.addCycle(cycle)
+        harness.fakeTrainingCycleRepo.setActiveCycle(cycle.id, cycle.profileId)
+        harness.fakeTrainingCycleRepo.jumpToDay(cycle.id, 4)
         return cycle
     }
 
@@ -668,6 +667,7 @@ class ActiveSessionEngineIntegrationTest {
         dayNumber: Int,
         engine: ActiveSessionEngine,
     ) {
+        val before = harness.fakeTrainingCycleRepo.activeActionAttempts.size
         assertTrue(harness.dwsm.loadRoutineFromCycleAsync(routineId, cycleId, dayNumber))
         harness.testScope.advanceUntilIdle()
 
@@ -696,6 +696,10 @@ class ActiveSessionEngineIntegrationTest {
             engine.flowDelegate?.proceedFromSummary(completion)
             harness.testScope.advanceUntilIdle()
         }
+        assertEquals(
+            listOf(Triple("default", cycleId, ActiveCycleAction.Complete(dayNumber))),
+            harness.fakeTrainingCycleRepo.activeActionAttempts.drop(before),
+        )
     }
 
     private suspend fun completeLoadedCycleSet(

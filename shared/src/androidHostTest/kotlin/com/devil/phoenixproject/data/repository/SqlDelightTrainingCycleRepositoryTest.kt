@@ -79,6 +79,86 @@ class SqlDelightTrainingCycleRepositoryTest {
     }
 
     @Test
+    fun `reselecting an active cycle repairs missing progress and marks a new generation`() = runTest {
+        val cycleId = "cycle-repair"
+        repository.saveCycle(TrainingCycle.create(id = cycleId, name = "Repair"))
+        repository.setActiveCycle(cycleId, "default")
+        val queries = database.phoenixDatabaseQueries
+        queries.deleteCycleProgress(cycleId)
+        val before = assertNotNull(repository.getCycleSyncState(cycleId)).dirtyGeneration
+
+        repository.setActiveCycle(cycleId, "default")
+
+        assertEquals(1, SqlDelightTrainingCycleRepository(database).getCycleProgress(cycleId)?.currentDayNumber)
+        val after = assertNotNull(repository.getCycleSyncState(cycleId)).dirtyGeneration
+        assertTrue(after > before)
+    }
+
+    @Test
+    fun `legacy completion repairs missing progress and jump retains its history`() = runTest {
+        val id = seedGuardedCycle()
+        database.phoenixDatabaseQueries.deleteCycleProgress(id)
+        val before = assertNotNull(repository.getCycleSyncState(id))
+        assertNull(repository.applyActiveCycleAction("default", id, ActiveCycleAction.Jump(1, 2)))
+        assertNull(repository.getCycleProgress(id))
+        assertEquals(before, repository.getCycleSyncState(id))
+
+        val completed = assertNotNull(repository.applyActiveCycleAction("default", id, ActiveCycleAction.Complete(1)))
+        assertEquals(1, completed.currentDayNumber)
+        assertEquals(setOf(1), completed.completedDays)
+        assertNotNull(completed.lastCompletedDate)
+        val fresh = SqlDelightTrainingCycleRepository(database)
+        assertEquals(completed, fresh.getCycleProgress(id))
+        val afterComplete = assertNotNull(fresh.getCycleSyncState(id))
+        assertTrue(afterComplete.dirtyGeneration > before.dirtyGeneration)
+        assertNull(fresh.applyActiveCycleAction("default", id, ActiveCycleAction.Complete(1)))
+        assertEquals(afterComplete, fresh.getCycleSyncState(id))
+        val expected = completed.copy(currentDayNumber = 2)
+        assertEquals(expected, fresh.applyActiveCycleAction("default", id, ActiveCycleAction.Jump(1, 2)))
+        assertEquals(expected, SqlDelightTrainingCycleRepository(database).getCycleProgress(id))
+        assertTrue(assertNotNull(fresh.getCycleSyncState(id)).dirtyGeneration > afterComplete.dirtyGeneration)
+    }
+
+    @Test
+    fun `stale day target profile and cycle actions leave progress and generation untouched`() = runTest {
+        val id = seedGuardedCycle()
+        suspend fun rejects(action: ActiveCycleAction) {
+            val progress = assertNotNull(repository.getCycleProgress(id))
+            val state = assertNotNull(repository.getCycleSyncState(id))
+            assertNull(repository.applyActiveCycleAction("default", id, action), action.toString())
+            assertEquals(progress, repository.getCycleProgress(id))
+            assertEquals(state, repository.getCycleSyncState(id))
+        }
+        rejects(ActiveCycleAction.SkipRest(1)) // day one is a workout
+        rejects(ActiveCycleAction.Jump(1, 3)) // no such target
+        assertNotNull(repository.applyActiveCycleAction("default", id, ActiveCycleAction.Jump(1, 2)))
+        rejects(ActiveCycleAction.Complete(1)) // captured before the jump
+        rejects(ActiveCycleAction.Complete(2)) // current but a rest day
+        rejects(ActiveCycleAction.Jump(1, 1))
+        rejects(ActiveCycleAction.SkipRest(1))
+        assertEquals(1, repository.applyActiveCycleAction("default", id, ActiveCycleAction.SkipRest(2))?.currentDayNumber)
+
+        val queries = database.phoenixDatabaseQueries
+        queries.insertProfile("other", "Other", 0L, 2L, 0L)
+        queries.setActiveProfile("other")
+        rejects(ActiveCycleAction.Complete(1)) // captured profile still owns this cycle, but is no longer current
+        queries.setActiveProfile("default")
+        repository.clearActiveCycle("default")
+        rejects(ActiveCycleAction.Refresh)
+        rejects(ActiveCycleAction.Complete(1))
+    }
+
+    private suspend fun seedGuardedCycle(): String {
+        database.phoenixDatabaseQueries.insertProfile("default", "Default", 0L, 1L, 1L)
+        val id = "guarded-cycle"
+        repository.saveCycle(TrainingCycle.create(id = id, name = "Guarded", days = listOf(
+            CycleDay.create(cycleId = id, dayNumber = 1), CycleDay.restDay(cycleId = id, dayNumber = 2),
+        )))
+        repository.setActiveCycle(id, "default")
+        return id
+    }
+
+    @Test
     fun `reselecting active cycle preserves progress and generation`() = runTest {
         val cycleId = "cycle-active-no-op"
         repository.saveCycle(
