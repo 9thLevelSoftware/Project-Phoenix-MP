@@ -24,8 +24,23 @@ for ((i=0; i<60; i++)); do
     sleep 0.5
 done
 (( i < 60 )) || { printf 'Simulator port not ready\n' >&2; exit 1; }
+# Report each status before cleanup prints the trace. Any failure still rejects the arm.
+set +e
 timeout -k 3s 60s "$CONNECT_IQ_HOME/bin/monkeydo" "$prg" fenix7 -t 2>&1 | tee "$output"
-grep -Fq "GTK gtk_window_set_title b'CIQ Simulator" "$trace"
-grep -Fq SETUP_CONNECTIQ_SIMULATOR_SMOKE_EXECUTED "$output"
-grep -Eq '^Executing test simulatorSmoke([.( ]|$)' "$output"
-grep -Eq '^PASSED \(passed=1, failed=0, errors=0\)[[:space:]]*$' "$output"
+pipeline=("${PIPESTATUS[@]}")
+set -e
+printf 'arm=%s monkeydo_with_timeout=%s tee=%s\n' "$arm" "${pipeline[@]}"
+rc=${pipeline[1]}
+if (( rc == 0 )); then rc=${pipeline[0]}; fi
+check() {
+    local name=$1 status=0
+    shift
+    grep "$@" || status=$?
+    printf 'arm=%s check=%s status=%s\n' "$arm" "$name" "$status"
+    if (( rc == 0 )); then rc=$status; fi
+}
+check main_title -Fq "GTK gtk_window_set_title b'CIQ Simulator" "$trace"
+check marker -Fq SETUP_CONNECTIQ_SIMULATOR_SMOKE_EXECUTED "$output"
+check execution -Eq '^Executing test simulatorSmoke([.( ]|$)' "$output"
+check summary -Eq '^PASSED \(passed=1, failed=0, errors=0\)[[:space:]]*$' "$output"
+exit "$rc"
