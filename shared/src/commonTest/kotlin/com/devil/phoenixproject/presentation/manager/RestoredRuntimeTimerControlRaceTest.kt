@@ -33,6 +33,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
@@ -315,7 +316,7 @@ class RestoredRuntimeTimerControlRaceTest {
     }
 
     @Test
-    fun `queued same-owner extension across a document revision is refused`() = runTest {
+    fun `queued same-rest extensions both apply across control revisions`() = runTest {
         val harness = DWSMTestHarness(this)
         try {
             val installed = installAndResumeActiveTimer(harness, "queued-same-owner-extends")
@@ -335,25 +336,17 @@ class RestoredRuntimeTimerControlRaceTest {
             harness.dwsm.extendRestTime(15)
             runCurrent()
 
-            // The captured timer-owner guard refuses the queued second command once the first
-            // command's commit produced a new document revision. This pins the original
-            // ownership acceptance predicate: a queued command must not apply across revisions,
-            // so the diagnostics-only outcome contract cannot silently change acceptance.
             assertEquals(2, completions.size)
             assertEquals(RestControlOutcome.Applied, completions[0].outcome)
-            assertEquals(
-                RestControlOutcome.Rejected(RestControlRejection.StaleOwner),
-                completions[1].outcome,
-            )
-            assertEquals("owner_identity", completions[1].rejectedAtPhase)
+            assertEquals(RestControlOutcome.Applied, completions[1].outcome)
             assertEquals(1, completions.map { it.ownerGeneration }.distinct().size)
-            assertEquals(listOf(RestControlFeedback.STALE_OWNER), feedback)
+            assertTrue(feedback.isEmpty())
             assertEquals(
-                installed.document.originalRestDurationSeconds + 15,
+                installed.document.originalRestDurationSeconds + 30,
                 assertNotNull(harness.activeSessionEngine.activeRuntimeDocumentForTest()).originalRestDurationSeconds,
             )
             assertEquals(
-                installed.document.originalRestDurationSeconds + 15,
+                installed.document.originalRestDurationSeconds + 30,
                 assertNotNull(
                     harness.fakeActiveWorkoutRuntimeRepository.committedDocument(
                         installed.document.profileId,
@@ -361,11 +354,123 @@ class RestoredRuntimeTimerControlRaceTest {
                     ),
                 ).originalRestDurationSeconds,
             )
-            assertEquals(replacementsBefore + 1, harness.fakeActiveWorkoutRuntimeRepository.replacements.size)
+            assertEquals(replacementsBefore + 2, harness.fakeActiveWorkoutRuntimeRepository.replacements.size)
             assertEquals(ownerBefore, harness.activeSessionEngine.currentRestoredRestTimerOwnerForTest())
             assertTrue(assertNotNull(harness.activeSessionEngine.currentRestoredRestTimerJobForTest()).isActive)
         } finally {
             harness.cleanup()
+        }
+    }
+
+    @Test
+    fun `timer job cancelled after durable pause cannot be published or resumed by queued control`() = runTest {
+        val harness = DWSMTestHarness(this)
+        try {
+            val installed = installAndResumeActiveTimer(harness, "cancel-timer-during-pause")
+            val before = captureTimerSnapshot(harness)
+            val job = assertNotNull(before.job)
+            val completions = mutableListOf<RestControlCompletion>()
+            backgroundScope.launch { harness.coordinator._restControlOutcomes.collect { completions += it } }
+            runCurrent()
+            val replacementsBefore = harness.fakeActiveWorkoutRuntimeRepository.replacements.size
+            harness.fakeActiveWorkoutRuntimeRepository.afterReplaceCommit = { job.cancel() }
+
+            harness.dwsm.toggleRestPause()
+            harness.dwsm.toggleRestPause()
+            runCurrent()
+
+            assertEquals(
+                listOf(
+                    RestControlOutcome.Rejected(RestControlRejection.PostWriteDrift),
+                    RestControlOutcome.Rejected(RestControlRejection.StaleOwner),
+                ),
+                completions.map { it.outcome },
+            )
+            assertEquals(replacementsBefore + 1, harness.fakeActiveWorkoutRuntimeRepository.replacements.size)
+            val committed = assertNotNull(harness.fakeActiveWorkoutRuntimeRepository.committedDocument(
+                installed.document.profileId, installed.document.routineSessionId,
+            ))
+            assertTrue(committed.isRestPaused)
+            assertFalse(harness.coordinator.isRestPaused.value)
+            assertNull(harness.activeSessionEngine.currentRestoredRuntimeOwnerForTest())
+            assertNull(harness.activeSessionEngine.currentRestoredRestTimerOwnerForTest())
+            assertNull(harness.activeSessionEngine.currentRestoredRestTimerJobForTest())
+        } finally {
+            harness.fakeActiveWorkoutRuntimeRepository.afterReplaceCommit = null
+            harness.cleanup()
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun `expiry waits for durable control publication`() = runTest {
+        val harness = DWSMTestHarness(this)
+        val zero = CompletableDeferred<Unit>()
+        val releaseExpiry = CompletableDeferred<Unit>()
+        val committed = CompletableDeferred<Unit>()
+        val releaseCommit = CompletableDeferred<Unit>()
+        try {
+            val installed = installAndResumeActiveTimer(harness, "expiry-during-control")
+            val originalJob = assertNotNull(harness.activeSessionEngine.currentRestoredRestTimerJobForTest())
+            val completions = mutableListOf<RestControlCompletion>()
+            backgroundScope.launch { harness.coordinator._restControlOutcomes.collect { completions += it } }
+            harness.activeSessionEngine.afterRestoredRestTimerZeroPublishForTest = {
+                zero.complete(Unit)
+                releaseExpiry.await()
+            }
+            advanceTimeBy(30_001L)
+            runCurrent()
+            assertTrue(zero.isCompleted)
+            harness.fakeActiveWorkoutRuntimeRepository.afterReplaceCommit = {
+                committed.complete(Unit)
+                releaseCommit.await()
+            }
+            harness.dwsm.extendRestTime(15)
+            runCurrent()
+            assertTrue(committed.isCompleted)
+            releaseExpiry.complete(Unit)
+            runCurrent()
+            assertTrue(originalJob.isActive, "expiry must not detach during durable publication")
+            releaseCommit.complete(Unit)
+            runCurrent()
+            assertEquals(RestControlOutcome.Applied, completions.single().outcome)
+            val document = assertNotNull(harness.activeSessionEngine.activeRuntimeDocumentForTest())
+            assertEquals(75, document.originalRestDurationSeconds)
+            assertEquals(document, harness.fakeActiveWorkoutRuntimeRepository.committedDocument(installed.document.profileId, installed.document.routineSessionId))
+            assertTrue(assertNotNull(harness.activeSessionEngine.currentRestoredRestTimerJobForTest()).isActive)
+            assertEquals(15, harness.coordinator._restSecondsRemaining.value)
+        } finally {
+            releaseExpiry.complete(Unit)
+            releaseCommit.complete(Unit)
+            harness.activeSessionEngine.afterRestoredRestTimerZeroPublishForTest = null
+            harness.fakeActiveWorkoutRuntimeRepository.afterReplaceCommit = null
+            harness.cleanup()
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun `queued mixed controls use latest same lineage state`() = runTest {
+        val harness = DWSMTestHarness(this)
+        try {
+            val installed = installAndResumeActiveTimer(harness, "queued-mixed")
+            val completions = mutableListOf<RestControlCompletion>()
+            backgroundScope.launch { harness.coordinator._restControlOutcomes.collect { completions += it } }
+            runCurrent()
+            harness.dwsm.toggleRestPause()
+            harness.dwsm.extendRestTime(15)
+            harness.dwsm.toggleRestPause()
+            runCurrent()
+            assertEquals(List(3) { RestControlOutcome.Applied }, completions.map { it.outcome })
+            val document = assertNotNull(harness.activeSessionEngine.activeRuntimeDocumentForTest())
+            assertEquals(75, document.originalRestDurationSeconds)
+            assertFalse(document.isRestPaused)
+            assertEquals(document, harness.fakeActiveWorkoutRuntimeRepository.committedDocument(installed.document.profileId, installed.document.routineSessionId))
+            assertEquals(45, harness.coordinator._restSecondsRemaining.value)
+            assertTrue(assertNotNull(harness.activeSessionEngine.currentRestoredRestTimerJobForTest()).isActive)
+        } finally {
+            harness.cleanup()
+            runCurrent()
         }
     }
 

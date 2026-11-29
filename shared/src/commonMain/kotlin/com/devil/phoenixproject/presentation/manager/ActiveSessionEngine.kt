@@ -329,6 +329,8 @@ private data class RestoredRestTimerOwner(
     val documentVersion: Long,
     val transitionId: String,
     val sourceExecutionId: String,
+    // Shared only by control revisions and expiry of this exact restored timer.
+    val controlLineage: Any = Any(),
     val monotonicDeadlineElapsedRealtimeMs: Long?,
     val job: Job?,
 )
@@ -2307,6 +2309,7 @@ class ActiveSessionEngine(
                 current.copy(
                     document = committedDocument,
                     documentVersion = committedDocumentVersion,
+                    controlLineage = Any(),
                 )
             }
             if (restoredRestTimerOwnerRef.compareAndSet(current, replacement)) {
@@ -2359,7 +2362,8 @@ class ActiveSessionEngine(
         timerJob: Job,
     ) {
         try {
-            while (currentCoroutineContext().isActive) {
+            while (true) {
+                // delay observes cancellation even if it arrived between ticks, so cleanup runs.
                 delay(100L)
                 val owner = restoredRestTimerOwnerRef.value?.takeIf { current ->
                     current.guardOwner == guardOwner &&
@@ -2372,28 +2376,28 @@ class ActiveSessionEngine(
                 beforeRestoredRestTimerTickPublishForTest?.invoke(owner.guardOwner, remainingSeconds)
                 if (!publishRestoredRestTimerTick(owner, remainingSeconds)) {
                     afterRestoredRestTimerProfileAuthorityFailureForTest?.invoke()
-                    val retainForTransientProfile = restTransitionMutex.withLock {
-                        restoredRestTimerOwnerRef.value === owner &&
-                            restoredTimerPresentationCanBeRetainedAfterAuthorityFailure(owner)
-                    }
-                    if (retainForTransientProfile) continue
-                    if (restoredRestTimerOwnerRef.compareAndSet(owner, null)) {
-                        revokeRestoredActionAuthorityLocked(owner.guardOwner)
-                        return
+                    restTransitionMutex.withLock {
+                        if (restoredRestTimerOwnerRef.value === owner &&
+                            !restoredTimerPresentationCanBeRetainedAfterAuthorityFailure(owner) &&
+                            restoredRestTimerOwnerRef.compareAndSet(owner, null)
+                        ) {
+                            revokeRestoredActionAuthorityLocked(owner.guardOwner)
+                            return
+                        }
                     }
                     continue
                 }
                 if (remainingSeconds <= 0) {
                     afterRestoredRestTimerZeroPublishForTest?.invoke(owner.guardOwner)
-                    val expiredOwner = owner.copy(
-                        monotonicDeadlineElapsedRealtimeMs = null,
-                        job = null,
-                    )
-                    if (restoredRestTimerOwnerRef.compareAndSet(
+                    // Serialize expiry with durable control commits and their guarded publication.
+                    // The exact-owner CAS still prevents an old tick detaching a migrated timer.
+                    val expired = restTransitionMutex.withLock {
+                        !timerJob.isCancelled && restoredRestTimerOwnerRef.compareAndSet(
                             owner,
-                            expiredOwner,
+                            owner.copy(monotonicDeadlineElapsedRealtimeMs = null, job = null),
                         )
-                    ) {
+                    }
+                    if (expired) {
                         return
                     }
                     val migratedOwner = restoredRestTimerOwnerRef.value
@@ -2409,7 +2413,10 @@ class ActiveSessionEngine(
                 }
             }
         } catch (error: CancellationException) {
-            clearRestoredRestTimerIfOwned(guardOwner, timerJob)
+            // Do not remove an owner between a control's final validation and publication CAS.
+            withContext(NonCancellable) {
+                restTransitionMutex.withLock { clearRestoredRestTimerIfOwned(guardOwner, timerJob) }
+            }
             throw error
         }
     }
@@ -13941,7 +13948,7 @@ class ActiveSessionEngine(
                     action = RestControlActions.EXTEND_REST,
                     receiptId = receiptId,
                     ownerGeneration = ownerGeneration,
-                    capturedTimerOwner = restoredTimerOwner,
+                    capturedLineage = restoredTimerOwner.controlLineage,
                     mutation = RestoredRestTimerMutation.Extend(seconds),
                 )
             } else {
@@ -14030,7 +14037,7 @@ class ActiveSessionEngine(
                     action = RestControlActions.TOGGLE_REST_PAUSE,
                     receiptId = receiptId,
                     ownerGeneration = ownerGeneration,
-                    capturedTimerOwner = restoredTimerOwner,
+                    capturedLineage = restoredTimerOwner.controlLineage,
                     mutation = RestoredRestTimerMutation.TogglePause,
                 )
             } else {
@@ -14104,7 +14111,7 @@ class ActiveSessionEngine(
                     action = RestControlActions.RESET_REST_TIMER,
                     receiptId = receiptId,
                     ownerGeneration = ownerGeneration,
-                    capturedTimerOwner = restoredTimerOwner,
+                    capturedLineage = restoredTimerOwner.controlLineage,
                     mutation = RestoredRestTimerMutation.Reset,
                 )
             } else {
@@ -14144,7 +14151,7 @@ class ActiveSessionEngine(
         action: String,
         receiptId: Long,
         ownerGeneration: String,
-        capturedTimerOwner: RestoredRestTimerOwner,
+        capturedLineage: Any,
         mutation: RestoredRestTimerMutation,
     ) {
         scope.launch {
@@ -14156,19 +14163,21 @@ class ActiveSessionEngine(
                 val owner = restoredRuntimeOwner
                 val document = activeRuntimeDocument
                 val plan = coordinator._restTransitionPlan.value
-                if (owner == null || document == null || plan == null) {
+                val currentTimerOwner = restoredRestTimerOwnerRef.value
+                if (owner == null || document == null || plan == null || currentTimerOwner == null) {
                     rejection = RestControlRejection.StaleOwner
                     rejectedAtPhase = "ownership"
                     return@withLock
                 }
-                if (restoredRestTimerOwnerRef.value !== capturedTimerOwner ||
-                    owner.guardOwner != capturedTimerOwner.guardOwner ||
-                    owner.document != capturedTimerOwner.document ||
-                    owner.documentVersion != capturedTimerOwner.documentVersion ||
-                    document != capturedTimerOwner.document ||
-                    activeRuntimeDocumentVersion != capturedTimerOwner.documentVersion ||
-                    plan.transitionId != capturedTimerOwner.transitionId ||
-                    plan.sourceExecutionId != capturedTimerOwner.sourceExecutionId
+                if (currentTimerOwner.controlLineage !== capturedLineage ||
+                    currentTimerOwner.job?.isCancelled == true ||
+                    owner.guardOwner != currentTimerOwner.guardOwner ||
+                    owner.document != currentTimerOwner.document ||
+                    owner.documentVersion != currentTimerOwner.documentVersion ||
+                    document != currentTimerOwner.document ||
+                    activeRuntimeDocumentVersion != currentTimerOwner.documentVersion ||
+                    plan.transitionId != currentTimerOwner.transitionId ||
+                    plan.sourceExecutionId != currentTimerOwner.sourceExecutionId
                 ) {
                     rejection = RestControlRejection.StaleOwner
                     rejectedAtPhase = "owner_identity"
@@ -14185,6 +14194,8 @@ class ActiveSessionEngine(
                     return@withLock
                 }
 
+                // Mutations and guarded publication must use the latest same-lineage snapshot.
+                val capturedTimerOwner = currentTimerOwner
                 val nowElapsedRealtimeMs = elapsedRealtimeProvider()
                 val nowEpochMs = wallClockMillisProvider()
                 val currentRemaining = if (document.isRestPaused) {
@@ -14414,6 +14425,7 @@ class ActiveSessionEngine(
             candidateStillCurrent = {
                 restoredRuntimeOwnerRef.value === owner &&
                     restoredRestTimerOwnerRef.value === capturedTimerOwner &&
+                    capturedTimerOwner.job?.isCancelled != true &&
                     activeRuntimeDocument == document &&
                     activeRuntimeDocumentVersion == capturedTimerOwner.documentVersion &&
                     coordinator._restTransitionPlan.value == plan &&
