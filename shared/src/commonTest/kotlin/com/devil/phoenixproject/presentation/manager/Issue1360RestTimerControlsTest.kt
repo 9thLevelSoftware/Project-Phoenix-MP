@@ -12,7 +12,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -39,6 +42,75 @@ class Issue1360RestTimerControlsTest {
     @Test
     fun pauseAndResumeTutRestBeforeNextExerciseControlsCountdown() = runTest {
         verifyPauseAndResume(nextExercise = true)
+    }
+
+    @Test
+    fun extensionStillRendersWhenLiveReplaceIsCancelledAfterCommit() = runTest {
+        verifyCancelledCommit(pausing = false)
+    }
+
+    @Test
+    fun pauseStillHoldsWhenLiveReplaceIsCancelledAfterCommit() = runTest {
+        verifyCancelledCommit(pausing = true)
+    }
+
+    private suspend fun TestScope.verifyCancelledCommit(pausing: Boolean) {
+        val harness = DWSMTestHarness(this)
+        try {
+            prepareTutRest(harness, nextExercise = !pausing)
+            val remaining = resting(harness).restSecondsRemaining
+            val before = runtime(harness)
+            val writes = harness.fakeActiveWorkoutRuntimeRepository.replaceEvents.size
+            val cancelled = CancellationException("cancelled returning from durable replace")
+            var completionCause: Throwable? = null
+            harness.fakeActiveWorkoutRuntimeRepository.afterReplaceCommit = {
+                currentCoroutineContext().job.invokeOnCompletion { completionCause = it }
+                throw cancelled
+            }
+            if (pausing) harness.dwsm.toggleRestPause() else harness.dwsm.extendRestTime(30)
+            runCurrent()
+            assertTrue(completionCause === cancelled)
+            val saved = assertNotNull(committedRuntime(harness, before))
+            assertEquals(pausing, saved.isRestPaused)
+            assertEquals(before.originalRestDurationSeconds + (if (pausing) 0 else 30), saved.originalRestDurationSeconds)
+            assertEquals(saved, runtime(harness))
+            assertEquals(pausing, harness.coordinator.isRestPaused.value)
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertEquals(remaining + (if (pausing) 0 else 20), resting(harness).restSecondsRemaining)
+            assertEquals(1, harness.fakeActiveWorkoutRuntimeRepository.replaceEvents.drop(writes).count { it == "entered" })
+        } finally {
+            harness.fakeActiveWorkoutRuntimeRepository.afterReplaceCommit = null
+            harness.cleanup()
+        }
+    }
+
+    @Test
+    fun cancelledLiveWriteMustNotPublishWithoutBothCommitAndCurrentOwner() = runTest {
+        for (afterCommit in listOf(false, true)) {
+            val harness = DWSMTestHarness(this)
+            try {
+                prepareTutRest(harness, nextExercise = false)
+                val before = runtime(harness)
+                val cancelled = CancellationException("cancelled live pause")
+                if (afterCommit) {
+                    harness.fakeActiveWorkoutRuntimeRepository.afterReplaceCommit = {
+                        harness.coordinator._currentSetIndex.value = 99
+                        throw cancelled
+                    }
+                } else {
+                    harness.fakeActiveWorkoutRuntimeRepository.cancellationOnNextReplace = cancelled
+                }
+                harness.dwsm.toggleRestPause()
+                runCurrent()
+                assertEquals(afterCommit, assertNotNull(committedRuntime(harness, before)).isRestPaused)
+                assertEquals(before, runtime(harness))
+                assertFalse(harness.coordinator.isRestPaused.value)
+            } finally {
+                harness.fakeActiveWorkoutRuntimeRepository.afterReplaceCommit = null
+                harness.cleanup()
+            }
+        }
     }
 
     private suspend fun TestScope.verifyExtension(nextExercise: Boolean) {
