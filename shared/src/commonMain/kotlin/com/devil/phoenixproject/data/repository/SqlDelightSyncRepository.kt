@@ -662,6 +662,7 @@ class SqlDelightSyncRepository(
                         )
                     }
                 }
+                queries.repairActiveCycleProgress(profileId)
             }
             Logger.d { "Merged ${cycles.size} portal training cycles with days and progressions" }
         }
@@ -2309,6 +2310,7 @@ class SqlDelightSyncRepository(
                             )
                         }
                     }
+                    queries.repairActiveCycleProgress(targetProfileId)
                 }
 
                 // 4. Badges — UNION (INSERT OR IGNORE)

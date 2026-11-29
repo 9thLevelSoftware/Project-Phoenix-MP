@@ -31,6 +31,7 @@ import com.devil.phoenixproject.data.repository.ProfileEquipmentRackRepository
 import com.devil.phoenixproject.data.repository.RepNotification
 import com.devil.phoenixproject.data.repository.RestoredTeardownSeedSnapshot
 import com.devil.phoenixproject.data.repository.StaleProfileContextException
+import com.devil.phoenixproject.data.repository.ActiveCycleAction
 import com.devil.phoenixproject.data.repository.TrainingCycleRepository
 import com.devil.phoenixproject.data.repository.UserProfileRepository
 import com.devil.phoenixproject.data.repository.WorkoutRepository
@@ -2508,7 +2509,7 @@ class ActiveSessionEngine(
         coordinator.restTimerJob?.cancel()
         coordinator.restTimerJob = null
         if (nextStep == null) {
-            completeRoutineRun(backupTag = "routine-complete-restored")
+            completeRoutineRun(expectedProfileId = document.profileId, backupTag = "routine-complete-restored")
         } else {
             coordinator._workoutState.value = WorkoutState.Idle
             flowDelegate?.enterSetReady(nextStep.first, nextStep.second)
@@ -7657,8 +7658,9 @@ class ActiveSessionEngine(
     }
 
     private suspend fun updateCycleProgressIfNeeded(
-        cycleId: String? = coordinator.activeCycleId,
-        dayNumber: Int? = coordinator.activeCycleDayNumber,
+        profileId: String?,
+        cycleId: String?,
+        dayNumber: Int?,
     ) {
         val resolvedCycleId = cycleId ?: return
         val resolvedDayNumber = dayNumber ?: return
@@ -7675,17 +7677,19 @@ class ActiveSessionEngine(
             }
         }
 
-        updateCycleProgress(resolvedCycleId, resolvedDayNumber)
+        if (profileId != null) updateCycleProgress(profileId, resolvedCycleId, resolvedDayNumber)
     }
 
-    private suspend fun updateCycleProgress(cycleId: String, dayNumber: Int) {
+    private suspend fun updateCycleProgress(profileId: String, cycleId: String, dayNumber: Int) {
         try {
             val cycle = trainingCycleRepository.getCycleById(cycleId)
-            val progress = trainingCycleRepository.getCycleProgress(cycleId)
-
-            if (cycle != null && progress != null) {
-                val updated = progress.markDayCompleted(dayNumber)
-                trainingCycleRepository.updateCycleProgress(updated)
+            if (cycle != null && cycle.profileId == profileId) {
+                val updated = trainingCycleRepository.applyActiveCycleAction(
+                    profileId, cycleId, ActiveCycleAction.Complete(dayNumber),
+                ) ?: run {
+                    Logger.d { "Skipped stale or already completed cycle day: cycleId=$cycleId day=$dayNumber" }
+                    return
+                }
 
                 val completedDay = cycle.days.find { it.dayNumber == dayNumber }
                 val lastWorkoutBearingDayNumber = cycle.days
@@ -7697,7 +7701,7 @@ class ActiveSessionEngine(
                     dayNumber == lastWorkoutBearingDayNumber &&
                     cycle.isFiveThreeOneCycleForProgress()
                 val isRotationComplete = isGenericRotationComplete || isFiveThreeOneWorkoutRotationComplete
-                val newRotationCount = if (isRotationComplete) progress.rotationCount + 1 else progress.rotationCount
+                val newRotationCount = if (isRotationComplete) updated.rotationCount + 1 else updated.rotationCount
                 val targetWeek = if (isFiveThreeOneWorkoutRotationComplete) {
                     if (cycle.weekNumber >= 4) 1 else cycle.weekNumber + 1
                 } else {
@@ -8698,7 +8702,7 @@ class ActiveSessionEngine(
                 val startedContext = WorkoutExecutionContext(
                     lease = lease,
                     exerciseName = selectedExerciseAtStart?.name,
-                    preferredCableCount = selectedExerciseAtStart?.preferredCableCount,
+                    summaryCableCountHint = selectedExerciseAtStart?.summaryCableCountHint,
                     displayMultiplier = selectedExerciseAtStart?.displayMultiplier,
                     sessionBodyWeightKg = resolvedSessionBodyWeightKg(),
                     routineSessionId = routineSessionIdAtStart,
@@ -9660,7 +9664,7 @@ class ActiveSessionEngine(
             ?: WorkoutExecutionContext(
                 lease = lease,
                 exerciseName = currentExercise?.exercise?.name,
-                preferredCableCount = currentExercise?.exercise?.preferredCableCount,
+                summaryCableCountHint = currentExercise?.exercise?.summaryCableCountHint,
                 displayMultiplier = currentExercise?.exercise?.displayMultiplier,
                 sessionBodyWeightKg = resolvedSessionBodyWeightKg(),
                 routineSessionId = coordinator.currentRoutineSessionId,
@@ -9699,7 +9703,7 @@ class ActiveSessionEngine(
             warmupRepsCount = repCount.warmupReps,
             workingRepsCount = repCount.workingReps,
             warmupCompleteTimeMs = coordinator.warmupCompleteTimeMs,
-            cableCountHint = context.preferredCableCount,
+            cableCountHint = context.summaryCableCountHint,
             displayMultiplierHint = context.displayMultiplier,
         ).let { baseSummary ->
             applyBodyweightVolume(
@@ -9895,9 +9899,7 @@ class ActiveSessionEngine(
             isRoutineSet = isRoutineSet,
             shouldAccumulateRoutineCalories = isRoutineSet && isValidCompletedSession(session),
             shouldExportIndividualHealthSession = !isRoutineSet,
-            shouldExportIndividualBackup = !isRoutineSet &&
-                preferencesManager.preferencesFlow.value.autoBackupEnabled &&
-                dataBackupManager != null,
+            shouldExportIndividualBackup = standaloneBackupEnabled(context.routineSessionId),
             shouldUpdateCycleProgress = shouldUpdateCycleProgress,
             cycleId = context.cycleId.takeIf { shouldUpdateCycleProgress },
             cycleDayNumber = context.cycleDayNumber.takeIf { shouldUpdateCycleProgress },
@@ -10204,17 +10206,7 @@ class ActiveSessionEngine(
         if (snapshot.shouldExportIndividualHealthSession) {
             isolatedPostCommitEffect(sessionId, "health export") { enqueueWorkoutHealthPush(snapshot.session) }
         }
-        if (snapshot.shouldExportIndividualBackup) {
-            scope.launch {
-                try {
-                    dataBackupManager?.exportSession(sessionId)
-                        ?.onFailure { error -> Logger.w(error) { "Auto-backup failed for session $sessionId" } }
-                } catch (e: Exception) {
-                    e.rethrowIfCancellation()
-                    Logger.e(e) { "Auto-backup failed for session $sessionId" }
-                }
-            }
-        }
+        exportCommittedStandaloneSession(snapshot.session, snapshot.shouldExportIndividualBackup)
         isolatedPostCommitEffect(sessionId, "cycle progress") { updateCycleProgressFromSnapshot(snapshot) }
         scope.launch {
             try {
@@ -10222,6 +10214,24 @@ class ActiveSessionEngine(
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
                 Logger.e(e) { "Failed to trigger sync after session $sessionId" }
+            }
+        }
+    }
+
+    private fun standaloneBackupEnabled(routineSessionId: String?): Boolean =
+        routineSessionId == null && dataBackupManager != null && preferencesManager.preferencesFlow.value.autoBackupEnabled
+
+    private fun exportCommittedStandaloneSession(session: WorkoutSession, eligibleAtStop: Boolean) {
+        if (!eligibleAtStop || session.routineSessionId != null) return
+        val backup = dataBackupManager ?: return
+        val sessionId = session.id
+        scope.launch {
+            try {
+                backup.exportSession(sessionId)
+                    .onFailure { error -> Logger.w(error) { "Auto-backup failed for session $sessionId" } }
+            } catch (e: Exception) {
+                e.rethrowIfCancellation()
+                Logger.e(e) { "Auto-backup failed for session $sessionId" }
             }
         }
     }
@@ -10250,7 +10260,7 @@ class ActiveSessionEngine(
         if (!snapshot.shouldUpdateCycleProgress) return
         val cycleId = snapshot.cycleId ?: return
         val dayNumber = snapshot.cycleDayNumber ?: return
-        updateCycleProgress(cycleId, dayNumber)
+        updateCycleProgress(snapshot.lease.profileId, cycleId, dayNumber)
     }
 
     private fun logPersistenceDeduplicated(snapshot: WorkoutExitSnapshot) {
@@ -11154,6 +11164,7 @@ class ActiveSessionEngine(
         val startAtStopMs = coordinator.workoutStartTime
         val warmupCompleteAtStopMs = coordinator.warmupCompleteTimeMs
         val firstSampleAtStopMs = coordinator.collectedMetrics.snapshot().firstOrNull()?.timestamp
+        val manualBackupEligibleAtStop = completion == null && standaloneBackupEnabled(coordinator.currentRoutineSessionId)
         val polarSessionIdAtStop = hrmBleManager?.currentRecordingSessionId
         val polarSummaryAtStop = if (completion == null) {
             polarSessionIdAtStop?.let { sessionId ->
@@ -11291,7 +11302,7 @@ class ActiveSessionEngine(
                     warmupRepsCount = repCount.warmupReps,
                     workingRepsCount = repCount.workingReps,
                     warmupCompleteTimeMs = coordinator.warmupCompleteTimeMs,
-                    cableCountHint = selectedExercise?.preferredCableCount,
+                    cableCountHint = selectedExercise?.summaryCableCountHint,
                     displayMultiplierHint = selectedExercise?.displayMultiplier,
                 ).let { baseSummary ->
                     // Issue #229: Override volume for bodyweight exercises
@@ -11430,6 +11441,7 @@ class ActiveSessionEngine(
                     repMetrics = emptyList(),
                     repBiomechanics = emptyList(),
                 )
+                exportCommittedStandaloneSession(session, manualBackupEligibleAtStop)
                 polarSessionIdAtStop?.let { recordedSourceId ->
                     hrmBleManager.flushSessionTelemetry(session.id, recordedSourceId)?.join()
                 }
@@ -11666,6 +11678,7 @@ class ActiveSessionEngine(
                             completeRoutineRun(
                                 cachedCycleId = completedCycleId,
                                 cachedCycleDayNumber = completedCycleDayNumber,
+                                expectedProfileId = lease?.profileId ?: routine.profileId,
                                 backupTag = "skip-final-exercise",
                             )
                         }
@@ -13563,16 +13576,15 @@ class ActiveSessionEngine(
     internal fun completeRoutineRun(
         cachedCycleId: String? = coordinator.activeCycleId,
         cachedCycleDayNumber: Int? = coordinator.activeCycleDayNumber,
+        expectedProfileId: String? = coordinator._loadedRoutine.value?.profileId,
         backupTag: String,
     ) {
         pendingRestRackSelections.clear()
         coordinator._userAdjustedWeightDuringRest = false
         supersedeConfigurationInputIntent()
-        val completedCycleId = cachedCycleId ?: coordinator.activeCycleId
-        val completedCycleDayNumber = cachedCycleDayNumber ?: coordinator.activeCycleDayNumber
         scope.launch {
             try {
-                updateCycleProgressIfNeeded(completedCycleId, completedCycleDayNumber)
+                updateCycleProgressIfNeeded(expectedProfileId, cachedCycleId, cachedCycleDayNumber)
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
                 Logger.e(e) { "Failed to update cycle progress on routine completion" }
@@ -13595,8 +13607,8 @@ class ActiveSessionEngine(
             coordinator.currentRoutineId = null
             coordinator._completedRoutineSetKeys.value = emptySet()
             coordinator.preWarmupWorkingParameters = null
-            if (coordinator.activeCycleId == completedCycleId &&
-                coordinator.activeCycleDayNumber == completedCycleDayNumber
+            if (coordinator.activeCycleId == cachedCycleId &&
+                coordinator.activeCycleDayNumber == cachedCycleDayNumber
             ) {
                 coordinator.activeCycleId = null
                 coordinator.activeCycleDayNumber = null
@@ -13858,8 +13870,9 @@ class ActiveSessionEngine(
         } else {
             Logger.d { "startNextSetOrExercise: No more steps - showing routine complete" }
             completeRoutineRun(
-                cachedCycleId = cachedNavigation?.cycleId ?: coordinator.activeCycleId,
-                cachedCycleDayNumber = cachedNavigation?.cycleDayNumber ?: coordinator.activeCycleDayNumber,
+                cachedCycleId = if (cachedNavigation != null) cachedNavigation.cycleId else coordinator.activeCycleId,
+                cachedCycleDayNumber = if (cachedNavigation != null) cachedNavigation.cycleDayNumber else coordinator.activeCycleDayNumber,
+                expectedProfileId = lease?.profileId ?: routine.profileId,
                 backupTag = "routine-complete-autoplay",
             )
         }

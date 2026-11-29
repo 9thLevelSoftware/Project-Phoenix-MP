@@ -4890,13 +4890,13 @@ abstract class BaseDataBackupManager(
             val backupDir = getSessionBackupDirectory()
             val filePath = "$backupDir/$fileName"
 
-            writeSessionBackupFile(filePath, jsonString)
+            val writtenPath = writeSessionBackupFileWithLocation(filePath, jsonString)
 
             // Retention policy: keep only the last MAX_ROUTINE_BACKUPS files
             pruneOldBackups(MAX_ROUTINE_BACKUPS)
 
-            Logger.d { "Auto-backup saved: $filePath (${jsonString.length} bytes)" }
-            Result.success(filePath)
+            Logger.d { "Auto-backup saved: $writtenPath (${jsonString.length} bytes)" }
+            Result.success(writtenPath)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -4986,13 +4986,13 @@ abstract class BaseDataBackupManager(
             val backupDir = getSessionBackupDirectory()
             val filePath = "$backupDir/$fileName"
 
-            writeSessionBackupFile(filePath, jsonString)
+            val writtenPath = writeSessionBackupFileWithLocation(filePath, jsonString)
 
             // Retention policy: keep only the last MAX_ROUTINE_BACKUPS files
             pruneOldBackups(MAX_ROUTINE_BACKUPS)
 
-            Logger.d { "Routine auto-backup saved: $filePath (${jsonString.length} bytes, ${sessions.size} sessions)" }
-            Result.success(filePath)
+            Logger.d { "Routine auto-backup saved: $writtenPath (${jsonString.length} bytes, ${sessions.size} sessions)" }
+            Result.success(writtenPath)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -5008,6 +5008,11 @@ abstract class BaseDataBackupManager(
      * Suspend so the iOS override can call [BackupDestinationResolver], the same
      * path full export uses for security-scoped bookmarks.
      */
+    protected open suspend fun writeSessionBackupFileWithLocation(filePath: String, content: String): String {
+        writeSessionBackupFile(filePath, content)
+        return filePath
+    }
+
     protected open suspend fun writeSessionBackupFile(filePath: String, content: String) {
         // Default implementation using BackupJsonWriter (works on both platforms)
         val writer = BackupJsonWriter(filePath)
