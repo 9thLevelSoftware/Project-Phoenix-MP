@@ -8557,7 +8557,7 @@ class ActiveSessionEngine(
                 val startedContext = WorkoutExecutionContext(
                     lease = lease,
                     exerciseName = selectedExerciseAtStart?.name,
-                    preferredCableCount = selectedExerciseAtStart?.preferredCableCount,
+                    summaryCableCountHint = selectedExerciseAtStart?.summaryCableCountHint,
                     displayMultiplier = selectedExerciseAtStart?.displayMultiplier,
                     sessionBodyWeightKg = resolvedSessionBodyWeightKg(),
                     routineSessionId = routineSessionIdAtStart,
@@ -9502,7 +9502,7 @@ class ActiveSessionEngine(
             ?: WorkoutExecutionContext(
                 lease = lease,
                 exerciseName = currentExercise?.exercise?.name,
-                preferredCableCount = currentExercise?.exercise?.preferredCableCount,
+                summaryCableCountHint = currentExercise?.exercise?.summaryCableCountHint,
                 displayMultiplier = currentExercise?.exercise?.displayMultiplier,
                 sessionBodyWeightKg = resolvedSessionBodyWeightKg(),
                 routineSessionId = coordinator.currentRoutineSessionId,
@@ -9541,7 +9541,7 @@ class ActiveSessionEngine(
             warmupRepsCount = repCount.warmupReps,
             workingRepsCount = repCount.workingReps,
             warmupCompleteTimeMs = coordinator.warmupCompleteTimeMs,
-            cableCountHint = context.preferredCableCount,
+            cableCountHint = context.summaryCableCountHint,
             displayMultiplierHint = context.displayMultiplier,
         ).let { baseSummary ->
             applyBodyweightVolume(
@@ -11114,7 +11114,7 @@ class ActiveSessionEngine(
                     warmupRepsCount = repCount.warmupReps,
                     workingRepsCount = repCount.workingReps,
                     warmupCompleteTimeMs = coordinator.warmupCompleteTimeMs,
-                    cableCountHint = selectedExercise?.preferredCableCount,
+                    cableCountHint = selectedExercise?.summaryCableCountHint,
                     displayMultiplierHint = selectedExercise?.displayMultiplier,
                 ).let { baseSummary ->
                     // Issue #229: Override volume for bodyweight exercises
