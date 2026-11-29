@@ -21,6 +21,10 @@ class PhoenixView extends WatchUi.View {
         mApp = app;
     }
 
+    function onShow() {
+        mApp.startTransport();
+    }
+
     function onUpdate(dc) {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();

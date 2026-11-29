@@ -53,7 +53,6 @@ class PhoenixApp extends Application.AppBase {
         if (mMachine == null) {
             initializeSession();
         }
-        startTransport();
     }
 
     function initializeSession() {
@@ -66,6 +65,10 @@ class PhoenixApp extends Application.AppBase {
     }
 
     function startTransport() {
+        // A view may be shown more than once during one foreground session.
+        if (mTimer != null) {
+            return;
+        }
         Communications.registerForPhoneAppMessages(method(:onPhoneMessage));
         if (Communications has :registerForPhoneAppMessageErrors) {
             Communications.registerForPhoneAppMessageErrors(method(:onPhoneMessageError));
@@ -80,7 +83,13 @@ class PhoenixApp extends Application.AppBase {
     function onStop(state) {
         // App going to background: discard retained gestures and the
         // confirmation per contract (fresh press required after resume).
-        mMachine.onDisconnect();
+        if (mTimer != null) {
+            mTimer.stop();
+            mTimer = null;
+        }
+        if (mMachine != null) {
+            mMachine.onDisconnect();
+        }
     }
 
     function getInitialView() {

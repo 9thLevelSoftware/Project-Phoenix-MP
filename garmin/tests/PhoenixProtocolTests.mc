@@ -622,6 +622,31 @@ function testAllowedActionsGate(logger) as Boolean {
 }
 
 (:test)
+class PhoenixTestTimer {
+    var stops = 0;
+    function stop() { stops += 1; }
+}
+
+(:test)
+function testForegroundTransportLifecycle(logger) as Boolean {
+    var app = new PhoenixApp();
+    app.onStart(null);
+    Test.assert(app.machine() != null);
+    Test.assert(app.mTimer == null);
+    var timer = new PhoenixTestTimer();
+    app.mTimer = timer;
+    // A repeat appearance must not re-register, transmit, or replace the timer.
+    var view = new PhoenixView(app);
+    view.onShow();
+    Test.assert(app.mTimer == timer);
+    app.onStop(null);
+    app.onStop(null);
+    Test.assertEqual(timer.stops, 1);
+    Test.assert(app.mTimer == null);
+    return true;
+}
+
+(:test)
 function testForegroundRequiredGate(logger) as Boolean {
     var d = mkStateDict();
     d["foregroundRequired"] = true;
