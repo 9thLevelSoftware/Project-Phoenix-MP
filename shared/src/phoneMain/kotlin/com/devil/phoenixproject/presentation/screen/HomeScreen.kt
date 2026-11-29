@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.devil.phoenixproject.data.repository.ActiveCycleAction
 import com.devil.phoenixproject.data.repository.TrainingCycleRepository
 import com.devil.phoenixproject.domain.model.CycleProgress
 import com.devil.phoenixproject.domain.model.Routine
@@ -123,17 +124,20 @@ fun HomeScreen(navController: NavController, viewModel: MainViewModel) {
     val activeProfile by userProfileRepository.activeProfile.collectAsState()
     val profileId = activeProfile?.id ?: "default"
     val activeCycle by cycleRepository.getActiveCycle(profileId).collectAsState(initial = null)
-    var cycleProgress by remember { mutableStateOf<CycleProgress?>(null) }
+    var cycleProgress by remember(profileId, activeCycle?.id) { mutableStateOf<CycleProgress?>(null) }
     val routineResume = rememberRoutineResumeLauncher()
 
-    LaunchedEffect(activeCycle) {
-        // Issue #549: route the Home banner through `checkAndAutoAdvance` so the cycle banner
-        // refreshes to the current day on initial Home load. Previously this called
-        // `getCycleProgress` directly, which is a pure read and never reconciles
-        // `lastAdvancedAt` against the current calendar day. `TrainingCyclesScreen` is the only
-        // other production caller of `checkAndAutoAdvance` — that is exactly why the reporter's
-        // tap-Cycles-then-back workaround refreshed the banner.
-        cycleProgress = activeCycle?.let { cycle -> runCatching { loadHomeCycleProgress(cycleRepository, cycle) }.getOrNull() }
+    LaunchedEffect(profileId, activeCycle) {
+        cycleProgress = activeCycle?.takeIf { it.profileId == profileId }?.let { cycle ->
+            try {
+                loadHomeCycleProgress(cycleRepository, cycle)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                co.touchlab.kermit.Logger.w(e) { "Home cycle refresh failed for ${cycle.id}" }
+                null
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -156,7 +160,7 @@ fun HomeScreen(navController: NavController, viewModel: MainViewModel) {
     val compactVerticalSpace = windowSizeClass.heightSizeClass == WindowHeightSizeClass.Compact && !stackedShortcuts
     val cycle = activeCycle
     val runnableCycleStart = if (
-        cycle != null &&
+        cycle != null && cycle.profileId == profileId &&
         currentCycleDay?.isRestDay != true &&
         currentCycleDay?.routineId != null &&
         currentCycleRoutine != null
@@ -754,23 +758,11 @@ private data class CycleStartRequest(
     val dayNumber: Int,
 )
 
-/**
- * Issue #549: load the active cycle's progress for the Home cycle banner.
- *
- * Calls [TrainingCycleRepository.checkAndAutoAdvance] first so the banner reflects the current
- * calendar day on initial Home load (the previous `getCycleProgress`-only path left the banner
- * showing the prior day's workout until the user visited the Cycles tab, which is the only
- * other production caller of `checkAndAutoAdvance`). Falls back to `getCycleProgress` when
- * `checkAndAutoAdvance` returns null (e.g. no progress row exists for the active cycle) so
- * the Home path still renders the persisted value if one is present.
- *
- * Exposed as an `internal` suspend function so it can be unit-tested with a fake repository
- * without spinning up a Compose UI host.
- */
+/** Reconcile the Home banner's calendar day under the same ownership check as the Cycles tab. */
 internal suspend fun loadHomeCycleProgress(
     repository: TrainingCycleRepository,
     cycle: TrainingCycle,
-): CycleProgress? = repository.checkAndAutoAdvance(cycle.id) ?: repository.getCycleProgress(cycle.id)
+): CycleProgress? = repository.applyActiveCycleAction(cycle.profileId, cycle.id, ActiveCycleAction.Refresh)
 
 internal fun buildHomeShortcutActions(
     onSingleExercise: () -> Unit,

@@ -325,12 +325,13 @@ internal class DWSMTestHarness(
     val fakePrefsManager = FakePreferencesManager()
     val fakeGamificationRepo = FakeGamificationRepository()
     val fakeCompletedSetRepo = FakeCompletedSetRepository()
-    val fakeTrainingCycleRepo = FakeTrainingCycleRepository()
+
     val fakeRepMetricRepo = FakeRepMetricRepository()
     val fakeBiomechanicsRepo = FakeBiomechanicsRepository()
     val fakeActiveWorkoutRuntimeRepository = FakeActiveWorkoutRuntimeRepository()
     val fakeWorkoutServiceController = FakeWorkoutServiceController()
     val fakeUserProfileRepo = FakeUserProfileRepository().apply { setActiveProfileForTest() }
+    val fakeTrainingCycleRepo = FakeTrainingCycleRepository { fakeUserProfileRepo.activeProfile.value?.id }
     val recentJustLiftExerciseStore = InMemoryRecentJustLiftExerciseStore()
     private val workoutRepository = workoutRepositoryOverride ?: fakeWorkoutRepo
     private val completedSetRepository = completedSetRepositoryOverride ?: fakeCompletedSetRepo
