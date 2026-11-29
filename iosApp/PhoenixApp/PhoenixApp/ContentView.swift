@@ -12,7 +12,12 @@ struct ContentView: View {
 /// UIViewControllerRepresentable wrapper for Compose Multiplatform
 struct ComposeView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
-        MainViewControllerKt.MainViewController()
+        #if DEBUG
+        let partnerSetupEnabled = ProcessInfo.processInfo.arguments.contains("--partnerSetupEnabled")
+        #else
+        let partnerSetupEnabled = false
+        #endif
+        return MainViewControllerKt.MainViewController(partnerSetupEnabled: partnerSetupEnabled)
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
