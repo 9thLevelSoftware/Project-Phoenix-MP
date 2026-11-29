@@ -3686,6 +3686,23 @@ WHERE deletedAt IS NULL
 selectWorkoutDeletionByMutationId:
 SELECT * FROM WorkoutDeletion WHERE mutation_id = :mutationId;
 
+-- Partner-only. Read in the same transaction as both plain inserts. The
+-- explicit owner and both preallocated keys must agree, even on cold retry.
+partnerSetClaimState:
+SELECT CASE
+    WHEN NOT EXISTS (SELECT 1 FROM UserProfile WHERE id = :profileId)
+      OR EXISTS (SELECT 1 FROM WorkoutDeletion WHERE portal_session_id = :sessionId OR component_session_id = :sessionId)
+        THEN 'BLOCKED'
+    WHEN EXISTS (SELECT 1 FROM WorkoutSession w JOIN CompletedSet c ON c.session_id = w.id
+                 WHERE w.id = :sessionId AND w.profile_id = :profileId AND c.id = :setId
+                   AND w.deletedAt IS NULL AND w.routineSessionId IS NULL AND w.workout_completed_at_ms = c.completed_at)
+        THEN 'EXISTING'
+    WHEN EXISTS (SELECT 1 FROM WorkoutSession WHERE id = :sessionId)
+      OR EXISTS (SELECT 1 FROM CompletedSet WHERE id = :setId)
+        THEN 'BLOCKED'
+    ELSE 'NEW'
+END AS claimState;
+
 selectAllWorkoutDeletions:
 SELECT * FROM WorkoutDeletion ORDER BY deleted_at, mutation_id;
 

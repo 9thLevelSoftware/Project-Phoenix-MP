@@ -37,7 +37,11 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = navigationBarStyle,
         )
         setContent {
-            AndroidAppHost()
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalPartnerSetupDebugOptIn provides (BuildConfig.DEBUG && intent.getBooleanExtra("partnerSetupEnabled", false)),
+            ) {
+                AndroidAppHost()
+            }
         }
     }
 

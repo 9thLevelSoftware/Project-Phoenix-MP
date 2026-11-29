@@ -685,6 +685,7 @@ fun EnhancedMainScreen(
                         onDynamicColorEnabledChange = onDynamicColorEnabledChange,
                         onOpenProfileSwitcher = profileSwitcherViewModel::openSwitcher,
                         onProfileRecoveryRequired = profileSwitcherViewModel::requireRecovery,
+                        partnerSetupEnabled = com.devil.phoenixproject.LocalPartnerSetupDebugOptIn.current,
                         modifier = contentModifier,
                     )
                 }
