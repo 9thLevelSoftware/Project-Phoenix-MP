@@ -573,37 +573,6 @@ class SqlDelightWorkoutRepository(
         }
     }
 
-    /** Local partner core only. Deliberately not routed through solo completion/export hooks. */
-    internal suspend fun persistPartnerSetRows(
-        destination: PartnerTurnDestination,
-        snapshot: () -> PartnerSetRows,
-    ): PartnerRowsResult = when (destination) {
-        PartnerTurnDestination.Guest -> PartnerRowsResult.TransientGuest
-        is PartnerTurnDestination.Profile -> withContext(Dispatchers.IO) {
-            db.transactionWithResult {
-                when (queries.partnerSetClaimState(profileId = destination.profileId,
-                    sessionId = destination.sessionId, setId = destination.setId).executeAsOne()) {
-                    "EXISTING" -> PartnerRowsResult.AlreadyInserted
-                    "NEW" -> {
-                        val (session, set, metrics) = snapshot()
-                        require(session.profileId == destination.profileId && session.id == destination.sessionId)
-                        require(set.id == destination.setId && set.sessionId == session.id)
-                        require(session.routineId == null && session.routineSessionId == null)
-                        require(set.plannedSetId == null && set.routineExerciseId == null)
-                        require(set.completedAt >= session.timestamp)
-                        require(metrics.all { it.timestamp in session.timestamp..set.completedAt })
-                        insertSessionRow(session)
-                        queries.insertCompletedSetRow(set)
-                        metrics.forEach { insertMetricRow(session.id, it) }
-                        queries.markStandaloneWorkoutComplete(completedAtMs = set.completedAt, id = session.id)
-                        PartnerRowsResult.Inserted
-                    }
-                    else -> error("Partner turn owner or stable keys are unavailable")
-                }
-            }
-        }
-    }
-
     private fun insertSessionRow(session: WorkoutSession) {
         queries.insertSession(
             id = session.id,
