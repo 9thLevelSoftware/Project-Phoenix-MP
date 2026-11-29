@@ -47,6 +47,7 @@ class MetricPollingEngine(
     private val isDebugBuild: () -> Boolean = { DeviceInfo.isDebugBuild },
 ) {
     private val log = Logger.withTag("MetricPollingEngine")
+    internal val powerMonitor = PowerMonitorAcquisition()
 
     // Characteristic references from BleConstants
     private val txCharacteristic = BleConstants.txCharacteristic
@@ -127,6 +128,7 @@ class MetricPollingEngine(
      * @param forAutoStart If true, enables handle detection for Just Lift auto-start.
      */
     fun startMonitorPolling(peripheral: Peripheral, forAutoStart: Boolean = false) {
+        val epoch = powerMonitor.begin()
         // Cancel existing job before launching the mutex-guarded reset/start sequence.
         monitorPollingJob?.cancel()
         val startDisableEpoch = if (forAutoStart) handleDetector.currentDisableEpoch() else 0L
@@ -162,6 +164,7 @@ class MetricPollingEngine(
 
                 try {
                     while (isActive) {
+                        val read = powerMonitor.start(epoch) ?: return@withLock
                         try {
                             val data = withTimeoutOrNull(BleConstants.Timing.HEARTBEAT_READ_TIMEOUT_MS) {
                                 bleQueue.read { peripheral.read(monitorCharacteristic) }
@@ -173,10 +176,11 @@ class MetricPollingEngine(
                                 if (successCount == 1L || successCount % 500 == 0L) {
                                     log.i { "Monitor poll SUCCESS #$successCount, data size: ${data.size}" }
                                 }
-                                parseMonitorData(data)
+                                parseMonitorData(data, read)
                                 failCount = 0
                                 // NO DELAY on success — BLE response time naturally rate-limits
                             } else {
+                                powerMonitor.finish(read, MonitorReadQuality.TIMEOUT)
                                 consecutiveTimeouts++
                                 if (consecutiveTimeouts <= 3 || consecutiveTimeouts % 10 == 0) {
                                     log.w {
@@ -192,6 +196,7 @@ class MetricPollingEngine(
                                 delay(50)
                             }
                         } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                            powerMonitor.finish(read, MonitorReadQuality.TIMEOUT)
                             consecutiveTimeouts++
                             log.w { "Monitor read timeout exception - consecutive: $consecutiveTimeouts" }
                             if (consecutiveTimeouts + failCount >= BleConstants.Timing.MAX_CONSECUTIVE_TIMEOUTS) {
@@ -201,6 +206,7 @@ class MetricPollingEngine(
                             }
                             delay(50)
                         } catch (e: Exception) {
+                            powerMonitor.finish(read, if (e is kotlinx.coroutines.CancellationException) MonitorReadQuality.CANCELLED else MonitorReadQuality.READ_FAILURE)
                             e.rethrowIfCancellation()
                             failCount++
                             if (failCount <= 5 || failCount % 50 == 0) {
@@ -220,7 +226,7 @@ class MetricPollingEngine(
                 }
                 log.i { "Monitor polling ended (reads: $successCount, failures: $failCount, timeouts: $consecutiveTimeouts)" }
             }
-        }
+        }.also { job -> job.invokeOnCompletion { powerMonitor.end(epoch) } }
     }
 
     /**
@@ -350,6 +356,7 @@ class MetricPollingEngine(
      * Maps to KableBleRepository.stopPolling().
      */
     fun stopAll() {
+        powerMonitor.stop()
         val timestamp = currentTimeMillis()
         log.d { "STOP_DEBUG: [$timestamp] stopAll() called" }
         log.d {
@@ -431,22 +438,26 @@ class MetricPollingEngine(
      * Parse monitor data by delegating to MonitorDataProcessor and HandleStateDetector.
      * Processing pipeline: read -> parse -> process -> detect -> emit.
      */
-    private fun parseMonitorData(data: ByteArray) {
+    private fun parseMonitorData(data: ByteArray, read: MonitorReadToken) {
         // Hardware validation: capture raw bytes for protocol analysis (debug builds only)
         BlePacketCapture.onPacket(data)
 
         val packet = parseMonitorPacket(data)
         if (packet == null) {
+            powerMonitor.finish(read, MonitorReadQuality.MALFORMED)
             log.w { "Monitor data too short: ${data.size} bytes" }
             return
         }
 
         try {
-            val metric = monitorProcessor.process(packet) ?: return
+            val metric = monitorProcessor.processObserved(packet) { quality ->
+                powerMonitor.finish(read, quality, packet, statusPresent = data.size >= 18)
+            } ?: return
             handleDetector.processMetric(metric)
             onMetricEmit(metric)
         } catch (e: Exception) {
             log.e { "Error parsing monitor data: ${e.message}" }
+            powerMonitor.finish(read, MonitorReadQuality.REJECTED)
         }
     }
 

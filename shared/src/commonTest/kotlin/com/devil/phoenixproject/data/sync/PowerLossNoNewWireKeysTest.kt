@@ -1,7 +1,9 @@
 package com.devil.phoenixproject.data.sync
 
+import com.devil.phoenixproject.domain.model.PAIRED_CABLE_POWER_METHOD
 import com.devil.phoenixproject.domain.model.RepMetricData
 import com.devil.phoenixproject.domain.model.WorkoutSession
+import com.devil.phoenixproject.util.METRIC_UNIT_VERSION_MM
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -17,13 +19,8 @@ import kotlin.test.assertTrue
  *
  * The power-loss v1 contract is local-only (SQLDelight companions + on-device
  * power-history export); the mobile-sync-push payload must stay key-identical to
- * the pre-feature wire contract. On the PR branch the entire wire chain —
- * `PortalSyncDtos.kt`, `PortalSyncAdapter.kt`, `PortalWireJson.kt`, `Routine.kt` —
- * is byte-identical to `main@4d4de558` (empty `git diff main..HEAD` for
- * `data/sync/` and the routine/domain models the push reads), so the golden path
- * set pinned below IS the pre-feature contract: it was captured on this branch,
- * whose serialization code is unchanged since before the feature. Any power-loss
- * field leaking onto the wire — now or later — fails this test loudly.
+ * the pre-feature wire contract. The baseline (origin/main@1f3f65df) already
+ * emits average and peak watts for reps with paired-cable power provenance.
  */
 class PowerLossNoNewWireKeysTest {
 
@@ -158,6 +155,8 @@ class PowerLossNoNewWireKeysTest {
         rangeOfMotionMm = 300f,
         peakPowerWatts = 300f,
         avgPowerWatts = 200f,
+        metricUnitVersion = METRIC_UNIT_VERSION_MM,
+        powerMethod = PAIRED_CABLE_POWER_METHOD,
     )
 
     private fun collectPaths(el: JsonElement, prefix: String, out: MutableSet<String>) {
@@ -195,10 +194,8 @@ class PowerLossNoNewWireKeysTest {
 
         private val FORBIDDEN_POWER_LOSS_TOKENS = FORBIDDEN_TOKEN_CSV.split(",")
 
-        // Pinned pre-feature wire contract (arrays collapsed to []). Captured from the
-        // fully-populated fixture on the PR branch, whose wire-relevant sources are
-        // byte-identical to main@4d4de558. DO NOT extend this set for power-loss
-        // fields — they must never reach mobile-sync-push.
+        // Pinned wire paths for this fixture (arrays collapsed to []). Do not add
+        // power-loss fields: they must never reach mobile-sync-push.
         private val goldenWirePaths: Set<String> = setOf(
             "[].cable",
             "[].durationSeconds",
@@ -225,7 +222,9 @@ class PowerLossNoNewWireKeysTest {
             "[].exercises[].sets[].repSummaries[].meanForceN",
             "[].exercises[].sets[].repSummaries[].meanVelocityMps",
             "[].exercises[].sets[].repSummaries[].peakForceN",
+            "[].exercises[].sets[].repSummaries[].peakPowerWatts",
             "[].exercises[].sets[].repSummaries[].peakVelocityMps",
+            "[].exercises[].sets[].repSummaries[].powerMethod",
             "[].exercises[].sets[].repSummaries[].powerWatts",
             "[].exercises[].sets[].repSummaries[].repNumber",
             "[].exercises[].sets[].repSummaries[].rightForceAvg",

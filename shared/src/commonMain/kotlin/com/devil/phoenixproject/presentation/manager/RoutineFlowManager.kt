@@ -32,7 +32,6 @@ import com.devil.phoenixproject.domain.usecase.ApplyRoutineModifierUseCase
 import com.devil.phoenixproject.domain.usecase.ResolveRoutineWeightsUseCase
 import com.devil.phoenixproject.domain.usecase.RoutineSetWeightRequest
 import com.devil.phoenixproject.domain.usecase.RoutineSetWeightResolver
-import com.devil.phoenixproject.presentation.powerloss.PowerLossRuntimeGate
 import com.devil.phoenixproject.presentation.powerloss.powerLossExecutionConfig
 import com.devil.phoenixproject.presentation.powerloss.powerLossRuntimeSettingsFor
 import com.devil.phoenixproject.util.CommandLimits
@@ -975,7 +974,6 @@ class RoutineFlowManager(
                 mode = exercise.programMode,
                 isJustLiftExecutionStyle = false,
                 savedNominalReps = savedNominalReps,
-                pairedSamplesValidated = PowerLossRuntimeGate.pairedSamplesValidated,
             ),
         )
     }

@@ -608,6 +608,7 @@ class ActiveSessionEngine(
     private val scope: CoroutineScope,
     private val machineSafetyCoordinator: MachineSafetyCoordinator? = null,
     private val biomechanicsDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val powerLossControlSource: PowerLossControlSource = RepositoryPowerLossControlSource(bleRepository),
     private val biomechanicsRepProcessor: BiomechanicsRepProcessor = BiomechanicsRepProcessor.Default,
     private val beforeVbtCommit: (executionId: Long, sessionId: String, repNumber: Int) -> Unit = { _, _, _ -> },
     private val afterVbtDecisionCommit: (executionId: Long, sessionId: String, repNumber: Int) -> Unit = { _, _, _ -> },
@@ -6653,6 +6654,14 @@ class ActiveSessionEngine(
         repJob = scope.launch(biomechanicsDispatcher, start = CoroutineStart.LAZY) {
             if (!executionGuard.isCurrent(lease)) return@launch
             try {
+                // Issue #1392: power-loss policy evaluation for the completed rep (P3 seam).
+                evaluatePowerLossForRep(
+                    lease = lease,
+                    context = context,
+                    isWarmup = !repCounter.getRepCount().isWarmupComplete,
+                    repNumber = repNumber,
+                )
+
                 // Segment: metrics between previous boundary and current boundary
                 val prevBoundary = if (boundaries.size >= 2) boundaries[boundaries.size - 2] else 0L
                 val currentBoundary = boundaries.last()
@@ -6739,14 +6748,6 @@ class ActiveSessionEngine(
 
                 // Issue #313: Check velocity threshold for alert and auto-end.
                 evaluateLatestVbtResult(lease, context, result)
-
-                // Issue #1392: power-loss policy evaluation for the completed rep (P3 seam).
-                evaluatePowerLossForRep(
-                    lease = lease,
-                    context = context,
-                    isWarmup = !repCounter.getRepCount().isWarmupComplete,
-                    repMetrics = repMetrics,
-                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -6840,17 +6841,17 @@ class ActiveSessionEngine(
     internal suspend fun evaluatePowerLossForRep(
         lease: ExecutionLease,
         isWarmup: Boolean,
-        repMetrics: List<WorkoutMetric>,
+        repNumber: Int,
     ) {
         val context = biomechanicsContextFor(lease) ?: return
-        evaluatePowerLossForRep(lease, context, isWarmup, repMetrics)
+        evaluatePowerLossForRep(lease, context, isWarmup, repNumber)
     }
 
     private suspend fun evaluatePowerLossForRep(
         lease: ExecutionLease,
         context: ExecutionBiomechanicsContext,
         isWarmup: Boolean,
-        repMetrics: List<WorkoutMetric>,
+        repNumber: Int,
     ) {
         // SD4 / P3 remainder: the ONE frozen plan from the lease — never re-derived
         // per rep (and never with a placeholder warmup bound). A null or REP plan —
@@ -6873,7 +6874,7 @@ class ActiveSessionEngine(
             config = config,
             plan = plan,
             isWarmup = isWarmup,
-            repMetrics = repMetrics,
+            samples = powerLossControlSource.samplesForRep(lease.executionId, repNumber),
         ) ?: return
         // Issue #1392 (P3 → P5): publish live HUD facts; `endingSet` is the
         // committed stop state, distinct from the completed transition (SD6).
@@ -8435,7 +8436,9 @@ class ActiveSessionEngine(
         // sets send no frame and apply none. An impossible plan does NOT arm POWER
         // and fails safe to inert REP behavior.
         val frozenTargetPlan = deriveFrozenExecutionTargetPlan(
-            runtime = coordinator.powerLossRuntimeSettings.value,
+            runtime = coordinator.powerLossRuntimeSettings.value.copy(
+                pairedSamplesValidated = powerLossControlSource.authorizedForLease(),
+            ),
             isEchoMode = seedParams.isEchoMode,
             isJustLift = isJustLiftMode || seedParams.isJustLift,
             isAmrap = seedParams.isAMRAP,

@@ -33,6 +33,8 @@ import com.devil.phoenixproject.domain.usecase.DropSetEligibilityPolicy
 import com.devil.phoenixproject.domain.usecase.RecommendWeightAdjustmentUseCase
 import com.devil.phoenixproject.domain.usecase.RepCounterFromMachine
 import com.devil.phoenixproject.domain.usecase.ResolveRoutineWeightsUseCase
+import com.devil.phoenixproject.presentation.manager.PowerLossControlSource
+
 import com.devil.phoenixproject.presentation.manager.BiomechanicsRepProcessor
 import com.devil.phoenixproject.presentation.manager.BleConnectionManager
 import com.devil.phoenixproject.presentation.manager.DefaultWorkoutSessionManager
@@ -264,6 +266,7 @@ internal class DWSMTestHarness(
     completedSetRepositoryOverride: CompletedSetRepository? = null,
     scopeDispatcher: CoroutineDispatcher = StandardTestDispatcher(testScope.testScheduler),
     biomechanicsDispatcher: CoroutineDispatcher = StandardTestDispatcher(testScope.testScheduler),
+    powerLossControlSource: PowerLossControlSource? = null,
     biomechanicsRepProcessor: BiomechanicsRepProcessor = BiomechanicsRepProcessor.Default,
     beforeVbtCommit: (executionId: Long, sessionId: String, repNumber: Int) -> Unit = { _, _, _ -> },
     afterVbtDecisionCommit: (executionId: Long, sessionId: String, repNumber: Int) -> Unit = { _, _, _ -> },
@@ -424,6 +427,7 @@ internal class DWSMTestHarness(
         scope = dwsmScope,
         biomechanicsDispatcher = biomechanicsDispatcher,
         biomechanicsRepProcessor = biomechanicsRepProcessor,
+        powerLossControlSource = powerLossControlSource,
         beforeVbtCommit = beforeVbtCommit,
         afterVbtDecisionCommit = afterVbtDecisionCommit,
         afterCompletionClaim = afterCompletionClaim,

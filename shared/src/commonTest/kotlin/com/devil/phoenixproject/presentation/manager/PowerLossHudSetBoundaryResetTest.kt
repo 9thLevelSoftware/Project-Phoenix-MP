@@ -7,15 +7,10 @@ import com.devil.phoenixproject.domain.model.WorkoutParameters
 import com.devil.phoenixproject.domain.model.WorkoutState
 import com.devil.phoenixproject.domain.powerloss.PowerLossConfig
 import com.devil.phoenixproject.domain.powerloss.PowerLossHudState
-import com.devil.phoenixproject.domain.powerloss.PowerLossProtocolFamily
 import com.devil.phoenixproject.domain.powerloss.PowerStopReason
 import com.devil.phoenixproject.domain.powerloss.TargetMode
-import com.devil.phoenixproject.presentation.manager.DWSMTestHarnessFixtures.strongRep
-import com.devil.phoenixproject.presentation.manager.DWSMTestHarnessFixtures.weakRep
-import com.devil.phoenixproject.presentation.powerloss.PowerLossRuntimeGate
 import com.devil.phoenixproject.testutil.DWSMTestHarness
 import com.devil.phoenixproject.testutil.TestFixtures
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -41,37 +36,12 @@ class PowerLossHudSetBoundaryResetTest {
 
     private var armedPowerConfig: PowerLossConfig? = null
 
-    private fun armPowerSettings(
-        harness: DWSMTestHarness,
-        cap: Int,
-        nominal: Int?,
-        family: PowerLossProtocolFamily = PowerLossProtocolFamily.OLD_SCHOOL,
-    ) {
-        PowerLossRuntimeGate.pairedSamplesValidated = true
+    private fun selectPowerSettings(cap: Int, nominal: Int?) {
         armedPowerConfig = PowerLossConfig(
             targetMode = TargetMode.POWER,
-            thresholdPercent = 20,
             maxWorkingReps = cap,
-            requireTwoConsecutive = false,
             savedNominalReps = nominal,
         )
-        harness.coordinator.updatePowerLossSettings(
-            PowerLossRuntimeSettings(
-                targetMode = TargetMode.POWER,
-                thresholdPercent = 20,
-                maxWorkingReps = cap,
-                requireTwoConsecutive = false,
-                savedNominalReps = nominal,
-                protocolFamily = family,
-                pairedSamplesValidated = true,
-            ),
-        )
-    }
-
-    @AfterTest
-    fun clearRuntimeGate() {
-        PowerLossRuntimeGate.pairedSamplesValidated = false
-        armedPowerConfig = null
     }
 
     private suspend fun startTrackedCableSet(
@@ -103,16 +73,16 @@ class PowerLossHudSetBoundaryResetTest {
 
     @Test
     fun `completion clears the frozen power hud before the next set`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, powerLossControlSource = SyntheticPowerControlSource())
         try {
-            armPowerSettings(harness, cap = 20, nominal = 12)
+            selectPowerSettings(cap = 20, nominal = 12)
             val lease = startTrackedCableSet(harness, targetReps = 12)
 
             // A rep publishes the live panel: it belongs to this set only.
             harness.activeSessionEngine.evaluatePowerLossForRep(
                 lease,
                 isWarmup = false,
-                repMetrics = strongRep(baseTs = 10_000L),
+                repNumber = 1,
             )
             runCurrent()
             val frozen = harness.coordinator.powerLossHud.value
@@ -153,7 +123,7 @@ class PowerLossHudSetBoundaryResetTest {
 
     @Test
     fun `a new set installs a clean power hud even after a stale frozen panel`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, powerLossControlSource = SyntheticPowerControlSource())
         try {
             // Reproduce the field observation: a frozen panel from a finished set
             // (`Working attempt 20 … Ending set…`) is still published when the
@@ -166,7 +136,7 @@ class PowerLossHudSetBoundaryResetTest {
                     endingSet = true,
                 ),
             )
-            armPowerSettings(harness, cap = 20, nominal = 12)
+            selectPowerSettings(cap = 20, nominal = 12)
             startTrackedCableSet(harness, targetReps = 12)
 
             val hud = harness.coordinator.powerLossHud.value
@@ -180,9 +150,9 @@ class PowerLossHudSetBoundaryResetTest {
 
     @Test
     fun `ending set stays visible until the completed transition`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, powerLossControlSource = SyntheticPowerControlSource { if (it == 1) 500f else 250f })
         try {
-            armPowerSettings(harness, cap = 20, nominal = 12)
+            selectPowerSettings(cap = 20, nominal = 12)
             val lease = startTrackedCableSet(harness, targetReps = 12)
 
             // Rep 1 establishes the reference (130.8 W); rep 2 loses 50% and
@@ -193,12 +163,12 @@ class PowerLossHudSetBoundaryResetTest {
             harness.activeSessionEngine.evaluatePowerLossForRep(
                 lease,
                 isWarmup = false,
-                repMetrics = strongRep(baseTs = 20_000L),
+                repNumber = 1,
             )
             harness.activeSessionEngine.evaluatePowerLossForRep(
                 lease,
                 isWarmup = false,
-                repMetrics = weakRep(baseTs = 20_100L),
+                repNumber = 2,
             )
 
             // SD6: the committed stop state is distinct from the completed

@@ -18,6 +18,17 @@ import kotlin.test.assertTrue
  */
 class PowerLossConfigDraftTest {
 
+    @Test
+    fun `new and restored drafts default closed without losing saved POWER intent`() {
+        assertFalse(PowerLossConfigDraftState().capabilityAvailable)
+        val restored = PowerLossConfigDraftState.seededFrom(
+            PowerLossConfig(targetMode = TargetMode.POWER), 20, PowerLossProtocolFamily.OLD_SCHOOL,
+        )
+        assertEquals(TargetMode.POWER, restored.committed.targetMode)
+        assertEquals(TargetMode.REP_TARGET, restored.effectiveTargetMode)
+        assertTrue(restored.dormantPowerConfig)
+    }
+
     private fun draft(
         config: PowerLossConfig = PowerLossConfig.DEFAULT,
         maxAllowed: Int = 254,

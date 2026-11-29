@@ -53,7 +53,6 @@ import com.devil.phoenixproject.domain.usecase.RegenerateFiveThreeOneRoutinesUse
 import com.devil.phoenixproject.domain.usecase.RepCounterFromMachine
 import com.devil.phoenixproject.domain.usecase.ResolveRoutineWeightsUseCase
 import com.devil.phoenixproject.getPlatform
-import com.devil.phoenixproject.presentation.powerloss.PowerLossRuntimeGate
 import com.devil.phoenixproject.presentation.powerloss.powerLossRuntimeSettingsFor
 import com.devil.phoenixproject.util.DataBackupManager
 import com.devil.phoenixproject.util.KmpUtils
@@ -264,6 +263,7 @@ class DefaultWorkoutSessionManager(
     private val hrmBleManager: HrmBleManager? = null,
     private val recentJustLiftExerciseStore: RecentJustLiftExerciseStore? = null,
     private val biomechanicsDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    powerLossControlSource: PowerLossControlSource? = null,
     private val biomechanicsRepProcessor: BiomechanicsRepProcessor = BiomechanicsRepProcessor.Default,
     private val beforeVbtCommit: (executionId: Long, sessionId: String, repNumber: Int) -> Unit = { _, _, _ -> },
     private val afterVbtDecisionCommit: (executionId: Long, sessionId: String, repNumber: Int) -> Unit = { _, _, _ -> },
@@ -421,6 +421,7 @@ class DefaultWorkoutSessionManager(
         machineSafetyCoordinator = machineSafetyCoordinator,
         biomechanicsDispatcher = biomechanicsDispatcher,
         biomechanicsRepProcessor = biomechanicsRepProcessor,
+        powerLossControlSource = powerLossControlSource ?: RepositoryPowerLossControlSource(bleRepository),
         beforeVbtCommit = beforeVbtCommit,
         afterVbtDecisionCommit = afterVbtDecisionCommit,
         afterCompletionClaim = afterCompletionClaim,
@@ -1094,7 +1095,6 @@ class DefaultWorkoutSessionManager(
                 mode = params.programMode,
                 isJustLiftExecutionStyle = params.isJustLift,
                 savedNominalReps = config.savedNominalReps ?: params.reps.takeIf { it >= 1 },
-                pairedSamplesValidated = PowerLossRuntimeGate.pairedSamplesValidated,
             ),
         )
     }

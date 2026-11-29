@@ -7,7 +7,6 @@ import com.devil.phoenixproject.domain.model.RoutineExercise
 import com.devil.phoenixproject.domain.powerloss.PowerLossConfig
 import com.devil.phoenixproject.domain.powerloss.PowerLossProtocolFamily
 import com.devil.phoenixproject.domain.powerloss.TargetMode
-import com.devil.phoenixproject.presentation.powerloss.PowerLossRuntimeGate
 import com.devil.phoenixproject.testutil.DWSMTestHarness
 import com.devil.phoenixproject.testutil.TestFixtures
 import kotlin.test.Test
@@ -244,7 +243,7 @@ class PowerLossRuntimeSeamPropagationTest {
     // ── Capability gate and persisted-enum strictness ─────────────────────────
 
     @Test
-    fun `power stays unarmed behind the capability gate and arms only when validated`() = runTest {
+    fun `saved power intent does not arm the runtime`() = runTest {
         val harness = DWSMTestHarness(this)
         val routine = routineOf(powerExercise("re-1"))
         routine.exercises.forEach { harness.fakeExerciseRepo.addExercise(it.exercise) }
@@ -252,19 +251,9 @@ class PowerLossRuntimeSeamPropagationTest {
         harness.dwsm.loadRoutine(routine)
         advanceUntilIdle()
 
-        try {
-            val gated = harness.dwsm.powerLossRuntimeSettings.value
-            assertEquals(TargetMode.POWER, gated.targetMode, "Config intent is retained")
-            assertFalse(gated.powerActive, "POWER never arms without validated paired samples")
-
-            PowerLossRuntimeGate.pairedSamplesValidated = true
-            harness.dwsm.publishPowerLossRuntimeSettingsFrom(harness.dwsm.coordinator.workoutParameters.value)
-            val armed = harness.dwsm.powerLossRuntimeSettings.value
-            assertEquals(TargetMode.POWER, armed.targetMode)
-            assertTrue(armed.powerActive, "Validated paired samples arm the retained POWER intent")
-        } finally {
-            PowerLossRuntimeGate.pairedSamplesValidated = false
-        }
+        val gated = harness.dwsm.powerLossRuntimeSettings.value
+        assertEquals(TargetMode.POWER, gated.targetMode, "Config intent is retained")
+        assertFalse(gated.powerActive, "Editing intent does not certify samples")
         harness.cleanup()
     }
 

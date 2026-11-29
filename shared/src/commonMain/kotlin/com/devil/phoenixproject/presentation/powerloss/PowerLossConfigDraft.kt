@@ -32,7 +32,7 @@ data class PowerLossConfigDraftState(
     /** The exercise's protocol family (V1: Old School / Pump / Echo / Just Lift). */
     val protocolFamily: PowerLossProtocolFamily = PowerLossProtocolFamily.OLD_SCHOOL,
     /** Internal capability gate (validated paired samples available). Default off. */
-    val pairedSamplesValidated: Boolean = true,
+    val pairedSamplesValidated: Boolean = false,
     /** Pending unsupported-mode confirmation, or null. */
     val pendingModeConfirmation: ModeConfirmation? = null,
     /** A previously saved POWER config on an excluded mode: retained but inert. */
@@ -212,7 +212,7 @@ data class PowerLossConfigDraftState(
             config: PowerLossConfig,
             maxAllowedWorkingReps: Int,
             protocolFamily: PowerLossProtocolFamily,
-            pairedSamplesValidated: Boolean = true,
+            pairedSamplesValidated: Boolean = false,
         ): PowerLossConfigDraftState = PowerLossConfigDraftState(
             committed = config,
             draft = config,

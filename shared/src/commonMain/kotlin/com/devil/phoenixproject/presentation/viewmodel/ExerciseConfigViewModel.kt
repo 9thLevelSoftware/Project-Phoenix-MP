@@ -25,7 +25,6 @@ import com.devil.phoenixproject.domain.powerloss.PowerLossProtocolFamily
 import com.devil.phoenixproject.domain.usecase.ResolveRoutineScalingBaselineUseCase
 import com.devil.phoenixproject.domain.usecase.RoutineScalingBaseline
 import com.devil.phoenixproject.presentation.powerloss.PowerLossConfigDraftState
-import com.devil.phoenixproject.presentation.powerloss.PowerLossRuntimeGate
 import com.devil.phoenixproject.presentation.powerloss.powerLossRuntimeSettingsFor
 import com.devil.phoenixproject.util.rethrowIfCancellation
 import com.devil.phoenixproject.util.roundToHalfKg
@@ -261,7 +260,6 @@ class ExerciseConfigViewModel constructor(
             mode = _selectedMode.value.toProgramMode(),
             isJustLiftExecutionStyle = false,
             savedNominalReps = draft.committed.savedNominalReps,
-            pairedSamplesValidated = PowerLossRuntimeGate.pairedSamplesValidated,
         )
     }
 

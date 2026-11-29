@@ -71,7 +71,6 @@ import com.devil.phoenixproject.domain.usecase.ResolveRoutineWeightsUseCase
 import com.devil.phoenixproject.presentation.components.exercisepicker.CompletedExerciseIdsState
 import com.devil.phoenixproject.presentation.components.exercisepicker.completedExerciseIdsFromHistory
 import com.devil.phoenixproject.presentation.components.exercisepicker.recentJustLiftExerciseIdsFromHistory
-import com.devil.phoenixproject.presentation.powerloss.PowerLossRuntimeGate
 import com.devil.phoenixproject.presentation.powerloss.powerLossRuntimeSettingsFor
 import com.devil.phoenixproject.presentation.manager.WorkoutSaveFailureOffer
 import com.devil.phoenixproject.presentation.manager.BleConnectionManager
@@ -1026,7 +1025,6 @@ class MainViewModel(
                 isJustLiftExecutionStyle = params.isJustLift,
                 savedNominalReps = params.powerLoss.savedNominalReps
                     ?: params.reps.takeIf { it >= 1 },
-                pairedSamplesValidated = PowerLossRuntimeGate.pairedSamplesValidated,
             ),
         )
         workoutSessionManager.updateWorkoutParameters(params)

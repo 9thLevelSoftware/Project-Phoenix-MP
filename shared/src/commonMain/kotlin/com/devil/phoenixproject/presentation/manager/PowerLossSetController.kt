@@ -1,7 +1,6 @@
 package com.devil.phoenixproject.presentation.manager
 
 import com.devil.phoenixproject.domain.model.ProgramMode
-import com.devil.phoenixproject.domain.model.WorkoutMetric
 import com.devil.phoenixproject.domain.powerloss.CableRom
 import com.devil.phoenixproject.domain.powerloss.CableRomTrust
 import com.devil.phoenixproject.domain.powerloss.ConcentricPhaseNormalizer
@@ -16,7 +15,6 @@ import com.devil.phoenixproject.domain.powerloss.PowerLossObservation
 import com.devil.phoenixproject.domain.powerloss.PowerLossPolicy
 import com.devil.phoenixproject.domain.powerloss.PowerLossPolicyState
 import com.devil.phoenixproject.domain.powerloss.PowerStopReason
-import com.devil.phoenixproject.domain.powerloss.SampleQualityMarkers
 import com.devil.phoenixproject.domain.powerloss.TargetMode
 import com.devil.phoenixproject.domain.powerloss.ValidatedPairedSample
 import com.devil.phoenixproject.domain.model.SetEndReason
@@ -77,16 +75,16 @@ internal class PowerLossSetController {
         config: com.devil.phoenixproject.domain.powerloss.PowerLossConfig,
         plan: com.devil.phoenixproject.domain.powerloss.ExecutionTargetPlan,
         isWarmup: Boolean,
-        repMetrics: List<WorkoutMetric>,
+        samples: List<ValidatedPairedSample>,
     ): PowerLossDecision? {
         if (!isWarmup) workingOrdinal++
         val observation = PowerLossObservation(
             workingConcentricOrdinal = if (isWarmup) 0 else workingOrdinal,
             isWarmup = isWarmup,
-            mcpWatts = computeMcp(repMetrics)?.takeIf { it > 0f },
-            romA = romFor(repMetrics, PowerCable.A),
-            romB = romFor(repMetrics, PowerCable.B),
-            activeCables = activeCables(repMetrics),
+            mcpWatts = computeMcp(samples)?.takeIf { it > 0f },
+            romA = romFor(samples, PowerCable.A),
+            romB = romFor(samples, PowerCable.B),
+            activeCables = activeCables(samples),
         )
         return onObservation(config, plan, observation)
     }
@@ -269,12 +267,12 @@ internal class PowerLossSetController {
      * window seals on the next fresh sample after turnaround). Returns null when
      * the phase cannot be established — never a fallback segmentation (SD1).
      */
-    private fun computeMcp(repMetrics: List<WorkoutMetric>): Float? {
-        if (repMetrics.size < ValidatedPairedSample.MIN_SAMPLES) return null
+    private fun computeMcp(samples: List<ValidatedPairedSample>): Float? {
+        if (samples.size < ValidatedPairedSample.MIN_SAMPLES) return null
         val normalizer = ConcentricPhaseNormalizer()
         var sealedWindow: List<ValidatedPairedSample>? = null
-        for (metric in repMetrics) {
-            val sealed = normalizer.onSample(metric.toValidatedSample())
+        for (sample in samples) {
+            val sealed = normalizer.onSample(sample)
             if (sealed != null) {
                 sealedWindow = sealed
                 break
@@ -284,11 +282,11 @@ internal class PowerLossSetController {
         return MeanConcentricPower.compute(window).mcpWatts
     }
 
-    private fun romFor(repMetrics: List<WorkoutMetric>, cable: PowerCable): CableRom {
-        val positions = repMetrics.map {
+    private fun romFor(samples: List<ValidatedPairedSample>, cable: PowerCable): CableRom {
+        val positions = samples.map {
             when (cable) {
-                PowerCable.A -> it.positionA
-                PowerCable.B -> it.positionB
+                PowerCable.A -> it.positionAMm
+                PowerCable.B -> it.positionBMm
             }
         }
         if (positions.size < ValidatedPairedSample.MIN_SAMPLES) return CableRom.UNKNOWN
@@ -296,11 +294,11 @@ internal class PowerLossSetController {
         return if (rom > 0f) CableRom.trusted(rom) else CableRom.UNKNOWN
     }
 
-    private fun activeCables(repMetrics: List<WorkoutMetric>): Set<PowerCable> {
-        val last = repMetrics.lastOrNull() ?: return setOf(PowerCable.A, PowerCable.B)
+    private fun activeCables(samples: List<ValidatedPairedSample>): Set<PowerCable> {
+        val last = samples.lastOrNull() ?: return setOf(PowerCable.A, PowerCable.B)
         return buildSet {
-            if (last.loadA > 0f) add(PowerCable.A)
-            if (last.loadB > 0f) add(PowerCable.B)
+            if (last.loadAKg > 0f) add(PowerCable.A)
+            if (last.loadBKg > 0f) add(PowerCable.B)
         }.ifEmpty { setOf(PowerCable.A, PowerCable.B) }
     }
 }
@@ -414,17 +412,3 @@ internal fun deriveFrozenExecutionTargetPlan(
         now = nowMs,
     )
 }
-
-private fun WorkoutMetric.toValidatedSample(): ValidatedPairedSample = ValidatedPairedSample(
-    executionId = "",
-    windowOrdinal = 0,
-    loadAKg = loadA,
-    loadBKg = loadB,
-    velocityAMmS = velocityA.toFloat(),
-    velocityBMmS = velocityB.toFloat(),
-    positionAMm = positionA,
-    positionBMm = positionB,
-    deviceTicks = ticks,
-    monotonicTimestampMs = timestamp,
-    quality = SampleQualityMarkers(),
-)
