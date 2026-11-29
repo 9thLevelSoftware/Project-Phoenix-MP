@@ -165,54 +165,36 @@ jobs:
           grep -Fq SETUP_CONNECTIQ_SIMULATOR_SMOKE_EXECUTED "$RUNNER_TEMP/smoke.log"
         shell: bash
 
-      - name: Diagnose one real test in a fresh fenix7 session after smoke
+      # Diagnostic only: both projects have the same sources, resources, test,
+      # device, signing key and filename. Switch only the manifest entry.
+      - name: Compare minimal entry in Phoenix packaging
         if: failure() && matrix.device == 'fenix7' && steps.phoenix.outcome == 'failure'
         shell: bash
         run: |
-          sha256sum --check "$RUNNER_TEMP/phoenix-prg.sha256"
-          # Copy the full envelope, changing only the SDK selector in this copy.
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
-          src = Path('garmin/tests/run-simulator-tests.sh').read_text()
-          cmd = '"$CONNECT_IQ_HOME/bin/monkeydo" "$1" "$2" -t'
-          if src.count(cmd) != 1:
-              raise SystemExit('unexpected monkeydo invocation; cannot isolate selector')
-          (Path(os.environ['RUNNER_TEMP']) / 'selected.sh').write_text(src.replace(cmd, cmd + ' testHelloContract'))
-          PY
-          bash "$RUNNER_TEMP/selected.sh" "$GITHUB_WORKSPACE/build/phoenix-tests-fenix7.prg" fenix7 | tee "$RUNNER_TEMP/selected.log"
-          grep -Eq '^Executing test testHelloContract([.( ]|$)' "$RUNNER_TEMP/selected.log"
-          grep -Eq '^PASSED \(passed=1, failed=0, errors=0\)[[:space:]]*$' "$RUNNER_TEMP/selected.log"
+          diag="$RUNNER_TEMP/entry"
+          mkdir -p "$diag/tests"
+          cp -R garmin/{source,resources,manifest.xml,monkey.jungle} "$diag/"
+          cp upstream-smoke/tests/simulator/source/Smoke.mc "$diag/tests/"
+          sed -i 's/entry="PhoenixApp"/entry="SmokeApp"/' "$diag/manifest.xml"
+          grep -Fq 'entry="SmokeApp"' "$diag/manifest.xml"
+          monkeyc -f "$diag/monkey.jungle" -d fenix7 -o "$diag/probe.prg" -y "$RUNNER_TEMP/developer_key.der" -t
+          bash garmin/tests/run-simulator-tests.sh "$diag/probe.prg" fenix7 | tee "$diag/minimal.log"
+          grep -Fq SETUP_CONNECTIQ_SIMULATOR_SMOKE_EXECUTED "$diag/minimal.log"
+          grep -Eq '^Executing test simulatorSmoke([.( ]|$)' "$diag/minimal.log"
+          grep -Eq '^PASSED \(passed=1, failed=0, errors=0\)[[:space:]]*$' "$diag/minimal.log"
 
-      # Never use this instrumented copy for the real matrix or upload it as an app.
-      # Compare marker location on PR vs push; same target and SDK on both events.
-      - name: Isolate Phoenix test discovery in a disposable build
+      - name: Compare full Phoenix entry with the same test
         if: failure() && matrix.device == 'fenix7' && steps.phoenix.outcome == 'failure'
         shell: bash
-        env:
-          MARKER_DIR: ${{ github.event_name == 'pull_request' && 'tests' || 'source' }}
         run: |
-          diag="$RUNNER_TEMP/discovery"
-          cp -R garmin "$diag"
-          cp upstream-smoke/tests/simulator/source/Smoke.mc "$diag/$MARKER_DIR/Discovery.mc"
-          python3 - "$diag/$MARKER_DIR/Discovery.mc" <<'PY'
-          from pathlib import Path
-          import sys
-          p = Path(sys.argv[1]); code = p.read_text()
-          p.write_text('import Toybox.Lang;\nimport Toybox.Test;\n' + code[code.index('(:test)'):])
-          PY
-          monkeyc -f "$diag/monkey.jungle" -d fenix7 -o "$diag/discovery.prg" -y "$RUNNER_TEMP/developer_key.der" -t
-          for symbols in build/phoenix-tests-fenix7.prg.debug.xml "$diag/discovery.prg.debug.xml"; do
-            if test -f "$symbols"; then
-              grep -E 'name="(testHelloContract|simulatorSmoke|PhoenixApp)"' "$symbols" || true
-            fi
-          done
-          # Keep the selector copy's envelope, without changing the original wrapper.
-          sed 's/-t testHelloContract 2>/-t simulatorSmoke 2>/' "$RUNNER_TEMP/selected.sh" > "$diag/probe.sh"
-          bash "$diag/probe.sh" "$diag/discovery.prg" fenix7 | tee "$diag/discovery.log"
-          grep -Fq SETUP_CONNECTIQ_SIMULATOR_SMOKE_EXECUTED "$diag/discovery.log"
-          grep -Eq '^Executing test simulatorSmoke([.( ]|$)' "$diag/discovery.log"
-          grep -Eq '^PASSED \(passed=1, failed=0, errors=0\)[[:space:]]*$' "$diag/discovery.log"
+          diag="$RUNNER_TEMP/entry"
+          cp garmin/manifest.xml "$diag/manifest.xml"
+          grep -Fq 'entry="PhoenixApp"' "$diag/manifest.xml"
+          monkeyc -f "$diag/monkey.jungle" -d fenix7 -o "$diag/probe.prg" -y "$RUNNER_TEMP/developer_key.der" -t
+          bash garmin/tests/run-simulator-tests.sh "$diag/probe.prg" fenix7 | tee "$diag/full.log"
+          grep -Fq SETUP_CONNECTIQ_SIMULATOR_SMOKE_EXECUTED "$diag/full.log"
+          grep -Eq '^Executing test simulatorSmoke([.( ]|$)' "$diag/full.log"
+          grep -Eq '^PASSED \(passed=1, failed=0, errors=0\)[[:space:]]*$' "$diag/full.log"
 
       - name: Upload CI artifact
         uses: actions/upload-artifact@v4
