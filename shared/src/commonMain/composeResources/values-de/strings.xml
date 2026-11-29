@@ -2160,7 +2160,7 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="garmin_controls_local_opt_in">Auf diesem Gerät zulassen</string>
     <string name="garmin_controls_local_opt_in_desc">Diese Einstellung wird nur auf diesem Gerät gespeichert. Wenn du sie ausschaltest, lässt sich das Training ab sofort nicht mehr über die Uhr steuern.</string>
     <string name="garmin_controls_unavailable_body">Keine passende unterstützte Uhren-App erkannt. Die Garmin-Steuerung bleibt nicht verfügbar, bis eine unterstützte Uhr erkannt wird, auf der die passende Phoenix-Uhren-App läuft.</string>
-    <string name="garmin_controls_setup_body">Schließe die Einrichtung ab: Installiere die Phoenix-Begleit-App aus dem Connect IQ Store auf deiner Uhr und wähle anschließend dein Gerät aus.</string>
+
     <string name="garmin_controls_install_hint">Lade die Phoenix-Begleit-App für deine Uhr aus dem Connect IQ Store herunter.</string>
     <string name="garmin_controls_install_action">Uhren-App herunterladen</string>
     <string name="garmin_controls_choose_device">Gerät auswählen</string>

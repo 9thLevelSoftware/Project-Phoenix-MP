@@ -2125,7 +2125,7 @@
     <string name="garmin_controls_local_opt_in">Consenti su questo dispositivo</string>
     <string name="garmin_controls_local_opt_in_desc">La scelta viene salvata solo su questo dispositivo. Se disattivi questa opzione, l’orologio perde immediatamente ogni possibilità di controllo.</string>
     <string name="garmin_controls_unavailable_body">Nessuna app per orologio supportata e compatibile rilevata. I comandi Garmin restano indisponibili finché non viene rilevato un orologio supportato su cui è in esecuzione l’app Phoenix corrispondente.</string>
-    <string name="garmin_controls_setup_body">Completa la configurazione: installa sull’orologio l’app complementare Phoenix dal Connect IQ Store, poi scegli il dispositivo.</string>
+
     <string name="garmin_controls_install_hint">Scarica dal Connect IQ Store l’app complementare Phoenix per il tuo orologio.</string>
     <string name="garmin_controls_install_action">Scarica l’app per orologio</string>
     <string name="garmin_controls_choose_device">Scegli dispositivo</string>

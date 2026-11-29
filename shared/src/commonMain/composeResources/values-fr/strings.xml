@@ -2134,7 +2134,7 @@
     <string name="garmin_controls_local_opt_in">Autorisation sur cet appareil</string>
     <string name="garmin_controls_local_opt_in_desc">Cette autorisation est enregistrée uniquement sur cet appareil. Si vous la désactivez, la montre perd immédiatement tout droit de commande.</string>
     <string name="garmin_controls_unavailable_body">Aucune application de montre compatible et correspondante n’a été détectée. Les commandes Garmin restent indisponibles tant qu’aucune montre compatible exécutant l’application Phoenix correspondante n’est détectée.</string>
-    <string name="garmin_controls_setup_body">Terminez la configuration : installez l’application compagnon Phoenix sur votre montre depuis la boutique Connect IQ, puis choisissez votre appareil.</string>
+
     <string name="garmin_controls_install_hint">Téléchargez l’application compagnon Phoenix pour votre montre depuis la boutique Connect IQ.</string>
     <string name="garmin_controls_install_action">Télécharger l’application pour montre</string>
     <string name="garmin_controls_choose_device">Choisir un appareil</string>

@@ -967,7 +967,7 @@
     <string name="garmin_controls_local_opt_in">Local opt-in</string>
     <string name="garmin_controls_local_opt_in_desc">Stored on this device only. Turning this off revokes all watch control immediately.</string>
     <string name="garmin_controls_unavailable_body">No supported, matched watch app detected. Garmin controls stay unavailable until a supported watch running the matched Phoenix watch app is detected.</string>
-    <string name="garmin_controls_setup_body">Finish setup: install the Phoenix companion app from the Connect IQ Store on your watch, then choose your device.</string>
+
     <string name="garmin_controls_install_hint">Get the Phoenix companion app from the Connect IQ Store for your watch.</string>
     <string name="garmin_controls_install_action">Get watch app</string>
     <string name="garmin_controls_choose_device">Choose device</string>

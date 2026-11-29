@@ -2153,7 +2153,7 @@
     <string name="garmin_controls_local_opt_in">Toestaan op dit apparaat</string>
     <string name="garmin_controls_local_opt_in_desc">Deze keuze wordt alleen op dit apparaat opgeslagen. Als je dit uitschakelt, kun je de training direct niet meer met het horloge bedienen.</string>
     <string name="garmin_controls_unavailable_body">Geen ondersteunde, bijbehorende horloge-app gevonden. De Garmin-bediening blijft niet beschikbaar totdat een ondersteund horloge is gevonden waarop de bijbehorende Phoenix-app draait.</string>
-    <string name="garmin_controls_setup_body">Rond het instellen af: installeer de Phoenix-app uit de Connect IQ Store op je horloge en kies daarna je apparaat.</string>
+
     <string name="garmin_controls_install_hint">Download de Phoenix-app voor je horloge uit de Connect IQ Store.</string>
     <string name="garmin_controls_install_action">Horloge-app downloaden</string>
     <string name="garmin_controls_choose_device">Apparaat kiezen</string>

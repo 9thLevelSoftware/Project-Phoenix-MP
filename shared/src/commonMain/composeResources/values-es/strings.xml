@@ -2145,7 +2145,7 @@
     <string name="garmin_controls_local_opt_in">Permitir controles en este dispositivo</string>
     <string name="garmin_controls_local_opt_in_desc">Esta preferencia solo se guarda en este dispositivo. Si la desactivas, el reloj pierde de inmediato todos los permisos de control.</string>
     <string name="garmin_controls_unavailable_body">No se ha detectado la aplicación de reloj compatible correspondiente. Los controles de Garmin no estarán disponibles hasta que se detecte un reloj compatible que esté ejecutando la aplicación de Phoenix correspondiente.</string>
-    <string name="garmin_controls_setup_body">Completa la configuración: instala en el reloj la aplicación complementaria de Phoenix desde Connect IQ Store y luego selecciona tu dispositivo.</string>
+
     <string name="garmin_controls_install_hint">Descarga la aplicación complementaria de Phoenix para tu reloj desde Connect IQ Store.</string>
     <string name="garmin_controls_install_action">Obtener la aplicación para el reloj</string>
     <string name="garmin_controls_choose_device">Elegir dispositivo</string>
