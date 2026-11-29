@@ -31,6 +31,7 @@ import com.devil.phoenixproject.data.repository.ProfileEquipmentRackRepository
 import com.devil.phoenixproject.data.repository.RepNotification
 import com.devil.phoenixproject.data.repository.RestoredTeardownSeedSnapshot
 import com.devil.phoenixproject.data.repository.StaleProfileContextException
+import com.devil.phoenixproject.data.repository.ActiveCycleAction
 import com.devil.phoenixproject.data.repository.TrainingCycleRepository
 import com.devil.phoenixproject.data.repository.UserProfileRepository
 import com.devil.phoenixproject.data.repository.WorkoutRepository
@@ -323,6 +324,8 @@ private data class RestoredRestTimerOwner(
     val documentVersion: Long,
     val transitionId: String,
     val sourceExecutionId: String,
+    // Shared only by control revisions and expiry of this exact restored timer.
+    val controlLineage: Any = Any(),
     val monotonicDeadlineElapsedRealtimeMs: Long?,
     val job: Job?,
 )
@@ -2300,6 +2303,7 @@ class ActiveSessionEngine(
                 current.copy(
                     document = committedDocument,
                     documentVersion = committedDocumentVersion,
+                    controlLineage = Any(),
                 )
             }
             if (restoredRestTimerOwnerRef.compareAndSet(current, replacement)) {
@@ -2352,7 +2356,8 @@ class ActiveSessionEngine(
         timerJob: Job,
     ) {
         try {
-            while (currentCoroutineContext().isActive) {
+            while (true) {
+                // delay observes cancellation even if it arrived between ticks, so cleanup runs.
                 delay(100L)
                 val owner = restoredRestTimerOwnerRef.value?.takeIf { current ->
                     current.guardOwner == guardOwner &&
@@ -2365,28 +2370,28 @@ class ActiveSessionEngine(
                 beforeRestoredRestTimerTickPublishForTest?.invoke(owner.guardOwner, remainingSeconds)
                 if (!publishRestoredRestTimerTick(owner, remainingSeconds)) {
                     afterRestoredRestTimerProfileAuthorityFailureForTest?.invoke()
-                    val retainForTransientProfile = restTransitionMutex.withLock {
-                        restoredRestTimerOwnerRef.value === owner &&
-                            restoredTimerPresentationCanBeRetainedAfterAuthorityFailure(owner)
-                    }
-                    if (retainForTransientProfile) continue
-                    if (restoredRestTimerOwnerRef.compareAndSet(owner, null)) {
-                        revokeRestoredActionAuthorityLocked(owner.guardOwner)
-                        return
+                    restTransitionMutex.withLock {
+                        if (restoredRestTimerOwnerRef.value === owner &&
+                            !restoredTimerPresentationCanBeRetainedAfterAuthorityFailure(owner) &&
+                            restoredRestTimerOwnerRef.compareAndSet(owner, null)
+                        ) {
+                            revokeRestoredActionAuthorityLocked(owner.guardOwner)
+                            return
+                        }
                     }
                     continue
                 }
                 if (remainingSeconds <= 0) {
                     afterRestoredRestTimerZeroPublishForTest?.invoke(owner.guardOwner)
-                    val expiredOwner = owner.copy(
-                        monotonicDeadlineElapsedRealtimeMs = null,
-                        job = null,
-                    )
-                    if (restoredRestTimerOwnerRef.compareAndSet(
+                    // Serialize expiry with durable control commits and their guarded publication.
+                    // The exact-owner CAS still prevents an old tick detaching a migrated timer.
+                    val expired = restTransitionMutex.withLock {
+                        !timerJob.isCancelled && restoredRestTimerOwnerRef.compareAndSet(
                             owner,
-                            expiredOwner,
+                            owner.copy(monotonicDeadlineElapsedRealtimeMs = null, job = null),
                         )
-                    ) {
+                    }
+                    if (expired) {
                         return
                     }
                     val migratedOwner = restoredRestTimerOwnerRef.value
@@ -2402,7 +2407,10 @@ class ActiveSessionEngine(
                 }
             }
         } catch (error: CancellationException) {
-            clearRestoredRestTimerIfOwned(guardOwner, timerJob)
+            // Do not remove an owner between a control's final validation and publication CAS.
+            withContext(NonCancellable) {
+                restTransitionMutex.withLock { clearRestoredRestTimerIfOwned(guardOwner, timerJob) }
+            }
             throw error
         }
     }
@@ -2502,7 +2510,7 @@ class ActiveSessionEngine(
         coordinator.restTimerJob?.cancel()
         coordinator.restTimerJob = null
         if (nextStep == null) {
-            completeRoutineRun(backupTag = "routine-complete-restored")
+            completeRoutineRun(expectedProfileId = document.profileId, backupTag = "routine-complete-restored")
         } else {
             coordinator._workoutState.value = WorkoutState.Idle
             flowDelegate?.enterSetReady(nextStep.first, nextStep.second)
@@ -7537,8 +7545,9 @@ class ActiveSessionEngine(
     }
 
     private suspend fun updateCycleProgressIfNeeded(
-        cycleId: String? = coordinator.activeCycleId,
-        dayNumber: Int? = coordinator.activeCycleDayNumber,
+        profileId: String?,
+        cycleId: String?,
+        dayNumber: Int?,
     ) {
         val resolvedCycleId = cycleId ?: return
         val resolvedDayNumber = dayNumber ?: return
@@ -7555,17 +7564,19 @@ class ActiveSessionEngine(
             }
         }
 
-        updateCycleProgress(resolvedCycleId, resolvedDayNumber)
+        if (profileId != null) updateCycleProgress(profileId, resolvedCycleId, resolvedDayNumber)
     }
 
-    private suspend fun updateCycleProgress(cycleId: String, dayNumber: Int) {
+    private suspend fun updateCycleProgress(profileId: String, cycleId: String, dayNumber: Int) {
         try {
             val cycle = trainingCycleRepository.getCycleById(cycleId)
-            val progress = trainingCycleRepository.getCycleProgress(cycleId)
-
-            if (cycle != null && progress != null) {
-                val updated = progress.markDayCompleted(dayNumber)
-                trainingCycleRepository.updateCycleProgress(updated)
+            if (cycle != null && cycle.profileId == profileId) {
+                val updated = trainingCycleRepository.applyActiveCycleAction(
+                    profileId, cycleId, ActiveCycleAction.Complete(dayNumber),
+                ) ?: run {
+                    Logger.d { "Skipped stale or already completed cycle day: cycleId=$cycleId day=$dayNumber" }
+                    return
+                }
 
                 val completedDay = cycle.days.find { it.dayNumber == dayNumber }
                 val lastWorkoutBearingDayNumber = cycle.days
@@ -7577,7 +7588,7 @@ class ActiveSessionEngine(
                     dayNumber == lastWorkoutBearingDayNumber &&
                     cycle.isFiveThreeOneCycleForProgress()
                 val isRotationComplete = isGenericRotationComplete || isFiveThreeOneWorkoutRotationComplete
-                val newRotationCount = if (isRotationComplete) progress.rotationCount + 1 else progress.rotationCount
+                val newRotationCount = if (isRotationComplete) updated.rotationCount + 1 else updated.rotationCount
                 val targetWeek = if (isFiveThreeOneWorkoutRotationComplete) {
                     if (cycle.weekNumber >= 4) 1 else cycle.weekNumber + 1
                 } else {
@@ -8557,7 +8568,7 @@ class ActiveSessionEngine(
                 val startedContext = WorkoutExecutionContext(
                     lease = lease,
                     exerciseName = selectedExerciseAtStart?.name,
-                    preferredCableCount = selectedExerciseAtStart?.preferredCableCount,
+                    summaryCableCountHint = selectedExerciseAtStart?.summaryCableCountHint,
                     displayMultiplier = selectedExerciseAtStart?.displayMultiplier,
                     sessionBodyWeightKg = resolvedSessionBodyWeightKg(),
                     routineSessionId = routineSessionIdAtStart,
@@ -9502,7 +9513,7 @@ class ActiveSessionEngine(
             ?: WorkoutExecutionContext(
                 lease = lease,
                 exerciseName = currentExercise?.exercise?.name,
-                preferredCableCount = currentExercise?.exercise?.preferredCableCount,
+                summaryCableCountHint = currentExercise?.exercise?.summaryCableCountHint,
                 displayMultiplier = currentExercise?.exercise?.displayMultiplier,
                 sessionBodyWeightKg = resolvedSessionBodyWeightKg(),
                 routineSessionId = coordinator.currentRoutineSessionId,
@@ -9541,7 +9552,7 @@ class ActiveSessionEngine(
             warmupRepsCount = repCount.warmupReps,
             workingRepsCount = repCount.workingReps,
             warmupCompleteTimeMs = coordinator.warmupCompleteTimeMs,
-            cableCountHint = context.preferredCableCount,
+            cableCountHint = context.summaryCableCountHint,
             displayMultiplierHint = context.displayMultiplier,
         ).let { baseSummary ->
             applyBodyweightVolume(
@@ -9719,9 +9730,7 @@ class ActiveSessionEngine(
             isRoutineSet = isRoutineSet,
             shouldAccumulateRoutineCalories = isRoutineSet && isValidCompletedSession(session),
             shouldExportIndividualHealthSession = !isRoutineSet,
-            shouldExportIndividualBackup = !isRoutineSet &&
-                preferencesManager.preferencesFlow.value.autoBackupEnabled &&
-                dataBackupManager != null,
+            shouldExportIndividualBackup = standaloneBackupEnabled(context.routineSessionId),
             shouldUpdateCycleProgress = shouldUpdateCycleProgress,
             cycleId = context.cycleId.takeIf { shouldUpdateCycleProgress },
             cycleDayNumber = context.cycleDayNumber.takeIf { shouldUpdateCycleProgress },
@@ -10027,17 +10036,7 @@ class ActiveSessionEngine(
         if (snapshot.shouldExportIndividualHealthSession) {
             isolatedPostCommitEffect(sessionId, "health export") { enqueueWorkoutHealthPush(snapshot.session) }
         }
-        if (snapshot.shouldExportIndividualBackup) {
-            scope.launch {
-                try {
-                    dataBackupManager?.exportSession(sessionId)
-                        ?.onFailure { error -> Logger.w(error) { "Auto-backup failed for session $sessionId" } }
-                } catch (e: Exception) {
-                    e.rethrowIfCancellation()
-                    Logger.e(e) { "Auto-backup failed for session $sessionId" }
-                }
-            }
-        }
+        exportCommittedStandaloneSession(snapshot.session, snapshot.shouldExportIndividualBackup)
         isolatedPostCommitEffect(sessionId, "cycle progress") { updateCycleProgressFromSnapshot(snapshot) }
         scope.launch {
             try {
@@ -10045,6 +10044,24 @@ class ActiveSessionEngine(
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
                 Logger.e(e) { "Failed to trigger sync after session $sessionId" }
+            }
+        }
+    }
+
+    private fun standaloneBackupEnabled(routineSessionId: String?): Boolean =
+        routineSessionId == null && dataBackupManager != null && preferencesManager.preferencesFlow.value.autoBackupEnabled
+
+    private fun exportCommittedStandaloneSession(session: WorkoutSession, eligibleAtStop: Boolean) {
+        if (!eligibleAtStop || session.routineSessionId != null) return
+        val backup = dataBackupManager ?: return
+        val sessionId = session.id
+        scope.launch {
+            try {
+                backup.exportSession(sessionId)
+                    .onFailure { error -> Logger.w(error) { "Auto-backup failed for session $sessionId" } }
+            } catch (e: Exception) {
+                e.rethrowIfCancellation()
+                Logger.e(e) { "Auto-backup failed for session $sessionId" }
             }
         }
     }
@@ -10073,7 +10090,7 @@ class ActiveSessionEngine(
         if (!snapshot.shouldUpdateCycleProgress) return
         val cycleId = snapshot.cycleId ?: return
         val dayNumber = snapshot.cycleDayNumber ?: return
-        updateCycleProgress(cycleId, dayNumber)
+        updateCycleProgress(snapshot.lease.profileId, cycleId, dayNumber)
     }
 
     private fun logPersistenceDeduplicated(snapshot: WorkoutExitSnapshot) {
@@ -10977,6 +10994,7 @@ class ActiveSessionEngine(
         val startAtStopMs = coordinator.workoutStartTime
         val warmupCompleteAtStopMs = coordinator.warmupCompleteTimeMs
         val firstSampleAtStopMs = coordinator.collectedMetrics.snapshot().firstOrNull()?.timestamp
+        val manualBackupEligibleAtStop = completion == null && standaloneBackupEnabled(coordinator.currentRoutineSessionId)
         val polarSessionIdAtStop = hrmBleManager?.currentRecordingSessionId
         val polarSummaryAtStop = if (completion == null) {
             polarSessionIdAtStop?.let { sessionId ->
@@ -11114,7 +11132,7 @@ class ActiveSessionEngine(
                     warmupRepsCount = repCount.warmupReps,
                     workingRepsCount = repCount.workingReps,
                     warmupCompleteTimeMs = coordinator.warmupCompleteTimeMs,
-                    cableCountHint = selectedExercise?.preferredCableCount,
+                    cableCountHint = selectedExercise?.summaryCableCountHint,
                     displayMultiplierHint = selectedExercise?.displayMultiplier,
                 ).let { baseSummary ->
                     // Issue #229: Override volume for bodyweight exercises
@@ -11253,6 +11271,7 @@ class ActiveSessionEngine(
                     repMetrics = emptyList(),
                     repBiomechanics = emptyList(),
                 )
+                exportCommittedStandaloneSession(session, manualBackupEligibleAtStop)
                 polarSessionIdAtStop?.let { recordedSourceId ->
                     hrmBleManager.flushSessionTelemetry(session.id, recordedSourceId)?.join()
                 }
@@ -11489,6 +11508,7 @@ class ActiveSessionEngine(
                             completeRoutineRun(
                                 cachedCycleId = completedCycleId,
                                 cachedCycleDayNumber = completedCycleDayNumber,
+                                expectedProfileId = lease?.profileId ?: routine.profileId,
                                 backupTag = "skip-final-exercise",
                             )
                         }
@@ -13386,16 +13406,15 @@ class ActiveSessionEngine(
     internal fun completeRoutineRun(
         cachedCycleId: String? = coordinator.activeCycleId,
         cachedCycleDayNumber: Int? = coordinator.activeCycleDayNumber,
+        expectedProfileId: String? = coordinator._loadedRoutine.value?.profileId,
         backupTag: String,
     ) {
         pendingRestRackSelections.clear()
         coordinator._userAdjustedWeightDuringRest = false
         supersedeConfigurationInputIntent()
-        val completedCycleId = cachedCycleId ?: coordinator.activeCycleId
-        val completedCycleDayNumber = cachedCycleDayNumber ?: coordinator.activeCycleDayNumber
         scope.launch {
             try {
-                updateCycleProgressIfNeeded(completedCycleId, completedCycleDayNumber)
+                updateCycleProgressIfNeeded(expectedProfileId, cachedCycleId, cachedCycleDayNumber)
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
                 Logger.e(e) { "Failed to update cycle progress on routine completion" }
@@ -13418,8 +13437,8 @@ class ActiveSessionEngine(
             coordinator.currentRoutineId = null
             coordinator._completedRoutineSetKeys.value = emptySet()
             coordinator.preWarmupWorkingParameters = null
-            if (coordinator.activeCycleId == completedCycleId &&
-                coordinator.activeCycleDayNumber == completedCycleDayNumber
+            if (coordinator.activeCycleId == cachedCycleId &&
+                coordinator.activeCycleDayNumber == cachedCycleDayNumber
             ) {
                 coordinator.activeCycleId = null
                 coordinator.activeCycleDayNumber = null
@@ -13681,8 +13700,9 @@ class ActiveSessionEngine(
         } else {
             Logger.d { "startNextSetOrExercise: No more steps - showing routine complete" }
             completeRoutineRun(
-                cachedCycleId = cachedNavigation?.cycleId ?: coordinator.activeCycleId,
-                cachedCycleDayNumber = cachedNavigation?.cycleDayNumber ?: coordinator.activeCycleDayNumber,
+                cachedCycleId = if (cachedNavigation != null) cachedNavigation.cycleId else coordinator.activeCycleId,
+                cachedCycleDayNumber = if (cachedNavigation != null) cachedNavigation.cycleDayNumber else coordinator.activeCycleDayNumber,
+                expectedProfileId = lease?.profileId ?: routine.profileId,
                 backupTag = "routine-complete-autoplay",
             )
         }
@@ -13751,7 +13771,7 @@ class ActiveSessionEngine(
                     action = RestControlActions.EXTEND_REST,
                     receiptId = receiptId,
                     ownerGeneration = ownerGeneration,
-                    capturedTimerOwner = restoredTimerOwner,
+                    capturedLineage = restoredTimerOwner.controlLineage,
                     mutation = RestoredRestTimerMutation.Extend(seconds),
                 )
             } else {
@@ -13840,7 +13860,7 @@ class ActiveSessionEngine(
                     action = RestControlActions.TOGGLE_REST_PAUSE,
                     receiptId = receiptId,
                     ownerGeneration = ownerGeneration,
-                    capturedTimerOwner = restoredTimerOwner,
+                    capturedLineage = restoredTimerOwner.controlLineage,
                     mutation = RestoredRestTimerMutation.TogglePause,
                 )
             } else {
@@ -13914,7 +13934,7 @@ class ActiveSessionEngine(
                     action = RestControlActions.RESET_REST_TIMER,
                     receiptId = receiptId,
                     ownerGeneration = ownerGeneration,
-                    capturedTimerOwner = restoredTimerOwner,
+                    capturedLineage = restoredTimerOwner.controlLineage,
                     mutation = RestoredRestTimerMutation.Reset,
                 )
             } else {
@@ -13954,7 +13974,7 @@ class ActiveSessionEngine(
         action: String,
         receiptId: Long,
         ownerGeneration: String,
-        capturedTimerOwner: RestoredRestTimerOwner,
+        capturedLineage: Any,
         mutation: RestoredRestTimerMutation,
     ) {
         scope.launch {
@@ -13966,19 +13986,21 @@ class ActiveSessionEngine(
                 val owner = restoredRuntimeOwner
                 val document = activeRuntimeDocument
                 val plan = coordinator._restTransitionPlan.value
-                if (owner == null || document == null || plan == null) {
+                val currentTimerOwner = restoredRestTimerOwnerRef.value
+                if (owner == null || document == null || plan == null || currentTimerOwner == null) {
                     rejection = RestControlRejection.StaleOwner
                     rejectedAtPhase = "ownership"
                     return@withLock
                 }
-                if (restoredRestTimerOwnerRef.value !== capturedTimerOwner ||
-                    owner.guardOwner != capturedTimerOwner.guardOwner ||
-                    owner.document != capturedTimerOwner.document ||
-                    owner.documentVersion != capturedTimerOwner.documentVersion ||
-                    document != capturedTimerOwner.document ||
-                    activeRuntimeDocumentVersion != capturedTimerOwner.documentVersion ||
-                    plan.transitionId != capturedTimerOwner.transitionId ||
-                    plan.sourceExecutionId != capturedTimerOwner.sourceExecutionId
+                if (currentTimerOwner.controlLineage !== capturedLineage ||
+                    currentTimerOwner.job?.isCancelled == true ||
+                    owner.guardOwner != currentTimerOwner.guardOwner ||
+                    owner.document != currentTimerOwner.document ||
+                    owner.documentVersion != currentTimerOwner.documentVersion ||
+                    document != currentTimerOwner.document ||
+                    activeRuntimeDocumentVersion != currentTimerOwner.documentVersion ||
+                    plan.transitionId != currentTimerOwner.transitionId ||
+                    plan.sourceExecutionId != currentTimerOwner.sourceExecutionId
                 ) {
                     rejection = RestControlRejection.StaleOwner
                     rejectedAtPhase = "owner_identity"
@@ -13995,6 +14017,8 @@ class ActiveSessionEngine(
                     return@withLock
                 }
 
+                // Mutations and guarded publication must use the latest same-lineage snapshot.
+                val capturedTimerOwner = currentTimerOwner
                 val nowElapsedRealtimeMs = elapsedRealtimeProvider()
                 val nowEpochMs = wallClockMillisProvider()
                 val currentRemaining = if (document.isRestPaused) {
@@ -14224,6 +14248,7 @@ class ActiveSessionEngine(
             candidateStillCurrent = {
                 restoredRuntimeOwnerRef.value === owner &&
                     restoredRestTimerOwnerRef.value === capturedTimerOwner &&
+                    capturedTimerOwner.job?.isCancelled != true &&
                     activeRuntimeDocument == document &&
                     activeRuntimeDocumentVersion == capturedTimerOwner.documentVersion &&
                     coordinator._restTransitionPlan.value == plan &&

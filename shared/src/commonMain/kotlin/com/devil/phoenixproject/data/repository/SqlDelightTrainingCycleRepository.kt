@@ -58,6 +58,18 @@ internal fun PhoenixDatabaseQueries.markCycleEdited(cycleId: String, profileId: 
     markCycleDirty(profileId = profileId, cycleId = cycleId)
 }
 
+// Call only inside the parent write transaction; a repair is a new local generation.
+internal fun PhoenixDatabaseQueries.repairActiveCycleProgress(profileId: String) {
+    val cycle = selectActiveTrainingCycle(profileId).executeAsOneOrNull() ?: return
+    if (selectCycleProgressByCycle(cycle.id).executeAsOneOrNull() != null) return
+    insertCycleProgressIfNotExists(
+        id = generateUUID(), cycle_id = cycle.id, current_day_number = 1L,
+        last_completed_date = null, cycle_start_date = currentTimeMillis(),
+        last_advanced_at = null, completed_days = null, missed_days = null, rotation_count = 0L,
+    )
+    markCycleEdited(cycle.id, profileId)
+}
+
 class SqlDelightTrainingCycleRepository(private val db: PhoenixDatabase) : TrainingCycleRepository {
 
     private val queries = db.phoenixDatabaseQueries
@@ -563,6 +575,8 @@ class SqlDelightTrainingCycleRepository(private val db: PhoenixDatabase) : Train
     override suspend fun updateCycle(cycle: TrainingCycle) {
         withContext(Dispatchers.IO) {
             db.transaction {
+                val stored = queries.selectTrainingCycleById(cycle.id).executeAsOneOrNull() ?: return@transaction
+                if (stored.profile_id != cycle.profileId || stored.deletedAt != null) return@transaction
                 val editTimestamp = queries.nextEditTimestamp(cycle.id, cycle.updatedAt ?: currentTimeMillis())
                 // Update the training cycle
                 queries.updateTrainingCycle(
@@ -602,6 +616,7 @@ class SqlDelightTrainingCycleRepository(private val db: PhoenixDatabase) : Train
                         .filter { it.id != cycle.id && it.is_active == 1L }
                     queries.setActiveTrainingCycle(cycle.id, profileId = cycle.profileId)
                     previouslyActive.forEach { queries.markCycleEdited(it.id, cycle.profileId) }
+                    queries.repairActiveCycleProgress(cycle.profileId)
                 }
                 queries.ensureCycleSyncState(cycle.id, cycle.profileId)
                 queries.markCycleDirty(profileId = cycle.profileId, cycleId = cycle.id)
@@ -629,9 +644,10 @@ class SqlDelightTrainingCycleRepository(private val db: PhoenixDatabase) : Train
             db.transaction {
                 val before = queries.selectTrainingCyclesByProfile(profileId).executeAsList()
                 val selected = before.firstOrNull { it.id == cycleId } ?: return@transaction
-                // Re-selecting the already-active cycle is a UI no-op. Resetting its nested
-                // progress here would be an unversioned mutation and could be lost to a stale ack.
-                if (selected.is_active == 1L) return@transaction
+                if (selected.is_active == 1L) {
+                    queries.repairActiveCycleProgress(profileId)
+                    return@transaction
+                }
                 // Set this cycle as active and all others as inactive
                 queries.setActiveTrainingCycle(cycleId, profileId = profileId)
                 before.filter { (it.id == cycleId) != (it.is_active == 1L) }.forEach { changed ->
@@ -766,6 +782,46 @@ class SqlDelightTrainingCycleRepository(private val db: PhoenixDatabase) : Train
         queries.selectCycleProgressByCycle(cycleId, ::mapToCycleProgress)
             .executeAsOneOrNull()
     }
+
+    override suspend fun applyActiveCycleAction(profileId: String, cycleId: String, action: ActiveCycleAction): CycleProgress? =
+        withContext(Dispatchers.IO) {
+            db.transactionWithResult {
+                if (queries.getActiveProfile().executeAsOneOrNull()?.id != profileId ||
+                    queries.selectActiveTrainingCycle(profileId).executeAsOneOrNull()?.id != cycleId
+                ) return@transactionWithResult null
+
+                val days = queries.selectCycleDaysByCycle(cycleId, ::mapToCycleDay).executeAsList()
+                val stored = queries.selectCycleProgressByCycle(cycleId, ::mapToCycleProgress).executeAsOneOrNull()
+                val updated = action.resolve(cycleId, days, stored) ?: return@transactionWithResult null
+                if (updated == stored) return@transactionWithResult stored
+                if (stored == null) {
+                    queries.insertCycleProgress(
+                        id = updated.id,
+                        cycle_id = cycleId,
+                        current_day_number = updated.currentDayNumber.toLong(),
+                        last_completed_date = updated.lastCompletedDate,
+                        cycle_start_date = updated.cycleStartDate,
+                        last_advanced_at = updated.lastAdvancedAt,
+                        completed_days = intSetToJson(updated.completedDays),
+                        missed_days = intSetToJson(updated.missedDays),
+                        rotation_count = updated.rotationCount.toLong(),
+                    )
+                } else {
+                    queries.updateCycleProgress(
+                        current_day_number = updated.currentDayNumber.toLong(),
+                        last_completed_date = updated.lastCompletedDate,
+                        cycle_start_date = updated.cycleStartDate,
+                        last_advanced_at = updated.lastAdvancedAt,
+                        completed_days = intSetToJson(updated.completedDays),
+                        missed_days = intSetToJson(updated.missedDays),
+                        rotation_count = updated.rotationCount.toLong(),
+                        cycle_id = cycleId,
+                    )
+                }
+                queries.markCycleEdited(cycleId, profileId)
+                updated
+            }
+        }
 
     override suspend fun initializeProgress(cycleId: String): CycleProgress = withContext(Dispatchers.IO) {
         val now = currentTimeMillis()

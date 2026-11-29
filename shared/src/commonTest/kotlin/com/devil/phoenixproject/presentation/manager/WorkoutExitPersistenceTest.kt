@@ -1,5 +1,6 @@
 package com.devil.phoenixproject.presentation.manager
 
+import com.devil.phoenixproject.data.repository.ActiveCycleAction
 import com.devil.phoenixproject.data.repository.ActiveProfileContext
 import com.devil.phoenixproject.domain.model.CompletedSet
 import com.devil.phoenixproject.domain.model.CycleDay
@@ -562,7 +563,7 @@ class WorkoutExitPersistenceTest {
     }
 
     @Test
-    fun `cycle update uses capture-time cycle and day after active cycle changes`() = runTest {
+    fun `cycle completion checks the captured identity and rejects the deactivated cycle`() = runTest {
         val harness = DWSMTestHarness(this)
         val releaseSave = CompletableDeferred<Unit>()
         try {
@@ -585,8 +586,10 @@ class WorkoutExitPersistenceTest {
             releaseSave.complete(Unit)
             advanceUntilIdle()
 
-            assertEquals(setOf(1), harness.fakeTrainingCycleRepo.getCycleProgress(cycleA.id)?.completedDays)
-            assertTrue(harness.fakeTrainingCycleRepo.getCycleProgress(cycleB.id)?.completedDays.orEmpty().isEmpty())
+            assertEquals<List<Triple<String, String, ActiveCycleAction>>>(listOf(Triple("default", cycleA.id, ActiveCycleAction.Complete(1))), harness.fakeTrainingCycleRepo.activeActionAttempts)
+            assertEquals(emptySet(), harness.fakeTrainingCycleRepo.getCycleProgress(cycleA.id)?.completedDays)
+            assertEquals(emptySet(), harness.fakeTrainingCycleRepo.getCycleProgress(cycleB.id)?.completedDays)
+            assertNull(harness.coordinator.cycleDayCompletionEvent.value)
             assertEquals(cycleB.id, harness.coordinator.activeCycleId)
             assertEquals(2, harness.coordinator.activeCycleDayNumber)
         } finally {
@@ -622,6 +625,7 @@ class WorkoutExitPersistenceTest {
             advanceUntilIdle()
 
             assertEquals(2, harness.fakeTrainingCycleRepo.updateCycleProgressAttempts.size)
+            assertEquals<List<Triple<String, String, ActiveCycleAction>>>(List(2) { Triple("default", cycle.id, ActiveCycleAction.Complete(1)) }, harness.fakeTrainingCycleRepo.activeActionAttempts)
             assertEquals(setOf(1), harness.fakeTrainingCycleRepo.getCycleProgress(cycle.id)?.completedDays)
             assertEquals(1, harness.fakeWorkoutRepo.saveSessionAttempts.count { it.id == lease.sessionId })
             assertEquals(1, harness.fakeCompletedSetRepo.saved.count { it.sessionId == lease.sessionId })

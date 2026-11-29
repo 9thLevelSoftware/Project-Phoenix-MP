@@ -261,6 +261,7 @@ internal class DWSMTestHarness(
     val testScope: TestScope,
     workoutRepositoryOverride: WorkoutRepository? = null,
     hrmBleManager: HrmBleManager? = null,
+    dataBackupManager: com.devil.phoenixproject.util.DataBackupManager? = null,
     completedSetRepositoryOverride: CompletedSetRepository? = null,
     scopeDispatcher: CoroutineDispatcher = StandardTestDispatcher(testScope.testScheduler),
     biomechanicsDispatcher: CoroutineDispatcher = StandardTestDispatcher(testScope.testScheduler),
@@ -325,12 +326,13 @@ internal class DWSMTestHarness(
     val fakePrefsManager = FakePreferencesManager()
     val fakeGamificationRepo = FakeGamificationRepository()
     val fakeCompletedSetRepo = FakeCompletedSetRepository()
-    val fakeTrainingCycleRepo = FakeTrainingCycleRepository()
+
     val fakeRepMetricRepo = FakeRepMetricRepository()
     val fakeBiomechanicsRepo = FakeBiomechanicsRepository()
     val fakeActiveWorkoutRuntimeRepository = FakeActiveWorkoutRuntimeRepository()
     val fakeWorkoutServiceController = FakeWorkoutServiceController()
     val fakeUserProfileRepo = FakeUserProfileRepository().apply { setActiveProfileForTest() }
+    val fakeTrainingCycleRepo = FakeTrainingCycleRepository { fakeUserProfileRepo.activeProfile.value?.id }
     val recentJustLiftExerciseStore = InMemoryRecentJustLiftExerciseStore()
     private val workoutRepository = workoutRepositoryOverride ?: fakeWorkoutRepo
     private val completedSetRepository = completedSetRepositoryOverride ?: fakeCompletedSetRepo
@@ -437,6 +439,7 @@ internal class DWSMTestHarness(
         machineSafetyCoordinator = machineSafetyCoordinator,
         recentJustLiftExerciseStore = recentJustLiftExerciseStore,
         hrmBleManager = hrmBleManager,
+        dataBackupManager = dataBackupManager,
     )
 
     // BleConnectionManager receives errors via coordinator.bleErrorEvents (no circular dependency)

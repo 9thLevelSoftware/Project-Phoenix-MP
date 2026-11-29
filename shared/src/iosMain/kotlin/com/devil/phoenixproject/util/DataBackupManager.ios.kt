@@ -7,6 +7,8 @@ import com.devil.phoenixproject.data.preferences.PreferencesManager
 import com.devil.phoenixproject.data.repository.ProfilePreferencesRepository
 import com.devil.phoenixproject.data.repository.UserProfileRepository
 import com.devil.phoenixproject.database.PhoenixDatabase
+import com.russhwolf.settings.NSUserDefaultsSettings
+import com.russhwolf.settings.Settings
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CoroutineScope
@@ -15,12 +17,16 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import platform.Foundation.NSDate
 import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileModificationDate
 import platform.Foundation.NSFileSize
+import platform.Foundation.NSFileType
+import platform.Foundation.NSFileTypeRegular
 import platform.Foundation.NSNumber
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSString
@@ -28,6 +34,10 @@ import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.NSUserDomainMask
+import platform.Foundation.NSUserDefaults
+import platform.Foundation.NSUUID
+import platform.posix.rename
+import platform.posix.rmdir
 import platform.Foundation.create
 import platform.Foundation.dataUsingEncoding
 import platform.Foundation.timeIntervalSince1970
@@ -40,6 +50,8 @@ actual val defaultBackupLocationLabel: String = "Documents/PhoenixBackups"
 
 actual val canOpenBackupFolder: Boolean = true
 
+private const val FALLBACK_FOR_URI = "ios.backup.lastFallbackForUri"
+
 /**
  * iOS implementation of DataBackupManager.
  * Uses NSFileManager for file operations and Documents directory for storage.
@@ -47,7 +59,7 @@ actual val canOpenBackupFolder: Boolean = true
  * When the user has selected a custom backup destination via [PreferencesManager],
  * exports are routed through [BackupDestinationResolver]. If the custom destination
  * is inaccessible or write fails, the manager falls back to the default location
- * to guarantee data is never lost.
+ * and reports failure if neither destination accepts the file.
  */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 internal class IosDataBackupManager(
@@ -60,6 +72,8 @@ internal class IosDataBackupManager(
     pendingProfileDeletionStore: PendingProfileDeletionStore,
     private val folderOpener: IosFolderOpener = IosFolderOpener(),
     private val uiScope: CoroutineScope = MainScope(),
+    private val defaultDirectory: String? = null,
+    private val locationStore: Settings = NSUserDefaultsSettings(NSUserDefaults.standardUserDefaults),
 ) : BaseDataBackupManager(
     database,
     profilePreferencesRepository,
@@ -73,6 +87,16 @@ internal class IosDataBackupManager(
         get() = preferencesManager.preferencesFlow.value.includeRawTelemetryInBackups
 
     private val fileManager = NSFileManager.defaultManager
+    private val writeMutex = Mutex()
+
+    // Keep the user's preference for the next write. Only the folder shown in
+    // Settings follows the last successful fallback for this particular URI.
+    private fun displayedDestination(): BackupDestination {
+        val selected = preferencesManager.preferencesFlow.value.backupDestination
+        return if (selected is BackupDestination.Custom && selected.uri == locationStore.getStringOrNull(FALLBACK_FOR_URI)) {
+            BackupDestination.Default
+        } else selected
+    }
 
     private val documentsDirectory: String
         get() {
@@ -85,7 +109,7 @@ internal class IosDataBackupManager(
         }
 
     override fun getSessionBackupDirectory(): String {
-        val dir = "$documentsDirectory/PhoenixBackups"
+        val dir = defaultDirectory ?: "$documentsDirectory/PhoenixBackups"
         if (!fileManager.fileExistsAtPath(dir)) {
             val url = NSURL.fileURLWithPath(dir)
             fileManager.createDirectoryAtURL(
@@ -99,18 +123,39 @@ internal class IosDataBackupManager(
     }
 
     override fun listBackupFileSizes(): List<Long> {
-        val dir = getSessionBackupDirectory()
-        val contents = fileManager.contentsOfDirectoryAtPath(dir, error = null) ?: return emptyList()
+        return sizesInDirectory(getSessionBackupDirectory()) ?: emptyList()
+    }
+
+    private fun sizesInDirectory(dir: String): List<Long>? {
+        val contents = fileManager.contentsOfDirectoryAtPath(dir, error = null) ?: return null
         val sizes = mutableListOf<Long>()
         for (item in contents) {
             val fileName = item as? String ?: continue
             if (!fileName.endsWith(".json")) continue
             val filePath = "$dir/$fileName"
             val attrs = fileManager.attributesOfItemAtPath(filePath, error = null) ?: continue
+            if (attrs[NSFileType] != NSFileTypeRegular) continue
             val size = (attrs[NSFileSize] as? NSNumber)?.longValue ?: 0L
             sizes.add(size)
         }
         return sizes
+    }
+
+    override suspend fun getBackupStats(): BackupStats = withContext(Dispatchers.IO) {
+        val destination = displayedDestination()
+        val sizes = if (destination is BackupDestination.Custom) {
+            try {
+                // A resolved but unlistable folder is still the Files handoff target.
+                // Don't show unrelated default-folder counts for it.
+                destinationResolver.withFolderAccess(destination) { sizesInDirectory(it).orEmpty() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        } else null
+        val actualSizes = sizes ?: listBackupFileSizes()
+        BackupStats(fileCount = actualSizes.size, totalBytes = actualSizes.sum())
     }
 
     override fun pruneOldBackups(keepCount: Int) {
@@ -148,45 +193,50 @@ internal class IosDataBackupManager(
      * it when stale. Falls back to the default location if the custom destination
      * is inaccessible.
      */
-    override suspend fun writeSessionBackupFile(filePath: String, content: String) {
-        val destination = preferencesManager.preferencesFlow.value.backupDestination
-        if (destination is BackupDestination.Custom) {
-            val tempPath = "${NSTemporaryDirectory()}session_backup_temp.json"
+    override suspend fun writeSessionBackupFileWithLocation(filePath: String, content: String): String {
+        val data = checkNotNull(NSString.create(string = content).dataUsingEncoding(NSUTF8StringEncoding))
+        return writeRouted(custom = { destination ->
+            val tempPath = "${NSTemporaryDirectory()}session-${NSUUID().UUIDString}.json"
             try {
-                val fileName = filePath.substringAfterLast('/')
-                val data = NSString.create(string = content).dataUsingEncoding(NSUTF8StringEncoding)
-                    ?: throw Exception("Failed to encode session backup content")
-                val written = data.writeToFile(tempPath, atomically = true)
-                if (!written) throw Exception("Failed to write temp session backup file")
-
-                val customResult = tryCustomDestination(destination, fileName, tempPath)
-                if (customResult != null) {
-                    Logger.d { "Session backup written to custom destination: ${destination.displayName}" }
-                    return
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Logger.w(e) { "Falling back to default backup location after custom destination error" }
+                if (data.writeToFile(tempPath, atomically = true)) {
+                    tryCustomDestination(destination, filePath.substringAfterLast('/'), tempPath)
+                } else null
             } finally {
                 fileManager.removeItemAtPath(tempPath, error = null)
             }
-        }
+        }, local = {
+            check(data.writeToFile(filePath, atomically = true)) { "Cannot write backup to $filePath" }
+            filePath
+        })
+    }
 
-        // Default: write to session backup directory using base class
-        super.writeSessionBackupFile(filePath, content)
+    private suspend fun writeRouted(
+        custom: suspend (BackupDestination.Custom) -> String?,
+        local: () -> String,
+    ): String = writeMutex.withLock {
+        val selected = preferencesManager.preferencesFlow.value.backupDestination
+        if (selected is BackupDestination.Custom) {
+            custom(selected)?.let { written ->
+                locationStore.remove(FALLBACK_FOR_URI)
+                return@withLock written
+            }
+        }
+        local().also {
+            if (selected is BackupDestination.Custom) locationStore.putString(FALLBACK_FOR_URI, selected.uri)
+            else locationStore.remove(FALLBACK_FOR_URI)
+        }
     }
 
     /**
      * Attempt to write the temp file to a custom backup destination.
-     * Returns the successful [Result] or null if the custom destination
+     * Returns the written path or null if the custom destination
      * is inaccessible and the caller should fall back to default.
      */
     private suspend fun tryCustomDestination(
         destination: BackupDestination.Custom,
         fileName: String,
         tempFilePath: String,
-    ): Result<String>? {
+    ): String? {
         return try {
             if (!destinationResolver.isAccessible(destination)) {
                 Logger.w { "Custom backup destination '${destination.displayName}' is not accessible, falling back to default" }
@@ -194,8 +244,9 @@ internal class IosDataBackupManager(
             }
             val result = destinationResolver.writeFile(destination, fileName, tempFilePath)
             if (result.isSuccess) {
-                result
+                result.getOrThrow()
             } else {
+                result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
                 Logger.w(result.exceptionOrNull()) { "Falling back to default backup location after custom destination write failure" }
                 null
             }
@@ -223,7 +274,7 @@ internal class IosDataBackupManager(
      */
     override fun openBackupFolder() {
         val defaultDir = getSessionBackupDirectory()
-        val destination = preferencesManager.preferencesFlow.value.backupDestination
+        val destination = displayedDestination()
         if (destination is BackupDestination.Custom) {
             uiScope.launch {
                 val targetPath = resolveCustomFolderPath(destination) ?: defaultDir
@@ -289,39 +340,26 @@ internal class IosDataBackupManager(
             KmpUtils.formatTimestamp(KmpUtils.currentTimeMillis(), "HH:mm:ss")
                 .replace(":", "")
         val fileName = "phoenix_backup_$timestamp.json"
-        val tempDir = NSTemporaryDirectory()
-        return BackupJsonWriter("$tempDir$fileName")
+        // Keep the public/manual filename, but never share a staging file with another export.
+        return BackupJsonWriter("${NSTemporaryDirectory()}${NSUUID().UUIDString}/$fileName")
     }
 
     override suspend fun finalizeExport(tempFilePath: String): Result<String> {
         val fileName = tempFilePath.substringAfterLast('/')
 
-        // Check for custom backup destination
-        val destination = preferencesManager.preferencesFlow.value.backupDestination
-        if (destination is BackupDestination.Custom) {
-            val customResult = tryCustomDestination(destination, fileName, tempFilePath)
-            if (customResult != null) {
-                // Clean up temp file after successful custom write
-                fileManager.removeItemAtPath(tempFilePath, error = null)
-                return customResult
-            }
-            // Custom destination failed — fall through to default
-        }
-
         return try {
-            val destPath = "${getSessionBackupDirectory()}/$fileName"
-
-            // Remove existing file if present
-            if (fileManager.fileExistsAtPath(destPath)) {
-                fileManager.removeItemAtPath(destPath, error = null)
-            }
-
-            val success = fileManager.moveItemAtPath(tempFilePath, toPath = destPath, error = null)
-            if (!success) throw Exception("Failed to move backup to Documents")
-
-            Result.success(destPath)
+            Result.success(writeRouted(custom = { tryCustomDestination(it, fileName, tempFilePath) }, local = {
+                val path = "${getSessionBackupDirectory()}/$fileName"
+                check(rename(tempFilePath, path) == 0) { "Cannot move backup to $path" }
+                path
+            }))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
+        } finally {
+            fileManager.removeItemAtPath(tempFilePath, error = null)
+            rmdir(tempFilePath.substringBeforeLast('/')) // Only remove an empty staging directory.
         }
     }
 

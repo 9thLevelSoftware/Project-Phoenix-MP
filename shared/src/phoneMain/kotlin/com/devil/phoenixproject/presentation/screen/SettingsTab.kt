@@ -452,6 +452,7 @@ fun SettingsTab(
     weightTextScale: WeightTextScale,
     onWeightTextScaleChange: (WeightTextScale) -> Unit,
     modifier: Modifier = Modifier,
+    onBackupSaved: () -> Unit = {},
 ) {
     var deleteAllTarget by remember { mutableStateOf<UserProfile?>(null) }
     // Backup/Restore state
@@ -980,31 +981,29 @@ fun SettingsTab(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                    }
+                }
 
-                        if (canOpenBackupFolder) {
-                            OutlinedButton(
-                                onClick = onOpenBackupFolder,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp),
-                                shape = MaterialTheme.shapes.small,
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                ),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                            ) {
-                                Icon(
-                                    Icons.Default.FolderOpen,
-                                    contentDescription = stringResource(Res.string.cd_open_backup_folder),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(Spacing.small))
-                                Text(
-                                    stringResource(Res.string.settings_open_backup_folder),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                        }
+                if (canOpenBackupFolder) {
+                    OutlinedButton(
+                        onClick = onOpenBackupFolder,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        shape = MaterialTheme.shapes.small,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                    ) {
+                        Icon(
+                            Icons.Default.FolderOpen,
+                            contentDescription = stringResource(Res.string.cd_open_backup_folder),
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(Spacing.small))
+                        Text(
+                            stringResource(Res.string.settings_open_backup_folder),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                     }
                 }
 
@@ -1290,6 +1289,7 @@ fun SettingsTab(
                         }
                         result.onSuccess { path ->
                             backupResult = path
+                            onBackupSaved()
                             showResultDialog = true
                         }.onFailure { error ->
                             backupError = error.message ?: getString(Res.string.settings_unknown_error)
