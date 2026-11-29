@@ -217,6 +217,18 @@ jobs:
           path: ${{ runner.temp }}/maps/
           if-no-files-found: error
 
+      - name: Inspect matched fenix7 test entries with the SDK debugger
+        if: failure() && matrix.device == 'fenix7' && steps.phoenix.outcome == 'failure'
+        shell: bash
+        run: |
+          status=0
+          for arm in minimal full; do
+            printf '\n=== mdd arm: %s ===\n' "$arm"
+            timeout -k 5s 90s xvfb-run -a -s '-screen 0 1280x1024x24' dbus-run-session -- \
+              bash garmin/tests/diagnose-entry-mdd.sh "$arm" || status=$?
+          done
+          exit "$status"
+
       - name: Upload CI artifact
         uses: actions/upload-artifact@v4
         with:
