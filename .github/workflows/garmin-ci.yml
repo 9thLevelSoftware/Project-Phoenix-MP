@@ -229,6 +229,18 @@ jobs:
           done
           exit "$status"
 
+      - name: Observe fenix7 simulator dialog text after failure
+        if: failure() && matrix.device == 'fenix7' && steps.phoenix.outcome == 'failure'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v gdb; then sudo apt-get install -y gdb; fi
+          # Stop if tracing fails to preserve the known passing control.
+          for arm in minimal full; do
+            timeout -k 5s 105s xvfb-run -a -s '-screen 0 1280x1024x24' dbus-run-session -- \
+              bash garmin/tests/diagnose-entry-gtk.sh "$arm"
+          done
+
       - name: Upload CI artifact
         uses: actions/upload-artifact@v4
         with:
