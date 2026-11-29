@@ -46,6 +46,17 @@ class PhoenixApp extends Application.AppBase {
 
     function initialize() {
         AppBase.initialize();
+    }
+
+    // Only initialize the foreground session after the VM has started the app.
+    function onStart(state) {
+        if (mMachine == null) {
+            initializeSession();
+        }
+        startTransport();
+    }
+
+    function initializeSession() {
         // watchInstanceId: untrusted metadata (the phone must not authorize
         // anything on it). "w<epochSeconds>-<msSinceBoot>" is unique per run.
         var instanceId = "w" + Time.now().value().toString()
@@ -54,7 +65,7 @@ class PhoenixApp extends Application.AppBase {
         mSendListener = new PhoenixSendListener(self);
     }
 
-    function onStart(state) {
+    function startTransport() {
         Communications.registerForPhoneAppMessages(method(:onPhoneMessage));
         if (Communications has :registerForPhoneAppMessageErrors) {
             Communications.registerForPhoneAppMessageErrors(method(:onPhoneMessageError));
