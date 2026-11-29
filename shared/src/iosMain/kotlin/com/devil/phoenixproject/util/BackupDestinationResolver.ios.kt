@@ -26,6 +26,14 @@ import platform.Foundation.writeToFile
 
 private val log = Logger.withTag("BackupDestinationResolver.iOS")
 
+/** Called under the directory's security scope. Never unlink the old backup (or a directory)
+ * before the replacement is ready. Foundation reports failed atomic writes with false. */
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+internal fun writeStagedIosBackup(source: String, destination: String) {
+    val data = checkNotNull(NSData.create(contentsOfFile = source)) { "Cannot read staged backup: $source" }
+    check(data.writeToFile(destination, atomically = true)) { "Cannot write backup to $destination" }
+}
+
 /**
  * iOS implementation of [BackupDestinationResolver].
  *
@@ -137,14 +145,13 @@ internal class IosBackupDestinationResolver(
                     return
                 }
 
-                val refreshedUri = url.absoluteString?.takeIf { it.isNotBlank() } ?: destination.uri
-                preferencesManager.setBackupDestination(
-                    destination.copy(
-                        uri = refreshedUri,
-                        bookmarkData = base64,
-                    ),
-                )
-                log.i { "Refreshed stale security-scoped bookmark for ${destination.displayName}" }
+                // The picker URI identifies the selection (and its fallback receipt).
+                // A move changes the resolved URL, not the user's selection. All iOS
+                // access, including Files handoff, uses the refreshed bookmark.
+                if (preferencesManager.preferencesFlow.value.backupDestination == destination) {
+                    preferencesManager.setBackupDestination(destination.copy(bookmarkData = base64))
+                    log.i { "Refreshed stale security-scoped bookmark for ${destination.displayName}" }
+                }
             }
         } catch (e: CancellationException) {
             throw e
@@ -161,6 +168,11 @@ internal class IosBackupDestinationResolver(
      */
     override suspend fun resolveFolderPath(destination: BackupDestination.Custom): String? =
         resolveBookmark(destination)?.path
+
+    override suspend fun <T> withFolderAccess(destination: BackupDestination.Custom, block: (String) -> T): T? {
+        val url = resolveBookmark(destination) ?: return null
+        return url.withSecurityScopedAccess { url.path?.let(block) }
+    }
 
     override suspend fun isAccessible(destination: BackupDestination.Custom): Boolean = withContext(Dispatchers.IO) {
         val url = resolveBookmark(destination) ?: return@withContext false
@@ -198,21 +210,7 @@ internal class IosBackupDestinationResolver(
                     ?: return@withContext Result.failure(Exception("Resolved URL has no path"))
 
                 val destPath = "$dirPath/$fileName"
-                val fileManager = NSFileManager.defaultManager
-
-                // Remove existing file if present
-                if (fileManager.fileExistsAtPath(destPath)) {
-                    fileManager.removeItemAtPath(destPath, error = null)
-                }
-
-                // Read temp file content and write to destination
-                val tempData = NSData.create(contentsOfFile = tempFilePath)
-                    ?: return@withContext Result.failure(Exception("Cannot read temp file: $tempFilePath"))
-
-                val written = tempData.writeToFile(destPath, atomically = true)
-                if (!written) {
-                    return@withContext Result.failure(Exception("NSData.writeToFile failed for $destPath"))
-                }
+                writeStagedIosBackup(tempFilePath, destPath)
 
                 log.d { "Wrote $fileName to ${destination.displayName} ($destPath)" }
                 Result.success(destPath)

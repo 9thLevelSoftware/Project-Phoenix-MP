@@ -9719,9 +9719,7 @@ class ActiveSessionEngine(
             isRoutineSet = isRoutineSet,
             shouldAccumulateRoutineCalories = isRoutineSet && isValidCompletedSession(session),
             shouldExportIndividualHealthSession = !isRoutineSet,
-            shouldExportIndividualBackup = !isRoutineSet &&
-                preferencesManager.preferencesFlow.value.autoBackupEnabled &&
-                dataBackupManager != null,
+            shouldExportIndividualBackup = standaloneBackupEnabled(context.routineSessionId),
             shouldUpdateCycleProgress = shouldUpdateCycleProgress,
             cycleId = context.cycleId.takeIf { shouldUpdateCycleProgress },
             cycleDayNumber = context.cycleDayNumber.takeIf { shouldUpdateCycleProgress },
@@ -10027,17 +10025,7 @@ class ActiveSessionEngine(
         if (snapshot.shouldExportIndividualHealthSession) {
             isolatedPostCommitEffect(sessionId, "health export") { enqueueWorkoutHealthPush(snapshot.session) }
         }
-        if (snapshot.shouldExportIndividualBackup) {
-            scope.launch {
-                try {
-                    dataBackupManager?.exportSession(sessionId)
-                        ?.onFailure { error -> Logger.w(error) { "Auto-backup failed for session $sessionId" } }
-                } catch (e: Exception) {
-                    e.rethrowIfCancellation()
-                    Logger.e(e) { "Auto-backup failed for session $sessionId" }
-                }
-            }
-        }
+        exportCommittedStandaloneSession(snapshot.session, snapshot.shouldExportIndividualBackup)
         isolatedPostCommitEffect(sessionId, "cycle progress") { updateCycleProgressFromSnapshot(snapshot) }
         scope.launch {
             try {
@@ -10045,6 +10033,24 @@ class ActiveSessionEngine(
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
                 Logger.e(e) { "Failed to trigger sync after session $sessionId" }
+            }
+        }
+    }
+
+    private fun standaloneBackupEnabled(routineSessionId: String?): Boolean =
+        routineSessionId == null && dataBackupManager != null && preferencesManager.preferencesFlow.value.autoBackupEnabled
+
+    private fun exportCommittedStandaloneSession(session: WorkoutSession, eligibleAtStop: Boolean) {
+        if (!eligibleAtStop || session.routineSessionId != null) return
+        val backup = dataBackupManager ?: return
+        val sessionId = session.id
+        scope.launch {
+            try {
+                backup.exportSession(sessionId)
+                    .onFailure { error -> Logger.w(error) { "Auto-backup failed for session $sessionId" } }
+            } catch (e: Exception) {
+                e.rethrowIfCancellation()
+                Logger.e(e) { "Auto-backup failed for session $sessionId" }
             }
         }
     }
@@ -10977,6 +10983,7 @@ class ActiveSessionEngine(
         val startAtStopMs = coordinator.workoutStartTime
         val warmupCompleteAtStopMs = coordinator.warmupCompleteTimeMs
         val firstSampleAtStopMs = coordinator.collectedMetrics.snapshot().firstOrNull()?.timestamp
+        val manualBackupEligibleAtStop = completion == null && standaloneBackupEnabled(coordinator.currentRoutineSessionId)
         val polarSessionIdAtStop = hrmBleManager?.currentRecordingSessionId
         val polarSummaryAtStop = if (completion == null) {
             polarSessionIdAtStop?.let { sessionId ->
@@ -11253,6 +11260,7 @@ class ActiveSessionEngine(
                     repMetrics = emptyList(),
                     repBiomechanics = emptyList(),
                 )
+                exportCommittedStandaloneSession(session, manualBackupEligibleAtStop)
                 polarSessionIdAtStop?.let { recordedSourceId ->
                     hrmBleManager.flushSessionTelemetry(session.id, recordedSourceId)?.join()
                 }
