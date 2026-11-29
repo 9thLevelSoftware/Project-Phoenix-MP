@@ -175,8 +175,7 @@ jobs:
           mkdir -p "$diag/tests"
           cp -R garmin/{source,resources,manifest.xml,monkey.jungle} "$diag/"
           cp upstream-smoke/tests/simulator/source/Smoke.mc "$diag/tests/"
-          # Calibrate whether constructor output reaches MonkeyDo before the test.
-          sed -i 's/AppBase.initialize();/Toybox.System.println("SMOKE_ENTRY app-base-init"); AppBase.initialize();/' "$diag/tests/Smoke.mc"
+
           sed -i 's/entry="PhoenixApp"/entry="SmokeApp"/' "$diag/manifest.xml"
           grep -Fq 'entry="SmokeApp"' "$diag/manifest.xml"
           monkeyc -f "$diag/monkey.jungle" -d fenix7 -o "$diag/probe.prg" -y "$RUNNER_TEMP/developer_key.der" -t
@@ -192,34 +191,31 @@ jobs:
           diag="$RUNNER_TEMP/entry"
           cp garmin/manifest.xml "$diag/manifest.xml"
           grep -Fq 'entry="PhoenixApp"' "$diag/manifest.xml"
-          # Trace only the disposable full-entry control. Never replace a call,
-          # synthesize input, or count these messages as a test verdict.
-          python3 - "$diag/source/PhoenixApp.mc" <<'PY'
-          from pathlib import Path
-          import sys
-          path = Path(sys.argv[1])
-          code = path.read_text()
-          for anchor, phase in (
-              ('AppBase.initialize();', 'app-base-init'),
-              ('var instanceId =', 'instance-id'),
-              ('mMachine = new', 'machine'),
-              ('mSendListener = new', 'listener'),
-              ('Communications.registerForPhoneAppMessages(method(',  'phone-registration'),
-              ('sendHelloNow();', 'hello'),
-              ('mTimer = new', 'timer'),
-              ('var view = new PhoenixView', 'view'),
-              ('return [view, mDelegate];', 'return-view'),
-          ):
-              if code.count(anchor) != 1:
-                  raise SystemExit(f'expected one full-entry trace point: {phase}')
-              code = code.replace(anchor, f'System.println("PHOENIX_ENTRY {phase}");\n        {anchor}')
-          path.write_text(code)
-          PY
+          # Preserve the compiler outputs before rebuilding at the identical path.
+          mkdir -p "$RUNNER_TEMP/maps/minimal" "$RUNNER_TEMP/maps/full"
+          mv "$diag"/probe.prg* "$RUNNER_TEMP/maps/minimal/"
           monkeyc -f "$diag/monkey.jungle" -d fenix7 -o "$diag/probe.prg" -y "$RUNNER_TEMP/developer_key.der" -t
+          cp "$diag"/probe.prg* "$RUNNER_TEMP/maps/full/"
+          (cd "$RUNNER_TEMP/maps" && sha256sum {minimal,full}/* && wc -c {minimal,full}/*)
+          definitions="$HOME/.Garmin/ConnectIQ/Devices/fenix7/compiler.json"
+          if [[ -f "$definitions" ]]; then
+            sha256sum "$definitions"
+            cp "$definitions" "$RUNNER_TEMP/maps/fenix7-compiler.json"
+          else
+            printf 'No device definition at %s\n' "$definitions"
+          fi
           bash garmin/tests/run-simulator-tests.sh "$diag/probe.prg" fenix7 | tee "$diag/full.log"
           grep -Fq SETUP_CONNECTIQ_SIMULATOR_SMOKE_EXECUTED "$diag/full.log"
           grep -Eq '^Executing test simulatorSmoke([.( ]|$)' "$diag/full.log"
           grep -Eq '^PASSED \(passed=1, failed=0, errors=0\)[[:space:]]*$' "$diag/full.log"
+
+      - name: Retain fenix7 entry comparison compiler outputs
+        if: failure() && matrix.device == 'fenix7' && steps.phoenix.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fenix7-entry-compiler-outputs
+          path: ${{ runner.temp }}/maps/
+          if-no-files-found: error
 
       - name: Upload CI artifact
         uses: actions/upload-artifact@v4
