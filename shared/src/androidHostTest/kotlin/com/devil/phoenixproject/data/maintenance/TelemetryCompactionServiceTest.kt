@@ -15,6 +15,7 @@ import com.devil.phoenixproject.testutil.FakePreferencesManager
 import com.devil.phoenixproject.testutil.createTestSchema
 import com.devil.phoenixproject.testutil.seedExercise
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -29,6 +30,37 @@ import kotlin.test.assertTrue
  * rollback, childless-check invariance, watermark + restore, and the G0 gate.
  */
 class TelemetryCompactionServiceTest {
+
+    @Test
+    fun `cancellation during candidate page never starts a set transaction`() = runBlocking {
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val pages = java.util.concurrent.atomic.AtomicInteger()
+        val setReads = java.util.concurrent.atomic.AtomicInteger()
+        val fixture = Fixture(queryHook = { sql ->
+            if (sql.contains("ORDER BY s.timestamp ASC, s.id ASC") && pages.incrementAndGet() == 2) {
+                entered.countDown()
+                check(release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            }
+            if (sql.contains("WHERE s.id = ?")) setReads.incrementAndGet()
+        })
+        fixture.seedAll()
+        val before = fixture.sampleIdsOf(S_ELIGIBLE)
+        val job = async(kotlinx.coroutines.Dispatchers.Default) { fixture.service.compact(vacuum = false) }
+        try {
+            assertTrue(entered.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            job.cancel()
+            release.countDown()
+            kotlinx.coroutines.withTimeout(10_000) { job.join() }
+            assertTrue(job.isCancelled)
+            assertEquals(0, setReads.get(), "no set may be entered after cancellation")
+            assertEquals(before, fixture.sampleIdsOf(S_ELIGIBLE))
+        } finally {
+            release.countDown()
+            job.join()
+            fixture.driver.close()
+        }
+    }
 
     // ===== T2.1: multi-set fixture =====
 
@@ -296,10 +328,12 @@ class TelemetryCompactionServiceTest {
     private class Fixture(
         guard: () -> Boolean = { false },
         private val changesOverride: (() -> Long?)? = null,
+        queryHook: (String) -> Unit = {},
     ) {
         val driver: SqlDriver = FaultInjectingDriver(
             delegate = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY),
             changesOverride = changesOverride,
+            queryHook = queryHook,
         ).also(::createTestSchema)
         private val database = PhoenixDatabase(driver)
         private val queries = database.phoenixDatabaseQueries
@@ -567,6 +601,7 @@ class TelemetryCompactionServiceTest {
     private class FaultInjectingDriver(
         private val delegate: SqlDriver,
         private val changesOverride: (() -> Long?)?,
+        private val queryHook: (String) -> Unit,
     ) : SqlDriver by delegate {
         private var armedPredicate: (() -> Boolean)? = null
 
@@ -581,6 +616,7 @@ class TelemetryCompactionServiceTest {
             parameters: Int,
             binders: (SqlPreparedStatement.() -> Unit)?,
         ): QueryResult<R> {
+            queryHook(sql)
             if (sql == "SELECT changes()" && changesOverride != null && armedPredicate?.invoke() == true) {
                 @Suppress("UNCHECKED_CAST")
                 return QueryResult.Value(changesOverride.invoke() as R)

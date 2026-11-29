@@ -3,7 +3,10 @@ package com.devil.phoenixproject.presentation.manager
 import com.devil.phoenixproject.data.maintenance.CompactionReport
 import com.devil.phoenixproject.data.maintenance.CompactionResult
 import com.devil.phoenixproject.data.maintenance.TelemetryCompactionService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,10 +50,14 @@ class TelemetryCleanupController(
     val state: StateFlow<TelemetryCleanupUiState> = _state.asStateFlow()
 
     private var activeJob: Job? = null
-    private var stopRequested = false
+    private var operation: Any? = null
+    private var stopRequested = MutableStateFlow(false)
 
     /** Opens the sheet: starts the read-only check. */
     fun open() {
+        activeJob?.cancel()
+        val token = Any()
+        operation = token
         if (workoutSessionGuard()) {
             _state.value = TelemetryCleanupUiState.Blocked(BlockedReason.ACTIVE_WORKOUT)
             return
@@ -59,17 +66,24 @@ class TelemetryCleanupController(
             _state.value = TelemetryCleanupUiState.Blocked(BlockedReason.BACKUP_RUNNING)
             return
         }
-        stopRequested = false
-        activeJob?.cancel()
         activeJob = scope.launch {
+            if (operation !== token) return@launch
+            val context = coroutineContext
             _state.value = TelemetryCleanupUiState.Checking(0, 0)
-            val result = runCatching {
-                service.analyze(
+            val result = try {
+                Result.success(service.analyze(
                     progress = { checked, total ->
-                        _state.value = TelemetryCleanupUiState.Checking(checked, total)
+                        withContext(context) {
+                            if (operation === token) _state.value = TelemetryCleanupUiState.Checking(checked, total)
+                        }
                     },
-                )
+                ))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
             }
+            if (operation !== token) return@launch
             _state.value = result.fold(
                 onSuccess = { TelemetryCleanupUiState.Ready(it) },
                 onFailure = { TelemetryCleanupUiState.Failed(it.message) },
@@ -79,23 +93,35 @@ class TelemetryCleanupController(
 
     /** Runs the cleanup pass shown by the current [TelemetryCleanupUiState.Ready]. */
     fun cleanUp() {
+        activeJob?.cancel()
+        val token = Any()
+        operation = token
         if (workoutSessionGuard()) {
             _state.value = TelemetryCleanupUiState.Blocked(BlockedReason.ACTIVE_WORKOUT)
             return
         }
-        stopRequested = false
-        activeJob?.cancel()
+        val stopSignal = MutableStateFlow(false)
+        stopRequested = stopSignal
         activeJob = scope.launch {
+            if (operation !== token) return@launch
+            val context = coroutineContext
             _state.value = TelemetryCleanupUiState.Cleaning(0, 0)
-            val result = runCatching {
-                service.compact(
+            val result = try {
+                Result.success(service.compact(
                     vacuum = true,
                     progress = { checked, total ->
-                        _state.value = TelemetryCleanupUiState.Cleaning(checked, total)
+                        withContext(context) {
+                            if (operation === token) _state.value = TelemetryCleanupUiState.Cleaning(checked, total)
+                        }
                     },
-                    stopRequested = { stopRequested },
-                )
+                    stopRequested = { stopSignal.value },
+                ))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
             }
+            if (operation !== token) return@launch
             _state.value = result.fold(
                 onSuccess = { TelemetryCleanupUiState.Done(it) },
                 onFailure = { TelemetryCleanupUiState.Failed(it.message) },
@@ -108,10 +134,11 @@ class TelemetryCleanupController(
      * before the next one.
      */
     fun stopAfterThisSet() {
-        stopRequested = true
+        stopRequested.value = true
     }
 
     fun dismiss() {
+        operation = null
         activeJob?.cancel()
         activeJob = null
         _state.value = TelemetryCleanupUiState.Idle
@@ -123,6 +150,12 @@ class TelemetryCleanupController(
      * Share (the Settings backup dialog calls this on each path).
      */
     suspend fun runBeforeManualBackup() {
-        runCatching { service.compact(vacuum = false) }
+        try {
+            service.compact(vacuum = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Cleanup failure must not prevent a manual backup.
+        }
     }
 }

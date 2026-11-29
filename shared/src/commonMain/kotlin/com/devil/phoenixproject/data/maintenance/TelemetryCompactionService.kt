@@ -10,6 +10,9 @@ import com.devil.phoenixproject.domain.model.Exercise
 import com.devil.phoenixproject.domain.model.SampleStatus
 import com.devil.phoenixproject.domain.model.WorkoutMetric
 import com.devil.phoenixproject.domain.model.currentTimeMillis
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,7 +50,7 @@ class TelemetryCompactionService(
     suspend fun analyze(
         rescanAll: Boolean = false,
         progress: (suspend (checked: Int, total: Int) -> Unit)? = null,
-    ): CompactionReport = passMutex.withLock {
+    ): CompactionReport = withContext(Dispatchers.IO) { passMutex.withLock {
         val startedAt = nowEpochMs()
         val epochRepairApplied = epochRepairApplied()
         val total = countCandidates(rescanAll)
@@ -100,7 +103,7 @@ class TelemetryCompactionService(
                 "durationMs=${nowEpochMs() - startedAt}"
         }
         report
-    }
+    } }
 
     /**
      * Runs the retroactive trim pass: one set per transaction, watermark advanced only after
@@ -112,10 +115,11 @@ class TelemetryCompactionService(
         vacuum: Boolean = true,
         progress: (suspend (checked: Int, total: Int) -> Unit)? = null,
         stopRequested: () -> Boolean = { false },
-    ): CompactionResult = passMutex.withLock {
+    ): CompactionResult = withContext(Dispatchers.IO) { passMutex.withLock {
         val startedAt = nowEpochMs()
         val databaseBytesBeforePass = databaseMaintenance.measure().logicalBytes
         val total = countCandidates(rescanAll = false)
+        progress?.invoke(0, total)
         var setsCleaned = 0
         var rowsDeleted = 0
         var stoppedAfterSet = false
@@ -125,11 +129,16 @@ class TelemetryCompactionService(
 
         run loop@{
             forEachCandidate(rescanAll = false) { row ->
+                coroutineContext.ensureActive()
                 if (stopRequested()) {
                     stoppedAfterSet = true
                     return@loop
                 }
-                val outcome = compactOneSet(row.sessionId)
+                val outcome = compactOneSet(row.sessionId, stopRequested)
+                if (outcome.stopped) {
+                    stoppedAfterSet = true
+                    return@loop
+                }
                 if (outcome.aborted) {
                     abortedActiveWorkout = true
                     return@loop
@@ -151,10 +160,13 @@ class TelemetryCompactionService(
             }
         }
 
+        if (stopRequested()) stoppedAfterSet = true
         val vacuumOutcome = runVacuumStep(
             requested = vacuum,
             abortedActiveWorkout = abortedActiveWorkout,
+            stopRequested = stopRequested,
         )
+        if (vacuumOutcome == VacuumOutcome.Skipped(VacuumSkipReason.STOP_REQUESTED)) stoppedAfterSet = true
         val result = CompactionResult(
             setsCleaned = setsCleaned,
             rowsDeleted = rowsDeleted,
@@ -170,16 +182,19 @@ class TelemetryCompactionService(
                 "keeps=${keepReasonCounts.map { it.key.code to it.value }} durationMs=${nowEpochMs() - startedAt}"
         }
         result
-    }
+    } }
 
     private data class SetOutcome(
         val aborted: Boolean,
+        val stopped: Boolean = false,
         val setsCleaned: Int = 0,
         val rowsDeleted: Int = 0,
         val preserveReason: PreserveReason? = null,
     )
 
-    private suspend fun compactOneSet(sessionId: String): SetOutcome = barrier.withExclusive {
+    private suspend fun compactOneSet(sessionId: String, stopRequested: () -> Boolean): SetOutcome = barrier.withExclusive {
+        coroutineContext.ensureActive()
+        if (stopRequested()) return@withExclusive SetOutcome(aborted = false, stopped = true)
         // G0 (I3): session guard + atomic reservation, held only around this transaction.
         if (workoutSessionGuard() || !activityTracker.tryReserveRecovery()) {
             return@withExclusive SetOutcome(aborted = true)
@@ -188,6 +203,7 @@ class TelemetryCompactionService(
             var rowsDeleted = 0
             var setsCleaned = 0
             var preserveReason: PreserveReason? = null
+            coroutineContext.ensureActive()
             database.transaction {
                 // In-transaction id-ordered re-plan (signoff #3): never derive the boundary
                 // from a timestamp-ordered read.
@@ -235,18 +251,29 @@ class TelemetryCompactionService(
     private suspend fun runVacuumStep(
         requested: Boolean,
         abortedActiveWorkout: Boolean,
+        stopRequested: () -> Boolean,
     ): VacuumOutcome {
         if (!requested) return VacuumOutcome.Skipped(VacuumSkipReason.NOT_REQUESTED)
+        if (stopRequested()) return VacuumOutcome.Skipped(VacuumSkipReason.STOP_REQUESTED)
         if (abortedActiveWorkout) return VacuumOutcome.Skipped(VacuumSkipReason.ACTIVE_WORKOUT)
         // The freelist can come from an earlier, backup-only pass.
         val precheck = databaseMaintenance.canVacuum()
+        coroutineContext.ensureActive()
+        if (stopRequested()) return VacuumOutcome.Skipped(VacuumSkipReason.STOP_REQUESTED)
         if (precheck is VacuumPrecheck.Blocked) return VacuumOutcome.Skipped(precheck.reason)
         return barrier.withExclusive {
-            if (workoutSessionGuard() || !activityTracker.tryReserveRecovery()) {
+            if (stopRequested()) {
+                VacuumOutcome.Skipped(VacuumSkipReason.STOP_REQUESTED)
+            } else if (workoutSessionGuard() || !activityTracker.tryReserveRecovery()) {
                 VacuumOutcome.Skipped(VacuumSkipReason.ACTIVE_WORKOUT)
             } else {
                 try {
-                    databaseMaintenance.vacuum()
+                    coroutineContext.ensureActive()
+                    if (stopRequested()) {
+                        VacuumOutcome.Skipped(VacuumSkipReason.STOP_REQUESTED)
+                    } else {
+                        databaseMaintenance.vacuum()
+                    }
                 } finally {
                     activityTracker.releaseRecoveryReservation()
                 }

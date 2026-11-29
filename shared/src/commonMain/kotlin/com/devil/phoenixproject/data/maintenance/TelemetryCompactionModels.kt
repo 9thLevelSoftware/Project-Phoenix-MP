@@ -90,6 +90,7 @@ sealed class VacuumOutcome {
 
 enum class VacuumSkipReason {
     NOT_REQUESTED,
+    STOP_REQUESTED,
     ACTIVE_WORKOUT,
     INSUFFICIENT_FREELIST,
     INSUFFICIENT_FREE_VOLUME,

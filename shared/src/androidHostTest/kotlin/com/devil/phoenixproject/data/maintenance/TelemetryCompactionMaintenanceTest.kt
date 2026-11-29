@@ -10,6 +10,7 @@ import com.devil.phoenixproject.util.BackupData
 import com.devil.phoenixproject.util.BaseDataBackupManager
 import com.devil.phoenixproject.util.BackupJsonWriter
 import com.devil.phoenixproject.util.ImportResult
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -29,6 +30,47 @@ class TelemetryCompactionMaintenanceTest {
     private val testJson = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
 
     // ===== T3.1: VACUUM =====
+
+    @Test
+    fun `stop during vacuum workout guard skips vacuum and releases reservation`() = runBlocking {
+        val dir = createTempDir("telemetry-vacuum-guard-stop")
+        val driver = JdbcSqliteDriver("jdbc:sqlite:${File(dir, "telemetry.db").absolutePath}")
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val tracker = ProfileRecoveryActivityTracker()
+        try {
+            PhoenixDatabase.Schema.create(driver)
+            val fixture = Fixture(driver)
+            val maintenance = fixture.maintenance()
+            fixture.service(maintenance).compact(vacuum = false)
+            val before = maintenance.measure()
+            assertTrue(before.freelistCount * before.pageSize >= DatabaseMaintenance.MIN_RECLAIMABLE_BYTES)
+            val stopped = java.util.concurrent.atomic.AtomicBoolean(false)
+            val service = fixture.service(maintenance, guard = {
+                entered.countDown()
+                check(release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                false
+            }, tracker = tracker)
+            val job = async(kotlinx.coroutines.Dispatchers.Default) { service.compact(stopRequested = { stopped.get() }) }
+            try {
+                assertTrue(entered.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                stopped.set(true)
+                release.countDown()
+                val result = kotlinx.coroutines.withTimeout(10_000) { job.await() }
+                assertTrue(result.stoppedAfterSet)
+                assertEquals(VacuumOutcome.Skipped(VacuumSkipReason.STOP_REQUESTED), result.vacuum)
+                assertEquals(before, maintenance.measure())
+                assertTrue(tracker.tryReserveRecovery())
+                tracker.releaseRecoveryReservation()
+            } finally {
+                release.countDown()
+                job.join()
+            }
+        } finally {
+            driver.close()
+            dir.deleteRecursively()
+        }
+    }
 
     @Test
     fun `vacuum reclaims the freelist and shrinks logical and file size`() {
@@ -133,6 +175,101 @@ class TelemetryCompactionMaintenanceTest {
         }
     }
 
+    @Test
+    fun `stop during vacuum precheck reports stopped and skips vacuum`() = runBlocking {
+        val dir = createTempDir("telemetry-vacuum-stop")
+        val driver = JdbcSqliteDriver("jdbc:sqlite:${File(dir, "telemetry.db").absolutePath}")
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        try {
+            PhoenixDatabase.Schema.create(driver)
+            val fixture = Fixture(driver)
+            fixture.service(fixture.maintenance()).compact(vacuum = false)
+            val stopped = java.util.concurrent.atomic.AtomicBoolean(false)
+            val maintenance = fixture.maintenance(volumeBytes = {
+                entered.countDown()
+                check(release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                Long.MAX_VALUE
+            })
+            val result = async(kotlinx.coroutines.Dispatchers.Default) {
+                fixture.service(maintenance).compact(stopRequested = { stopped.get() })
+            }
+            assertTrue(entered.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            stopped.set(true)
+            release.countDown()
+            val done = kotlinx.coroutines.withTimeout(10_000) { result.await() }
+            assertTrue(done.stoppedAfterSet)
+            assertEquals(VacuumOutcome.Skipped(VacuumSkipReason.STOP_REQUESTED), done.vacuum)
+        } finally {
+            release.countDown()
+            driver.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `stop during blocked vacuum precheck reports stopped`() = runBlocking {
+        val dir = createTempDir("telemetry-vacuum-blocked-stop")
+        val driver = JdbcSqliteDriver("jdbc:sqlite:${File(dir, "telemetry.db").absolutePath}")
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        try {
+            PhoenixDatabase.Schema.create(driver)
+            val fixture = Fixture(driver)
+            fixture.service(fixture.maintenance()).compact(vacuum = false)
+            val stopped = java.util.concurrent.atomic.AtomicBoolean(false)
+            val maintenance = fixture.maintenance(volumeBytes = {
+                entered.countDown()
+                check(release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                0L
+            })
+            val result = async(kotlinx.coroutines.Dispatchers.Default) {
+                fixture.service(maintenance).compact(stopRequested = { stopped.get() })
+            }
+            assertTrue(entered.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            stopped.set(true)
+            release.countDown()
+            val done = kotlinx.coroutines.withTimeout(10_000) { result.await() }
+            assertTrue(done.stoppedAfterSet)
+            assertEquals(VacuumOutcome.Skipped(VacuumSkipReason.STOP_REQUESTED), done.vacuum)
+        } finally {
+            release.countDown()
+            driver.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `cancellation during vacuum precheck never runs vacuum`() = runBlocking {
+        val dir = createTempDir("telemetry-vacuum-cancel")
+        val driver = JdbcSqliteDriver("jdbc:sqlite:${File(dir, "telemetry.db").absolutePath}")
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        try {
+            PhoenixDatabase.Schema.create(driver)
+            val fixture = Fixture(driver)
+            fixture.service(fixture.maintenance()).compact(vacuum = false)
+            val maintenance = fixture.maintenance(volumeBytes = {
+                entered.countDown()
+                check(release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                Long.MAX_VALUE
+            })
+            val before = maintenance.measure()
+            assertTrue(before.freelistCount * before.pageSize >= DatabaseMaintenance.MIN_RECLAIMABLE_BYTES)
+            val job = async(kotlinx.coroutines.Dispatchers.Default) { fixture.service(maintenance).compact() }
+            assertTrue(entered.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            job.cancel()
+            release.countDown()
+            kotlinx.coroutines.withTimeout(10_000) { job.join() }
+            assertTrue(job.isCancelled)
+            assertEquals(before, maintenance.measure(), "cancellation must leave the freelist intact: no VACUUM")
+        } finally {
+            release.countDown()
+            driver.close()
+            dir.deleteRecursively()
+        }
+    }
+
     // ===== T3.2: backup size =====
 
     @Test
@@ -193,6 +330,7 @@ class TelemetryCompactionMaintenanceTest {
         idleRows: Int = 25_000,
     ) {
         private val database = PhoenixDatabase(driver)
+        private val prefs = FakePreferencesManager()
 
         init {
             val queries = database.phoenixDatabaseQueries
@@ -254,12 +392,14 @@ class TelemetryCompactionMaintenanceTest {
         fun service(
             maintenance: DatabaseMaintenance,
             backupManager: com.devil.phoenixproject.util.DataBackupManager = TestBackupManager(database, includeRawTelemetry = true),
+            guard: () -> Boolean = { false },
+            tracker: ProfileRecoveryActivityTracker = ProfileRecoveryActivityTracker(),
         ): TelemetryCompactionService = TelemetryCompactionService(
             database = database,
-            preferencesManager = FakePreferencesManager(),
+            preferencesManager = prefs,
             barrier = ProfileMutationBarrier(),
-            activityTracker = ProfileRecoveryActivityTracker(),
-            workoutSessionGuard = { false },
+            activityTracker = tracker,
+            workoutSessionGuard = guard,
             databaseMaintenance = maintenance,
             backupBytesEstimator = TelemetryBackupBytesEstimator(backupManager),
         )
