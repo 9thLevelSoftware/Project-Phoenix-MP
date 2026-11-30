@@ -436,4 +436,11 @@ class CsvExporterTest {
         )
         assertEquals("Workout", CsvExporter.resolveWorkoutName(session))
     }
+
+    @Test
+    fun formatTimestamp_usesRequestedZoneNotDeviceZone() {
+        val ms = 1_795_998_600_000L // 2026-11-30T00:30:00Z
+        assertEquals("2026-11-29 16:30:00", CsvExporter.formatTimestamp(ms, kotlinx.datetime.TimeZone.of("America/Los_Angeles")))
+        assertEquals("2026-11-30 00:30:00", CsvExporter.formatTimestamp(ms, kotlinx.datetime.TimeZone.UTC))
+    }
 }

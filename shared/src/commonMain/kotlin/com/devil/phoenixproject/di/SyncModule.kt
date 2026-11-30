@@ -73,7 +73,7 @@ val syncModule = module {
             userProfileRepository = get(),
         )
     }
-    single { SyncTriggerManager(get<SyncManager>(), get<ConnectivityChecker>(), get()) }
+    single { SyncTriggerManager(get<SyncManager>(), get<ConnectivityChecker>(), get(), get()) }
     single { IntegrationManager(get(), get(), get(), get(), get(), get(), get()) }
 
     // Auth (using Supabase GoTrue)

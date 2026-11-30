@@ -11,6 +11,8 @@ import coil3.SingletonImageLoader
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.crossfade
 import coil3.util.DebugLogger
+import com.devil.phoenixproject.data.integration.fitnesshub.FitnessHubConfig
+import com.devil.phoenixproject.data.integration.fitnesshub.FitnessHubConfigProvider
 import com.devil.phoenixproject.data.integration.routinefeed.RoutineFeedConfig
 import com.devil.phoenixproject.data.integration.routinefeed.RoutineFeedConfigProvider
 import com.devil.phoenixproject.data.sync.SupabaseConfig
@@ -59,6 +61,14 @@ open class PhoenixApp :
                                 repo = BuildConfig.ROUTINE_FEED_REPO,
                                 path = BuildConfig.ROUTINE_FEED_PATH,
                                 token = BuildConfig.ROUTINE_FEED_TOKEN,
+                            ),
+                        )
+                    }
+                    single {
+                        FitnessHubConfigProvider(
+                            FitnessHubConfig.from(
+                                host = BuildConfig.FITNESS_HUB_HOST,
+                                token = BuildConfig.FITNESS_HUB_TOKEN,
                             ),
                         )
                     }

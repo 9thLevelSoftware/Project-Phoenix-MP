@@ -73,6 +73,15 @@ iOS uses `ROUTINE_FEED_REPO`, `ROUTINE_FEED_PATH`, and `ROUTINE_FEED_TOKEN` in t
 The feed is compiled into every build and stays inert unless all three values are non-blank. tvOS always disables it.
 The last processed SHA of each file path persists per profile; any change to a file, including a revert, re-imports it.
 
+### Fitness hub push (personal builds)
+
+After a workout is saved (`SyncTriggerManager.onWorkoutCompleted`) and on every foreground entry, `FitnessHubSync` POSTs a Strong-format CSV in lb, rendered in America/Los_Angeles, to `{host}/api/import/workouts?source=phoenix&unit=lb` with `Authorization: Bearer <import-only token>`.
+Only whole Pacific days are sent: the last 7 days, or the full history until the first successful send per profile. The hub upserts by workout name + first set time, so re-sending is idempotent and doubles as the retry.
+The exercise name sent is the name Phoenix recorded; nothing rewrites substitutions.
+Android uses `fitness.hub.host` and `fitness.hub.token` in `local.properties` (env `FITNESS_HUB_HOST`, `FITNESS_HUB_TOKEN`); iOS uses the same names in the ignored `iosApp/PhoenixApp/Config/FitnessHub.xcconfig` (copy the adjacent example).
+Both must be non-blank or the feature is inert; tvOS always disables it. Use the import-only hub token, never the full-access one.
+Integrations → Fitness hub shows the last send, a failure line after two consecutive failures, and Resend 7 days / Resend all buttons.
+
 ### BLE Architecture
 - Library: **Kable** (Kotlin Multiplatform), used from `commonMain` (`data/ble/KableBleConnectionManager.kt`). Android uses a vendored, patched Kable core in `third_party/kable-core-android-patched`.
 - UUIDs and timeouts live in `util/BleConstants.kt`:

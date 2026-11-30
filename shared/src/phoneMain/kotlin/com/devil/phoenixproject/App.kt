@@ -41,6 +41,7 @@ import com.devil.phoenixproject.data.integration.intervals.IntervalsExportCoordi
 import com.devil.phoenixproject.data.integration.intervals.WorkoutCompletionFinalizer
 import com.devil.phoenixproject.data.migration.MigrationManager
 import com.devil.phoenixproject.data.migration.RequiredMigrationState
+import com.devil.phoenixproject.data.integration.fitnesshub.FitnessHubSync
 import com.devil.phoenixproject.data.integration.routinefeed.RoutineFeedSync
 import com.devil.phoenixproject.data.repository.ActiveProfileContext
 import com.devil.phoenixproject.data.repository.ExerciseRepository
@@ -219,6 +220,7 @@ private fun AppLifecycleObserver(
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val routineFeedSync: RoutineFeedSync = koinInject()
+    val fitnessHubSync: FitnessHubSync = koinInject()
 
     DisposableEffect(lifecycleOwner, syncTriggerManager) {
         val observer = LifecycleEventObserver { _, event ->
@@ -238,6 +240,7 @@ private fun AppLifecycleObserver(
                     // never awaited by or gating the portal sync below. Non-fatal on error.
                     if (startupReady) {
                         scope.launch(Dispatchers.IO) { routineFeedSync.syncOnce() }
+                        scope.launch(Dispatchers.IO) { fitnessHubSync.syncAutomatically() }
                         runIntervalsRecovery()
                     }
                     try {

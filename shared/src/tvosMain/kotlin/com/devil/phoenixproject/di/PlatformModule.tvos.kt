@@ -6,6 +6,7 @@ import co.touchlab.sqliter.DatabaseFileContext
 import com.devil.phoenixproject.data.auth.OAuthLauncher
 import com.devil.phoenixproject.data.integration.HealthIntegration
 import com.devil.phoenixproject.data.integration.HealthWorkoutWriter
+import com.devil.phoenixproject.data.integration.fitnesshub.FitnessHubConfigProvider
 import com.devil.phoenixproject.data.integration.routinefeed.RoutineFeedConfigProvider
 import com.devil.phoenixproject.data.local.DatabaseFileNames
 import com.devil.phoenixproject.data.local.DriverFactory
@@ -81,6 +82,7 @@ actual val platformModule: Module = module {
         }
     }
     single { RoutineFeedConfigProvider(null) }
+    single { FitnessHubConfigProvider(null) }
     single { DriverFactory() }
     single<Settings> { NSUserDefaultsSettings(NSUserDefaults.standardUserDefaults) }
     @OptIn(ExperimentalSettingsImplementation::class)

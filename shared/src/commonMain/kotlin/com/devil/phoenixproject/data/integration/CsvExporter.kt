@@ -38,9 +38,14 @@ object CsvExporter {
      *
      * @param sessions The sessions to export. May be empty.
      * @param weightUnit Target weight unit for the Weight column ([WeightUnit.KG] or [WeightUnit.LB]).
+     * @param timeZone Zone used to render each row's date; defaults to the device zone.
      * @return A CSV string including the header row. Returns header-only when [sessions] is empty.
      */
-    fun generateStrongCsv(sessions: List<WorkoutSession>, weightUnit: WeightUnit): String {
+    fun generateStrongCsv(
+        sessions: List<WorkoutSession>,
+        weightUnit: WeightUnit,
+        timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    ): String {
         if (sessions.isEmpty()) return STRONG_HEADER
 
         val sb = StringBuilder()
@@ -59,7 +64,7 @@ object CsvExporter {
                 val setOrder = (setOrderByExercise[exerciseKey] ?: 0) + 1
                 setOrderByExercise[exerciseKey] = setOrder
 
-                val row = buildRow(session, setOrder, weightUnit)
+                val row = buildRow(session, setOrder, weightUnit, timeZone)
                 sb.appendLine(row)
             }
         }
@@ -109,8 +114,13 @@ object CsvExporter {
     /**
      * Build a single Strong CSV row for a session.
      */
-    internal fun buildRow(session: WorkoutSession, setOrder: Int, weightUnit: WeightUnit): String {
-        val date = formatTimestamp(session.timestamp)
+    internal fun buildRow(
+        session: WorkoutSession,
+        setOrder: Int,
+        weightUnit: WeightUnit,
+        timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    ): String {
+        val date = formatTimestamp(session.timestamp, timeZone)
         val workoutName = resolveWorkoutName(session)
         // session.duration is stored in milliseconds; formatDuration expects seconds
         val durationSeconds = session.duration / 1000L
@@ -150,11 +160,11 @@ object CsvExporter {
     }
 
     /**
-     * Format epoch milliseconds to `YYYY-MM-DD HH:MM:SS` in the device's local time zone.
+     * Format epoch milliseconds to `YYYY-MM-DD HH:MM:SS` in [timeZone].
      */
-    internal fun formatTimestamp(epochMs: Long): String {
+    internal fun formatTimestamp(epochMs: Long, timeZone: TimeZone = TimeZone.currentSystemDefault()): String {
         val instant = Instant.fromEpochMilliseconds(epochMs)
-        val local = instant.toLocalDateTime(TimeZone.currentSystemDefault())
+        val local = instant.toLocalDateTime(timeZone)
         val y = local.year.toString().padStart(4, '0')
         val mo = local.month.number.toString().padStart(2, '0')
         val d = local.day.toString().padStart(2, '0')

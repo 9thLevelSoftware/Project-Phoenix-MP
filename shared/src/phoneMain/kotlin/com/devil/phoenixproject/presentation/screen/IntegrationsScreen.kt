@@ -22,6 +22,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.devil.phoenixproject.data.integration.CsvExporter
+import com.devil.phoenixproject.data.integration.fitnesshub.FitnessHubStatus
+import com.devil.phoenixproject.data.integration.fitnesshub.FitnessHubSync
+import com.devil.phoenixproject.data.integration.fitnesshub.FitnessHubWindow
 import com.devil.phoenixproject.domain.model.ConnectionStatus
 import com.devil.phoenixproject.domain.model.IntegrationProvider
 import com.devil.phoenixproject.domain.model.WeightUnit
@@ -615,6 +619,15 @@ fun IntegrationsScreen(
                 }
             }
 
+            val hubStatus by viewModel.fitnessHubStatus.collectAsState()
+            if (hubStatus.configured) {
+                FitnessHubCard(
+                    status = hubStatus,
+                    onResendRecent = { viewModel.resendToFitnessHub(FitnessHubWindow.RECENT) },
+                    onResendAll = { viewModel.resendToFitnessHub(FitnessHubWindow.ALL) },
+                )
+            }
+
             // ── Send workouts section (issue #1384) ────────────────────────────
             // Outbound export to Intervals.icu — deliberately distinct from the
             // imports/CSV surfaces above.
@@ -913,4 +926,79 @@ private fun ApiKeyInputDialog(
             }
         },
     )
+}
+
+/** Only composed when a hub is configured. A failure shows after two consecutive misses so one offline open stays quiet. */
+@Composable
+private fun FitnessHubCard(
+    status: FitnessHubStatus,
+    onResendRecent: () -> Unit,
+    onResendAll: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(8.dp, MaterialTheme.shapes.medium),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Spacing.medium),
+            verticalArrangement = Arrangement.spacedBy(Spacing.small),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+            ) {
+                Icon(
+                    Icons.Default.CloudUpload,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text("Fitness hub", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            Text(
+                "Workouts are sent automatically after each session and when the app opens.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val lastSuccess = status.lastSuccessMs?.let {
+                CsvExporter.formatTimestamp(it, FitnessHubSync.HUB_TIME_ZONE)
+            }
+            Text(
+                if (lastSuccess != null) "Last sent $lastSuccess (Pacific)" else "Not sent yet",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (status.consecutiveFailures >= 2 && status.lastError != null) {
+                Text(
+                    "${status.lastError} \u2014 failed ${status.consecutiveFailures} times in a row",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = onResendRecent,
+                    enabled = !status.sending,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    if (status.sending) LoadingIndicator(LoadingIndicatorSize.Small) else Text("Resend 7 days", style = MaterialTheme.typography.labelMedium)
+                }
+                OutlinedButton(
+                    onClick = onResendAll,
+                    enabled = !status.sending,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Resend all", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+    }
 }
