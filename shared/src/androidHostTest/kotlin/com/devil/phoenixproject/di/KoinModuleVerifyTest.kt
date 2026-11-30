@@ -35,6 +35,7 @@ class KoinModuleVerifyTest {
                 ConnectivityChecker::class,
                 SupabaseConfig::class,
                 RoutineFeedConfig::class,
+                com.devil.phoenixproject.data.integration.fitnesshub.FitnessHubConfig::class,
                 // Platform-provided factories
                 SafeWordListenerFactory::class,
                 // Platform-provided health integration (Android: HealthIntegration(context), iOS: HealthIntegration())

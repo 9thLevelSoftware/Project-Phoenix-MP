@@ -14,6 +14,10 @@
 	<string>$(ROUTINE_FEED_PATH)</string>
 	<key>ROUTINE_FEED_TOKEN</key>
 	<string>$(ROUTINE_FEED_TOKEN)</string>
+	<key>FITNESS_HUB_HOST</key>
+	<string>$(FITNESS_HUB_HOST)</string>
+	<key>FITNESS_HUB_TOKEN</key>
+	<string>$(FITNESS_HUB_TOKEN)</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

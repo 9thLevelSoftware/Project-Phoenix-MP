@@ -1,5 +1,8 @@
 package com.devil.phoenixproject.presentation.viewmodel
 
+import com.devil.phoenixproject.data.integration.fitnesshub.FitnessHubStatus
+import com.devil.phoenixproject.data.integration.fitnesshub.FitnessHubSync
+import com.devil.phoenixproject.data.integration.fitnesshub.FitnessHubWindow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
@@ -98,7 +101,14 @@ class IntegrationsViewModel(
     private val healthBodyWeightSyncManager: HealthBodyWeightSyncManager,
     private val userProfileRepository: UserProfileRepository,
     private val portalTokenStorage: PortalTokenStorage,
+    private val fitnessHubSync: FitnessHubSync,
 ) : ViewModel() {
+
+    val fitnessHubStatus: StateFlow<FitnessHubStatus> = fitnessHubSync.status
+
+    fun resendToFitnessHub(window: FitnessHubWindow) {
+        viewModelScope.launch { fitnessHubSync.resend(window) }
+    }
 
     /** Resolved active profile ID, reactive to profile switches. */
     val activeProfileId: StateFlow<String> = userProfileRepository.activeProfile

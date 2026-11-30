@@ -285,6 +285,11 @@ val routineFeedPath = localPropsMap["routine.feed.path"]?.takeIf { it.isNotBlank
 val routineFeedToken = localPropsMap["routine.feed.token"]?.takeIf { it.isNotBlank() }
     ?: System.getenv("ROUTINE_FEED_TOKEN") ?: ""
 
+val fitnessHubHost = localPropsMap["fitness.hub.host"]?.takeIf { it.isNotBlank() }
+    ?: System.getenv("FITNESS_HUB_HOST") ?: ""
+val fitnessHubToken = localPropsMap["fitness.hub.token"]?.takeIf { it.isNotBlank() }
+    ?: System.getenv("FITNESS_HUB_TOKEN") ?: ""
+
 fun buildConfigString(value: String): String = "\"" + value
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
@@ -341,6 +346,8 @@ android {
         buildConfigField("String", "ROUTINE_FEED_REPO", buildConfigString(routineFeedRepo))
         buildConfigField("String", "ROUTINE_FEED_PATH", buildConfigString(routineFeedPath))
         buildConfigField("String", "ROUTINE_FEED_TOKEN", buildConfigString(routineFeedToken))
+        buildConfigField("String", "FITNESS_HUB_HOST", buildConfigString(fitnessHubHost))
+        buildConfigField("String", "FITNESS_HUB_TOKEN", buildConfigString(fitnessHubToken))
     }
 
     buildTypes {

@@ -1,0 +1,2 @@
+FITNESS_HUB_HOST = hub-host.tailnet.ts.net:8320
+FITNESS_HUB_TOKEN = import-only-token

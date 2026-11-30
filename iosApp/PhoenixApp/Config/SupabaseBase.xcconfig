@@ -14,3 +14,4 @@ ROUTINE_FEED_PATH =
 ROUTINE_FEED_TOKEN =
 
 #include? "RoutineFeed.xcconfig"
+#include? "FitnessHub.xcconfig"

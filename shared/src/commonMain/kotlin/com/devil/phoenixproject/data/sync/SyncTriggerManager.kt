@@ -2,6 +2,7 @@ package com.devil.phoenixproject.data.sync
 
 import co.touchlab.kermit.Logger
 import com.devil.phoenixproject.data.integration.HealthBodyWeightSyncManager
+import com.devil.phoenixproject.data.integration.fitnesshub.FitnessHubSync
 import com.devil.phoenixproject.util.ConnectivityChecker
 import com.devil.phoenixproject.util.withPlatformLock
 import kotlin.time.Clock
@@ -9,6 +10,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 
 /**
  * Retry state exposed for UI to display backoff status.
@@ -66,13 +69,15 @@ class SyncTriggerManager(
     private val syncManager: SyncTriggerTarget,
     private val isOnline: () -> Boolean,
     private val healthBodyWeightSyncManager: HealthBodyWeightSyncManager? = null,
+    private val fitnessHubSync: FitnessHubSync? = null,
     private val nowMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
     constructor(
         syncManager: SyncManager,
         connectivityChecker: ConnectivityChecker,
         healthBodyWeightSyncManager: HealthBodyWeightSyncManager? = null,
-    ) : this(syncManager, connectivityChecker::isOnline, healthBodyWeightSyncManager)
+        fitnessHubSync: FitnessHubSync? = null,
+    ) : this(syncManager, connectivityChecker::isOnline, healthBodyWeightSyncManager, fitnessHubSync)
 
     companion object {
         private const val DEFAULT_THROTTLE_MILLIS = 5 * 60 * 1000L // 5 minutes
@@ -105,7 +110,10 @@ class SyncTriggerManager(
      */
     suspend fun onWorkoutCompleted() {
         Logger.d { "SyncTrigger: Workout completed, attempting sync" }
-        attemptSync(bypassThrottle = true)
+        supervisorScope {
+            launch { fitnessHubSync?.syncAutomatically() }
+            attemptSync(bypassThrottle = true)
+        }
     }
 
     /**
