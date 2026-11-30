@@ -12,6 +12,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
@@ -117,8 +118,8 @@ class WorkoutHudLayoutTest {
         val stack = (listOf("Barbell Squat", "Set 1 / 3", "WARMUP", "0 / 3", counter, "2.5 lb", "PER CABLE") + timedTexts)
             .distinct()
             .map { it to bounds(it) }
-        val topBarBottom = bounds("Echo").bottom
-        val bottomBarTop = bounds("Weight/cable").top
+        val topBarBottom = rule.onNodeWithTag(HUD_TOP_BAR_TAG).getUnclippedBoundsInRoot().bottom
+        val bottomBarTop = rule.onNodeWithTag(HUD_BOTTOM_BAR_TAG).getUnclippedBoundsInRoot().top
         val counterBounds = bounds(counter)
         val singleLineMax = if (width > height) 110.dp else 150.dp
         assertTrue("$counter wraps ($counterBounds)", counterBounds.bottom - counterBounds.top < singleLineMax)

@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +66,9 @@ import projectphoenix.shared.generated.resources.*
  * controls off while the machine is engaged, and WorkoutTab only composes this
  * HUD for [WorkoutState.Active].
  */
+internal const val HUD_TOP_BAR_TAG = "hud-top-bar"
+internal const val HUD_BOTTOM_BAR_TAG = "hud-bottom-bar"
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun WorkoutHud(
@@ -307,6 +311,7 @@ private fun HudTopBar(connectionState: ConnectionState, workoutMode: String, onS
     val stopWorkoutLabel = stringResource(Res.string.cd_stop_workout)
     Row(
         modifier = Modifier
+            .testTag(HUD_TOP_BAR_TAG)
             .fillMaxWidth()
             .statusBarsPadding()
             .height(buttonHeight)
@@ -359,6 +364,7 @@ private fun HudBottomBar(
     rackLoadAdjustment: RackLoadAdjustment,
 ) {
     Surface(
+        modifier = Modifier.testTag(HUD_BOTTOM_BAR_TAG),
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         shadowElevation = 8.dp,
