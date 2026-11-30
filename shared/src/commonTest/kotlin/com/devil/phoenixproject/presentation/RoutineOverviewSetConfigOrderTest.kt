@@ -21,20 +21,13 @@ class RoutineOverviewSetConfigOrderTest {
         val src = readOverviewSource()
         val standardBlock = extractStandardModeBlock(src)
 
-        val repsIdx = standardBlock.indexOf("label = \"Target Reps\"")
-        val amrapIdx = standardBlock.indexOf("stringResource(Res.string.target_reps)")
+        val repsIdx = standardBlock.indexOf("repsControl(")
         val weightIdx = standardBlock.indexOf("label = \"Weight per cable\"")
 
         assertTrue(weightIdx >= 0, "Standard-mode SET CONFIGURATION must render Weight per cable.")
+        assertTrue(repsIdx >= 0, "Standard-mode SET CONFIGURATION must render the reps control.")
         assertTrue(
-            repsIdx >= 0 || amrapIdx >= 0,
-            "Standard-mode SET CONFIGURATION must render Target Reps or the AMRAP target-reps row.",
-        )
-
-        val firstRepsIdx = listOf(repsIdx, amrapIdx).filter { it >= 0 }.minOrNull()
-            ?: error("Target Reps control missing from standard-mode block")
-        assertTrue(
-            firstRepsIdx < weightIdx,
+            repsIdx < weightIdx,
             "Issue #767: Target Reps must appear before Weight per cable in RoutineOverviewScreen " +
                 "standard-mode SET CONFIGURATION (canonical order matches RestTimerCard).",
         )

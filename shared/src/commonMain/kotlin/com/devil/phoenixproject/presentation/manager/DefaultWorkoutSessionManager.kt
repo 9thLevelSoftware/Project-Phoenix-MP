@@ -1007,7 +1007,21 @@ class DefaultWorkoutSessionManager(
 
     fun selectExerciseInOverview(index: Int) = routineFlowManager.selectExerciseInOverview(index)
     fun enterSetReady(exerciseIndex: Int, setIndex: Int) = routineFlowManager.enterSetReady(exerciseIndex, setIndex)
-    fun enterSetReadyWithAdjustments(exerciseIndex: Int, setIndex: Int, adjustedWeight: Float, adjustedReps: Int) = routineFlowManager.enterSetReadyWithAdjustments(exerciseIndex, setIndex, adjustedWeight, adjustedReps)
+    fun enterSetReadyWithAdjustments(
+        exerciseIndex: Int,
+        setIndex: Int,
+        adjustedWeight: Float,
+        adjustedReps: Int,
+        adjustedEchoLevel: EchoLevel? = null,
+        adjustedEccentricLoad: EccentricLoad? = null,
+    ) = routineFlowManager.enterSetReadyWithAdjustments(
+        exerciseIndex,
+        setIndex,
+        adjustedWeight,
+        adjustedReps,
+        adjustedEchoLevel,
+        adjustedEccentricLoad,
+    )
     fun updateSetReadyWeight(weight: Float) = routineFlowManager.updateSetReadyWeight(weight)
     fun updateSetReadyReps(reps: Int) = routineFlowManager.updateSetReadyReps(reps)
     fun updateSetReadyProgressionKg(valueKg: Float) = routineFlowManager.updateSetReadyProgressionKg(valueKg)

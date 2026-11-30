@@ -1274,9 +1274,16 @@ class RoutineFlowManager(
     }
 
     /**
-     * Enter SetReady state with pre-adjusted weight and reps from the overview screen.
+     * Enter SetReady state with the overview screen's edits. A null Echo setting keeps the routine's value.
      */
-    fun enterSetReadyWithAdjustments(exerciseIndex: Int, setIndex: Int, adjustedWeight: Float, adjustedReps: Int) {
+    fun enterSetReadyWithAdjustments(
+        exerciseIndex: Int,
+        setIndex: Int,
+        adjustedWeight: Float,
+        adjustedReps: Int,
+        adjustedEchoLevel: EchoLevel? = null,
+        adjustedEccentricLoad: EccentricLoad? = null,
+    ) {
         supersedeConfigurationInputIntent()
         val routine = coordinator._loadedRoutine.value ?: return
         val exercise = routine.exercises.getOrNull(exerciseIndex) ?: return
@@ -1288,14 +1295,16 @@ class RoutineFlowManager(
         } else {
             exercise.progressionKg
         }
+        val echoLevel = adjustedEchoLevel ?: exercise.getEchoLevelForSet(setIndex)
+        val eccentricLoad = adjustedEccentricLoad ?: exercise.eccentricLoad
         val readyState = RoutineFlowState.SetReady(
             exerciseIndex = exerciseIndex,
             setIndex = setIndex,
             adjustedWeight = adjustedWeight,
             adjustedReps = adjustedReps,
             adjustedProgressionKg = progressionKg,
-            echoLevel = if (exercise.programMode is ProgramMode.Echo) exercise.echoLevel else null,
-            eccentricLoadPercent = if (exercise.programMode is ProgramMode.Echo) exercise.eccentricLoad.percentage else null,
+            echoLevel = if (exercise.programMode is ProgramMode.Echo) echoLevel else null,
+            eccentricLoadPercent = if (exercise.programMode is ProgramMode.Echo) eccentricLoad.percentage else null,
         )
         val isSetAmrap = exercise.isAmrapSet(setIndex)
         val initializeWarmups = isNewExercise && setIndex == 0
@@ -1304,8 +1313,8 @@ class RoutineFlowManager(
             programMode = exercise.programMode,
             weightPerCableKg = adjustedWeight,
             reps = adjustedReps,
-            echoLevel = exercise.echoLevel,
-            eccentricLoad = exercise.eccentricLoad,
+            echoLevel = echoLevel,
+            eccentricLoad = eccentricLoad,
             selectedExerciseId = exercise.exercise.id,
             stallDetectionEnabled = exercise.stallDetectionEnabled,
             repCountTiming = exercise.repCountTiming,
@@ -1406,14 +1415,11 @@ class RoutineFlowManager(
      */
     fun updateSetReadyEccentricLoad(percent: Int) {
         supersedeConfigurationInputIntent()
-        // Defensive clamping: Machine hardware limit is 150% eccentric load
-        val safePercent = percent.coerceIn(0, 150)
         val state = coordinator._routineFlowState.value
         if (state is RoutineFlowState.SetReady) {
-            val load = EccentricLoad.entries.minByOrNull { kotlin.math.abs(it.percentage - safePercent) }
-                ?: EccentricLoad.LOAD_100
+            val load = EccentricLoad.nearest(percent)
             lifecycleDelegate.mutateConfigurationInputs {
-                coordinator._routineFlowState.value = state.copy(eccentricLoadPercent = safePercent)
+                coordinator._routineFlowState.value = state.copy(eccentricLoadPercent = load.percentage)
                 coordinator._workoutParameters.value = coordinator._workoutParameters.value.copy(eccentricLoad = load)
             }
         }

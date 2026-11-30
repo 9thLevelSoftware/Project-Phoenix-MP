@@ -1,7 +1,6 @@
 package com.devil.phoenixproject.presentation.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -19,50 +20,43 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.domain.model.EchoLevel
 import com.devil.phoenixproject.domain.model.echoLevelLabel
 import com.devil.phoenixproject.ui.theme.Spacing
 import com.devil.phoenixproject.ui.theme.labelSmallAllCaps
 import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.Res
+import projectphoenix.shared.generated.resources.echo_level_epic_description
+import projectphoenix.shared.generated.resources.echo_level_hard_description
+import projectphoenix.shared.generated.resources.echo_level_harder_description
+import projectphoenix.shared.generated.resources.echo_level_hardest_description
 import projectphoenix.shared.generated.resources.rest_echo_level
 
 /**
- * Shared pill selector for Echo level (Hard / Harder / Hardest / Epic).
- *
- * Unifies the verbatim copies from SetReadyScreen, RestTimerCard, and RoutineOverviewScreen.
- * Fixes the unlocalized "ECHO LEVEL" label that existed in SetReadyScreen (was a hardcoded string).
- * Adds selectableGroup + RadioButton semantics matching the Phase 1 pattern in ModeSelector.
+ * Shared pill selector for Echo level (Hard / Harder / Hardest / Epic) used by Set Ready,
+ * Rest, Routine Overview and the exercise config modal, with a line describing the selected level.
+ * [compact] drops the title and that line, for the landscape overview where height is short.
  */
 @Composable
 fun EchoLevelPillSelector(
     selectedLevel: EchoLevel,
     onLevelChange: (EchoLevel) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
-    // Resolve level names up-front for locale-awareness — mirrors ModeSelector's modeNames pattern.
-    // echoLevelLabel uses string resources so names update with the active locale.
-    val levelNames = mapOf(
-        EchoLevel.HARD to echoLevelLabel(EchoLevel.HARD),
-        EchoLevel.HARDER to echoLevelLabel(EchoLevel.HARDER),
-        EchoLevel.HARDEST to echoLevelLabel(EchoLevel.HARDEST),
-        EchoLevel.EPIC to echoLevelLabel(EchoLevel.EPIC),
-    )
-
     Column(modifier = modifier) {
-        Text(
-            text = stringResource(Res.string.rest_echo_level),
-            style = labelSmallAllCaps,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (!compact) {
+            Text(
+                text = stringResource(Res.string.rest_echo_level),
+                style = labelSmallAllCaps,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
-        Spacer(modifier = Modifier.height(Spacing.small))
+            Spacer(modifier = Modifier.height(Spacing.small))
+        }
 
         Row(
             modifier = Modifier
@@ -77,11 +71,11 @@ fun EchoLevelPillSelector(
         ) {
             EchoLevel.entries.forEach { level ->
                 val isSelected = level == selectedLevel
-                val levelName = levelNames[level] ?: level.displayName
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(Spacing.small))
                         .background(
                             if (isSelected) {
@@ -90,17 +84,16 @@ fun EchoLevelPillSelector(
                                 MaterialTheme.colorScheme.surfaceContainerLowest
                             },
                         )
-                        .semantics(mergeDescendants = true) {
-                            role = Role.RadioButton
-                            selected = isSelected
-                            contentDescription = levelName
-                        }
-                        .clickable { onLevelChange(level) }
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.RadioButton,
+                            onClick = { onLevelChange(level) },
+                        )
                         .padding(vertical = Spacing.small),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = levelName,
+                        text = echoLevelLabel(level),
                         modifier = Modifier.fillMaxWidth(),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
@@ -114,5 +107,25 @@ fun EchoLevelPillSelector(
                 }
             }
         }
+
+        if (!compact) {
+            Spacer(modifier = Modifier.height(Spacing.extraSmall))
+
+            Text(
+                text = echoLevelDescription(selectedLevel),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
+
+@Composable
+private fun echoLevelDescription(level: EchoLevel): String = stringResource(
+    when (level) {
+        EchoLevel.HARD -> Res.string.echo_level_hard_description
+        EchoLevel.HARDER -> Res.string.echo_level_harder_description
+        EchoLevel.HARDEST -> Res.string.echo_level_hardest_description
+        EchoLevel.EPIC -> Res.string.echo_level_epic_description
+    },
+)

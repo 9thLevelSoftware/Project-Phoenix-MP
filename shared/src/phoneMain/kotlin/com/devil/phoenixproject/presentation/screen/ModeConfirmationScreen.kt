@@ -13,9 +13,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.domain.model.CycleTemplate
+import com.devil.phoenixproject.domain.model.EccentricLoad
 import com.devil.phoenixproject.domain.model.ExerciseConfig
+import com.devil.phoenixproject.domain.model.ProgramMode
 import com.devil.phoenixproject.domain.model.TemplateExercise
 import com.devil.phoenixproject.domain.model.WeightUnit
+import com.devil.phoenixproject.domain.model.echoLevelLabel
+import com.devil.phoenixproject.domain.model.percentLabel
 import com.devil.phoenixproject.presentation.components.ExerciseConfigModal
 import com.devil.phoenixproject.presentation.util.programModeShortLabel
 import com.devil.phoenixproject.ui.theme.Spacing
@@ -284,6 +288,7 @@ private fun ConfigurableExerciseCard(
     planningMaxWeightPerCableKg: Float,
 ) {
     var showConfigModal by remember { mutableStateOf(false) }
+    val isEcho = config.mode is ProgramMode.Echo
 
     ExpressiveCard(
         onClick = { showConfigModal = true },
@@ -320,6 +325,18 @@ private fun ConfigurableExerciseCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+
+                if (isEcho) {
+                    Text(
+                        text = stringResource(
+                            Res.string.mode_confirmation_echo_settings,
+                            echoLevelLabel(config.echoLevel),
+                            percentLabel(EccentricLoad.nearest(config.eccentricLoadPercent).percentage),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             // Mode + Weight badges
@@ -338,21 +355,26 @@ private fun ConfigurableExerciseCard(
                     )
                 }
 
-                // Weight badge (if configured) — shows per-cable weight in user's unit
-                if (config.weightPerCableKg > 0f) {
-                    val displayWeight = kgToDisplay(config.weightPerCableKg, weightUnit)
-                    val unitLabel = weightUnit.name.lowercase()
-                    val weightText = if (displayWeight % 1f == 0f) {
-                        "${displayWeight.toInt()}$unitLabel"
-                    } else {
-                        "${displayWeight.format(1)}$unitLabel"
+                val loadText = when {
+                    isEcho -> stringResource(Res.string.mode_confirmation_adaptive)
+                    config.weightPerCableKg > 0f -> {
+                        val displayWeight = kgToDisplay(config.weightPerCableKg, weightUnit)
+                        val unitLabel = weightUnit.name.lowercase()
+                        if (displayWeight % 1f == 0f) {
+                            "${displayWeight.toInt()}$unitLabel"
+                        } else {
+                            "${displayWeight.format(1)}$unitLabel"
+                        }
                     }
+                    else -> null
+                }
+                if (loadText != null) {
                     Surface(
                         shape = RoundedCornerShape(Spacing.small),
                         color = MaterialTheme.colorScheme.secondaryContainer,
                     ) {
                         Text(
-                            text = weightText,
+                            text = loadText,
                             modifier = Modifier.padding(horizontal = Spacing.small, vertical = Spacing.extraSmall),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,

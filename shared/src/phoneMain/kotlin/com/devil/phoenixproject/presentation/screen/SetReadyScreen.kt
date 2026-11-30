@@ -3,6 +3,7 @@ package com.devil.phoenixproject.presentation.screen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -21,13 +23,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -110,6 +115,9 @@ import projectphoenix.shared.generated.resources.equipment_rack_save_override_me
 import projectphoenix.shared.generated.resources.equipment_rack_save_override_title
 import projectphoenix.shared.generated.resources.exit_routine_message
 import projectphoenix.shared.generated.resources.exit_routine_title
+import projectphoenix.shared.generated.resources.rest_set_of
+import projectphoenix.shared.generated.resources.set_ready_set_picker_description
+import projectphoenix.shared.generated.resources.set_ready_set_picker_hint
 import projectphoenix.shared.generated.resources.set_type_warmup
 import projectphoenix.shared.generated.resources.set_type_working
 import projectphoenix.shared.generated.resources.target_reps
@@ -199,12 +207,6 @@ fun SetReadyScreen(navController: NavController, viewModel: MainViewModel, exerc
 
     // Stop confirmation dialog
     var showStopConfirmation by remember { mutableStateOf(false) }
-
-    // Issue #541: Set picker dropdown state. Exposes a dropdown menu of all set indices so the
-    // user can jump directly to any set (parity with the routines flow's per-exercise selector
-    // and the reporter's request for "set selection in the middle of a workout"). Disabled when
-    // there is only one set (no point picking).
-    var setPickerExpanded by remember { mutableStateOf(false) }
 
     var showSessionBodyweightEditor by remember { mutableStateOf(false) }
     var sessionBodyweightInput by remember { mutableStateOf("") }
@@ -402,64 +404,11 @@ fun SetReadyScreen(navController: NavController, viewModel: MainViewModel, exerc
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // Issue #541: Make "Set X of Y" a tappable set picker. The label is the
-                        // dropdown anchor; tapping it opens a menu of every set index in the current
-                        // exercise. Selecting an entry calls viewModel.enterSetReady(ex, pickedSet) which
-                        // the engine layer already supports. Keep Role.DropdownList and descriptions.
-                        ExposedDropdownMenuBox(
-                            expanded = setPickerExpanded && currentExercise.setReps.size > 1,
-                            onExpandedChange = { requested ->
-                                if (currentExercise.setReps.size > 1) {
-                                    setPickerExpanded = requested
-                                } else {
-                                    setPickerExpanded = false
-                                }
-                            },
-                        ) {
-                            Text(
-                                text = "Set ${setReadyState.setIndex + 1} of ${currentExercise.setReps.size}" +
-                                    if (currentExercise.setReps.size > 1) "  \u25BE" else "",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f),
-                                modifier = Modifier
-                                    .menuAnchor()
-                                    .semantics {
-                                        role = Role.DropdownList
-                                        contentDescription = "Set selector, currently set " +
-                                            "${setReadyState.setIndex + 1} of " +
-                                            "${currentExercise.setReps.size}"
-                                        if (currentExercise.setReps.size > 1) {
-                                            stateDescription = "Tap to choose a different set"
-                                        }
-                                    },
-                            )
-                            ExposedDropdownMenu(
-                                expanded = setPickerExpanded && currentExercise.setReps.size > 1,
-                                onDismissRequest = { setPickerExpanded = false },
-                            ) {
-                                currentExercise.setReps.indices.forEach { setIdx ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                "Set ${setIdx + 1}" +
-                                                    if (setIdx == setReadyState.setIndex) "  (current)" else "",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                            )
-                                        },
-                                        onClick = {
-                                            setPickerExpanded = false
-                                            if (setIdx != setReadyState.setIndex) {
-                                                viewModel.enterSetReady(
-                                                    setReadyState.exerciseIndex,
-                                                    setIdx,
-                                                )
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                        }
+                        SetPicker(
+                            setIndex = setReadyState.setIndex,
+                            setCount = currentExercise.setReps.size,
+                            onPickSet = { viewModel.enterSetReady(setReadyState.exerciseIndex, it) },
+                        )
                         Text(
                             text = if (isBodyweight) {
                                 val durationText = currentExercise.duration?.let { "${it}s" } ?: "Timed"
@@ -1087,4 +1036,54 @@ object SetReadyTestTags {
 
     /** Current bodyweight prompt card shown once per bodyweight-containing session. Issue #600. */
     const val SESSION_BODYWEIGHT_CARD: String = "set_ready_session_bodyweight_card"
+}
+
+@Composable
+internal fun SetPicker(setIndex: Int, setCount: Int, onPickSet: (Int) -> Unit) {
+    val label = stringResource(Res.string.rest_set_of, setIndex + 1, setCount)
+    val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+    if (setCount <= 1) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Medium,
+            color = contentColor.copy(alpha = 0.9f),
+        )
+        return
+    }
+    var expanded by remember { mutableStateOf(false) }
+    val pickerDescription = stringResource(Res.string.set_ready_set_picker_description, setIndex + 1, setCount)
+    val pickerHint = stringResource(Res.string.set_ready_set_picker_hint)
+    Box {
+        TextButton(
+            onClick = { expanded = true },
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .semantics {
+                    role = Role.DropdownList
+                    contentDescription = pickerDescription
+                    stateDescription = pickerHint
+                },
+            colors = ButtonDefaults.textButtonColors(contentColor = contentColor),
+        ) {
+            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            repeat(setCount) { idx ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            "Set ${idx + 1}" + if (idx == setIndex) "  (current)" else "",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        if (idx != setIndex) onPickSet(idx)
+                    },
+                )
+            }
+        }
+    }
 }

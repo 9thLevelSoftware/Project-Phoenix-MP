@@ -6,10 +6,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -70,6 +73,7 @@ import co.touchlab.kermit.Logger
 import com.devil.phoenixproject.data.repository.ExerciseImageEntity
 import com.devil.phoenixproject.data.repository.ExerciseRepository
 import com.devil.phoenixproject.domain.model.ConnectionState
+import com.devil.phoenixproject.domain.model.EccentricLoad
 import com.devil.phoenixproject.domain.model.EchoLevel
 import com.devil.phoenixproject.domain.model.ProgramMode
 import com.devil.phoenixproject.domain.model.RoutineExercise
@@ -238,6 +242,8 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
                     setIndex = 0,
                     adjustedWeight = adjustments.weight,
                     adjustedReps = adjustments.reps,
+                    adjustedEchoLevel = adjustments.echoLevel,
+                    adjustedEccentricLoad = adjustments.eccentricLoad,
                 )
                 navController.navigate(NavigationRoutes.SetReady.route)
             },
@@ -331,7 +337,7 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
                     isAMRAP = exercise.isAMRAP,
                     isEchoMode = exercise.programMode is ProgramMode.Echo,
                     echoLevel = adjustments.echoLevel,
-                    eccentricLoadPercent = adjustments.eccentricLoadPercent,
+                    eccentricLoadPercent = adjustments.eccentricLoad.percentage,
                     sizing = overviewSizing,
                     weightStepKg = userPreferences.effectiveWeightIncrementKg, // Issue #266/#410
                     maxWeightPerCableKg = CommandLimits.planningMaxWeightPerCableKg(
@@ -351,7 +357,7 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
                         adjustmentState.value = adjustmentState.value.copy(echoLevel = it)
                     },
                     onEccentricLoadChange = {
-                        adjustmentState.value = adjustmentState.value.copy(eccentricLoadPercent = it)
+                        adjustmentState.value = adjustmentState.value.copy(eccentricLoad = EccentricLoad.nearest(it))
                     },
                 )
             }
@@ -362,7 +368,7 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp)
+                    .padding(horizontal = 16.dp, vertical = overviewSizing.pageIndicatorVerticalPadding)
                     .semantics(mergeDescendants = true) { contentDescription = pageOfDesc },
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
@@ -412,11 +418,12 @@ private data class ExerciseOverviewAdjustments(
     val weight: Float,
     val reps: Int,
     val echoLevel: EchoLevel,
-    val eccentricLoadPercent: Int,
+    val eccentricLoad: EccentricLoad,
 )
 
-private data class RoutineOverviewSizing(
+internal data class RoutineOverviewSizing(
     val isReducedViewport: Boolean,
+    val isTwoPane: Boolean,
     val cardPadding: Dp,
     val contentSpacing: Dp,
     val configPadding: Dp,
@@ -424,6 +431,7 @@ private data class RoutineOverviewSizing(
     val videoHeight: Dp,
     val actionBarVerticalPadding: Dp,
     val actionButtonMinHeight: Dp,
+    val pageIndicatorVerticalPadding: Dp,
 )
 
 private fun defaultOverviewAdjustments(exercise: RoutineExercise): ExerciseOverviewAdjustments {
@@ -433,26 +441,25 @@ private fun defaultOverviewAdjustments(exercise: RoutineExercise): ExerciseOverv
     return ExerciseOverviewAdjustments(
         weight = initialWeight,
         reps = initialReps,
-        echoLevel = exercise.echoLevel,
-        eccentricLoadPercent = exercise.eccentricLoad.percentage,
+        echoLevel = exercise.getEchoLevelForSet(0),
+        eccentricLoad = exercise.eccentricLoad,
     )
 }
 
 @Composable
-private fun routineOverviewSizing(): RoutineOverviewSizing {
+internal fun routineOverviewSizing(): RoutineOverviewSizing {
     val windowSizeClass = LocalWindowSizeClass.current
     val fontScale = LocalDensity.current.fontScale
     val isCompactWidth = windowSizeClass.widthSizeClass == WindowWidthSizeClass.Compact
-    val isReducedViewport = isCompactWidth &&
-        (
-            windowSizeClass.heightSizeClass == WindowHeightSizeClass.Compact ||
-                windowSizeClass.heightDp < 700.dp ||
-                fontScale >= 1.15f
-            )
+    val isCompactHeight = windowSizeClass.heightSizeClass == WindowHeightSizeClass.Compact
+    val isReducedViewport = isCompactHeight ||
+        (isCompactWidth && (windowSizeClass.heightDp < 700.dp || fontScale >= 1.15f))
+    val isTwoPane = isCompactHeight && !isCompactWidth
 
     return if (isReducedViewport) {
         RoutineOverviewSizing(
             isReducedViewport = true,
+            isTwoPane = isTwoPane,
             cardPadding = 12.dp,
             contentSpacing = 8.dp,
             configPadding = 12.dp,
@@ -460,10 +467,12 @@ private fun routineOverviewSizing(): RoutineOverviewSizing {
             videoHeight = 200.dp,
             actionBarVerticalPadding = 8.dp,
             actionButtonMinHeight = 52.dp,
+            pageIndicatorVerticalPadding = 8.dp,
         )
     } else {
         RoutineOverviewSizing(
             isReducedViewport = false,
+            isTwoPane = false,
             cardPadding = 16.dp,
             contentSpacing = 12.dp,
             configPadding = Spacing.medium,
@@ -471,6 +480,7 @@ private fun routineOverviewSizing(): RoutineOverviewSizing {
             videoHeight = 220.dp,
             actionBarVerticalPadding = 12.dp,
             actionButtonMinHeight = 56.dp,
+            pageIndicatorVerticalPadding = 16.dp,
         )
     }
 }
@@ -540,8 +550,9 @@ private fun RoutineOverviewActionBar(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ExerciseOverviewCard(
+internal fun ExerciseOverviewCard(
     exercise: RoutineExercise,
     exerciseIndex: Int,
     isCompleted: Boolean,
@@ -569,205 +580,242 @@ private fun ExerciseOverviewCard(
     // #635: explicit stored flag with equipment-derivation fallback
     val isBodyweight = exercise.exercise.isBodyweight
 
+    val header: @Composable () -> Unit = {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                "Exercise ${exerciseIndex + 1}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                exercise.exercise.displayName,
+                modifier = Modifier.fillMaxWidth(),
+                style = if (sizing.isReducedViewport) {
+                    MaterialTheme.typography.titleLarge
+                } else {
+                    MaterialTheme.typography.headlineSmall
+                },
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                maxLines = if (sizing.isTwoPane) 1 else 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                exercise.exercise.muscleGroups,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+
+    val demoImage: @Composable (Modifier) -> Unit = { modifier ->
+        ExerciseDemoImage(
+            imageUrls = imageUrls,
+            modifier = modifier.clip(MaterialTheme.shapes.small),
+            contentDescription = exercise.exercise.displayName,
+        )
+    }
+
+    // Mode indicator (read-only) - Issue #222: Hide for bodyweight exercises
+    val modeLine: @Composable () -> Unit = {
+        if (!isBodyweight) {
+            val mode = exercise.programMode.displayName
+            Text(
+                if (sizing.isTwoPane) "$mode · ${exercise.setReps.size} sets" else mode,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            // Show "Timed Exercise" or duration for bodyweight
+            val durationText = exercise.duration?.let { "${it}s" } ?: "Timed"
+            Text(
+                "Bodyweight • $durationText",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
+    val repsControl: @Composable (Modifier) -> Unit = { modifier ->
+        if (isAMRAP) {
+            Row(
+                modifier = modifier,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(Res.string.target_reps), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "AMRAP",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        } else {
+            SliderWithButtons(
+                value = adjustedReps.toFloat(),
+                onValueChange = { newValue ->
+                    onRepsChange(newValue.toInt().coerceIn(1, 50))
+                },
+                valueRange = 1f..50f,
+                step = 1f,
+                label = "Target Reps",
+                formatValue = { it.toInt().toString() },
+                modifier = modifier,
+            )
+        }
+    }
+
+    val configControls: @Composable () -> Unit = {
+        if (isEchoMode) {
+            EchoLevelPillSelector(
+                selectedLevel = echoLevel,
+                onLevelChange = onEchoLevelChange,
+                compact = sizing.isTwoPane,
+            )
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(sizing.configSpacing),
+            verticalArrangement = Arrangement.spacedBy(sizing.configSpacing),
+            maxItemsInEachRow = if (sizing.isTwoPane) 2 else 1,
+        ) {
+            val control = Modifier.weight(1f)
+            if (isEchoMode) {
+                EccentricLoadSlider(
+                    percent = eccentricLoadPercent,
+                    onPercentChange = onEccentricLoadChange,
+                    modifier = control,
+                )
+                repsControl(control)
+            } else {
+                // Standard modes: Reps first, then Weight (Issue #767).
+                // Matches RestTimerCard NEXT SET CONFIGURATION so users
+                // don't swap reps/weight when hopping between screens.
+                val baselineWeightKg = exercise.setWeightsPerCableKg.firstOrNull()
+                    ?: exercise.weightPerCableKg
+                val deltaKg = adjustedWeight - baselineWeightKg
+                val deltaText = if (kotlin.math.abs(deltaKg) > 0.01f) {
+                    val sign = if (deltaKg > 0) "+" else "-"
+                    val absDeltaFormatted = formatWeight(kotlin.math.abs(deltaKg), weightUnit)
+                    "${sign}$absDeltaFormatted"
+                } else {
+                    null
+                }
+
+                repsControl(control)
+                SliderWithButtons(
+                    value = adjustedWeight,
+                    onValueChange = { newWeight ->
+                        onWeightChange(newWeight.coerceIn(0f, maxWeightKg))
+                    },
+                    valueRange = 0f..maxWeightKg,
+                    step = weightStepKg,
+                    label = "Weight per cable",
+                    formatValue = { formatWeight(it, weightUnit) },
+                    modifier = control,
+                    deltaText = deltaText,
+                    isDeltaPositive = deltaKg >= 0f,
+                )
+            }
+        }
+    }
+
+    // Adjustment controls - matching RestTimerCard style
+    // Issue #222: Only show for cable exercises, not bodyweight
+    val configCard: @Composable () -> Unit = {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            ),
+            shape = MaterialTheme.shapes.medium,
+            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(sizing.configPadding),
+                verticalArrangement = Arrangement.spacedBy(sizing.configSpacing),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        if (isEchoMode) "ECHO SETTINGS" else "SET CONFIGURATION",
+                        style = labelAllCaps.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "${exercise.setReps.size} sets",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+
+                configControls()
+            }
+        }
+    }
+
     Card(
         modifier = Modifier.fillMaxSize(),
         shape = MaterialTheme.shapes.medium,
         elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(sizing.cardPadding),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(sizing.contentSpacing),
-            ) {
-                // Exercise header
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        "Exercise ${exerciseIndex + 1}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        exercise.exercise.displayName,
-                        modifier = Modifier.fillMaxWidth(),
-                        style = if (sizing.isReducedViewport) {
-                            MaterialTheme.typography.titleLarge
-                        } else {
-                            MaterialTheme.typography.headlineSmall
-                        },
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        exercise.exercise.muscleGroups,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                ExerciseDemoImage(
-                    imageUrls = imageUrls,
+            if (sizing.isTwoPane) {
+                Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(sizing.videoHeight)
-                        .clip(MaterialTheme.shapes.small),
-                    contentDescription = exercise.exercise.displayName,
-                )
-
-                // Mode indicator (read-only) - Issue #222: Hide for bodyweight exercises
-                if (!isBodyweight) {
-                    Text(
-                        exercise.programMode.displayName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    // Show "Timed Exercise" or duration for bodyweight
-                    val durationText = exercise.duration?.let { "${it}s" } ?: "Timed"
-                    Text(
-                        "Bodyweight • $durationText",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                // Adjustment controls - matching RestTimerCard style
-                // Issue #222: Only show for cable exercises, not bodyweight
-                if (!isBodyweight) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        ),
-                        shape = MaterialTheme.shapes.medium,
-                        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+                        .fillMaxSize()
+                        .padding(sizing.cardPadding),
+                    horizontalArrangement = Arrangement.spacedBy(sizing.contentSpacing),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(0.38f)
+                            .fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(sizing.contentSpacing),
                     ) {
+                        header()
+                        demoImage(Modifier.fillMaxWidth().weight(1f))
+                        modeLine()
+                    }
+                    if (!isBodyweight) {
                         Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(sizing.configPadding),
+                                .weight(0.62f)
+                                .fillMaxHeight()
+                                .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(sizing.configSpacing),
                         ) {
-                            Text(
-                                if (isEchoMode) "ECHO SETTINGS" else "SET CONFIGURATION",
-                                style = labelAllCaps.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-
-                            Text(
-                                "${exercise.setReps.size} sets",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.align(Alignment.CenterHorizontally),
-                            )
-
-                            if (isEchoMode) {
-                                // Echo mode: Show Echo Level + Eccentric Load + Reps
-                                EchoLevelPillSelector(
-                                    selectedLevel = echoLevel,
-                                    onLevelChange = onEchoLevelChange,
-                                )
-
-                                EccentricLoadSlider(
-                                    percent = eccentricLoadPercent,
-                                    onPercentChange = onEccentricLoadChange,
-                                )
-
-                                // Reps for Echo mode
-                                if (!isAMRAP) {
-                                    SliderWithButtons(
-                                        value = adjustedReps.toFloat(),
-                                        onValueChange = { newValue ->
-                                            onRepsChange(newValue.toInt().coerceIn(1, 50))
-                                        },
-                                        valueRange = 1f..50f,
-                                        step = 1f,
-                                        label = "Target Reps",
-                                        formatValue = { it.toInt().toString() },
-                                    )
-                                } else {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(stringResource(Res.string.target_reps), style = MaterialTheme.typography.bodyLarge)
-                                        Text(
-                                            "AMRAP",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                }
-                            } else {
-                                // Standard modes: Reps first, then Weight (Issue #767).
-                                // Matches RestTimerCard NEXT SET CONFIGURATION so users
-                                // don't swap reps/weight when hopping between screens.
-                                val baselineWeightKg = exercise.setWeightsPerCableKg.firstOrNull()
-                                    ?: exercise.weightPerCableKg
-                                val deltaKg = adjustedWeight - baselineWeightKg
-                                val deltaText = if (kotlin.math.abs(deltaKg) > 0.01f) {
-                                    val sign = if (deltaKg > 0) "+" else "-"
-                                    val absDeltaFormatted = formatWeight(kotlin.math.abs(deltaKg), weightUnit)
-                                    "${sign}$absDeltaFormatted"
-                                } else {
-                                    null
-                                }
-
-                                if (isAMRAP) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(stringResource(Res.string.target_reps), style = MaterialTheme.typography.bodyLarge)
-                                        Text(
-                                            "AMRAP",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                } else {
-                                    SliderWithButtons(
-                                        value = adjustedReps.toFloat(),
-                                        onValueChange = { newValue ->
-                                            onRepsChange(newValue.toInt().coerceIn(1, 50))
-                                        },
-                                        valueRange = 1f..50f,
-                                        step = 1f,
-                                        label = "Target Reps",
-                                        formatValue = { it.toInt().toString() },
-                                    )
-                                }
-
-                                SliderWithButtons(
-                                    value = adjustedWeight,
-                                    onValueChange = { newWeight ->
-                                        onWeightChange(newWeight.coerceIn(0f, maxWeightKg))
-                                    },
-                                    valueRange = 0f..maxWeightKg,
-                                    step = weightStepKg,
-                                    label = "Weight per cable",
-                                    formatValue = { formatWeight(it, weightUnit) },
-                                    deltaText = deltaText,
-                                    isDeltaPositive = deltaKg >= 0f,
-                                )
-                            }
+                            configControls()
                         }
                     }
                 }
-
-                Spacer(Modifier.height(sizing.contentSpacing))
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(sizing.cardPadding),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(sizing.contentSpacing),
+                ) {
+                    header()
+                    demoImage(Modifier.fillMaxWidth().height(sizing.videoHeight))
+                    modeLine()
+                    if (!isBodyweight) {
+                        configCard()
+                    }
+                    Spacer(Modifier.height(sizing.contentSpacing))
+                }
             }
 
             // Completed overlay

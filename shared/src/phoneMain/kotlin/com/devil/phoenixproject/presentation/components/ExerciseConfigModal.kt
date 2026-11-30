@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.devil.phoenixproject.domain.model.EccentricLoad
 import com.devil.phoenixproject.domain.model.EchoLevel
 import com.devil.phoenixproject.domain.model.ExerciseConfig
 import com.devil.phoenixproject.domain.model.ProgramMode
@@ -177,7 +178,15 @@ fun ExerciseConfigModal(
                     }
 
                     Button(
-                        onClick = { onConfirm(config) },
+                        onClick = {
+                            onConfirm(
+                                when (config.mode) {
+                                    ProgramMode.Echo -> config.copy(eccentricLoadPercent = EccentricLoad.nearest(config.eccentricLoadPercent).percentage)
+                                    ProgramMode.EccentricOnly -> config.copy(eccentricLoadPercent = config.eccentricLoadPercent.coerceIn(100, 150))
+                                    else -> config
+                                },
+                            )
+                        },
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(stringResource(Res.string.action_apply))
@@ -375,7 +384,7 @@ private fun EccentricConfigPanel(
         maxWeight = planningMaxWeightPerCableKg,
     )
     EccentricSlider(
-        percent = eccentricPercent,
+        percent = eccentricPercent.coerceIn(100, 150),
         onPercentChange = onEccentricPercentChange,
         label = stringResource(Res.string.eccentric_overload),
     )
@@ -393,10 +402,9 @@ private fun EchoConfigPanel(
         onLevelChange = onEchoLevelChange,
     )
 
-    EccentricSlider(
+    EccentricLoadSlider(
         percent = eccentricPercent,
         onPercentChange = onEccentricPercentChange,
-        label = stringResource(Res.string.eccentric_load),
     )
 }
 
