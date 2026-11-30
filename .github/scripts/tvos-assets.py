@@ -24,7 +24,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "iosApp/PhoenixApp/PhoenixApp/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png"
-SOURCE_SHA256 = "ed9a69d0e5fdc3458e246aa7668e9d130d7973cb0dd18afa63b6819009353778"
+SOURCE_SHA256 = "ae7d9f69f5a3fc69119408c5e6d830295ced6bb25db6393bf9a5d61713853edc"
 CATALOG = ROOT / "tvosApp/PhoenixTV/Assets.xcassets"
 BRAND = Path("AppIcon.brandassets")
 INFO = {"author": "com.devil.phoenixproject.projectphoenix", "version": 1}
