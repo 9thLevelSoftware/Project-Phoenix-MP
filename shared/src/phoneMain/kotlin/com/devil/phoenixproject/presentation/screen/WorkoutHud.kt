@@ -19,8 +19,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.devil.phoenixproject.data.repository.ExerciseImageEntity
@@ -436,54 +438,52 @@ private fun ExecutionPage(
     onResetExerciseTimer: () -> Unit = {},
     currentWarmupSetIndex: Int = -1, // Issue #646: -1 = no warm-up phase
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        // Exercise Name and Set Counter (only shown for routines/single exercise, NOT Just Lift)
-        // Display above the rep counter when exerciseName is available
-        // Sized larger to fill gap between top bar and rep counter
-        if (!workoutParameters.isJustLift && exerciseName != null) {
-            // Exercise Name - large and prominent
+    val headerName = exerciseName?.takeUnless { workoutParameters.isJustLift }
+    val header = @Composable { name: String ->
+        Text(
+            text = name,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Set Counter: "Set X / Y" - prominent secondary text
+        if (totalSets > 0) {
             Text(
-                text = exerciseName,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Set Counter: "Set X / Y" - prominent secondary text
-            if (totalSets > 0) {
-                Text(
-                    text = "Set ${currentSetIndex + 1} / $totalSets",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            // Issue #646: set-type badge (Calibration Reps / Warm-up Set N / Working Set)
-            val setType = setTypeLabel(repCount, currentWarmupSetIndex, showCalibrationLabel = true)
-            val setTypeText = when (setType) {
-                SetTypeLabel.Calibration -> stringResource(Res.string.set_type_calibration)
-                is SetTypeLabel.Warmup -> stringResource(Res.string.set_type_warmup, setType.setNumber)
-                SetTypeLabel.Working -> stringResource(Res.string.set_type_working)
-            }
-            Text(
-                text = setTypeText,
-                style = MaterialTheme.typography.labelLarge,
+                text = "Set ${currentSetIndex + 1} / $totalSets",
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-
-            Spacer(modifier = Modifier.height(24.dp))
         }
 
+        // Issue #646: set-type badge (Calibration Reps / Warm-up Set N / Working Set)
+        val setType = setTypeLabel(repCount, currentWarmupSetIndex, showCalibrationLabel = true)
+        val setTypeText = when (setType) {
+            SetTypeLabel.Calibration -> stringResource(Res.string.set_type_calibration)
+            is SetTypeLabel.Warmup -> stringResource(Res.string.set_type_warmup, setType.setNumber)
+            SetTypeLabel.Working -> stringResource(Res.string.set_type_working)
+        }
+        Text(
+            text = setTypeText,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+        )
+    }
+    val timerControls = @Composable {
+        ExerciseTimerControls(
+            isPaused = isExerciseTimerPaused,
+            onPause = onPauseExerciseTimer,
+            onResume = onResumeExerciseTimer,
+            onReset = onResetExerciseTimer,
+        )
+    }
+    val repSection = @Composable { counterStyle: TextStyle, showTimerControls: Boolean ->
         // Issue #192: Show countdown timer for timed exercises, rep counter for normal exercises
         val timedRemainingSeconds = timedExerciseRemainingSeconds
         if (isCurrentExerciseBodyweight) {
@@ -496,7 +496,7 @@ private fun ExecutionPage(
             val remainingSeconds = timedExerciseRemainingSeconds
             Text(
                 text = remainingSeconds?.let { "${it}s" } ?: "—",
-                style = workoutCounterStyle,
+                style = counterStyle,
                 color = if ((remainingSeconds ?: Int.MAX_VALUE) <= 5) {
                     MaterialTheme.colorScheme.error
                 } else {
@@ -505,14 +505,9 @@ private fun ExecutionPage(
             )
 
             // Issue #190: Timer control buttons for bodyweight timed exercises
-            if (timedExerciseRemainingSeconds != null) {
+            if (showTimerControls && timedExerciseRemainingSeconds != null) {
                 Spacer(modifier = Modifier.height(12.dp))
-                ExerciseTimerControls(
-                    isPaused = isExerciseTimerPaused,
-                    onPause = onPauseExerciseTimer,
-                    onResume = onResumeExerciseTimer,
-                    onReset = onResetExerciseTimer,
-                )
+                timerControls()
             }
         } else if (timedRemainingSeconds != null) {
             Text(
@@ -524,7 +519,7 @@ private fun ExecutionPage(
             // Large countdown display
             Text(
                 text = "${timedRemainingSeconds}s",
-                style = workoutCounterStyle,
+                style = counterStyle,
                 color = if (timedRemainingSeconds <= 5) {
                     MaterialTheme.colorScheme.error // Highlight last 5 seconds
                 } else {
@@ -533,13 +528,10 @@ private fun ExecutionPage(
             )
 
             // Issue #190: Timer control buttons for timed cable exercises
-            Spacer(modifier = Modifier.height(12.dp))
-            ExerciseTimerControls(
-                isPaused = isExerciseTimerPaused,
-                onPause = onPauseExerciseTimer,
-                onResume = onResumeExerciseTimer,
-                onReset = onResetExerciseTimer,
-            )
+            if (showTimerControls) {
+                Spacer(modifier = Modifier.height(12.dp))
+                timerControls()
+            }
 
             // Timed cable exercises still count reps; show a secondary rep counter.
             Spacer(modifier = Modifier.height(12.dp))
@@ -612,14 +604,13 @@ private fun ExecutionPage(
                 // Warmup counter (non-animated)
                 Text(
                     text = "${repCount.warmupReps} / ${workoutParameters.warmupReps}",
-                    style = workoutCounterStyle,
+                    style = counterStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-
-        Spacer(modifier = Modifier.height(32.dp))
-
+    }
+    val forceSection = @Composable { gaugeSize: Dp ->
         // Circular Force Gauge
         if (metric != null && !isCurrentExerciseBodyweight) {
             // Current load is always per-cable resistance.
@@ -646,14 +637,13 @@ private fun ExecutionPage(
                 formatWeight(perCableKg, weightUnit)
             }
 
-            val hudSize = ResponsiveDimensions.componentSize(baseSize = 200.dp)
             CircularForceGauge(
                 currentForce = perCableKg,
                 maxForce = gaugeMax,
                 velocity = (metric.velocityA + metric.velocityB) / 2.0,
                 label = forceLabel,
                 subLabel = "PER CABLE",
-                modifier = Modifier.size(hudSize),
+                modifier = Modifier.size(gaugeSize),
             )
         } else if (isCurrentExerciseBodyweight) {
             Text(
@@ -663,6 +653,60 @@ private fun ExecutionPage(
         } else {
             Text(stringResource(Res.string.waiting_for_data), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val gaugeBaseSize = ResponsiveDimensions.componentSize(baseSize = 200.dp)
+        if (maxWidth > maxHeight) {
+            val sidePadding = 32.dp
+            val gaugeSize = minOf(gaugeBaseSize, maxHeight - 16.dp, (maxWidth - sidePadding * 2) / 3)
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = sidePadding),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (headerName != null) {
+                    HudPane {
+                        header(headerName)
+                        if (timedExerciseRemainingSeconds != null) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            timerControls()
+                        }
+                    }
+                }
+                HudPane {
+                    repSection(workoutCounterStyle.copy(fontSize = 88.sp, lineHeight = 94.sp), headerName == null)
+                }
+                HudPane { forceSection(gaugeSize) }
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                if (headerName != null) {
+                    header(headerName)
+                    Spacer(modifier = Modifier.height(24.dp))
+                }
+                repSection(workoutCounterStyle, true)
+                Spacer(modifier = Modifier.height(32.dp))
+                forceSection(gaugeBaseSize)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.HudPane(content: @Composable ColumnScope.() -> Unit) {
+    Box(
+        modifier = Modifier.weight(1f).fillMaxHeight(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            content = content,
+        )
     }
 }
 
@@ -1168,6 +1212,7 @@ private fun StatColumn(label: String, value: String, color: Color, modifier: Mod
  * Issue #190: Pause/Resume/Reset controls for timed exercise countdown.
  * Styled to match RestTimerCard button pattern. Pure UI — no BLE side effects.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExerciseTimerControls(
     isPaused: Boolean,
@@ -1175,9 +1220,9 @@ private fun ExerciseTimerControls(
     onResume: () -> Unit,
     onReset: () -> Unit,
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // Pause/Resume toggle
         FilledTonalButton(
