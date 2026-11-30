@@ -123,6 +123,7 @@ import projectphoenix.shared.generated.resources.echo_level
 import projectphoenix.shared.generated.resources.just_lift_tut_beast
 import projectphoenix.shared.generated.resources.just_lift_tut_standard
 import projectphoenix.shared.generated.resources.label_live
+import projectphoenix.shared.generated.resources.label_total_load
 import projectphoenix.shared.generated.resources.mode_echo
 import projectphoenix.shared.generated.resources.mode_old_school
 import projectphoenix.shared.generated.resources.mode_pump
@@ -804,7 +805,7 @@ fun JustLiftScreen(navController: NavController, viewModel: MainViewModel) {
  * Simple workout status card showing current state with live indicator.
  */
 @Composable
-private fun ActiveStatusCard(
+internal fun ActiveStatusCard(
     workoutState: WorkoutState,
     currentMetric: WorkoutMetric?,
     repCount: RepCount,
@@ -902,7 +903,7 @@ private fun ActiveStatusCard(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            "Load",
+                            stringResource(Res.string.label_total_load),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
                         )

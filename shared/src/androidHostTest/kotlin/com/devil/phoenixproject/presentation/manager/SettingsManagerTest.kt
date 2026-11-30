@@ -6,6 +6,7 @@ import com.devil.phoenixproject.domain.model.ScalingBasis
 import com.devil.phoenixproject.domain.model.UserPreferences
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutPreferences
+import com.devil.phoenixproject.presentation.util.WeightDisplayFormatter
 import com.devil.phoenixproject.testutil.FakePreferencesManager
 import com.devil.phoenixproject.testutil.FakeUserProfileRepository
 import com.devil.phoenixproject.testutil.TestCoroutineRule
@@ -150,8 +151,16 @@ class SettingsManagerTest {
             // by ~2e-5, outside this tolerance.
             assertEquals(10f, manager.displayToKg(tenKgInLb, WeightUnit.LB), 0.000001f)
             assertEquals("10 kg", manager.formatWeight(10f, WeightUnit.KG))
-            // 10 kg * 2.20462 formats to two decimals as 22.05 lb.
-            assertEquals("22.05 lb", manager.formatWeight(10f, WeightUnit.LB))
+            // 10 kg * 2.20462 = 22.046 lb: one decimal, the same rule as WeightDisplayFormatter.
+            assertEquals("22.0 lbs", manager.formatWeight(10f, WeightUnit.LB))
+            // UX-16: a live 45.4 kg reading is 100.09 lb and must not show two decimals.
+            assertEquals("100.1 lbs", manager.formatWeight(45.4f, WeightUnit.LB))
+            assertEquals("45.4 kg", manager.formatWeight(45.4f, WeightUnit.KG))
+            assertEquals(
+                "${WeightDisplayFormatter.formatDisplayWeight(45.4f, WeightUnit.LB)} lbs",
+                manager.formatWeight(45.4f, WeightUnit.LB),
+                "SettingsManager and WeightDisplayFormatter render the same number",
+            )
         } finally {
             managerScope.cancel()
         }

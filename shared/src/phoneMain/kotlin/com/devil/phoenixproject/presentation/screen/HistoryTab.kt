@@ -66,7 +66,6 @@ import com.devil.phoenixproject.domain.model.RepMetricData
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutSession
 import com.devil.phoenixproject.domain.model.currentTimeMillis
-import com.devil.phoenixproject.domain.model.effectiveHeaviestKgPerCable
 import com.devil.phoenixproject.domain.model.toSetSummary
 import com.devil.phoenixproject.presentation.util.AchievedLoadPresentation
 import com.devil.phoenixproject.presentation.util.formatRackItemLine
@@ -84,7 +83,6 @@ import com.devil.phoenixproject.presentation.components.charts.HistoryTimePeriod
 import com.devil.phoenixproject.presentation.manager.HistoryItem
 import com.devil.phoenixproject.presentation.manager.lazyColumnKey
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
-import com.devil.phoenixproject.presentation.util.WeightDisplayFormatter
 import com.devil.phoenixproject.ui.theme.ExpressiveMotion
 import com.devil.phoenixproject.ui.theme.Spacing
 import com.devil.phoenixproject.util.KmpUtils
@@ -443,14 +441,7 @@ private fun WorkoutHistoryCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    if (session.mode.contains("Echo", ignoreCase = true)) {
-                        "Adaptive"
-                    } else {
-                        WeightDisplayFormatter.formatDisplayWeight(
-                            session.effectiveHeaviestKgPerCable(),
-                            weightUnit,
-                        ) + " ${if (weightUnit == WeightUnit.LB) "lbs" else "kg"}"
-                    },
+                    AchievedLoadPresentation.historyMeasuredPeakText(listOf(session), weightUnit),
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -677,8 +668,8 @@ private fun WorkoutHistoryCard(
  * Only renders if CompletedSet records exist for the session.
  *
  * Note: CompletedSet.actualWeightKg stores per-cable weight (populated from
- * WorkoutParameters.weightPerCableKg in ActiveSessionEngine). We use
- * WeightDisplayFormatter for unit conversion only; ordinary display stays per-cable.
+ * WorkoutParameters.weightPerCableKg in ActiveSessionEngine). AchievedLoadPresentation
+ * renders each row per cable.
  */
 @Composable
 private fun CompletedSetsSection(
@@ -826,7 +817,7 @@ private data class ExerciseGroup(
     val exerciseName: String,
     val totalReps: Int,
     val totalSets: Int,
-    val highestWeightPerCableKg: Float,
+    val sessions: List<WorkoutSession>,
     val mode: String,
 )
 
@@ -878,7 +869,6 @@ private fun GroupedRoutineCard(
             .map { (exerciseId, sessions) ->
                 val totalReps = sessions.sumOf { it.totalReps }
                 val totalSets = sessions.size
-                val highestWeightPerCableKg = sessions.maxOfOrNull { it.effectiveHeaviestKgPerCable() } ?: 0f
                 val mode = sessions.firstOrNull()?.mode ?: "Unknown"
                 // Use exerciseName from the session (stored when workout was saved).
                 // #972: an all-Just-Lift group reads as "Just Lift", not "Unknown Exercise".
@@ -890,7 +880,7 @@ private fun GroupedRoutineCard(
                     exerciseName = exerciseName,
                     totalReps = totalReps,
                     totalSets = totalSets,
-                    highestWeightPerCableKg = highestWeightPerCableKg,
+                    sessions = sessions,
                     mode = mode,
                 )
             }
@@ -1021,14 +1011,7 @@ private fun GroupedRoutineCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        if (exerciseGroup.mode.contains("Echo", ignoreCase = true)) {
-                            "Adaptive"
-                        } else {
-                            WeightDisplayFormatter.formatDisplayWeight(
-                                exerciseGroup.highestWeightPerCableKg,
-                                weightUnit,
-                            ) + " ${if (weightUnit == WeightUnit.LB) "lbs" else "kg"}"
-                        },
+                        AchievedLoadPresentation.historyMeasuredPeakText(exerciseGroup.sessions, weightUnit),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,

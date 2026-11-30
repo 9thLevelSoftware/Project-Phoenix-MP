@@ -143,4 +143,18 @@ class WeightDisplayFormatterTest {
         assertEquals("20.6", WeightDisplayFormatter.formatDisplayNumber(20.6f))
         assertEquals("50.3", WeightDisplayFormatter.formatDisplayNumber(50.25f))
     }
+
+    @Test
+    fun unitLabel_usesOneSpellingForPounds() {
+        assertEquals("kg", WeightDisplayFormatter.unitLabel(WeightUnit.KG))
+        assertEquals("lbs", WeightDisplayFormatter.unitLabel(WeightUnit.LB))
+        assertEquals("lbs/cable", WeightDisplayFormatter.perCableUnitLabel(WeightUnit.LB))
+    }
+
+    @Test
+    fun formatPerCableLoad_appendsUnitAndPerCableMarker() {
+        assertEquals("80 kg/cable", WeightDisplayFormatter.formatPerCableLoad(80f, WeightUnit.KG))
+        assertEquals("176.4 lbs/cable", WeightDisplayFormatter.formatPerCableLoad(80f, WeightUnit.LB))
+        assertEquals("100.1 lbs/cable", WeightDisplayFormatter.formatPerCableLoad(45.4f, WeightUnit.LB), "one decimal, never 100.09")
+    }
 }

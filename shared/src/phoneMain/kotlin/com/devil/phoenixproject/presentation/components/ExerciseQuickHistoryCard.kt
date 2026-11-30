@@ -120,7 +120,7 @@ fun ExerciseQuickHistoryCard(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = "Weight",
+                    text = "Weight/cable",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),

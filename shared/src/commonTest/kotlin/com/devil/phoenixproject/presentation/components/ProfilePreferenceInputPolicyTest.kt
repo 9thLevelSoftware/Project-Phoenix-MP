@@ -160,4 +160,25 @@ class ProfilePreferenceInputPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun `a comma decimal bodyweight is accepted as a point decimal`() {
+        assertEquals("72.5", bodyWeightDraftOrNull("72,5"))
+        assertEquals("72.", bodyWeightDraftOrNull("72,"), "typing the comma keeps the decimal point instead of dropping it")
+        assertEquals("72.5", bodyWeightDraftOrNull(" 72,5 "), "a pasted value with spaces is accepted")
+        assertEquals(
+            72.5f,
+            bodyWeightKgForSave(0f, bodyWeightDraftOrNull("72,5")!!, WeightUnit.KG, draftEdited = true),
+        )
+    }
+
+    @Test
+    fun `bodyweight drafts keep rejecting what the field never accepted`() {
+        assertEquals("160.25", bodyWeightDraftOrNull("160.25"))
+        assertEquals("", bodyWeightDraftOrNull(""))
+        assertNull(bodyWeightDraftOrNull("72,55,1"))
+        assertNull(bodyWeightDraftOrNull("72.555"))
+        assertNull(bodyWeightDraftOrNull("1000"))
+        assertNull(bodyWeightDraftOrNull("72a"))
+    }
 }

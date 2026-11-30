@@ -56,7 +56,7 @@ import com.devil.phoenixproject.presentation.navigation.JustLiftExitContext
 import com.devil.phoenixproject.presentation.navigation.NavigationRoutes
 import com.devil.phoenixproject.presentation.navigation.exitToJustLift
 import com.devil.phoenixproject.presentation.navigation.safePopOrNavigate
-import com.devil.phoenixproject.presentation.util.WeightDisplayFormatter
+import com.devil.phoenixproject.presentation.util.AchievedLoadPresentation
 import com.devil.phoenixproject.presentation.viewmodel.MainViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -721,10 +721,7 @@ fun ActiveWorkoutScreen(
         PRCelebrationDialog(
             show = true,
             exerciseName = event.exerciseName,
-            weight = "${WeightDisplayFormatter.formatDisplayWeight(
-                event.weightPerCableKg,
-                weightUnit,
-            )} × ${event.reps} reps",
+            weight = AchievedLoadPresentation.prCelebrationText(event.weightPerCableKg, event.reps, weightUnit),
             workoutMode = event.workoutMode,
             phaseLabel = event.phaseLabel,
             onDismiss = { celebrationQueue.onPrDialogDismissed() },

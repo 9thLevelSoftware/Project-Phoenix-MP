@@ -38,14 +38,20 @@ import com.devil.phoenixproject.domain.model.effectiveHeaviestKgPerCable
 import com.devil.phoenixproject.domain.model.effectiveTotalVolumeKg
 import com.devil.phoenixproject.domain.usecase.EchoAchievedLoadResolver
 import com.devil.phoenixproject.presentation.components.charts.ComboChart
+import com.devil.phoenixproject.presentation.components.charts.ComboChartPoint
 import com.devil.phoenixproject.presentation.components.charts.GaugeChart
 import com.devil.phoenixproject.presentation.components.charts.MuscleGroupCircleChart
 import com.devil.phoenixproject.presentation.components.charts.RadarChart
 import com.devil.phoenixproject.presentation.components.charts.VolumeTrendChart
+import com.devil.phoenixproject.presentation.util.WeightDisplayFormatter
 import com.devil.phoenixproject.ui.theme.AccessibilityTheme
 import com.devil.phoenixproject.util.KmpUtils
 import com.devil.phoenixproject.util.UnitConverter
 import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.stringResource
+import projectphoenix.shared.generated.resources.Res
+import projectphoenix.shared.generated.resources.chart_max_weight_axis
+import projectphoenix.shared.generated.resources.chart_volume_axis
 
 /**
  * Insight card components for workout analytics
@@ -448,39 +454,29 @@ fun ConsistencyGaugeCard(workoutSessions: List<WorkoutSession>, modifier: Modifi
     }
 }
 
+/**
+ * The last seven sessions as chart points: the session date, its volume, and its max weight per
+ * cable, in the display unit. An Echo session with no accepted working telemetry has no load or
+ * volume to chart (issue #1182), so it is left out rather than plotted as its configured seed.
+ */
+internal fun volumeVsIntensityPoints(workoutSessions: List<WorkoutSession>, weightUnit: WeightUnit): List<ComboChartPoint> {
+    fun toDisplay(kg: Float) = if (weightUnit == WeightUnit.LB) UnitConverter.kgToLb(kg) else kg
+    return workoutSessions.sortedBy { it.timestamp }.takeLast(7)
+        .filter { session ->
+            !EchoAchievedLoadResolver.isEcho(session) || EchoAchievedLoadResolver.fromSession(session) != null
+        }
+        .map { session ->
+            ComboChartPoint(
+                label = KmpUtils.formatTimestamp(session.timestamp, "MMM d"),
+                column = toDisplay(session.effectiveTotalVolumeKg()),
+                line = toDisplay(session.effectiveHeaviestKgPerCable()),
+            )
+        }
+}
+
 @Composable
 fun VolumeVsIntensityCard(workoutSessions: List<WorkoutSession>, weightUnit: WeightUnit, modifier: Modifier = Modifier) {
-    // Prepare data for the last 7 sessions
-    val (columnData, lineData) = remember(workoutSessions, weightUnit) {
-        val sortedSessions = workoutSessions.sortedBy { it.timestamp }.takeLast(7)
-
-        if (sortedSessions.isEmpty()) {
-            Pair(emptyList<Pair<String, Float>>(), emptyList<Pair<String, Float>>())
-        } else {
-            // Issue #1182: an Echo session with no accepted working telemetry has no load or
-            // volume to chart - never plot the configured seed or a zero as a lifted load.
-            val chartSessions = sortedSessions.filter { session ->
-                !EchoAchievedLoadResolver.isEcho(session) || EchoAchievedLoadResolver.fromSession(session) != null
-            }
-            val columns = chartSessions.mapIndexed { index, session ->
-                val label = "S${index + 1}"
-                val volume = session.effectiveTotalVolumeKg()
-                // Convert to lbs if needed
-                val adjustedVolume = if (weightUnit == WeightUnit.LB) UnitConverter.kgToLb(volume) else volume
-                label to adjustedVolume
-            }
-
-            val lines = chartSessions.mapIndexed { index, session ->
-                val label = "S${index + 1}"
-                val maxWeight = session.effectiveHeaviestKgPerCable()
-                // Convert to lbs if needed
-                val adjustedWeight = if (weightUnit == WeightUnit.LB) UnitConverter.kgToLb(maxWeight) else maxWeight
-                label to adjustedWeight
-            }
-
-            Pair(columns, lines)
-        }
-    }
+    val points = remember(workoutSessions, weightUnit) { volumeVsIntensityPoints(workoutSessions, weightUnit) }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -501,12 +497,11 @@ fun VolumeVsIntensityCard(workoutSessions: List<WorkoutSession>, weightUnit: Wei
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            if (columnData.isNotEmpty()) {
+            if (points.isNotEmpty()) {
                 ComboChart(
-                    columnData = columnData,
-                    lineData = lineData,
-                    columnLabel = "Volume (${if (weightUnit == WeightUnit.KG) "kg" else "lbs"})",
-                    lineLabel = "Max Weight",
+                    points = points,
+                    columnLabel = stringResource(Res.string.chart_volume_axis, WeightDisplayFormatter.unitLabel(weightUnit)),
+                    lineLabel = stringResource(Res.string.chart_max_weight_axis, WeightDisplayFormatter.perCableUnitLabel(weightUnit)),
                     modifier = Modifier.height(300.dp),
                 )
             } else {

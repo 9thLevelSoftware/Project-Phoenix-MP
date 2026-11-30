@@ -14,9 +14,9 @@ import com.devil.phoenixproject.domain.model.SingleExerciseDefaultsDocument
 import com.devil.phoenixproject.domain.model.UserPreferences
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutPreferences
+import com.devil.phoenixproject.presentation.util.WeightDisplayFormatter
 import com.devil.phoenixproject.util.BackupDestination
 import com.devil.phoenixproject.util.UnitConverter
-import com.devil.phoenixproject.util.format
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
@@ -273,13 +273,6 @@ class SettingsManager(
         WeightUnit.LB -> display / UnitConverter.KG_TO_LB
     }
 
-    fun formatWeight(kg: Float, unit: WeightUnit): String {
-        val value = kgToDisplay(kg, unit)
-        val formatted = if (value % 1 == 0f) {
-            value.toInt().toString()
-        } else {
-            value.format(2).trimEnd('0').trimEnd('.')
-        }
-        return "$formatted ${unit.name.lowercase()}"
-    }
+    fun formatWeight(kg: Float, unit: WeightUnit): String =
+        "${WeightDisplayFormatter.formatDisplayNumber(kgToDisplay(kg, unit))} ${WeightDisplayFormatter.unitLabel(unit)}"
 }

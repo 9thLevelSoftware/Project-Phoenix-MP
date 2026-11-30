@@ -4,6 +4,7 @@ import com.devil.phoenixproject.domain.model.CompletedSet
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutSession
 import com.devil.phoenixproject.domain.model.WorkoutState
+import com.devil.phoenixproject.domain.model.effectiveHeaviestKgPerCable
 import com.devil.phoenixproject.domain.usecase.EchoAchievedLoadResolver
 
 /**
@@ -27,8 +28,6 @@ object AchievedLoadPresentation {
     /** The one wording used for "we have no measured load" everywhere. */
     const val LOAD_UNAVAILABLE = "Load unavailable"
 
-    private fun unitLabel(weightUnit: WeightUnit): String = if (weightUnit == WeightUnit.LB) "lbs" else "kg"
-
     /**
      * Recent Sessions / quick-history row text - the primary load cell.
      *
@@ -43,12 +42,11 @@ object AchievedLoadPresentation {
         ?.let { formatWeight(it, weightUnit) }
         ?: LOAD_UNAVAILABLE
 
-    /** Home "recent activity" secondary line: `9 reps • 176.4 lbs` or `9 reps • Load unavailable`. */
+    /** Home "recent activity" secondary line: `9 reps • 176.4 lbs/cable` or `9 reps • Load unavailable`. */
     fun homeRecentActivityLine(session: WorkoutSession, weightUnit: WeightUnit): String {
         val reps = session.workingReps
         val achievedLoadKg = EchoAchievedLoadResolver.primaryLoadKg(session) ?: return "$reps reps • $LOAD_UNAVAILABLE"
-        val displayWeight = WeightDisplayFormatter.formatDisplayWeight(achievedLoadKg, weightUnit)
-        return "$reps reps • $displayWeight ${unitLabel(weightUnit)}"
+        return "$reps reps • ${WeightDisplayFormatter.formatPerCableLoad(achievedLoadKg, weightUnit)}"
     }
 
     /** The Set Summary's primary weight stat: label, value and unit suffix. */
@@ -67,7 +65,7 @@ object AchievedLoadPresentation {
      * and History: one decimal when the display value is fractional, a bare whole number otherwise.
      */
     fun setSummaryPrimary(summary: WorkoutState.SetSummary, weightUnit: WeightUnit): SetSummaryPrimary {
-        val unitLabel = unitLabel(weightUnit)
+        val unitLabel = WeightDisplayFormatter.unitLabel(weightUnit)
         if (!summary.isEchoMode) {
             return SetSummaryPrimary(
                 label = "Set Weight",
@@ -88,12 +86,8 @@ object AchievedLoadPresentation {
     }
 
     /**
-     * History completed-set row text: `9 x 176.4 lb`, or `9 x Load unavailable` for an Echo
-     * set with no measurement. Echo rows resolve through the associated session at read time.
-     *
-     * Note the unit suffix here is `weightUnit.name.lowercase()` ("lb"), which is what this
-     * surface has always rendered; the other surfaces use "lbs". That wording difference is
-     * pre-existing and deliberately untouched - issue #1182 is about WHICH load is shown.
+     * History completed-set row text: `9 x 176.4 lbs/cable`, or `9 x Load unavailable` for an
+     * Echo set with no measurement. Echo rows resolve through the associated session at read time.
      */
     fun historySetText(
         set: CompletedSet,
@@ -102,8 +96,27 @@ object AchievedLoadPresentation {
     ): String {
         val resolvedLoadKg = EchoAchievedLoadResolver.completedSetLoadKg(set, session)
             ?: return "${set.actualReps} x $LOAD_UNAVAILABLE"
-        val unitLabel = weightUnit.name.lowercase()
-        val displayWeight = WeightDisplayFormatter.formatDisplayWeight(resolvedLoadKg, weightUnit)
-        return "${set.actualReps} x $displayWeight $unitLabel"
+        return "${set.actualReps} x ${WeightDisplayFormatter.formatPerCableLoad(resolvedLoadKg, weightUnit)}"
     }
+
+    /**
+     * History "Measured Peak" for one or more sessions of an exercise: the highest per-cable
+     * peak, where an Echo session counts only its achieved measurement. [LOAD_UNAVAILABLE]
+     * when no session has one.
+     */
+    fun historyMeasuredPeakText(sessions: List<WorkoutSession>, weightUnit: WeightUnit): String = sessions
+        .mapNotNull { session ->
+            if (EchoAchievedLoadResolver.isEcho(session)) {
+                EchoAchievedLoadResolver.fromSession(session)
+            } else {
+                session.effectiveHeaviestKgPerCable()
+            }
+        }
+        .maxOrNull()
+        ?.let { WeightDisplayFormatter.formatPerCableLoad(it, weightUnit) }
+        ?: LOAD_UNAVAILABLE
+
+    /** PR celebration headline: `100 kg/cable × 8 reps`. */
+    fun prCelebrationText(weightPerCableKg: Float, reps: Int, weightUnit: WeightUnit): String =
+        "${WeightDisplayFormatter.formatPerCableLoad(weightPerCableKg, weightUnit)} × $reps reps"
 }

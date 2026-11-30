@@ -291,8 +291,8 @@ private fun MeasurementsPreferenceCard(
         OutlinedTextField(
             bodyWeightDraft,
             { candidate ->
-                if (candidate.matches(Regex("^\\d{0,3}(\\.\\d{0,2})?$"))) {
-                    bodyWeightDraft = candidate
+                bodyWeightDraftOrNull(candidate)?.let { draft ->
+                    bodyWeightDraft = draft
                     bodyWeightDraftEdited = true
                 }
             },
@@ -998,6 +998,11 @@ internal fun vbtAfterVulgarModeSelection(
 } else {
     vbt.copy(vulgarModeEnabled = false, dominatrixModeActive = false)
 }
+
+private val bodyWeightDraftPattern = Regex("^\\d{0,3}(\\.\\d{0,2})?$")
+
+internal fun bodyWeightDraftOrNull(candidate: String): String? =
+    candidate.trim().replace(',', '.').takeIf { it.matches(bodyWeightDraftPattern) }
 
 internal fun bodyWeightKgForSave(
     authoritativeBodyWeightKg: Float,

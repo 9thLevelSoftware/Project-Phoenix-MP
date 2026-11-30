@@ -140,11 +140,10 @@ class AchievedLoadPresentationTest {
     // ===== Home recent-activity line =====
 
     @Test
-    fun `home renders reps plus the achieved peak with the unit label`() {
-        assertEquals("9 reps • ${WeightDisplayFormatter.formatDisplayWeight(80f, WeightUnit.KG)} kg",
-            AchievedLoadPresentation.homeRecentActivityLine(achievedEchoSession(), WeightUnit.KG))
-        assertEquals("9 reps • ${WeightDisplayFormatter.formatDisplayWeight(80f, WeightUnit.LB)} lbs",
-            AchievedLoadPresentation.homeRecentActivityLine(achievedEchoSession(), WeightUnit.LB))
+    fun `home renders reps plus the achieved peak per cable`() {
+        assertEquals("9 reps • 80 kg/cable", AchievedLoadPresentation.homeRecentActivityLine(achievedEchoSession(), WeightUnit.KG))
+        assertEquals("9 reps • 176.4 lbs/cable", AchievedLoadPresentation.homeRecentActivityLine(achievedEchoSession(), WeightUnit.LB))
+        assertEquals("10 reps • 40 kg/cable", AchievedLoadPresentation.homeRecentActivityLine(fixedLoadSession(), WeightUnit.KG))
     }
 
     @Test
@@ -231,18 +230,10 @@ class AchievedLoadPresentationTest {
     // ===== History completed-set row =====
 
     @Test
-    fun `history renders reps x achieved load with the unit`() {
+    fun `history renders reps x achieved load per cable`() {
         val set = completedSet()
-        assertEquals(
-            "9 x ${WeightDisplayFormatter.formatDisplayWeight(80f, WeightUnit.KG)} kg",
-            AchievedLoadPresentation.historySetText(set, achievedEchoSession(), WeightUnit.KG),
-        )
-        // History's unit suffix is weightUnit.name.lowercase() ("lb"), as this surface has
-        // always rendered it - preserved unchanged by #1182.
-        assertEquals(
-            "9 x ${WeightDisplayFormatter.formatDisplayWeight(80f, WeightUnit.LB)} lb",
-            AchievedLoadPresentation.historySetText(set, achievedEchoSession(), WeightUnit.LB),
-        )
+        assertEquals("9 x 80 kg/cable", AchievedLoadPresentation.historySetText(set, achievedEchoSession(), WeightUnit.KG))
+        assertEquals("9 x 176.4 lbs/cable", AchievedLoadPresentation.historySetText(set, achievedEchoSession(), WeightUnit.LB))
     }
 
     @Test
@@ -258,9 +249,45 @@ class AchievedLoadPresentationTest {
     @Test
     fun `history keeps the recorded set weight for a fixed load set`() {
         val set = completedSet(reps = 10, weightKg = 40f)
+        assertEquals("10 x 40 kg/cable", AchievedLoadPresentation.historySetText(set, fixedLoadSession(), WeightUnit.KG))
+    }
+
+    // ===== History "Measured Peak" (UX-18) =====
+
+    @Test
+    fun `history measured peak shows the achieved echo peak per cable instead of Adaptive`() {
+        assertEquals("80 kg/cable", AchievedLoadPresentation.historyMeasuredPeakText(listOf(achievedEchoSession()), WeightUnit.KG))
+        assertEquals("176.4 lbs/cable", AchievedLoadPresentation.historyMeasuredPeakText(listOf(achievedEchoSession()), WeightUnit.LB))
+    }
+
+    @Test
+    fun `history measured peak shows Load unavailable for an unmeasured echo set`() {
+        for (unit in listOf(WeightUnit.KG, WeightUnit.LB)) {
+            assertEquals(
+                AchievedLoadPresentation.LOAD_UNAVAILABLE,
+                AchievedLoadPresentation.historyMeasuredPeakText(listOf(unavailableEchoSession()), unit),
+                "never the configured 5 kg seed ($unit)",
+            )
+        }
+    }
+
+    @Test
+    fun `history measured peak labels a fixed load peak per cable`() {
+        assertEquals("40 kg/cable", AchievedLoadPresentation.historyMeasuredPeakText(listOf(fixedLoadSession()), WeightUnit.KG))
+        assertEquals("88.2 lbs/cable", AchievedLoadPresentation.historyMeasuredPeakText(listOf(fixedLoadSession()), WeightUnit.LB))
+    }
+
+    @Test
+    fun `history measured peak for a routine group takes the highest measured session`() {
+        val heavier = fixedLoadSession().copy(id = "fixed-heavier", heaviestLiftKg = 42.5f)
         assertEquals(
-            "10 x ${WeightDisplayFormatter.formatDisplayWeight(40f, WeightUnit.KG)} kg",
-            AchievedLoadPresentation.historySetText(set, fixedLoadSession(), WeightUnit.KG),
+            "42.5 kg/cable",
+            AchievedLoadPresentation.historyMeasuredPeakText(listOf(fixedLoadSession(), heavier), WeightUnit.KG),
+        )
+        assertEquals(
+            "80 kg/cable",
+            AchievedLoadPresentation.historyMeasuredPeakText(listOf(unavailableEchoSession(), achievedEchoSession()), WeightUnit.KG),
+            "an unmeasured echo set in the group is skipped, not shown as its seed",
         )
     }
 

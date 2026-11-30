@@ -74,9 +74,9 @@ class Issue1182EchoSetRecordedWeightTest {
         val managerScope = CoroutineScope(SupervisorJob())
         try {
             val manager = SettingsManager(FakePreferencesManager(), FakeUserProfileRepository().apply { setActiveProfileForTest() }, managerScope)
-            // The seed is still formatted as 11.02 lb, but that is the CONFIGURED figure and
+            // The seed is still formatted as 11.0 lbs, but that is the CONFIGURED figure and
             // must never be presented as an Echo set's achieved load (see test (b)).
-            assertEquals("11.02 lb", manager.formatWeight(5f, WeightUnit.LB), "the 5 kg configured seed formats as 11.02 lb")
+            assertEquals("11.0 lbs", manager.formatWeight(5f, WeightUnit.LB), "the 5 kg configured seed formats as 11.0 lbs")
         } finally {
             managerScope.cancel()
         }
@@ -172,7 +172,7 @@ class Issue1182EchoSetRecordedWeightTest {
             try {
                 val manager = SettingsManager(FakePreferencesManager(), FakeUserProfileRepository().apply { setActiveProfileForTest() }, managerScope)
                 val achievedLb = manager.formatWeight(EchoAchievedLoadResolver.primaryLoadKg(session)!!, WeightUnit.LB)
-                assertNotEquals("11.02 lb", achievedLb, "the achieved load must never render as the configured 11.02 lb seed")
+                assertNotEquals(manager.formatWeight(5f, WeightUnit.LB), achievedLb, "the achieved load must never render as the configured 5 kg seed")
                 assertEquals(manager.formatWeight(80f, WeightUnit.LB), achievedLb, "the achieved load renders as the measured 80 kg")
             } finally {
                 managerScope.cancel()

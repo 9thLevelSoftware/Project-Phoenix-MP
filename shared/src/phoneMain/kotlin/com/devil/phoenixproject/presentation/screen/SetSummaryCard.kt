@@ -852,7 +852,10 @@ private fun EchoPhaseBreakdownCard(
                     modifier = Modifier.align(Alignment.CenterVertically),
                 )
                 Text(
-                    "Peak: ${WeightDisplayFormatter.formatDisplayNumber(peakWeight)} $unitLabel/cable",
+                    stringResource(
+                        Res.string.echo_highest_single_cable_peak,
+                        "${WeightDisplayFormatter.formatDisplayNumber(peakWeight)} $unitLabel/cable",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.CenterVertically),

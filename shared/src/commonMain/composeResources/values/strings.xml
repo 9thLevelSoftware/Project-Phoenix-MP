@@ -50,6 +50,7 @@
     <string name="label_kg">kg</string>
     <string name="label_lbs">lbs</string>
     <string name="label_per_cable">Per Cable</string>
+    <string name="label_total_load">Total load</string>
     <string name="label_live">LIVE</string>
     <string name="label_charts">Charts</string>
     <string name="label_table">Table</string>
@@ -286,6 +287,7 @@
     <string name="echo_level_harder">Harder</string>
     <string name="echo_level_hardest">Hardest</string>
     <string name="echo_level_epic">Epic</string>
+    <string name="echo_highest_single_cable_peak">Highest single-cable peak: %1$s</string>
     <string name="eccentric_load">Eccentric Load</string>
     <string name="eccentric_load_helper">Load during eccentric (lowering) phase</string>
     <string name="rep_count_timing">Rep Count Timing</string>
@@ -503,6 +505,8 @@
 
     <!-- ==================== Issue 5: Chart empty states ==================== -->
     <string name="chart_no_data">No data available</string>
+    <string name="chart_volume_axis">Volume (%1$s)</string>
+    <string name="chart_max_weight_axis">Max weight (%1$s)</string>
     <string name="chart_invalid_target">Invalid target value</string>
     <string name="chart_invalid_gauge">Invalid gauge data</string>
 

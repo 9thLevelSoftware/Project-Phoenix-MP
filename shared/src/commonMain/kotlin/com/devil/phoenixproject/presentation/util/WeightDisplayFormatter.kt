@@ -55,6 +55,17 @@ object WeightDisplayFormatter {
      */
     fun formatDisplayNumber(display: Float): String = formatNumeric(display)
 
+    fun unitLabel(unit: WeightUnit): String = when (unit) {
+        WeightUnit.KG -> "kg"
+        WeightUnit.LB -> "lbs"
+    }
+
+    fun perCableUnitLabel(unit: WeightUnit): String = "${unitLabel(unit)}/cable"
+
+    /** `80 kg/cable`: the per-cable load with its unit and per-cable marker. */
+    fun formatPerCableLoad(weightPerCableKg: Float, unit: WeightUnit): String =
+        "${formatDisplayWeight(weightPerCableKg, unit)} ${perCableUnitLabel(unit)}"
+
     private fun formatNumeric(display: Float): String = if (display % 1f == 0f) {
         display.toInt().toString()
     } else {

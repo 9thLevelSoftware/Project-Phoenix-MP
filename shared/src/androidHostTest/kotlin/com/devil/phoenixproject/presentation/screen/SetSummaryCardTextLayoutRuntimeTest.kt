@@ -479,7 +479,7 @@ class SetSummaryCardTextLayoutRuntimeTest {
                 scale.floatValue = s
                 rule.waitForIdle()
                 val context = "Echo width ${width}dp fontScale $s"
-                assertWhole(context, listOf(), listOf("Peak: 30.0 lbs/cable", "Warmup", "Working", "Burnout"))
+                assertWhole(context, listOf(), listOf("Highest single-cable peak: 30.0 lbs/cable", "Peak load", "Warmup", "Working", "Burnout"))
                 assertGlyphsFitParentsAndDoNotOverlap(context)
             }
         }

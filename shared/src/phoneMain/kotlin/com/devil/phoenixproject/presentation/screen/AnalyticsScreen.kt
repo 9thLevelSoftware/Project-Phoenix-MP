@@ -233,16 +233,13 @@ private fun ProgressTab(
 
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = WeightDisplayFormatter.formatDisplayWeight(
-                                        pr.weightPerCableKg,
-                                        weightUnit,
-                                    ),
+                                    text = WeightDisplayFormatter.formatDisplayWeight(pr.weightPerCableKg, weightUnit),
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                                 Text(
-                                    text = "${pr.reps} Reps",
+                                    text = "${WeightDisplayFormatter.perCableUnitLabel(weightUnit)} · ${pr.reps} Reps",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
