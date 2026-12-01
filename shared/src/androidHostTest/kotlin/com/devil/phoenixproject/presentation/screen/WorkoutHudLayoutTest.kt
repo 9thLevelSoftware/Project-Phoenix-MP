@@ -28,6 +28,7 @@ import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutMetric
 import com.devil.phoenixproject.domain.model.WorkoutParameters
 import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
+import com.devil.phoenixproject.presentation.util.WeightDisplayFormatter
 import com.devil.phoenixproject.presentation.util.WindowHeightSizeClass
 import com.devil.phoenixproject.presentation.util.WindowSizeClass
 import com.devil.phoenixproject.presentation.util.WindowWidthSizeClass
@@ -103,6 +104,7 @@ class WorkoutHudLayoutTest {
                             enableVideoPlayback = false,
                             onStopWorkout = {},
                             formatWeight = { kg, _ -> "$kg lb" },
+                            kgToDisplay = WeightDisplayFormatter::toDisplayWeight,
                             currentHeuristicKgMax = 2.5f,
                             timedExerciseRemainingSeconds = timedSeconds,
                         )
@@ -115,7 +117,7 @@ class WorkoutHudLayoutTest {
 
         val counter = if (timedSeconds != null) "${timedSeconds}s" else "0 / 3"
         val timedTexts = if (timedSeconds != null) listOf("TIME", "Pause", "Reset") else emptyList()
-        val stack = (listOf("Barbell Squat", "Set 1 / 3", "WARMUP", "0 / 3", counter, "2.5 lb", "PER CABLE") + timedTexts)
+        val stack = (listOf("Barbell Squat", "Set 1 / 3", "WARMUP", "0 / 3", counter, "6", "lbs / cable") + timedTexts)
             .distinct()
             .map { it to bounds(it) }
         val topBarBottom = rule.onNodeWithTag(HUD_TOP_BAR_TAG).getUnclippedBoundsInRoot().bottom
@@ -131,7 +133,6 @@ class WorkoutHudLayoutTest {
         for (i in stack.indices) for (j in i + 1 until stack.size) {
             val (a, ra) = stack[i]
             val (b, rb) = stack[j]
-            if (a == "2.5 lb" && b == "PER CABLE") continue
             assertTrue("$a ($ra) overlaps $b ($rb)", !ra.overlaps(rb))
         }
     }

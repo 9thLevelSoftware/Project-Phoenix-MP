@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -587,83 +590,40 @@ fun ActiveWorkoutScreen(
     // Exit confirmation dialog
     if (showExitConfirmation) {
         if (isRoutineFlow) {
-            // Redesigned per workout-execution-4 + lens-navigation-ux-15:
-            // Primary safe action (Continue Set) in confirmButton; secondary actions
-            // (Stop Set / Skip Exercise / End Workout) as full-width OutlinedButtons in
-            // the text content area — matches ResumeRoutineDialog pattern, eliminates the
-            // M3 dismissButton Column-of-three layout violation.
-            AlertDialog(
-                onDismissRequest = { showExitConfirmation = false },
-                title = { Text(stringResource(Res.string.stop_current_set_title)) },
-                text = {
-                    Column {
-                        Text(stringResource(Res.string.stop_current_set_message))
-                        Spacer(Modifier.height(16.dp))
-                        // Issue #320: stopAndReturnToSetReady routes through handleSetCompletion
-                        // when reps > 0 (saves reps, auto-advances). Only nav to SetReady when
-                        // no reps were completed (true "retry from scratch" scenario).
-                        OutlinedButton(
-                            onClick = {
-                                val hasCompletedReps = viewModel.repCount.value.workingReps > 0
-                                viewModel.stopAndReturnToSetReady()
-                                showExitConfirmation = false
-                                if (!hasCompletedReps) {
-                                    navController.navigate(NavigationRoutes.SetReady.route) {
-                                        // Issue #541: see comment at the first SetReady nav site.
-                                        popUpTo(NavigationRoutes.ActiveWorkout.route) {
-                                            inclusive = true
-                                        }
-                                    }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(stringResource(Res.string.stop_set))
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.stopAndSkipCurrentExercise()
-                                showExitConfirmation = false
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(stringResource(Res.string.skip_exercise))
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        // Error-styled via ButtonDefaults token for proper touch-target semantics
-                        // (lens-navigation-ux-15: use ButtonDefaults.outlinedButtonColors rather
-                        // than passing color directly to Text)
-                        OutlinedButton(
-                            onClick = {
-                                // lens-navigation-ux-2: read destination BEFORE stopWorkout().
-                                // stopWorkout(exitingWorkout=true) clears _routineFlowState to
-                                // NotInRoutine inline (does NOT call exitRoutineFlow) AND clears
-                                // routineLaunchOrigin to null asynchronously. Read destination
-                                // first so the correct route is captured before the async
-                                // cleanup block runs and nulls out the origin.
-                                val dest = viewModel.routineExitDestination()
-                                viewModel.stopWorkout(exitingWorkout = true)
-                                showExitConfirmation = false
-                                navController.safePopOrNavigate(dest)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error,
-                            ),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                        ) {
-                            Text(stringResource(Res.string.end_workout))
+            RoutineStopSetDialog(
+                // Issue #320: stopAndReturnToSetReady routes through handleSetCompletion
+                // when reps > 0 (saves reps, auto-advances). Only nav to SetReady when
+                // no reps were completed (true "retry from scratch" scenario).
+                onStopSet = {
+                    val hasCompletedReps = viewModel.repCount.value.workingReps > 0
+                    viewModel.stopAndReturnToSetReady()
+                    showExitConfirmation = false
+                    if (!hasCompletedReps) {
+                        navController.navigate(NavigationRoutes.SetReady.route) {
+                            // Issue #541: see comment at the first SetReady nav site.
+                            popUpTo(NavigationRoutes.ActiveWorkout.route) {
+                                inclusive = true
+                            }
                         }
                     }
                 },
-                containerColor = MaterialTheme.colorScheme.surface,
-                shape = MaterialTheme.shapes.medium,
-                confirmButton = {
-                    Button(onClick = { showExitConfirmation = false }) {
-                        Text(stringResource(Res.string.action_continue_set))
-                    }
+                onSkipExercise = {
+                    viewModel.stopAndSkipCurrentExercise()
+                    showExitConfirmation = false
                 },
+                onEndWorkout = {
+                    // lens-navigation-ux-2: read destination BEFORE stopWorkout().
+                    // stopWorkout(exitingWorkout=true) clears _routineFlowState to
+                    // NotInRoutine inline (does NOT call exitRoutineFlow) AND clears
+                    // routineLaunchOrigin to null asynchronously. Read destination
+                    // first so the correct route is captured before the async
+                    // cleanup block runs and nulls out the origin.
+                    val dest = viewModel.routineExitDestination()
+                    viewModel.stopWorkout(exitingWorkout = true)
+                    showExitConfirmation = false
+                    navController.safePopOrNavigate(dest)
+                },
+                onContinueSet = { showExitConfirmation = false },
             )
         } else {
             AlertDialog(
@@ -787,6 +747,64 @@ private fun VoiceStopUnavailableChip(reason: SafeWordUnavailableReason, modifier
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
         )
     }
+}
+
+/**
+ * STOP during a routine set. Nothing is sent to the machine until an action is chosen, so a
+ * stray tap on STOP never ends a loaded set. Stopping the set is the large primary action;
+ * continuing, skipping and ending the workout are secondary.
+ */
+@Composable
+internal fun RoutineStopSetDialog(
+    onStopSet: () -> Unit,
+    onSkipExercise: () -> Unit,
+    onEndWorkout: () -> Unit,
+    onContinueSet: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onContinueSet,
+        title = { Text(stringResource(Res.string.stop_current_set_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(Res.string.stop_current_set_message))
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = onStopSet,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                ) {
+                    Text(stringResource(Res.string.stop_set), style = MaterialTheme.typography.titleMedium)
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onSkipExercise,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(Res.string.skip_exercise))
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onEndWorkout,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                ) {
+                    Text(stringResource(Res.string.end_workout))
+                }
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.medium,
+        confirmButton = {
+            TextButton(onClick = onContinueSet) {
+                Text(stringResource(Res.string.action_continue_set))
+            }
+        },
+    )
 }
 
 /** Human-readable explanation for each way voice stop can be unavailable. */

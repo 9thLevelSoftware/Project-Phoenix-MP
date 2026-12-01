@@ -245,6 +245,7 @@ fun WorkoutTab(
                 enableVideoPlayback = enableVideoPlayback,
                 onStopWorkout = onStopWorkout,
                 formatWeight = formatWeight,
+                kgToDisplay = kgToDisplay,
                 currentHeuristicKgMax = currentHeuristicKgMax,
                 loadBaselineA = loadBaselineA,
                 loadBaselineB = loadBaselineB,
@@ -259,6 +260,7 @@ fun WorkoutTab(
                 velocityLossThresholdPercent = velocityLossThresholdPercent,
                 rackLoadAdjustment = rackLoadAdjustment,
                 currentWarmupSetIndex = currentWarmupSetIndex,
+                autoStopState = autoStopState,
                 modifier = Modifier.fillMaxSize(),
             )
 

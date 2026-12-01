@@ -743,9 +743,14 @@
     <string name="custom_equipment_error_generic">That name cannot be saved.</string>
     <string name="detailed_metrics_not_captured">Detailed metrics were not captured for this set</string>
     <!-- ==================== Set type labels (Issue #646) ==================== -->
-    <string name="set_type_calibration">Calibration Reps</string>
+    <string name="set_type_calibration">Warmup Reps</string>
     <string name="set_type_warmup">Warm-up Set %1$d</string>
     <string name="set_type_working">Working Set</string>
+    <string name="hud_gauge_unit_per_cable">%1$s / cable</string>
+    <string name="hud_echo_eccentric">Echo · %1$s eccentric</string>
+    <string name="hud_page_workout">Workout</string>
+    <string name="hud_page_demo">Exercise demo</string>
+    <string name="hud_page_stats">Live stats</string>
     <string name="equipment_rack_category_weighted_vest">Weighted vest</string>
     <string name="equipment_rack_category_dip_belt">Dip belt</string>
     <string name="equipment_rack_category_chains">Chains</string>

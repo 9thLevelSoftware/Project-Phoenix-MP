@@ -19,17 +19,23 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.ui.theme.AccessibilityTheme
 
 /**
  * Movement phase for the cable - determines indicator coloring
  */
-private enum class MovementPhase {
+internal enum class MovementPhase {
     CONCENTRIC, // Pulling/lifting against resistance (positive velocity)
     ECCENTRIC, // Lowering/resisting (negative velocity)
     STATIC, // Holding position (near-zero velocity)
+}
+
+/** Phase from cable velocity in mm/s, with a ±50 mm/s deadband so sensor noise reads as holding. */
+internal fun movementPhase(velocity: Double): MovementPhase = when {
+    velocity > 50 -> MovementPhase.CONCENTRIC
+    velocity < -50 -> MovementPhase.ECCENTRIC
+    else -> MovementPhase.STATIC
 }
 
 /**
@@ -66,18 +72,7 @@ fun EnhancedCablePositionBar(
     isDanger: Boolean = false, // Danger zone - user dropped below ROM
     modifier: Modifier = Modifier,
 ) {
-    // Determine movement phase from velocity
-    val phase = remember(velocity) {
-        when {
-            velocity > 50 -> MovementPhase.CONCENTRIC
-
-            // Pulling out (extending cable)
-            velocity < -50 -> MovementPhase.ECCENTRIC
-
-            // Letting back in (retracting cable)
-            else -> MovementPhase.STATIC
-        }
-    }
+    val phase = movementPhase(velocity)
 
     // Phase-reactive colors — semantic tokens (hue change from raw literals is intentional)
     val accessColors = AccessibilityTheme.colors
@@ -257,16 +252,6 @@ fun EnhancedCablePositionBar(
                 surfaceColor = surfaceColor,
             )
         }
-
-        // Position percentage at bottom
-        Text(
-            text = "${(animatedPosition * 100).toInt()}%",
-            style = MaterialTheme.typography.labelSmall,
-            color = activeColor,
-            maxLines = 1,
-            overflow = TextOverflow.Visible,
-            modifier = Modifier.padding(top = 4.dp),
-        )
     }
 }
 

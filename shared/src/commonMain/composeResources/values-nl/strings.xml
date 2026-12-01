@@ -636,9 +636,14 @@
     <string name="bodyweight_effective_load_includes">Inclusief: %1$s</string>
     <string name="bodyweight_effective_load_more">+%1$d meer</string>
     <!-- ==================== Set type labels (Issue #646) ==================== -->
-    <string name="set_type_calibration">Calibration Reps</string>
+    <string name="set_type_calibration">Warmup Reps</string>
     <string name="set_type_warmup">Warm-up Set %1$d</string>
     <string name="set_type_working">Working Set</string>
+    <string name="hud_gauge_unit_per_cable">%1$s / kabel</string>
+    <string name="hud_echo_eccentric">Echo · %1$s excentrisch</string>
+    <string name="hud_page_workout">Training</string>
+    <string name="hud_page_demo">Oefeningdemo</string>
+    <string name="hud_page_stats">Live statistieken</string>
 
     <string name="nav_profile">Profiel</string>
     <string name="cd_profile">Profiel</string>

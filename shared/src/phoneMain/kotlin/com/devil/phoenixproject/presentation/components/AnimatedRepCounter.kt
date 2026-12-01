@@ -4,8 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,15 +25,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.devil.phoenixproject.domain.model.RepPhase
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
 import com.devil.phoenixproject.ui.theme.ExpressiveMotion
@@ -52,7 +49,7 @@ import projectphoenix.shared.generated.resources.cd_rep_counter
  * Issue #163: Animated Rep Counter
  *
  * Displays the current rep being performed with animated visual feedback:
- * - IDLE: Shows nothing (blank) - the stable X/Y counter shows confirmed reps
+ * - IDLE: Shows the confirmed rep count
  * - CONCENTRIC (lifting): Number outline reveals from bottom to top
  * - ECCENTRIC (lowering): Number fills with color from top to bottom
  * - When rep completes: Celebration animation (scale down + fade out)
@@ -61,14 +58,14 @@ import projectphoenix.shared.generated.resources.cd_rep_counter
  * 1. User starts pulling → wireframe "1" draws from bottom to top
  * 2. User lowers → "1" fills from top to bottom
  * 3. Rep confirmed → "1" scales down and fades out (celebration)
- * 4. Back to blank, ready for next rep
+ * 4. The confirmed count shows until the next pull starts
  *
  * @param nextRepNumber The rep number being performed (workingReps + 1)
  * @param phase Current movement phase (IDLE, CONCENTRIC, ECCENTRIC)
  * @param phaseProgress Progress through current phase (0.0 to 1.0)
  * @param confirmedReps The confirmed completed rep count
  * @param targetReps Target rep count (for stable X/Y display)
- * @param size Size of the component
+ * @param style Text style of the counter digits
  */
 @Composable
 fun AnimatedRepCounter(
@@ -77,9 +74,11 @@ fun AnimatedRepCounter(
     phaseProgress: Float,
     confirmedReps: Int,
     targetReps: Int,
-    size: Dp = 120.dp,
+    style: TextStyle,
     modifier: Modifier = Modifier,
 ) {
+    val digitStyle = style.copy(fontWeight = FontWeight.Black)
+    val strokeWidth = with(LocalDensity.current) { style.fontSize.toDp().value } * 0.04f
     // Primary color for both outline stroke and fill
     val fillColor = MaterialTheme.colorScheme.primary
 
@@ -147,7 +146,6 @@ fun AnimatedRepCounter(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(size)
             .semantics {
                 liveRegion = LiveRegionMode.Polite
                 contentDescription = repCounterDesc
@@ -158,10 +156,7 @@ fun AnimatedRepCounter(
         if (showingCelebration > 0) {
             Text(
                 text = showingCelebration.toString(),
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = (size.value * 0.7f).sp,
-                    fontWeight = FontWeight.Black,
-                ),
+                style = digitStyle,
                 color = fillColor,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.graphicsLayer {
@@ -184,24 +179,21 @@ fun AnimatedRepCounter(
                 )
 
                 when (phase) {
-                    RepPhase.IDLE -> {
-                        // Show NOTHING during idle - the stable X/Y counter shows confirmed reps
-                    }
+                    RepPhase.IDLE -> Text(
+                        text = confirmedReps.toString(),
+                        style = digitStyle,
+                        color = fillColor,
+                        textAlign = TextAlign.Center,
+                    )
 
                     RepPhase.CONCENTRIC -> {
                         // Stroke-only outline reveals from bottom to top
                         // Progress 0.0 = nothing visible, 1.0 = full outline visible
-                        val strokeWidth = size.value * 0.04f // Stroke width proportional to size
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
+                        Box(contentAlignment = Alignment.Center) {
                             // Stroke-only text (just the outline edges, no fill)
                             Text(
                                 text = nextRepNumber.toString(),
-                                style = MaterialTheme.typography.displayLarge.copy(
-                                    fontSize = (size.value * 0.7f).sp,
-                                    fontWeight = FontWeight.Black,
+                                style = digitStyle.copy(
                                     drawStyle = Stroke(
                                         width = strokeWidth,
                                         cap = StrokeCap.Round,
@@ -236,17 +228,11 @@ fun AnimatedRepCounter(
                     RepPhase.ECCENTRIC -> {
                         // Fill reveals from top to bottom over the stroke outline
                         // Progress 0.0 = outline only, 1.0 = fully filled
-                        val strokeWidth = size.value * 0.04f
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
+                        Box(contentAlignment = Alignment.Center) {
                             // Stroke outline as background (always visible)
                             Text(
                                 text = nextRepNumber.toString(),
-                                style = MaterialTheme.typography.displayLarge.copy(
-                                    fontSize = (size.value * 0.7f).sp,
-                                    fontWeight = FontWeight.Black,
+                                style = digitStyle.copy(
                                     drawStyle = Stroke(
                                         width = strokeWidth,
                                         cap = StrokeCap.Round,
@@ -260,10 +246,7 @@ fun AnimatedRepCounter(
                             // Filled text (revealed top-to-bottom based on progress)
                             Text(
                                 text = nextRepNumber.toString(),
-                                style = MaterialTheme.typography.displayLarge.copy(
-                                    fontSize = (size.value * 0.7f).sp,
-                                    fontWeight = FontWeight.Black,
-                                ),
+                                style = digitStyle,
                                 color = fillColor,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier

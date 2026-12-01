@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -47,16 +48,18 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.devil.phoenixproject.data.ble.HrmBleManager
 import com.devil.phoenixproject.data.ble.HrmCapabilityState
 import com.devil.phoenixproject.domain.model.ConnectionState
 import com.devil.phoenixproject.domain.model.AccSample
 import com.devil.phoenixproject.domain.model.RrBeat
 import com.devil.phoenixproject.domain.model.currentTimeMillis
+import com.devil.phoenixproject.presentation.util.CapWorkoutFontScale
 import com.devil.phoenixproject.util.HrmTelemetryUtils
 import com.devil.phoenixproject.util.HrmTelemetryUtils.computeRollingRmssd
 import kotlinx.coroutines.flow.collectLatest
@@ -65,6 +68,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 private const val MAX_ECG_DISPLAY_SAMPLES = 260 // ~2 seconds at 130 Hz
+private val MIN_ECG_WIDTH = 64.dp
 
 @Composable
 fun HrmWorkoutStrip(
@@ -152,197 +156,206 @@ private fun HrmWorkoutStripContent(
         }
     }
 
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
-        tonalElevation = 4.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-    ) {
-        Row(
-            modifier = Modifier
+    CapWorkoutFontScale {
+        Surface(
+            modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = MaterialTheme.shapes.medium,
+            tonalElevation = 4.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         ) {
-            // Section 1: Heart Rate (BPM) + Contact Indicator
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(end = 8.dp),
-            ) {
-                Icon(
-                    Icons.Default.Favorite,
-                    contentDescription = "Heart Rate",
-                    tint = if (hasContact) Color(0xFFFF1744) else Color(0xFFFF9100),
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Column {
-                    val hr = hrMeasurement?.hr ?: 0
-                    Text(
-                        text = if (hr > 0) "$hr" else "—",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "BPM",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 9.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            // Section 2: RR Interval & Rolling RMSSD — only when RR intervals are
-            // actually observed (SD1: HRV is never promised; otherwise unavailable).
-            if (capabilities.rrIntervals == HrmCapabilityState.CONFIRMED) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 6.dp),
-                    horizontalAlignment = Alignment.Start,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "RR: ",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = HrmTelemetryUtils.formatMs(latestRrMs),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "RMSSD: ",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = HrmTelemetryUtils.formatMs(rollingRmssd),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            color = Color(0xFF00E676),
-                        )
-                    }
-                }
-            } else {
-                Text(
-                    text = "HRV unavailable",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 6.dp),
-                )
-            }
-
-            // Sections 3 & 4 (ECG waveform, chest acceleration & torso posture with
-            // 1-tap tare) exist only for sensors with CONFIRMED Polar PMD (SD2/SD3).
-            if (capabilities.polarPmd == HrmCapabilityState.CONFIRMED) {
-                // Section 3: 130 Hz Real-Time ECG Waveform Canvas
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(38.dp)
-                        .padding(horizontal = 6.dp)
-                        .clip(MaterialTheme.shapes.small)
-                        .background(Color(0xFF0D1B2A))
-                        .border(0.5.dp, Color(0xFF1E3A5F), MaterialTheme.shapes.small),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    EcgWaveformCanvas(
-                        samples = ecgSamples,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight()
-                            .padding(horizontal = 2.dp, vertical = 2.dp),
-                    )
-                }
-
-                // Section 4: Live Chest Acceleration & 3D Torso Posture with 1-Tap 0° Tare
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(start = 4.dp),
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.End,
+            val hasPolarPmd = capabilities.polarPmd == HrmCapabilityState.CONFIRMED
+            HrmStripRow(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                heart = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(end = 8.dp),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.Favorite,
+                            contentDescription = "Heart Rate",
+                            tint = if (hasContact) Color(0xFFFF1744) else Color(0xFFFF9100),
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Column {
+                            val hr = hrMeasurement?.hr ?: 0
                             Text(
-                                text = "Hinge: ",
+                                text = if (hr > 0) "$hr" else "—",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "BPM",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontSize = 9.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Text(
-                                text = torsoPitchDeg?.let { "${(it * 10).roundToInt() / 10.0}°" } ?: "—",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
-                                color = if (torsoPitchDeg != null) Color(0xFFFF9800) else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Tilt: ",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 9.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = torsoRollDeg?.let { "${(it * 10).roundToInt() / 10.0}°" } ?: "—",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
-                                color = if (torsoRollDeg != null) Color(0xFF00BCD4) else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                    }
+                },
+                // HRV only when RR intervals are actually observed (SD1: HRV is never promised).
+                hrv = {
+                    if (capabilities.rrIntervals == HrmCapabilityState.CONFIRMED) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 6.dp),
+                            horizontalAlignment = Alignment.Start,
+                        ) {
+                            TelemetryLine("RR: ", HrmTelemetryUtils.formatMs(latestRrMs), MaterialTheme.colorScheme.onSurface)
+                            TelemetryLine("RMSSD: ", HrmTelemetryUtils.formatMs(rollingRmssd), Color(0xFF00E676))
                         }
+                    } else {
                         Text(
-                            text = dynamicAccMg?.let { "$it mG" } ?: (latestAccSample?.let { acc ->
-                                val magnitudeG = sqrt((acc.xMg.toDouble() * acc.xMg + acc.yMg.toDouble() * acc.yMg + acc.zMg.toDouble() * acc.zMg)) / 1000.0
-                                "${(magnitudeG * 100).roundToInt() / 100.0} G"
-                            } ?: "—"),
+                            text = "HRV unavailable",
                             style = MaterialTheme.typography.labelSmall,
-                            fontSize = 8.sp,
-                            fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 6.dp),
                         )
                     }
-
-                    Surface(
-                        onClick = { hrmBleManager.tareCurrentPosture() },
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)),
-                    ) {
+                },
+                // ECG and posture with 1-tap tare exist only for sensors with CONFIRMED Polar PMD (SD2/SD3).
+                ecg = if (hasPolarPmd) {
+                    {
                         Box(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(38.dp)
+                                .padding(horizontal = 6.dp)
+                                .clip(MaterialTheme.shapes.small)
+                                .background(Color(0xFF0D1B2A))
+                                .border(0.5.dp, Color(0xFF1E3A5F), MaterialTheme.shapes.small),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = "0° Tare",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            EcgWaveformCanvas(
+                                samples = ecgSamples,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .fillMaxHeight()
+                                    .padding(horizontal = 2.dp, vertical = 2.dp),
                             )
                         }
                     }
-                }
+                } else {
+                    null
+                },
+                posture = if (hasPolarPmd) {
+                    {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(start = 4.dp),
+                        ) {
+                            Column(horizontalAlignment = Alignment.End) {
+                                TelemetryLine(
+                                    "Hinge: ",
+                                    torsoPitchDeg?.let { "${(it * 10).roundToInt() / 10.0}°" } ?: "—",
+                                    if (torsoPitchDeg != null) Color(0xFFFF9800) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                TelemetryLine(
+                                    "Tilt: ",
+                                    torsoRollDeg?.let { "${(it * 10).roundToInt() / 10.0}°" } ?: "—",
+                                    if (torsoRollDeg != null) Color(0xFF00BCD4) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                // A third line would make the strip taller than the Tare target at larger text.
+                                if (LocalDensity.current.fontScale <= 1f) {
+                                    Text(
+                                        text = dynamicAccMg?.let { "$it mG" } ?: (latestAccSample?.let { acc ->
+                                            val magnitudeG = sqrt((acc.xMg.toDouble() * acc.xMg + acc.yMg.toDouble() * acc.yMg + acc.zMg.toDouble() * acc.zMg)) / 1000.0
+                                            "${(magnitudeG * 100).roundToInt() / 100.0} G"
+                                        } ?: "—"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                onClick = { hrmBleManager.tareCurrentPosture() },
+                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                                shape = MaterialTheme.shapes.small,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)),
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "0° Tare",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    null
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun TelemetryLine(label: String, value: String, valueColor: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            color = valueColor,
+        )
+    }
+}
+
+/**
+ * Heart rate, HRV, ECG and posture in one row. Heart rate and posture (with its Tare target)
+ * always keep their size. HRV is left out when it does not fit beside them, and the ECG takes
+ * the width that is left, or is left out when that is under [MIN_ECG_WIDTH].
+ */
+@Composable
+private fun HrmStripRow(
+    heart: @Composable () -> Unit,
+    hrv: @Composable () -> Unit,
+    ecg: (@Composable () -> Unit)?,
+    posture: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Layout(
+        contents = listOf(heart, hrv, ecg ?: {}, posture ?: {}),
+        modifier = modifier.fillMaxWidth(),
+    ) { (heartMeasurables, hrvMeasurables, ecgMeasurables, postureMeasurables), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val width = constraints.maxWidth
+        val heartPlaceable = heartMeasurables.single().measure(loose)
+        val posturePlaceable = postureMeasurables.singleOrNull()
+            ?.measure(loose.copy(maxWidth = (width - heartPlaceable.width).coerceAtLeast(0)))
+        var room = width - heartPlaceable.width - (posturePlaceable?.width ?: 0)
+        val hrvPlaceable = hrvMeasurables.single().measure(loose).takeIf { it.width <= room }
+        room -= hrvPlaceable?.width ?: 0
+        val ecgPlaceable = ecgMeasurables.singleOrNull()
+            ?.takeIf { room >= MIN_ECG_WIDTH.roundToPx() }
+            ?.measure(loose.copy(minWidth = room, maxWidth = room))
+        val row = listOfNotNull(heartPlaceable, hrvPlaceable, ecgPlaceable, posturePlaceable)
+        val height = row.maxOf { it.height }
+        val gap = ((width - row.sumOf { it.width }) / (row.size - 1).coerceAtLeast(1)).coerceAtLeast(0)
+        layout(width, height) {
+            var x = 0
+            row.forEach {
+                it.placeRelative(x, (height - it.height) / 2)
+                x += it.width + gap
             }
         }
     }
