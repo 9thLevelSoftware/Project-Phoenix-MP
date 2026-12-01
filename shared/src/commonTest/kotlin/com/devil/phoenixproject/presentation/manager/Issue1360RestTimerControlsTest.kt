@@ -154,6 +154,7 @@ class Issue1360RestTimerControlsTest {
         val rest = resting(harness)
         assertIs<RestTransitionPlan.NormalAdvance>(harness.restTransitionPlan.value)
         assertEquals(routine.exercises[if (nextExercise) 1 else 0].exercise.displayName, rest.nextExerciseName)
+        assertEquals(if (nextExercise) 1 else 0, rest.nextExerciseIndex)
         assertTrue(rest.restSecondsRemaining > 0)
         assertTrue(harness.coordinator.restTimerJob?.isActive == true)
     }

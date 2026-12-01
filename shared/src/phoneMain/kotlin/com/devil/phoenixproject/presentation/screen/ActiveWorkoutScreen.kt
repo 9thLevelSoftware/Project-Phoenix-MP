@@ -2,6 +2,8 @@ package com.devil.phoenixproject.presentation.screen
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -552,38 +555,33 @@ fun ActiveWorkoutScreen(
         )
     }
 
-    // Issue #172: Scaffold wrapper for Snackbar support (user feedback messages)
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-    ) { paddingValues ->
-        Column(modifier = Modifier.padding(paddingValues)) {
-            // F-039: the safe word is a safety affordance — say so when it is not armed.
-            (safeWordState as? SafeWordState.Unavailable)?.let { unavailable ->
-                VoiceStopUnavailableChip(
-                    reason = unavailable.reason,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
-
-            // HRM Live Telemetry Strip (visible when connected)
-            HrmWorkoutStrip(hrmBleManager = viewModel.hrmBleManager)
-
-            WorkoutTab(
-                state = workoutUiState,
-                actions = workoutActions,
-                exerciseRepository = exerciseRepository,
-                modifier = Modifier.weight(1f),
-                // Issue #1018: editor-pair dependencies for the session-only Add Exercise
-                // flow (no Koin lookup in WorkoutTab).
-                personalRecordRepository = viewModel.personalRecordRepository,
-                userPreferences = userPreferences,
-                customEquipmentOverlay = customEquipmentOverlay,
-                hrmBleManager = viewModel.hrmBleManager,
-                workoutRepository = viewModel.workoutRepository,
+    ActiveWorkoutScaffold(snackbarHostState, snackbarAboveContent = workoutUiState.hostsPinnedFooterCard) {
+        // F-039: the safe word is a safety affordance — say so when it is not armed.
+        (safeWordState as? SafeWordState.Unavailable)?.let { unavailable ->
+            VoiceStopUnavailableChip(
+                reason = unavailable.reason,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
+
+        // HRM Live Telemetry Strip (visible when connected)
+        HrmWorkoutStrip(hrmBleManager = viewModel.hrmBleManager)
+
+        WorkoutTab(
+            state = workoutUiState,
+            actions = workoutActions,
+            exerciseRepository = exerciseRepository,
+            modifier = Modifier.weight(1f),
+            // Issue #1018: editor-pair dependencies for the session-only Add Exercise
+            // flow (no Koin lookup in WorkoutTab).
+            personalRecordRepository = viewModel.personalRecordRepository,
+            userPreferences = userPreferences,
+            customEquipmentOverlay = customEquipmentOverlay,
+            hrmBleManager = viewModel.hrmBleManager,
+            workoutRepository = viewModel.workoutRepository,
+        )
     }
 
     // Exit confirmation dialog
@@ -740,6 +738,31 @@ fun ActiveWorkoutScreen(
             },
             onSoundTrigger = {}, // Sound handled by ViewModel - skipped if PR already played
         )
+    }
+}
+
+/**
+ * Issue #172: Scaffold for Snackbar support. It applies the system-bar insets once and consumes
+ * them, so the workout content below does not pad for them again. With [snackbarAboveContent]
+ * the snackbar takes its own row above the content instead of floating over a pinned footer.
+ */
+@Composable
+internal fun ActiveWorkoutScaffold(
+    snackbarHostState: SnackbarHostState,
+    snackbarAboveContent: Boolean,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Scaffold(
+        snackbarHost = { if (!snackbarAboveContent) SnackbarHost(snackbarHostState) },
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .padding(paddingValues)
+                .consumeWindowInsets(paddingValues),
+        ) {
+            if (snackbarAboveContent) SnackbarHost(snackbarHostState, Modifier.align(Alignment.CenterHorizontally))
+            content()
+        }
     }
 }
 

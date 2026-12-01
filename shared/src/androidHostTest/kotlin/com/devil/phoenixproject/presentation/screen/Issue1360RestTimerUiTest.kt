@@ -3,8 +3,6 @@ package com.devil.phoenixproject.presentation.screen
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -86,11 +84,8 @@ class Issue1360RestTimerUiTest {
         )
         rule.setContent {
             MaterialTheme {
-                // Match WorkoutTab's scrolling host, with a deliberately short viewport.
-                Column(
-                    Modifier.fillMaxWidth().height(400.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
+                // WorkoutTab bounds the card's height; this viewport is deliberately short.
+                Column(Modifier.fillMaxWidth().height(400.dp)) {
                     RestTimerCard(
                         restSecondsRemaining = seconds.value,
                         nextExerciseName = "Squat",

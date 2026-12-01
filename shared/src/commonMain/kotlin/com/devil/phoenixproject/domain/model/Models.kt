@@ -146,6 +146,8 @@ sealed class WorkoutState {
         val totalSets: Int,
         val isSupersetTransition: Boolean = false,
         val supersetLabel: String? = null,
+        /** Index in the loaded routine of the exercise whose next set the rest screen configures. */
+        val nextExerciseIndex: Int? = null,
     ) : WorkoutState()
 }
 

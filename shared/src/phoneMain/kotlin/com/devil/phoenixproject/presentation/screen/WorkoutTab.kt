@@ -9,16 +9,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -264,30 +268,69 @@ fun WorkoutTab(
         return
     }
 
+    val hostsPinnedFooterCard = state.hostsPinnedFooterCard
+    // Show "Workout Paused" card when connection is lost during an active workout (Issue #42)
+    // Note: SetSummary is excluded because the summary screen doesn't need connection
+    // and should remain fully visible to show workout results and save to history
+    val isWorkoutInProgress = workoutState is WorkoutState.Active ||
+        workoutState is WorkoutState.Countdown ||
+        workoutState is WorkoutState.Resting
+    val isDisconnected = connectionState is ConnectionState.Disconnected ||
+        connectionState is ConnectionState.Error
+    // A pinned-footer card puts these at the top of its scrolling body, so they never push its footer off screen.
+    val notices: @Composable ColumnScope.() -> Unit = {
+        WorkoutStartGateNotice(
+            state = machineTeardownState,
+            onRetry = onRetryWorkoutTeardown,
+            onReconnect = onReconnectWorkoutTeardown,
+        )
+        if (isWorkoutInProgress && isDisconnected) {
+            WorkoutPausedCard(
+                onScan = onScan,
+                repCount = repCount,
+            )
+        }
+    }
+    val exerciseNavigator: @Composable ColumnScope.() -> Unit = {
+        // Only during states where navigation makes sense (not during an active set)
+        if (loadedRoutine != null &&
+            loadedRoutine.exercises.size > 1 &&
+            workoutState !is WorkoutState.Active
+        ) {
+            Spacer(modifier = Modifier.height(Spacing.medium))
+            ExerciseNavigator(
+                currentIndex = currentExerciseIndex,
+                exerciseNames = loadedRoutine.exercises.map { it.exercise.name },
+                skippedIndices = skippedExercises,
+                completedIndices = completedExercises,
+                onNavigateToExercise = onJumpToExercise,
+                canGoBack = canGoBack,
+                canSkipForward = canSkipForward,
+            )
+        }
+    }
+    val scrollState = rememberScrollState()
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(backgroundGradient),
+            .background(backgroundGradient)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
     ) {
         // Center content column
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .navigationBarsPadding() // Keep content above the soft navigation buttons
                 .padding(
                     start = 20.dp,
                     end = 20.dp,
                     top = 0.dp,
                     bottom = 8.dp, // Small additional padding for visual breathing room
                 )
-                .verticalScroll(rememberScrollState()),
+                .then(if (hostsPinnedFooterCard) Modifier else Modifier.verticalScroll(scrollState)),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            WorkoutStartGateNotice(
-                state = machineTeardownState,
-                onRetry = onRetryWorkoutTeardown,
-                onReconnect = onReconnectWorkoutTeardown,
-            )
+            if (!hostsPinnedFooterCard) notices()
 
             if (connectionState is ConnectionState.Connected || workoutState is WorkoutState.Completed) {
                 when (workoutState) {
@@ -311,26 +354,6 @@ fun WorkoutTab(
                 }
             }
 
-            // Show "Workout Paused" card when connection is lost during an active workout (Issue #42)
-            // Note: SetSummary is excluded because the summary screen doesn't need connection
-            // and should remain fully visible to show workout results and save to history
-            val isWorkoutInProgress = workoutState is WorkoutState.Active ||
-                workoutState is WorkoutState.Countdown ||
-                workoutState is WorkoutState.Resting
-            val isDisconnected = connectionState is ConnectionState.Disconnected ||
-                connectionState is ConnectionState.Error
-
-            if (isWorkoutInProgress && isDisconnected) {
-                WorkoutPausedCard(
-                    onScan = onScan,
-                    repCount = repCount,
-                )
-            }
-
-            // State cards. Despite the historical "overlay" name these do NOT
-            // float: they are children of the scrolling Column above and are
-            // measured with an unbounded max height. Nothing composed here may
-            // add its own unbounded vertical scrollable (issue #893).
             when (workoutState) {
                 is WorkoutState.Countdown -> {
                     if (!workoutParameters.isJustLift) {
@@ -341,14 +364,19 @@ fun WorkoutTab(
                             nextExerciseName = currentExercise?.exercise?.name ?: "Exercise",
                             nextExerciseWeight = nextWeightPerCable,
                             nextExerciseReps = workoutParameters.reps,
+                            isNextSetAmrap = workoutParameters.isAMRAP,
                             nextExerciseMode = workoutParameters.programMode.displayName,
                             currentExerciseIndex = if (loadedRoutine != null) currentExerciseIndex else null,
                             totalExercises = loadedRoutine?.exercises?.size,
                             formatWeight = { weight -> formatWeight(weight, weightUnit) },
-                            isEchoMode = workoutParameters.isEchoMode,
+                            echoLevel = workoutParameters.echoLevel.takeIf { workoutParameters.isEchoMode },
+                            eccentricLoadPercent = workoutParameters.eccentricLoad.percentage.takeIf { workoutParameters.isEchoMode },
                             onSkipCountdown = onSkipCountdown,
                             onEndWorkout = onStopWorkout,
+                            modifier = Modifier.weight(1f),
                             motionStartHoldProgress = motionStartHoldProgress,
+                            notices = notices,
+                            scrollContent = exerciseNavigator,
                         )
                     }
                 }
@@ -417,12 +445,11 @@ fun WorkoutTab(
                         }
                     }
 
-                    // Full-screen wrapper with proper system bar padding
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .weight(1f)
+                            .fillMaxWidth()
                             .background(screenBackgroundBrush())
-                            .systemBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                     ) {
                         SetSummaryCard(
@@ -475,6 +502,8 @@ fun WorkoutTab(
                             // Issue #1226: the terminal routine summary is held — the Compose
                             // auto-continue countdown (scheduler #3 of 3) must be inert there.
                             isTerminalSummary = state.isTerminalRoutineSummary,
+                            notices = notices,
+                            scrollContent = exerciseNavigator,
                         )
 
                         if (showExerciseTagPicker && summarySessionId != null) {
@@ -635,16 +664,10 @@ fun WorkoutTab(
                 }
 
                 is WorkoutState.Resting -> {
-                    // Issue #222: Determine if next exercise is bodyweight to hide config card
-                    // Parse the next exercise name to find the matching exercise in the routine
-                    val nextExerciseName = workoutState.nextExerciseName
-                    val nextExercise = loadedRoutine?.exercises?.find {
-                        it.exercise.name == nextExerciseName ||
-                            it.exercise.displayName == nextExerciseName ||
-                            nextExerciseName.startsWith(it.exercise.name) ||
-                            nextExerciseName.startsWith(it.exercise.displayName)
-                    }
-                    val isNextBodyweight = nextExercise?.exercise?.isBodyweight != false
+                    // Issue #222: a bodyweight next exercise has no config card. An unknown next
+                    // exercise keeps the config card for the parameters the engine published.
+                    val nextExercise = workoutState.nextExerciseIndex?.let { loadedRoutine?.exercises?.getOrNull(it) }
+                    val isNextBodyweight = nextExercise?.exercise?.isBodyweight == true
                     val showNextProgression = !isNextBodyweight && workoutParameters.programMode != ProgramMode.Echo
 
                     RestTimerCard(
@@ -655,6 +678,7 @@ fun WorkoutTab(
                         totalSets = workoutState.totalSets,
                         nextExerciseWeight = workoutParameters.weightPerCableKg,
                         nextExerciseReps = workoutParameters.reps,
+                        isNextSetAmrap = workoutParameters.isAMRAP,
                         nextExerciseProgressionKg = if (showNextProgression) workoutParameters.progressionRegressionKg else null,
                         nextExerciseMode = workoutParameters.programMode.displayName,
                         rackItems = rackItems,
@@ -723,29 +747,16 @@ fun WorkoutTab(
                             onUpdateParameters(workoutParameters.copy(eccentricLoad = newLoad))
                         },
                         isNextExerciseBodyweight = isNextBodyweight,
+                        modifier = Modifier.weight(1f),
+                        notices = notices,
+                        scrollContent = exerciseNavigator,
                     )
                 }
 
                 else -> {}
             }
 
-            // Exercise Navigator - shows when routine is loaded with multiple exercises
-            // Only show during states where navigation makes sense (not during active workout)
-            if (loadedRoutine != null &&
-                loadedRoutine.exercises.size > 1 &&
-                workoutState !is WorkoutState.Active
-            ) {
-                Spacer(modifier = Modifier.height(Spacing.medium))
-                ExerciseNavigator(
-                    currentIndex = currentExerciseIndex,
-                    exerciseNames = loadedRoutine.exercises.map { it.exercise.name },
-                    skippedIndices = skippedExercises,
-                    completedIndices = completedExercises,
-                    onNavigateToExercise = onJumpToExercise,
-                    canGoBack = canGoBack,
-                    canSkipForward = canSkipForward,
-                )
-            }
+            if (!hostsPinnedFooterCard) exerciseNavigator()
         }
 
         // --- FLOATING OVERLAYS ---
@@ -867,6 +878,15 @@ private fun ErrorCard(message: String) {
 }
 
 /**
+ * Countdown, Rest and the set summary keep their primary action in a footer under a bounded,
+ * scrolling body; every other state scrolls the whole tab.
+ */
+internal val WorkoutUiState.hostsPinnedFooterCard: Boolean
+    get() = workoutState is WorkoutState.Resting ||
+        workoutState is WorkoutState.SetSummary ||
+        (workoutState is WorkoutState.Countdown && !workoutParameters.isJustLift)
+
+/**
  * Workout Paused Card - shown when connection is lost during an active workout (Issue #42)
  * Displays workout progress and prompts user to reconnect
  */
@@ -904,28 +924,6 @@ private fun WorkoutPausedCard(onScan: () -> Unit, repCount: RepCount) {
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                 textAlign = TextAlign.Center,
             )
-            Spacer(modifier = Modifier.height(Spacing.small))
-
-            // Show workout progress info
-            val progressText = when {
-                repCount.workingReps > 0 -> "Progress: ${repCount.workingReps} reps completed"
-                repCount.warmupReps > 0 -> "Progress: ${repCount.warmupReps} warmup reps"
-                else -> "Workout was in progress"
-            }
-            Text(
-                progressText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                "Reconnect to continue your session",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f),
-                textAlign = TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(Spacing.medium))
-
             Button(
                 onClick = onScan,
                 colors = ButtonDefaults.buttonColors(
@@ -941,6 +939,16 @@ private fun WorkoutPausedCard(onScan: () -> Unit, repCount: RepCount) {
                 Spacer(modifier = Modifier.width(Spacing.small))
                 Text(stringResource(Res.string.reconnect), fontWeight = FontWeight.Bold)
             }
+            Text(
+                when {
+                    repCount.workingReps > 0 -> "Progress: ${repCount.workingReps} reps completed"
+                    repCount.warmupReps > 0 -> "Progress: ${repCount.warmupReps} warmup reps"
+                    else -> "Workout was in progress"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

@@ -9,14 +9,19 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -56,7 +61,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,6 +75,7 @@ import com.devil.phoenixproject.domain.model.RackItem
 import com.devil.phoenixproject.domain.model.RackItemBehavior
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.percentLabel
+import com.devil.phoenixproject.presentation.components.CenteredScrollColumn
 import com.devil.phoenixproject.presentation.components.EccentricLoadSlider
 import com.devil.phoenixproject.presentation.components.EchoLevelPillSelector
 import com.devil.phoenixproject.presentation.components.EquipmentRackSelectionCard
@@ -75,6 +83,7 @@ import com.devil.phoenixproject.presentation.components.SliderWithButtons
 import com.devil.phoenixproject.presentation.components.WeightChangePerRepControl
 import com.devil.phoenixproject.presentation.manager.RestActionIdentity
 import com.devil.phoenixproject.presentation.manager.RestControlActions
+import com.devil.phoenixproject.presentation.util.ContentAwareFit
 import com.devil.phoenixproject.ui.theme.Spacing
 import com.devil.phoenixproject.ui.theme.labelAllCaps
 import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
@@ -115,6 +124,7 @@ import projectphoenix.shared.generated.resources.rest_seconds_remaining
 import projectphoenix.shared.generated.resources.rest_set_of
 import projectphoenix.shared.generated.resources.rest_skip
 import projectphoenix.shared.generated.resources.rest_target_reps
+import projectphoenix.shared.generated.resources.rest_target_reps_amrap
 import projectphoenix.shared.generated.resources.rest_time
 import projectphoenix.shared.generated.resources.rest_up_next
 import projectphoenix.shared.generated.resources.rest_weight_per_cable
@@ -136,6 +146,7 @@ fun RestTimerCard(
     totalSets: Int,
     nextExerciseWeight: Float? = null,
     nextExerciseReps: Int? = null,
+    isNextSetAmrap: Boolean = false,
     nextExerciseProgressionKg: Float? = null,
     nextExerciseMode: String? = null,
     currentExerciseIndex: Int? = null,
@@ -177,6 +188,8 @@ fun RestTimerCard(
     onAcceptDropSet: (RestActionIdentity, DropPercentage) -> Unit = { _, _ -> },
     onDeclineDropSet: (RestActionIdentity) -> Unit = {},
     modifier: Modifier = Modifier,
+    notices: @Composable ColumnScope.() -> Unit = {},
+    scrollContent: @Composable ColumnScope.() -> Unit = {},
 ) {
     // Local state for editing parameters
     var editedReps by remember(nextExerciseReps) { mutableStateOf(nextExerciseReps ?: 10) }
@@ -219,23 +232,11 @@ fun RestTimerCard(
         }
     }
 
-    // Background gradient - respects theme mode.
-    //
-    // Host contract (issue #893): RestTimerCard is CONTENT inside WorkoutTab's
-    // vertically scrolling Column (WorkoutTab.kt), not a screen. That parent
-    // measures it with an unbounded max height, so this layout must
-    //   - size itself to its content (fillMaxWidth, never fillMaxSize/weight),
-    //   - never add a vertical scrollable (verticalScroll/LazyColumn); a nested
-    //     one throws "Vertically scrollable component was measured with an
-    //     infinity maximum height constraints" at measure time, and
-    //   - rely on the parent scroll for reachability on short viewports.
-    // The equipment rack card keeps its own list scroll only because it is
-    // height-bounded (heightIn(max = ...)), which is legal under this parent.
-    Box(
+    // The host gives this card a bounded height: the body scrolls and Skip Rest / End Workout stay pinned.
+    BoxWithConstraints(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .background(screenBackgroundBrush())
-            .systemBarsPadding()
             .padding(20.dp),
     ) {
         // Subtle pulsing overlay to create an immersive feel
@@ -265,17 +266,7 @@ fun RestTimerCard(
                 },
         )
 
-        // Issue #893: content-sized body, no verticalScroll (see the host
-        // contract above). fillMaxSize + Arrangement.SpaceBetween were written
-        // for a bounded full-screen host; under WorkoutTab's unbounded scroll
-        // they silently degrade to wrap-content + top alignment, and that
-        // mismatch is what invited the crashing nested scroll in PR #787.
-        Column(
-            modifier = Modifier
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(modifier = Modifier.height(8.dp))
+        val timerSection: @Composable ColumnScope.() -> Unit = {
             // REST TIME Header - shows superset info if applicable
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (isSupersetTransition && supersetLabel != null) {
@@ -354,93 +345,123 @@ fun RestTimerCard(
                 }
             }
 
-            // Issue #297, #228: Timer control buttons (+30s, Pause/Resume, Reset)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // +30s button
-                FilledTonalButton(
-                    onClick = {
-                        // Issue #1360: privacy-safe tap receipt (action kind only) for
-                        // tap-to-render correlation of rest-control commands.
-                        Logger.d(tag = "RestControlReceipt") { "tap action=${RestControlActions.EXTEND_REST}" }
-                        onExtendRest(30)
-                    },
-                    shape = MaterialTheme.shapes.medium,
+            // Issue #297, #228: Timer control buttons (+30s, Pause/Resume, Reset), in equal shares of
+            // as few rows as keeps every label whole. Pause and Resume are both measured so the
+            // rows do not change when the timer is paused.
+            val timerLabelStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+            val timerLabels = listOf("30s", stringResource(Res.string.rest_pause), stringResource(Res.string.rest_resume), stringResource(Res.string.rest_reset))
+            val measurer = rememberTextMeasurer()
+            val density = LocalDensity.current
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val timerButtonPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                // Label plus horizontal padding, the 20 dp icon and its 4 dp gap, with 2 dp of slack.
+                val widestTimerButton = timerLabels.maxOf {
+                    ContentAwareFit.requiredTextWidthDp(it, timerLabelStyle, singleLine = true, measurer, density)
+                } + 8.dp * 2 + 20.dp + 4.dp + 2.dp
+                val timerButtonsPerRow = (3 downTo 2).firstOrNull { n -> (maxWidth - 8.dp * (n - 1)) / n >= widestTimerButton } ?: 1
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    maxItemsInEachRow = timerButtonsPerRow,
                 ) {
-                    Icon(
-                        Icons.Default.Add,
-                        contentDescription = stringResource(Res.string.cd_add_30_seconds),
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "30s",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                    val timerButtonModifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
 
-                // Pause/Resume toggle
-                FilledTonalButton(
-                    onClick = {
-                        // Issue #1360: privacy-safe tap receipt (action kind only).
-                        Logger.d(tag = "RestControlReceipt") { "tap action=${RestControlActions.TOGGLE_REST_PAUSE}" }
-                        onToggleRestPause()
-                    },
-                    shape = MaterialTheme.shapes.medium,
-                    colors = if (isRestPaused) {
-                        ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    // +30s button
+                    FilledTonalButton(
+                        onClick = {
+                            // Issue #1360: privacy-safe tap receipt (action kind only) for
+                            // tap-to-render correlation of rest-control commands.
+                            Logger.d(tag = "RestControlReceipt") { "tap action=${RestControlActions.EXTEND_REST}" }
+                            onExtendRest(30)
+                        },
+                        modifier = timerButtonModifier,
+                        shape = MaterialTheme.shapes.medium,
+                        contentPadding = timerButtonPadding,
+                    ) {
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = stringResource(Res.string.cd_add_30_seconds),
+                            modifier = Modifier.size(18.dp),
                         )
-                    } else {
-                        ButtonDefaults.filledTonalButtonColors()
-                    },
-                ) {
-                    Icon(
-                        if (isRestPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                        contentDescription = if (isRestPaused) {
-                            stringResource(
-                                Res.string.rest_resume,
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "30s",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
+
+                    // Pause/Resume toggle
+                    FilledTonalButton(
+                        onClick = {
+                            // Issue #1360: privacy-safe tap receipt (action kind only).
+                            Logger.d(tag = "RestControlReceipt") { "tap action=${RestControlActions.TOGGLE_REST_PAUSE}" }
+                            onToggleRestPause()
+                        },
+                        modifier = timerButtonModifier,
+                        shape = MaterialTheme.shapes.medium,
+                        contentPadding = timerButtonPadding,
+                        colors = if (isRestPaused) {
+                            ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             )
                         } else {
-                            stringResource(Res.string.rest_pause)
+                            ButtonDefaults.filledTonalButtonColors()
                         },
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (isRestPaused) stringResource(Res.string.rest_resume) else stringResource(Res.string.rest_pause),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                    ) {
+                        Icon(
+                            if (isRestPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                            contentDescription = if (isRestPaused) {
+                                stringResource(
+                                    Res.string.rest_resume,
+                                )
+                            } else {
+                                stringResource(Res.string.rest_pause)
+                            },
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (isRestPaused) stringResource(Res.string.rest_resume) else stringResource(Res.string.rest_pause),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
 
-                // Reset button
-                FilledTonalButton(
-                    onClick = {
-                        // Issue #1360: privacy-safe tap receipt (action kind only).
-                        Logger.d(tag = "RestControlReceipt") { "tap action=${RestControlActions.RESET_REST_TIMER}" }
-                        onResetRest()
-                    },
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Icon(
-                        Icons.Default.Refresh,
-                        contentDescription = stringResource(Res.string.cd_reset_timer),
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(Res.string.rest_reset),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    // Reset button
+                    FilledTonalButton(
+                        onClick = {
+                            // Issue #1360: privacy-safe tap receipt (action kind only).
+                            Logger.d(tag = "RestControlReceipt") { "tap action=${RestControlActions.RESET_REST_TIMER}" }
+                            onResetRest()
+                        },
+                        modifier = timerButtonModifier,
+                        shape = MaterialTheme.shapes.medium,
+                        contentPadding = timerButtonPadding,
+                    ) {
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = stringResource(Res.string.cd_reset_timer),
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(Res.string.rest_reset),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
+        }
 
+        val detailsSection: @Composable ColumnScope.() -> Unit = {
             if (dropSetOffer != null) {
                 DropSetOfferCard(
                     offer = dropSetOffer,
@@ -450,6 +471,9 @@ fun RestTimerCard(
                     onDeclineDropSet = onDeclineDropSet,
                 )
             }
+
+            // The next set is not configurable while a drop set is offered or retried.
+            val showNextSetSetup = !isLastExercise && !isNextExerciseBodyweight && dropSetOffer == null
 
             // UP NEXT section with exercise info
             Column(
@@ -478,8 +502,7 @@ fun RestTimerCard(
                 )
 
                 // Mode display (moved from parameters card)
-                // Issue #222: Hide for bodyweight exercises
-                if (!isLastExercise && nextExerciseMode != null && !isNextExerciseBodyweight) {
+                if (showNextSetSetup && nextExerciseMode != null) {
                     Text(
                         text = stringResource(Res.string.rest_mode, nextExerciseMode),
                         style = MaterialTheme.typography.bodyMedium,
@@ -498,15 +521,14 @@ fun RestTimerCard(
                 }
             }
 
-            // Editable workout parameters (if available and not last exercise)
+            // Editable workout parameters
             // Show for: non-Echo modes with weight/reps, OR Echo mode with echo settings
-            // Issue #222: Never show for bodyweight exercises
-            val showConfigCard = !isLastExercise && !isNextExerciseBodyweight && (
+            val showConfigCard = showNextSetSetup && (
                 (isEchoMode && (echoLevel != null || nextExerciseReps != null)) ||
                     (!isEchoMode && (nextExerciseWeight != null || nextExerciseReps != null || nextExerciseProgressionKg != null))
                 )
 
-            if (!isLastExercise && !isNextExerciseBodyweight) {
+            if (showNextSetSetup) {
                 EquipmentRackSelectionCard(
                     rackItems = rackItems,
                     activeRackItemIds = activeRackItemIds,
@@ -519,8 +541,6 @@ fun RestTimerCard(
             }
 
             if (showConfigCard) {
-                Spacer(modifier = Modifier.height(Spacing.small))
-
                 // Parameters config card
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -540,8 +560,30 @@ fun RestTimerCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
 
-                        // Reps adjuster with hybrid slider (shown for all modes)
-                        if (nextExerciseReps != null) {
+                        // Reps adjuster with hybrid slider (shown for all modes). An AMRAP set has
+                        // no rep target to adjust, so it reads AMRAP instead of a clamped count.
+                        if (isNextSetAmrap) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(Res.string.rest_target_reps),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = Spacing.small),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = stringResource(Res.string.rest_target_reps_amrap),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        } else if (nextExerciseReps != null) {
                             SliderWithButtons(
                                 value = editedReps.toFloat(),
                                 onValueChange = { newValue ->
@@ -627,8 +669,6 @@ fun RestTimerCard(
 
             // Progress through routine (if multi-exercise)
             if (currentExerciseIndex != null && totalExercises != null && totalExercises > 1) {
-                Spacer(modifier = Modifier.height(Spacing.small))
-
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -649,13 +689,15 @@ fun RestTimerCard(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(Spacing.small))
 
-            // Action buttons
+            scrollContent()
+        }
+
+        val actions: @Composable ColumnScope.() -> Unit = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp),
+                    .padding(top = Spacing.small),
                 verticalArrangement = Arrangement.spacedBy(Spacing.small),
             ) {
                 // Skip Rest button (primary action)
@@ -664,7 +706,7 @@ fun RestTimerCard(
                     enabled = !skipRestBlocked,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
+                        .heightIn(min = 56.dp)
                         .semantics {
                             if (skipRestBlocked) {
                                 contentDescription = skipRestBlockedText
@@ -699,7 +741,7 @@ fun RestTimerCard(
                     onClick = onEndWorkout,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .heightIn(min = 48.dp),
                     shape = MaterialTheme.shapes.medium,
                 ) {
                     Icon(
@@ -716,6 +758,31 @@ fun RestTimerCard(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
+            }
+        }
+
+        if (maxWidth > maxHeight) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                CenteredScrollColumn(modifier = Modifier.weight(1f), content = timerSection)
+                Column(modifier = Modifier.weight(1f)) {
+                    CenteredScrollColumn(modifier = Modifier.weight(1f)) {
+                        notices()
+                        detailsSection()
+                    }
+                    actions()
+                }
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                CenteredScrollColumn(modifier = Modifier.weight(1f)) {
+                    notices()
+                    timerSection()
+                    detailsSection()
+                }
+                actions()
             }
         }
     }

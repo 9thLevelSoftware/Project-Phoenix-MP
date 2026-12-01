@@ -4,12 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -126,11 +122,12 @@ class SetSummaryCardTextLayoutRuntimeTest {
     private class HostArgs(val workoutMode: String, val onRpeLogged: ((Int) -> Unit)?)
 
     /**
-     * The production ancestor chain for the live set summary (WorkoutTab): a scrolling
-     * Column with 20dp horizontal padding and navigation-bar insets, then the summary
-     * wrapper Box with system-bar insets and 16dp/8dp padding. The width is pinned to
-     * [widthDp] so the matrix covers supported widths regardless of the Robolectric
-     * window size.
+     * The production ancestor chain for the live set summary (WorkoutTab): a bounded
+     * Column with 20dp horizontal padding, then the summary wrapper Box filling it with
+     * 16dp/8dp padding. The width is pinned to [widthDp] so the matrix covers supported
+     * widths regardless of the Robolectric window size. The height is tall enough that
+     * the summary body never scrolls under its pinned footer, so every text's placed
+     * bounds are its on-screen bounds.
      */
     private fun setContentFor(
         widthDp: State<Float>,
@@ -145,21 +142,19 @@ class SetSummaryCardTextLayoutRuntimeTest {
             CompositionLocalProvider(LocalDensity provides Density(density, fontScale.value)) {
                 Box(
                     Modifier
-                        .requiredSize(width = widthDp.value.dp, height = 874.dp)
+                        .requiredSize(width = widthDp.value.dp, height = 8000.dp)
                         .testTag("production-host"),
                 ) {
                     PhoenixTheme(themeMode = ThemeMode.LIGHT) {
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .navigationBarsPadding()
-                                .padding(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 8.dp)
-                                .verticalScroll(rememberScrollState()),
+                                .padding(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 8.dp),
                         ) {
                             Box(
                                 modifier = Modifier
+                                    .weight(1f)
                                     .fillMaxWidth()
-                                    .systemBarsPadding()
                                     .padding(horizontal = 16.dp, vertical = 8.dp),
                             ) {
                                 content(HostArgs(workoutMode, onRpeLogged))

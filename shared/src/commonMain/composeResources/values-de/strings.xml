@@ -260,6 +260,9 @@
     <string name="rest_workout_complete">Training abgeschlossen</string>
     <string name="rest_weight_per_cable">Gewicht pro Kabel</string>
     <string name="rest_target_reps">Ziel-Wiederholungen</string>
+    <string name="rest_target_reps_amrap">AMRAP</string>
+    <string name="countdown_echo_level">Echo-Stufe</string>
+    <string name="countdown_echo_value">%1$s · %2$s exz.</string>
     <string name="rest_exercise_of">Übung %1$d von %2$d</string>
     <string name="rest_set_of">Satz %1$d von %2$d</string>
     <string name="rest_mode">%1$s-Modus</string>
