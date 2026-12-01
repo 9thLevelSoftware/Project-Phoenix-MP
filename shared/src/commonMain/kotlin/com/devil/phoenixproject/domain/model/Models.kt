@@ -543,7 +543,10 @@ sealed class HapticEvent {
     /** Strong haptic + random PR celebration sound */
     data object PERSONAL_RECORD : HapticEvent()
 
-    /** Issue #313: Velocity loss threshold reached — strong haptic + alert sound */
+    /**
+     * Issue #313 / #1442: Velocity loss threshold reached while VBT auto-end is enabled —
+     * strong haptic only (no audio cue, so it is never mistaken for FINAL_REP / set completion).
+     */
     data object VELOCITY_THRESHOLD_REACHED : HapticEvent()
 
     /** Issue #100: Distinct transition sound from warmup to working sets */
