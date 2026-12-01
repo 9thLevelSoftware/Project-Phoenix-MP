@@ -220,6 +220,7 @@ private class ExecutionBiomechanicsContext(
     val lease: ExecutionLease,
     val engine: BiomechanicsEngine,
     var velocityThresholdAlertEmitted: Boolean = false,
+    var verbalEncouragementEmitted: Boolean = false,
     var consecutiveThresholdReps: Int = 0,
     val activeRepJobs: BiomechanicsRepJobs = BiomechanicsRepJobs(),
 )
@@ -4650,6 +4651,7 @@ class ActiveSessionEngine(
         val resetWhileCurrent = executionGuard.commitIfCurrent(lease) {
             if (biomechanicsContext.value === context) {
                 context.velocityThresholdAlertEmitted = false
+                context.verbalEncouragementEmitted = false
                 context.consecutiveThresholdReps = 0
                 coordinator.resetBiomechanicsEngine(context.engine)
             }
@@ -4657,6 +4659,7 @@ class ActiveSessionEngine(
         if (!resetWhileCurrent) {
             // The engine is execution-local. An identity-checked reset cannot touch a newer engine.
             context.velocityThresholdAlertEmitted = false
+            context.verbalEncouragementEmitted = false
             context.consecutiveThresholdReps = 0
             coordinator.resetBiomechanicsEngine(context.engine)
         }
@@ -6756,18 +6759,21 @@ class ActiveSessionEngine(
             val velocity = latestResult.velocity
             if (velocity.shouldStopSet) {
                 context.consecutiveThresholdReps++
-                if (!context.velocityThresholdAlertEmitted) {
+                // Issue #1442: VELOCITY_THRESHOLD_REACHED is a haptic-only grace warning for
+                // opt-in VBT auto-end. Do not emit it when autoEndOnVelocityLoss is disabled.
+                if (runtime.autoEndOnVelocityLoss && !context.velocityThresholdAlertEmitted) {
                     context.velocityThresholdAlertEmitted = true
                     alertEvents += HapticEvent.VELOCITY_THRESHOLD_REACHED
                     alertEmitted = true
-                    if (verbalEvent != null) {
-                        alertEvents += verbalEvent
-                        verbalEmitted = true
-                        if (!runtime.autoEndOnVelocityLoss && coordinator._workoutState.value is WorkoutState.Active) {
-                            coordinator.deferAutoStopDeadlineMs = currentTimeMillis() + VERBAL_ENCOURAGEMENT_DEFER_WINDOW_MS
-                            resetStallTimer()
-                            resetAutoStopTimer()
-                        }
+                }
+                if (verbalEvent != null && !context.verbalEncouragementEmitted) {
+                    context.verbalEncouragementEmitted = true
+                    alertEvents += verbalEvent
+                    verbalEmitted = true
+                    if (!runtime.autoEndOnVelocityLoss && coordinator._workoutState.value is WorkoutState.Active) {
+                        coordinator.deferAutoStopDeadlineMs = currentTimeMillis() + VERBAL_ENCOURAGEMENT_DEFER_WINDOW_MS
+                        resetStallTimer()
+                        resetAutoStopTimer()
                     }
                 }
                 consecutiveReps = context.consecutiveThresholdReps

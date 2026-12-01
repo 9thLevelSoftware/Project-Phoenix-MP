@@ -98,9 +98,8 @@ internal val IOS_EVENT_SOUND_FILES: Map<HapticEvent, String> = mapOf(
     HapticEvent.WARMUP_TO_WORKING to "beepboop",
     // Issue #1356: Just Lift/Echo auto-start readiness cue (distinct asset, not chirpchirp)
     HapticEvent.AUTO_START_READY to "auto_start_ready",
-    // Issue #313: Velocity loss threshold alert (attention-getting)
-    HapticEvent.VELOCITY_THRESHOLD_REACHED to "boopbeepbeep",
-    // ERROR, BADGE_EARNED, PERSONAL_RECORD, REP_COUNT_ANNOUNCED, COUNTDOWN_TICK handled separately
+    // ERROR and VELOCITY_THRESHOLD_REACHED are haptic-only (Issue #1442);
+    // BADGE_EARNED, PERSONAL_RECORD, REP_COUNT_ANNOUNCED, COUNTDOWN_TICK handled separately
 )
 
 internal val IOS_BADGE_SOUND_FILES: List<String> = listOf(
@@ -213,7 +212,7 @@ internal fun <P : Any> selectIosSoundPlayer(
     strongPlayers: List<P?>,
     dominatrixPlayers: List<P?>,
 ): P? = when (event) {
-    is HapticEvent.ERROR -> null
+    is HapticEvent.ERROR, is HapticEvent.VELOCITY_THRESHOLD_REACHED -> null
     is HapticEvent.BADGE_EARNED -> if (badgePlayers.isNotEmpty()) badgePlayers.randomPoolEntry() else null
     is HapticEvent.PERSONAL_RECORD -> if (prPlayers.isNotEmpty()) prPlayers.randomPoolEntry() else null
     is HapticEvent.REP_COUNT_ANNOUNCED -> {
@@ -538,9 +537,9 @@ internal class IosSoundManager {
     }
 
     fun playSound(event: HapticEvent) {
-        // ERROR event has no sound
-        if (event is HapticEvent.ERROR) {
-            IosAudioDiagnostics.record(AUDIO_DIAGNOSTIC_TAG, "cue_has_no_sound") { "cue=ERROR" }
+        // ERROR and VELOCITY_THRESHOLD_REACHED are haptic-only (Issue #1442)
+        if (event is HapticEvent.ERROR || event is HapticEvent.VELOCITY_THRESHOLD_REACHED) {
+            IosAudioDiagnostics.record(AUDIO_DIAGNOSTIC_TAG, "cue_has_no_sound") { "cue=${event::class.simpleName}" }
             return
         }
 
