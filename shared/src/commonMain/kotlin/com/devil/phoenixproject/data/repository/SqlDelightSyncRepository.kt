@@ -1970,7 +1970,8 @@ class SqlDelightSyncRepository(
     }
 
     private fun mergePersonalRecordRows(records: List<PersonalRecordSyncDto>, profileId: String) {
-        records.forEach { dto ->
+        records.forEach { pulled ->
+            var dto = pulled
             if (dto.clientId.isNotBlank() &&
                 queries.countDeletedPersonalRecordInOtherProfile(profileId, dto.clientId).executeAsOne() > 0L
             ) {
@@ -1984,6 +1985,20 @@ class SqlDelightSyncRepository(
                 // so the adapter's fallback mode must never select another slot.
                 if (byUuid.updatedAt != null) applyPulledPersonalRecordState(dto, prUuid, profileId)
                 return@forEach
+            }
+            if (!dto.workoutModeFromWire) {
+                // The portal has no mode for this record (written before it stored one),
+                // so the adapter's "Old School" is only a placeholder. A known UUID keeps
+                // its own mode; an unknown one may not overwrite a different record's slot.
+                if (byUuid != null) {
+                    dto = dto.copy(workoutMode = byUuid.workoutMode)
+                } else if (
+                    queries.selectPRIncludingDeleted(
+                        dto.exerciseId, dto.workoutMode, dto.prType, dto.phase, profileId,
+                    ).executeAsOneOrNull() != null
+                ) {
+                    return@forEach
+                }
             }
             val slot = queries.selectPRIncludingDeleted(
                 dto.exerciseId, dto.workoutMode, dto.prType, dto.phase, profileId,
