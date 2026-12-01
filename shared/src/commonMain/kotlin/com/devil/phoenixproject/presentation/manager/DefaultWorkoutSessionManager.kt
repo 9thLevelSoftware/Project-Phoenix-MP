@@ -490,7 +490,21 @@ class DefaultWorkoutSessionManager(
                 cycleDayNumber = cycleDayNumber,
             )
             override fun enterSetReady(exerciseIndex: Int, setIndex: Int) = routineFlowManager.enterSetReady(exerciseIndex, setIndex)
-            override fun enterSetReadyWithAdjustments(exerciseIndex: Int, setIndex: Int, adjustedWeight: Float, adjustedReps: Int) = routineFlowManager.enterSetReadyWithAdjustments(exerciseIndex, setIndex, adjustedWeight, adjustedReps)
+            override fun enterSetReadyWithAdjustments(
+                exerciseIndex: Int,
+                setIndex: Int,
+                adjustedWeight: Float,
+                adjustedReps: Int,
+                adjustedEchoLevel: EchoLevel,
+                adjustedEccentricLoad: EccentricLoad,
+            ) = routineFlowManager.enterSetReadyWithAdjustments(
+                exerciseIndex,
+                setIndex,
+                adjustedWeight,
+                adjustedReps,
+                adjustedEchoLevel,
+                adjustedEccentricLoad,
+            )
             override fun skipCurrentExerciseAndEnterNextStep(): Boolean = routineFlowManager.skipCurrentExerciseAndEnterNextStep()
             override fun showRoutineComplete() = routineFlowManager.showRoutineComplete()
             override fun getCurrentExercise(): RoutineExercise? = routineFlowManager.getCurrentExercise()

@@ -58,6 +58,8 @@ import com.devil.phoenixproject.domain.model.ConnectionStatus
 import com.devil.phoenixproject.domain.model.DropPercentage
 import com.devil.phoenixproject.domain.model.DropSetCandidateResolution
 import com.devil.phoenixproject.domain.model.DropSetConfiguration
+import com.devil.phoenixproject.domain.model.EccentricLoad
+import com.devil.phoenixproject.domain.model.EchoLevel
 import com.devil.phoenixproject.domain.model.ExerciseLoadOverlay
 import com.devil.phoenixproject.domain.model.FiveThreeOneRoutineDetector
 import com.devil.phoenixproject.domain.model.HapticEvent
@@ -5051,8 +5053,15 @@ class ActiveSessionEngine(
         /** Enter SetReady screen for a specific exercise/set */
         fun enterSetReady(exerciseIndex: Int, setIndex: Int)
 
-        /** Enter SetReady screen with recovery-adjusted weight/reps */
-        fun enterSetReadyWithAdjustments(exerciseIndex: Int, setIndex: Int, adjustedWeight: Float, adjustedReps: Int)
+        /** Enter SetReady screen with the rest screen's edits */
+        fun enterSetReadyWithAdjustments(
+            exerciseIndex: Int,
+            setIndex: Int,
+            adjustedWeight: Float,
+            adjustedReps: Int,
+            adjustedEchoLevel: EchoLevel,
+            adjustedEccentricLoad: EccentricLoad,
+        )
 
         /** Skip the current exercise and move to the next available routine step in SetReady */
         fun skipCurrentExerciseAndEnterNextStep(): Boolean
@@ -8007,6 +8016,14 @@ class ActiveSessionEngine(
         )
     }
 
+    private fun machineStartRejection(): StartRejectionReason? = when (executionGuard.machineTeardownState.value) {
+        is MachineTeardownState.TearingDown -> StartRejectionReason.TEARING_DOWN
+        is MachineTeardownState.RecoveryRequired -> StartRejectionReason.RECOVERY_REQUIRED
+        MachineTeardownState.Ready -> StartRejectionReason.NOT_CONNECTED.takeIf {
+            bleRepository.connectionState.value !is ConnectionState.Connected
+        }
+    }
+
     private fun deferStartUntilOwnedResetCompletes(
         skipCountdown: Boolean,
         isJustLiftMode: Boolean,
@@ -8107,23 +8124,10 @@ class ActiveSessionEngine(
         val isBodyweightAtStart = currentExercise?.exercise?.isBodyweight ?: false
         val requiresMachine = !isBodyweightAtStart
         if (requiresMachine) {
-            when (executionGuard.machineTeardownState.value) {
-                is MachineTeardownState.TearingDown -> {
-                    rejectStart(StartRejectionReason.TEARING_DOWN)
-                    return null
-                }
-
-                is MachineTeardownState.RecoveryRequired -> {
-                    rejectStart(StartRejectionReason.RECOVERY_REQUIRED)
-                    return null
-                }
-
-                MachineTeardownState.Ready -> Unit
+            machineStartRejection()?.let { reason ->
+                rejectStart(reason)
+                return null
             }
-        }
-        if (requiresMachine && bleRepository.connectionState.value !is ConnectionState.Connected) {
-            rejectStart(StartRejectionReason.NOT_CONNECTED)
-            return null
         }
 
         val seedParams = retryRequest?.params
@@ -13330,12 +13334,24 @@ class ActiveSessionEngine(
     /**
      * Start workout or enter SetReady based on autoplay preference.
      */
-    private fun startWorkoutOrSetReady(lease: ExecutionLease?, autoplay: Boolean) {
+    private fun startWorkoutOrSetReady(lease: ExecutionLease?, autoplay: Boolean, keepRestEdits: Boolean = false) {
         if (!hasExpectedAuthority(lease, "workout_or_set_ready")) return
-        if (autoplay) {
-            startWorkout(skipCountdown = true)
-        } else {
-            flowDelegate?.enterSetReady(coordinator._currentExerciseIndex.value, coordinator._currentSetIndex.value)
+        val exerciseIndex = coordinator._currentExerciseIndex.value
+        val setIndex = coordinator._currentSetIndex.value
+        val params = coordinator._workoutParameters.value
+        when {
+            autoplay -> startWorkout(skipCountdown = true)
+
+            keepRestEdits -> flowDelegate?.enterSetReadyWithAdjustments(
+                exerciseIndex = exerciseIndex,
+                setIndex = setIndex,
+                adjustedWeight = params.weightPerCableKg,
+                adjustedReps = params.reps,
+                adjustedEchoLevel = params.echoLevel,
+                adjustedEccentricLoad = params.eccentricLoad,
+            )
+
+            else -> flowDelegate?.enterSetReady(exerciseIndex, setIndex)
         }
     }
 
@@ -13369,9 +13385,13 @@ class ActiveSessionEngine(
         if (!hasExpectedAuthority(lease, "next_set_or_exercise")) return
         val currentState = coordinator._workoutState.value
         if (currentState is WorkoutState.Completed) return
+        val confirmedBodyweightEntry = currentState is WorkoutState.BodyweightRepEntry &&
+            lease != null &&
+            bodyweightCompletionGate.isConfirmed(lease)
         if (currentState !is WorkoutState.Resting &&
             currentState !is WorkoutState.SetSummary &&
-            currentState !is WorkoutState.Active
+            currentState !is WorkoutState.Active &&
+            !confirmedBodyweightEntry
         ) {
             return
         }
@@ -13394,7 +13414,11 @@ class ActiveSessionEngine(
             val (nextExIdx, nextSetIdx) = nextStep
             val nextExercise = routine.exercises[nextExIdx]
             val currentExercise = routine.exercises.getOrNull(coordinator._currentExerciseIndex.value)
-            val autoplay = settingsManager.autoplayEnabled.value
+            val autoplayEnabled = settingsManager.autoplayEnabled.value
+            val nextSetWaitsForTrainer = autoplayEnabled &&
+                !nextExercise.exercise.isBodyweight &&
+                machineStartRejection() != null
+            val autoplay = autoplayEnabled && !nextSetWaitsForTrainer
 
             val isChangingExercise = nextExIdx != coordinator._currentExerciseIndex.value
             // Issue #572: when getNextStep advances to the next entry but the new entry
@@ -13511,7 +13535,7 @@ class ActiveSessionEngine(
                     coordinator._currentWarmupSetIndex.value = -1
                 }
                 resetAutoStopState()
-                startWorkoutOrSetReady(lease, autoplay)
+                startWorkoutOrSetReady(lease, autoplay, keepRestEdits = nextSetWaitsForTrainer && preserveRestEdits)
                 if (!autoplay) {
                     // Manual progression lets SetReady seed destination defaults first.
                     applyPendingRestRackSelection(nextExIdx to nextSetIdx)
@@ -13540,11 +13564,15 @@ class ActiveSessionEngine(
                 if (autoplay) {
                     applyPendingRestRackSelection(nextExIdx to nextSetIdx)
                 }
-                startWorkoutOrSetReady(lease, autoplay)
+                startWorkoutOrSetReady(lease, autoplay, keepRestEdits = nextSetWaitsForTrainer && preserveRestEdits)
                 if (!autoplay) {
                     // SetReady republishes this entry's defaults even for a later set.
                     applyPendingRestRackSelection(nextExIdx to nextSetIdx)
                 }
+            }
+            if (!autoplay) {
+                // ActiveWorkoutScreen leaves the summary, rep entry or Rest for Set Ready only once the workout is Idle.
+                coordinator._workoutState.value = WorkoutState.Idle
             }
             coordinator._userAdjustedWeightDuringRest = false
         } else {

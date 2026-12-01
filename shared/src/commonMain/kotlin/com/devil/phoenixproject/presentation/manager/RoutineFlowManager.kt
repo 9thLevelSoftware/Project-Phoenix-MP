@@ -1214,13 +1214,14 @@ class RoutineFlowManager(
         } else {
             exercise.progressionKg
         }
+        val echoLevel = exercise.getEchoLevelForSet(setIndex)
         val readyState = RoutineFlowState.SetReady(
             exerciseIndex = exerciseIndex,
             setIndex = setIndex,
             adjustedWeight = setWeight,
             adjustedReps = setReps,
             adjustedProgressionKg = progressionKg,
-            echoLevel = if (exercise.programMode is ProgramMode.Echo) exercise.echoLevel else null,
+            echoLevel = if (exercise.programMode is ProgramMode.Echo) echoLevel else null,
             eccentricLoadPercent = if (exercise.programMode is ProgramMode.Echo) exercise.eccentricLoad.percentage else null,
         )
         val isSetAmrap = exercise.isAmrapSet(setIndex)
@@ -1230,7 +1231,7 @@ class RoutineFlowManager(
             programMode = exercise.programMode,
             weightPerCableKg = setWeight,
             reps = setReps,
-            echoLevel = exercise.echoLevel,
+            echoLevel = echoLevel,
             eccentricLoad = exercise.eccentricLoad,
             selectedExerciseId = exercise.exercise.id,
             stallDetectionEnabled = exercise.stallDetectionEnabled,

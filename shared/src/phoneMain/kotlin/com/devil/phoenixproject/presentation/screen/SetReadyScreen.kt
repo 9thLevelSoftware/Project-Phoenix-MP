@@ -47,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -179,6 +180,10 @@ fun SetReadyScreen(navController: NavController, viewModel: MainViewModel, exerc
     // #635: explicit stored flag with equipment-derivation fallback
     val isBodyweight = currentExercise.exercise.isBodyweight
     val startGate = machineTeardownState.toStartGatePresentation(requiresMachine = !isBodyweight)
+    val setStartLauncher = remember { SetStartLauncher() }
+    DisposableEffect(setReadyState.exerciseIndex, setReadyState.setIndex) {
+        onDispose { setStartLauncher.cancel() }
+    }
     val matchingWeightRecommendation = weightRecommendation?.takeIf { recommendation ->
         !isBodyweight &&
             recommendation.targetExerciseId == currentExercise.exercise.id &&
@@ -302,16 +307,17 @@ fun SetReadyScreen(navController: NavController, viewModel: MainViewModel, exerc
                         Button(
                             onClick = {
                                 if (!startGate.startEnabled) return@Button
-                                viewModel.ensureConnection(
-                                    onConnected = { viewModel.startSetFromReady() },
-                                    onFailed = {},
+                                setStartLauncher.launch(
+                                    requiresMachine = !isBodyweight,
+                                    ensureConnection = { viewModel.ensureConnection(onConnected = it) },
+                                    start = viewModel::startSetFromReady,
                                 )
                             },
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp),
-                            enabled = connectionState is ConnectionState.Connected && !bodyweightPromptPending &&
-                                startGate.startEnabled,
+                            enabled = !bodyweightPromptPending && startGate.startEnabled &&
+                                machineReadyFor(requiresMachine = !isBodyweight, connectionState = connectionState),
                             shape = MaterialTheme.shapes.small,
                         ) {
                             Icon(

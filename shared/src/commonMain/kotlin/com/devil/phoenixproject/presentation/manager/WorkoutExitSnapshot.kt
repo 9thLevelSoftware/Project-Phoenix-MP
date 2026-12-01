@@ -276,6 +276,9 @@ internal class BodyweightCompletionGate {
         else -> false
     }
 
+    fun isConfirmed(lease: ExecutionLease): Boolean =
+        (state.value as? BodyweightCompletionState.Consuming)?.completion?.lease?.sameExecutionAs(lease) == true
+
     fun tryConsume(pending: SetExecutionCompletion, completion: SetExecutionCompletion = pending): Boolean {
         while (true) {
             val current = state.value as? BodyweightCompletionState.Pending ?: return false

@@ -228,8 +228,14 @@ fun WorkoutTab(
     // Gradient backgrounds
     val backgroundGradient = screenBackgroundBrush()
 
+    val setNeedsMachine = if (workoutState is WorkoutState.Resting) {
+        workoutState.nextExerciseIndex?.let { loadedRoutine?.exercises?.getOrNull(it) }?.exercise?.isBodyweight != true
+    } else {
+        !isCurrentExerciseBodyweight
+    }
+
     // HUD LAYOUT FOR ACTIVE WORKOUT
-    if (workoutState is WorkoutState.Active && connectionState is ConnectionState.Connected) {
+    if (workoutState is WorkoutState.Active && machineReadyFor(setNeedsMachine, connectionState)) {
         Box(modifier = modifier) {
             WorkoutHud(
                 metric = currentMetric,
@@ -286,7 +292,7 @@ fun WorkoutTab(
             onRetry = onRetryWorkoutTeardown,
             onReconnect = onReconnectWorkoutTeardown,
         )
-        if (isWorkoutInProgress && isDisconnected) {
+        if (isWorkoutInProgress && isDisconnected && setNeedsMachine) {
             WorkoutPausedCard(
                 onScan = onScan,
                 repCount = repCount,
