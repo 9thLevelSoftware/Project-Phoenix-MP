@@ -63,7 +63,23 @@ class SqlDelightActiveWorkoutRuntimeRepositoryTest {
 
     @Test
     fun savedPowerWithoutNominalTargetCannotRestoreOrRewriteAWorkout() = runTest {
-        // Command-template wire fields from the former #1401 implementation (89bf97b755).
+        assertRejectedHistoricalPower(historicalPowerPayload(JsonNull))
+    }
+
+    @Test
+    fun savedPowerWithKnownNominalRestoresOnlyThatRepTargetWithoutRewritingTheRow() = runTest {
+        val payload = historicalPowerPayload(JsonPrimitive(8))
+        insertRaw(2, payload)
+        val loaded = assertIs<ActiveWorkoutRuntimeLoadResult.Loaded>(repository.load("profile-a", "routine-session-a"))
+        assertEquals(8, loaded.document.sourceAuthority.commandTemplate.toWorkoutParameters().reps)
+        val found = assertIs<ActiveWorkoutRuntimeDiscoveryResult.Found>(repository.discover("profile-a", "routine-a"))
+        assertEquals(loaded, found.loadResult)
+        assertEquals(payload, loaded.rowRevision.encodedPayloadIdentity)
+        assertEquals(payload, scalar("SELECT runtime_json FROM ActiveWorkoutRuntime"))
+    }
+
+    private fun historicalPowerPayload(nominal: kotlinx.serialization.json.JsonElement): String {
+        // The old v2 writer at 89bf97b755 encoded defaults and explicit nulls.
         val ordinary = objectJson()
         val authority = ordinary.getValue("sourceAuthority") as JsonObject
         val template = authority.getValue("commandTemplate") as JsonObject
@@ -73,9 +89,12 @@ class SqlDelightActiveWorkoutRuntimeRepositoryTest {
             "powerLossThresholdPercent" to JsonPrimitive(20),
             "powerLossMaxWorkingReps" to JsonPrimitive(16),
             "powerLossRequireTwoConsecutive" to JsonPrimitive(true),
-            "powerLossSavedNominalReps" to JsonNull,
+            "powerLossSavedNominalReps" to nominal,
         ))
-        val payload = JsonObject(ordinary + ("sourceAuthority" to JsonObject(authority + ("commandTemplate" to legacy)))).toString()
+        return JsonObject(ordinary + ("powerLoss" to JsonNull) + ("sourceAuthority" to JsonObject(authority + ("commandTemplate" to legacy)))).toString()
+    }
+
+    private suspend fun assertRejectedHistoricalPower(payload: String) {
         insertRaw(2, payload)
         val rejected = assertIs<ActiveWorkoutRuntimeLoadResult.Rejected>(repository.load("profile-a", "routine-session-a"))
         assertEquals(payload, rejected.rowRevision.encodedPayloadIdentity)
