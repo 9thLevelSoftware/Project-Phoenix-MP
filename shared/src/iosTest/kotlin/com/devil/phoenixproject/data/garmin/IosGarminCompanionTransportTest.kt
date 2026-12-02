@@ -31,11 +31,12 @@ class IosGarminCompanionTransportTest {
         val initializeSchemes = mutableListOf<String>()
         var showSelectionCalls = 0
         val deviceRegs = mutableListOf<String>()
-        val deviceUnregs = mutableListOf<String>()
+        val statusIds = mutableListOf<Long>()
+        val deviceUnregs = mutableListOf<Long>()
         val appRegs = mutableListOf<Pair<String, String>>()
-        val appUnregs = mutableListOf<Pair<String, String>>()
-        var allDeviceUnregs = 0
-        var allAppUnregs = 0
+        val appIds = mutableListOf<Long>()
+        val appUnregs = mutableListOf<Long>()
+        val receivers = mutableMapOf<Long, GarminNativeBridgeEvents>()
         val statusQueries = mutableListOf<Pair<String, Long>>()
         val sends = mutableListOf<Triple<String, String, Long>>()
         var shutdownCalls = 0
@@ -48,32 +49,28 @@ class IosGarminCompanionTransportTest {
             showSelectionCalls++
         }
 
-        override fun registerDeviceEvents(deviceRef: String) {
+        override fun registerDeviceEvents(deviceRef: String, registrationId: Long, events: GarminNativeBridgeEvents) {
             deviceRegs += deviceRef
+            statusIds += registrationId
+            receivers[registrationId] = events
         }
 
-        override fun unregisterDeviceEvents(deviceRef: String) {
-            deviceUnregs += deviceRef
-        }
-
-        override fun unregisterAllDeviceEvents() {
-            allDeviceUnregs++
+        override fun unregisterDeviceEvents(registrationId: Long) {
+            deviceUnregs += registrationId
         }
 
         override fun queryDeviceStatus(deviceRef: String, requestId: Long) {
             statusQueries += deviceRef to requestId
         }
 
-        override fun registerAppMessages(deviceRef: String, appUuid: String) {
+        override fun registerAppMessages(deviceRef: String, appUuid: String, registrationId: Long, events: GarminNativeBridgeEvents) {
             appRegs += deviceRef to appUuid
+            appIds += registrationId
+            receivers[registrationId] = events
         }
 
-        override fun unregisterAppMessages(deviceRef: String, appUuid: String) {
-            appUnregs += deviceRef to appUuid
-        }
-
-        override fun unregisterAllAppMessages() {
-            allAppUnregs++
+        override fun unregisterAppMessages(registrationId: Long) {
+            appUnregs += registrationId
         }
 
         val installQueries = mutableListOf<Triple<String, String, Long>>()
@@ -166,12 +163,15 @@ class IosGarminCompanionTransportTest {
             advanceUntilIdle()
             return fixture
         }
-        val old = attachAndSelect("old")
+        val old = attachAndSelect("same")
         val oldId = old.bridge.installQueries.single().third
         old.transport.shutdown()
-        val replacement = attachAndSelect("new")
+        val replacement = attachAndSelect("same")
         GarminCompanionBridgeRegistry.events!!.onNativeAppInstalledResult(oldId, "installed")
+        val statusId = old.bridge.statusIds.last()
+        old.bridge.receivers.getValue(statusId).onNativeDeviceStatusChanged(statusId, "same", "old", "invalid")
         advanceUntilIdle()
+        assertTrue(replacement.transport.devices.value.single().isConnected)
         assertEquals(null, replacement.transport.devices.value.single().watchAppInstalled)
     }
 
@@ -226,6 +226,7 @@ class IosGarminCompanionTransportTest {
         fixture.transport.onNativeDeviceStatusResult(requestId, ref, "connected")
         advanceUntilIdle()
         assertEquals(1, results.size, "first callback fulfils the single-use request")
+        val registrations = fixture.bridge.deviceRegs.toList()
 
         fixture.transport.onNativeDeviceSelectionParsed(
             listOf(GarminBridgeDeviceInfo("d2", "Venu")),
@@ -234,7 +235,7 @@ class IosGarminCompanionTransportTest {
         )
         advanceUntilIdle()
         assertEquals(1, results.size, "repeated callback is rejected")
-        assertEquals(listOf("d1"), fixture.bridge.deviceRegs, "repeated callback registers nothing")
+        assertEquals(registrations, fixture.bridge.deviceRegs, "repeated callback registers nothing")
     }
 
     @Test
@@ -283,8 +284,9 @@ class IosGarminCompanionTransportTest {
         transport.onNativeDeviceStatusResult(requestId, ref, "connected")
         advanceUntilIdle()
 
-        transport.onNativeAppMessage("d1", "00000000-0000-0000-0000-000000000000", mapOf("x" to 1))
-        transport.onNativeAppMessage("d1", APP_UUID, mapOf("action" to "stop_set", "deep" to listOf<Any>()))
+        val id = fixture.bridge.appIds.single()
+        transport.onNativeAppMessage(id, "d1", "00000000-0000-0000-0000-000000000000", mapOf("x" to 1))
+        transport.onNativeAppMessage(id, "d1", APP_UUID, mapOf("action" to "stop_set", "deep" to listOf<Any>()))
         advanceUntilIdle()
 
         assertEquals(1, received.size, "wrong app UUID drops before decode; non-primitive values are bounded out")
@@ -306,7 +308,11 @@ class IosGarminCompanionTransportTest {
         val (ref, requestId) = fixture.bridge.statusQueries.single()
         transport.onNativeDeviceStatusResult(requestId, ref, "connected")
         advanceUntilIdle()
-        assertEquals(1, fixture.bridge.deviceRegs.size)
+        val bridge = fixture.bridge
+        val oldStatus = bridge.statusIds.last()
+        val oldQuery = bridge.installQueries.single().third
+        val oldApp = bridge.appIds.single()
+        assertEquals(listOf(oldStatus), bridge.statusIds - bridge.deviceUnregs.toSet())
 
         // Recomposition with the same owner generation: no re-init, no re-registration.
         transport.attach(1L)
@@ -316,7 +322,16 @@ class IosGarminCompanionTransportTest {
         // A fresh selection for the same device must not register it twice.
         fixture.selectConfirmed(results, "d1", "Fenix")
         advanceUntilIdle()
-        assertEquals(1, fixture.bridge.deviceRegs.size, "recreation must not register duplicate listeners")
+        assertEquals(listOf(oldStatus), bridge.statusIds - bridge.deviceUnregs.toSet())
+        transport.onNativeDeviceStatusResult(bridge.statusQueries.last().second, ref, "connected")
+        advanceUntilIdle()
+        val fresh = transport.devices.value.single()
+        assertEquals(listOf(bridge.statusIds.last()), bridge.statusIds - bridge.deviceUnregs.toSet())
+        assertTrue(oldStatus in bridge.deviceUnregs && oldApp in bridge.appUnregs)
+        bridge.receivers.getValue(oldStatus).onNativeDeviceStatusChanged(oldStatus, ref, "stale", "invalid")
+        transport.onNativeAppInstalledResult(oldQuery, "installed")
+        advanceUntilIdle()
+        assertEquals(fresh.copy(watchAppInstalled = null), transport.devices.value.single())
     }
 
     @Test
@@ -342,8 +357,8 @@ class IosGarminCompanionTransportTest {
         transport.detach()
         advanceUntilIdle()
         assertEquals(listOf(GarminSendStatus.TRANSPORT_ERROR), completions)
-        assertTrue(fixture.bridge.allDeviceUnregs >= 1)
-        assertTrue(fixture.bridge.allAppUnregs >= 1)
+        assertEquals(fixture.bridge.statusIds, fixture.bridge.deviceUnregs)
+        assertEquals(fixture.bridge.appIds, fixture.bridge.appUnregs)
 
         // A late native completion is dropped: nothing further reaches the owner.
         transport.onNativeSendResult(sendRequestId, "success")
@@ -388,6 +403,50 @@ class IosGarminCompanionTransportTest {
             ),
             completions,
         )
+    }
+
+    @Test
+    fun `same watch reconnect rejects retired callbacks and requires a fresh install result`() = runTest {
+        val fixture = Fixture(StandardTestDispatcher(testScheduler), APP_UUID)
+        val transport = fixture.transport
+        val bridge = fixture.bridge
+        val received = mutableListOf<GarminInboundEnvelope>()
+        val collector = launch { transport.inbound.collect { received += it } }
+        try {
+            transport.attach(1L)
+            fixture.selectConfirmed(mutableListOf(), "d1", "Watch")
+            advanceUntilIdle()
+            transport.onNativeDeviceStatusResult(bridge.statusQueries.single().second, "d1", "connected")
+            advanceUntilIdle()
+            val oldStatus = bridge.statusIds.last()
+            val oldApp = bridge.appIds.single()
+            val oldQuery = bridge.installQueries.single().third
+            transport.onNativeDeviceStatusChanged(oldStatus, "d1", "Watch", "not_connected")
+            advanceUntilIdle()
+            transport.onNativeDeviceStatusChanged(bridge.statusIds.last(), "d1", "Watch", "connected")
+            advanceUntilIdle()
+            val fresh = transport.devices.value.single()
+            assertTrue(fresh.isConnected)
+            transport.onNativeAppInstalledResult(oldQuery, "installed")
+            bridge.receivers.getValue(oldStatus).onNativeDeviceStatusChanged(oldStatus, "d1", "Watch", "invalid")
+            bridge.receivers.getValue(oldApp).onNativeAppMessage(oldApp, "d1", APP_UUID, mapOf("action" to "stale"))
+            advanceUntilIdle()
+            assertEquals(fresh.copy(watchAppInstalled = null), transport.devices.value.single())
+            assertTrue(received.isEmpty())
+            transport.onNativeAppInstalledResult(bridge.installQueries.last().third, "installed")
+            val receivedAt = fixture.nowMs
+            transport.onNativeAppMessage(bridge.appIds.last(), "d1", APP_UUID, mapOf("action" to "fresh"))
+            fixture.nowMs++
+            advanceUntilIdle()
+            assertEquals(true, transport.devices.value.single().watchAppInstalled)
+            assertEquals(fresh.linkGeneration, received.single().linkGeneration)
+            assertEquals(receivedAt, received.single().receivedAtMonotonicMs)
+            transport.onNativeDeviceStatusChanged(bridge.statusIds.last(), "d1", "Watch", "not_connected")
+            advanceUntilIdle()
+            assertEquals(null, transport.devices.value.single().watchAppInstalled, "disconnect forgets a known installation")
+        } finally {
+            collector.cancel()
+        }
     }
 
     private companion object {

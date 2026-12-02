@@ -149,6 +149,13 @@ class GarminSessionControllerTest {
         }
     }
 
+    private fun Ctx.deferOtherWatchSelection(): () -> Unit {
+        controller.beginDeviceSelection()
+        val complete = transport.selections.last()
+        val otherWatch = transport.devices.value.single().copy(deviceRef = "other-watch")
+        return { complete(GarminDeviceSelectionResult.Selected(otherWatch)) }
+    }
+
     private suspend fun TestScope.prepareRoutineSetReady(ctx: Ctx) {
         ctx.harness.fakeBleRepo.simulateConnect("Vee_Test")
         ctx.harness.dwsm.loadRoutineAsync(routine())
@@ -294,6 +301,9 @@ class GarminSessionControllerTest {
         assertTrue(ctx.transport.results().drop(before).none { it.stage == GarminProtocol.STAGE_APPLIED })
         assertTrue(ctx.harness.coordinator.workoutState.value is WorkoutState.Idle)
 
+        // A new registration knows the link but has no installation result yet.
+        val newLink = watch.copy(linkGeneration = 8L, watchAppInstalled = null)
+        ctx.transport.devices.value = listOf(newLink)
         ctx.controller.setEnabled(true)
         settle()
         assertTrue(ctx.prefs.enabled)
@@ -302,22 +312,42 @@ class GarminSessionControllerTest {
         assertFalse(ctx.controller.connectionState.value.watchAppMatched)
         ctx.controller.arm()
         assertFalse(ctx.controller.armState.value.armed)
-        ctx.transport.inbound.emit(GarminInboundEnvelope(hello, DEV, APP, ctx.clockMs, 7L))
+        val statesBeforeHello = ctx.transport.states().size
+        ctx.transport.inbound.emit(GarminInboundEnvelope(hello, DEV, APP, ctx.clockMs, newLink.linkGeneration))
         settle()
+        assertFalse(ctx.controller.connectionState.value.watchAppMatched)
+        assertEquals(GarminAvailability.UNAVAILABLE, ctx.controller.connectionState.value.availability)
+        ctx.controller.arm()
+        assertFalse(ctx.controller.armState.value.armed)
+        assertEquals(statesBeforeHello, ctx.transport.states().size)
+
+        ctx.transport.devices.value = listOf(newLink.copy(watchAppInstalled = true))
+        settle()
+        assertTrue(ctx.controller.connectionState.value.watchAppMatched)
         assertEquals(GarminAvailability.CONNECTED, ctx.controller.connectionState.value.availability)
+        assertNull(ctx.transport.states().drop(statesBeforeHello).single().actionGrant)
         assertFalse(ctx.controller.armState.value.armed)
         assertTrue(ctx.harness.coordinator.workoutState.value is WorkoutState.Idle)
         ctx.controller.arm()
         settle()
         assertTrue(ctx.controller.armState.value.armed)
         assertTrue(ctx.currentState().controlEpoch != old.controlEpoch)
-        ctx.transport.inbound.emit(GarminInboundEnvelope(oldCommand, DEV, APP, ctx.clockMs, 7L))
+        // Replay on the valid new link: rejection must not depend on link mismatch.
+        val beforeReplay = ctx.transport.results().size
+        ctx.transport.inbound.emit(GarminInboundEnvelope(oldCommand, DEV, APP, ctx.clockMs, newLink.linkGeneration))
         settle()
-        assertTrue(ctx.transport.results().drop(before).none { it.stage == GarminProtocol.STAGE_APPLIED })
+        val replay = ctx.transport.results().drop(beforeReplay).single()
+        assertEquals("b8-old", replay.commandId)
+        assertEquals(GarminProtocol.STAGE_REJECTED, replay.stage)
+        assertEquals(GarminProtocol.REASON_STALE_STATE, replay.reason)
         assertTrue(ctx.harness.coordinator.workoutState.value is WorkoutState.Idle)
-        emitCommand(ctx, GarminProtocol.ACTION_START_NEXT, "b8-fresh", linkGeneration = 7L)
+        val beforeFresh = ctx.transport.results().size
+        emitCommand(ctx, GarminProtocol.ACTION_START_NEXT, "b8-fresh", linkGeneration = newLink.linkGeneration)
         settle()
-        assertEquals(GarminProtocol.STAGE_APPLIED, ctx.transport.results().last().stage)
+        assertEquals(
+            listOf("b8-fresh" to GarminProtocol.STAGE_ACCEPTED, "b8-fresh" to GarminProtocol.STAGE_APPLIED),
+            ctx.transport.results().drop(beforeFresh).map { it.commandId to it.stage },
+        )
         assertFalse(ctx.harness.coordinator.workoutState.value is WorkoutState.Idle)
     }
 
@@ -800,6 +830,32 @@ class GarminSessionControllerTest {
     }
 
     @Test
+    fun forgottenWatchCannotBeReplacedByPendingSelection() = runControllerTest { ctx ->
+        prepareRoutineSetReady(ctx)
+        enableAndPrepare(ctx)
+        val finishSelection = ctx.deferOtherWatchSelection()
+        ctx.controller.forgetDevice()
+        finishSelection()
+        settle()
+        assertNull(ctx.prefs.selectedDeviceRef)
+        assertFalse(ctx.controller.connectionState.value.watchAppMatched)
+        assertFalse(ctx.controller.armState.value.armed)
+    }
+
+    @Test
+    fun formerAccountSelectionCannotRestoreAssociation() = runControllerTest { ctx ->
+        enableAndPrepare(ctx, arm = false)
+        val finishSelection = ctx.deferOtherWatchSelection()
+        ctx.owner.value = ctx.owner.value.copy(accountGeneration = 2)
+        // The selection callback is the first observer of the account change.
+        finishSelection()
+        settle()
+        assertNull(ctx.prefs.selectedDeviceRef)
+        assertFalse(ctx.prefs.enabled)
+        assertFalse(ctx.controller.connectionState.value.watchAppMatched)
+    }
+
+    @Test
     fun accountGenerationChangeForgetsAssociationBeforeQueuedCommand() = runControllerTest { ctx ->
         prepareRoutineSetReady(ctx)
         enableAndPrepare(ctx)
@@ -816,8 +872,12 @@ class GarminSessionControllerTest {
         prepareRoutineSetReady(ctx)
         enableAndPrepare(ctx)
         val oldEpoch = ctx.currentState().controlEpoch
+        val finishSelection = ctx.deferOtherWatchSelection()
         ctx.controller.dispose()
         val replacement = GarminSessionController(ctx.transport, ctx.prefs, ctx.harness.dwsm, backgroundScope, { ctx.owner.value }) { ctx.clockMs }
+        finishSelection()
+        assertEquals(DEV, ctx.prefs.selectedDeviceRef)
+        assertFalse(replacement.connectionState.value.watchAppMatched)
         assertFalse(replacement.armState.value.armed)
         replacement.setPhoneForeground(true)
         replacement.arm()

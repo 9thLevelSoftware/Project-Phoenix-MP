@@ -314,10 +314,10 @@ internal class AndroidGarminCompanionTransport(
     private var deferredSelection: ((GarminDeviceSelectionResult) -> Unit)? = null
 
     /** Native refs with device events registered (paired unregister bookkeeping). */
-    private val deviceEventsRegistered = LinkedHashSet<String>()
+    private val deviceEventsRegistered = LinkedHashMap<String, DeviceListener>()
 
-    /** Native refs with app events registered -> app UUID (paired unregister bookkeeping). */
-    private val appEventsRegistered = LinkedHashMap<String, String>()
+    /** Keep registration identity as well as the UUID needed for paired unregister. */
+    private val appEventsRegistered = LinkedHashMap<String, AppListener>()
 
     private val deviceFacts = LinkedHashMap<String, GarminDeviceSnapshot>()
     private var linkSequence = 0L
@@ -376,8 +376,13 @@ internal class AndroidGarminCompanionTransport(
     override fun send(deviceRef: String, message: Map<String, Any?>, onCompletion: (GarminSendStatus) -> Unit) {
         locked {
             val generation = ownerGeneration
+            val link = deviceFacts[deviceRef]?.linkGeneration
             val deliver: (GarminSendStatus) -> Unit = { status ->
-                post { if (generation == ownerGeneration) onCompletion(status) }
+                post {
+                    if (synchronized(lock) { generation == ownerGeneration && link == deviceFacts[deviceRef]?.linkGeneration }) {
+                        onCompletion(status)
+                    }
+                }
             }
             if (generation == null || !sdkReady) {
                 deliver(GarminSendStatus.TRANSPORT_ERROR)
@@ -398,7 +403,7 @@ internal class AndroidGarminCompanionTransport(
                 return
             }
             // Device events before any send/app operation (interface contract).
-            ensureDeviceRegisteredLocked(known?.name.orEmpty(), deviceRef, generation)
+            ensureDeviceRegisteredLocked(deviceRef, generation)
             ensureAppRegisteredLocked(deviceRef, generation)
             try {
                 sdk.send(deviceRef, appUuid, message, object : GarminCiqSdkSendListener {
@@ -491,9 +496,11 @@ internal class AndroidGarminCompanionTransport(
 
     // ---- inbound ----
 
-    private fun onNativeInbound(inbound: GarminCiqNativeInbound, generation: Long) = post {
-        // Late callbacks carrying an older owner generation are dropped.
-        if (generation != ownerGeneration) return@post
+    private fun onNativeInbound(inbound: GarminCiqNativeInbound, registration: AppListener) = post {
+        fun current() = registration.generation == ownerGeneration &&
+            appEventsRegistered[inbound.deviceRef] === registration &&
+            deviceFacts[inbound.deviceRef]?.let { it.isConnected && it.linkGeneration == registration.link } == true
+        if (!synchronized(lock) { current() }) return@post
         // Check receive status first.
         if (inbound.receiveStatus != "SUCCESS") {
             log.i { "Dropped CIQ message: receive status ${inbound.receiveStatus}" }
@@ -502,25 +509,21 @@ internal class AndroidGarminCompanionTransport(
         // Native device/app provenance, checked BEFORE any decoding. The production
         // watch-app UUID must match the configured one on EVERY onMessageReceived.
         val expected = watchAppUuid()
-        if (expected == null || !expected.equals(inbound.appUuid, ignoreCase = true)) {
+        if (expected != registration.appUuid || !registration.appUuid.equals(inbound.appUuid, ignoreCase = true)) {
             log.w { "Dropped CIQ message: app provenance mismatch (${inbound.appUuid})" }
             return@post
         }
         val receivedAt = monotonicNowMs()
-        val link = synchronized(lock) {
-            if (generation != ownerGeneration) return@post
-            deviceFacts[inbound.deviceRef]?.linkGeneration ?: return@post
-        }
         for (raw in inbound.rawMessages) {
             val decoded = decodeBoundedDictionary(raw) ?: continue
-            if (generation != ownerGeneration) return@post
+            if (!synchronized(lock) { current() }) return@post
             _inbound.tryEmit(
                 GarminInboundEnvelope(
                     message = decoded,
                     deviceRef = inbound.deviceRef,
                     appUuid = inbound.appUuid,
                     receivedAtMonotonicMs = receivedAt,
-                    linkGeneration = link,
+                    linkGeneration = registration.link,
                 ),
             )
         }
@@ -572,11 +575,12 @@ internal class AndroidGarminCompanionTransport(
         }
     }
 
-    private inner class DeviceListener(private val generation: Long) : GarminCiqSdkDeviceListener {
+    private inner class DeviceListener(private val generation: Long, val link: Long) : GarminCiqSdkDeviceListener {
         override fun onDeviceStatusChanged(deviceRef: String, name: String, connected: Boolean) = post {
             locked {
                 if (generation != ownerGeneration) return@locked
                 val previous = deviceFacts[deviceRef] ?: return@locked
+                if (deviceEventsRegistered[deviceRef] !== this@DeviceListener || previous.linkGeneration != link) return@locked
                 val changed = connected != previous.isConnected
                 deviceFacts[deviceRef] = previous.copy(
                     name = name.ifEmpty { previous.name },
@@ -585,13 +589,17 @@ internal class AndroidGarminCompanionTransport(
                     linkGeneration = if (changed) ++linkSequence else previous.linkGeneration,
                 )
                 _devices.value = deviceFacts.values.toList()
+                if (changed) {
+                    ensureDeviceRegisteredLocked(deviceRef, generation)
+                    if (deviceRef == selectedRef || deviceRef in appEventsRegistered) ensureAppRegisteredLocked(deviceRef, generation)
+                }
                 if (changed && connected) post { refreshInstall(deviceRef, generation) }
             }
         }
     }
 
-    private inner class AppListener(private val generation: Long) : GarminCiqSdkAppListener {
-        override fun onMessageReceived(inbound: GarminCiqNativeInbound) = onNativeInbound(inbound, generation)
+    private inner class AppListener(val generation: Long, val link: Long, val appUuid: String) : GarminCiqSdkAppListener {
+        override fun onMessageReceived(inbound: GarminCiqNativeInbound) = onNativeInbound(inbound, this)
     }
 
     private fun refreshInstall(deviceRef: String, generation: Long) {
@@ -638,30 +646,37 @@ internal class AndroidGarminCompanionTransport(
     private fun registerForCachedDevicesLocked(generation: Long) {
         // Device-event registration happens before status/send/app operations.
         deviceFacts.values.forEach { snapshot ->
-            ensureDeviceRegisteredLocked(snapshot.name, snapshot.deviceRef, generation)
+            ensureDeviceRegisteredLocked(snapshot.deviceRef, generation)
         }
+        appEventsRegistered.keys.toList().forEach { ensureAppRegisteredLocked(it, generation) }
         selectedRef?.let { ensureAppRegisteredLocked(it, generation) }
     }
 
-    private fun ensureDeviceRegisteredLocked(name: String, deviceRef: String, generation: Long) {
-        if (generation != ownerGeneration || deviceRef in deviceEventsRegistered) return
+    private fun ensureDeviceRegisteredLocked(deviceRef: String, generation: Long) {
+        val link = deviceFacts[deviceRef]?.linkGeneration ?: return
+        if (generation != ownerGeneration || deviceEventsRegistered[deviceRef]?.link == link) return
+        deviceEventsRegistered.remove(deviceRef)?.let { runCatching { sdk.unregisterDeviceEvents(deviceRef) } }
+        val listener = DeviceListener(generation, link)
         try {
-            sdk.registerDeviceEvents(deviceRef, DeviceListener(generation))
-            deviceEventsRegistered += deviceRef
+            sdk.registerDeviceEvents(deviceRef, listener)
+            deviceEventsRegistered[deviceRef] = listener
         } catch (e: Exception) {
             log.w(e) { "registerForDeviceEvents failed for $deviceRef" }
         }
     }
 
     private fun ensureAppRegisteredLocked(deviceRef: String, generation: Long) {
-        val appUuid = watchAppUuid() ?: return
-        if (generation != ownerGeneration || appEventsRegistered[deviceRef] == appUuid) return
+        val link = deviceFacts[deviceRef]?.linkGeneration ?: return
+        val appUuid = watchAppUuid()
+        if (generation != ownerGeneration || appEventsRegistered[deviceRef]?.let { it.appUuid == appUuid && it.link == link } == true) return
         appEventsRegistered.remove(deviceRef)?.let { previous ->
-            runCatching { sdk.unregisterAppEvents(deviceRef, previous) }
+            runCatching { sdk.unregisterAppEvents(deviceRef, previous.appUuid) }
         }
+        if (appUuid == null) return
+        val listener = AppListener(generation, link, appUuid)
         try {
-            sdk.registerAppEvents(deviceRef, appUuid, AppListener(generation))
-            appEventsRegistered[deviceRef] = appUuid
+            sdk.registerAppEvents(deviceRef, appUuid, listener)
+            appEventsRegistered[deviceRef] = listener
         } catch (e: Exception) {
             log.w(e) { "registerForAppEvents failed for $deviceRef" }
         }
@@ -669,11 +684,11 @@ internal class AndroidGarminCompanionTransport(
 
     /** Paired unregister for every register performed by this generation. */
     private fun teardownListenersLocked() {
-        appEventsRegistered.forEach { (deviceRef, appUuid) ->
-            runCatching { sdk.unregisterAppEvents(deviceRef, appUuid) }
+        appEventsRegistered.forEach { (deviceRef, listener) ->
+            runCatching { sdk.unregisterAppEvents(deviceRef, listener.appUuid) }
         }
         appEventsRegistered.clear()
-        deviceEventsRegistered.forEach { deviceRef ->
+        deviceEventsRegistered.keys.forEach { deviceRef ->
             runCatching { sdk.unregisterDeviceEvents(deviceRef) }
         }
         deviceEventsRegistered.clear()
@@ -689,7 +704,7 @@ internal class AndroidGarminCompanionTransport(
         val mergedRefs = merged.mapTo(LinkedHashSet()) { it.deviceRef }
         (deviceFacts.keys - mergedRefs).forEach { dropped ->
             if (dropped in appEventsRegistered) {
-                appEventsRegistered.remove(dropped)?.let { runCatching { sdk.unregisterAppEvents(dropped, it) } }
+                appEventsRegistered.remove(dropped)?.let { runCatching { sdk.unregisterAppEvents(dropped, it.appUuid) } }
             }
             if (dropped in deviceEventsRegistered) {
                 runCatching { sdk.unregisterDeviceEvents(dropped) }

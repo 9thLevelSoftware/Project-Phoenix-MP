@@ -47,14 +47,12 @@ class GarminBridgeDeviceInfo(val deviceRef: String, val name: String)
 interface GarminNativeBridge {
     fun initializeSdk(urlScheme: String)
     fun showDeviceSelection()
-    fun registerDeviceEvents(deviceRef: String)
-    fun unregisterDeviceEvents(deviceRef: String)
-    fun unregisterAllDeviceEvents()
+    fun registerDeviceEvents(deviceRef: String, registrationId: Long, events: GarminNativeBridgeEvents)
+    fun unregisterDeviceEvents(registrationId: Long)
     /** Result arrives via [GarminNativeBridgeEvents.onNativeDeviceStatusResult]. */
     fun queryDeviceStatus(deviceRef: String, requestId: Long)
-    fun registerAppMessages(deviceRef: String, appUuid: String)
-    fun unregisterAppMessages(deviceRef: String, appUuid: String)
-    fun unregisterAllAppMessages()
+    fun registerAppMessages(deviceRef: String, appUuid: String, registrationId: Long, events: GarminNativeBridgeEvents)
+    fun unregisterAppMessages(registrationId: Long)
     /** Result arrives via [GarminNativeBridgeEvents.onNativeAppInstalledResult]. */
     fun queryAppInstalled(deviceRef: String, appUuid: String, requestId: Long)
     /** Result arrives via [GarminNativeBridgeEvents.onNativeSendResult]. */
@@ -65,8 +63,8 @@ interface GarminNativeBridge {
 /** Implemented by [IosGarminCompanionTransport]; called by the Swift bridge. */
 interface GarminNativeBridgeEvents {
     /** [status]: `connected`, `not_connected`, `not_found`, `bluetooth_not_ready`, `invalid`. */
-    fun onNativeDeviceStatusChanged(deviceRef: String, name: String, status: String)
-    fun onNativeAppMessage(deviceRef: String, appUuid: String, message: Map<String, Any?>)
+    fun onNativeDeviceStatusChanged(registrationId: Long, deviceRef: String, name: String, status: String)
+    fun onNativeAppMessage(registrationId: Long, deviceRef: String, appUuid: String, message: Map<String, Any?>)
     fun onNativeDeviceStatusResult(requestId: Long, deviceRef: String, status: String)
     /** [status]: raw IQSendMessageResult name in snake case (see the Swift bridge). */
     fun onNativeSendResult(requestId: Long, status: String)
@@ -160,10 +158,11 @@ internal class IosGarminCompanionTransport(
     private var eventsRegistered = false
 
     /** Native refs with device events registered (paired unregister bookkeeping). */
-    private val deviceEventsRegistered = LinkedHashSet<String>()
+    private val deviceEventsRegistered = LinkedHashMap<String, Long>()
 
     /** Native refs with app-message registration -> app UUID (paired unregister bookkeeping). */
-    private val appEventsRegistered = LinkedHashMap<String, String>()
+    private data class AppRegistration(val id: Long, val uuid: String, val link: Long)
+    private val appEventsRegistered = LinkedHashMap<String, AppRegistration>()
 
     private val deviceFacts = LinkedHashMap<String, GarminDeviceSnapshot>()
     private var linkSequence = 0L
@@ -171,7 +170,7 @@ internal class IosGarminCompanionTransport(
     /** In-flight send completions; late completions for old generations are dropped. */
     private val sendRequests = HashMap<Long, SendRequest>()
 
-    private data class AppQuery(val generation: Long, val deviceRef: String, val appUuid: String)
+    private data class AppQuery(val generation: Long, val deviceRef: String, val registration: AppRegistration)
     private val appInstalledRequests = HashMap<Long, AppQuery>()
 
     private var selectionSession: SelectionSession? = null
@@ -265,6 +264,10 @@ internal class IosGarminCompanionTransport(
                 post { onCompletion(GarminSendStatus.INVALID_TARGET) }
                 return
             }
+            if (!known.isConnected || known.linkGeneration == 0L) {
+                post { onCompletion(GarminSendStatus.NOT_CONNECTED) }
+                return
+            }
             if (known.watchAppInstalled == false) {
                 post { onCompletion(GarminSendStatus.APP_NOT_INSTALLED) }
                 return
@@ -304,10 +307,7 @@ internal class IosGarminCompanionTransport(
                 return
             }
             // One outstanding phone-initiated selection request at a time.
-            selectionSession?.let { stale ->
-                selectionSession = null
-                post { stale.onComplete(GarminDeviceSelectionResult.Cancelled) }
-            }
+            selectionSession?.let { completeSelectionLocked(it, GarminDeviceSelectionResult.Cancelled) }
             SelectionSession(
                 generation = generation,
                 onComplete = onComplete,
@@ -395,6 +395,7 @@ internal class IosGarminCompanionTransport(
         }
         session.awaiting.toList().forEach { deviceRef ->
             val requestId = withPlatformLock(lock) {
+                if (selectionSession !== session || deviceRef !in session.awaiting) return@forEach
                 nextRequestIdLocked().also { selectionStatusRequests[it] = deviceRef }
             }
             try {
@@ -407,8 +408,9 @@ internal class IosGarminCompanionTransport(
     }
 
     override fun onNativeDeviceStatusResult(requestId: Long, deviceRef: String, status: String) = post {
-        val session: SelectionSession = withPlatformLock(lock) {
-            selectionStatusRequests.remove(requestId) ?: return@post
+        withPlatformLock(lock) {
+            if (selectionStatusRequests[requestId] != deviceRef) return@post
+            selectionStatusRequests.remove(requestId)
             val current = selectionSession ?: return@post
             current.awaiting.remove(deviceRef)
             if (status == "invalid") {
@@ -417,42 +419,16 @@ internal class IosGarminCompanionTransport(
                 deviceFacts.remove(deviceRef)
                 _devices.value = deviceFacts.values.toList()
             } else {
-                val previous = deviceFacts[deviceRef]
-                if (previous != null) {
-                    deviceFacts[deviceRef] = previous.copy(isConnected = status == "connected")
-                    _devices.value = deviceFacts.values.toList()
-                }
-                current.confirmed[deviceRef] = deviceFacts[deviceRef]
-                    ?: GarminDeviceSnapshot(deviceRef, deviceRef, status == "connected", null)
+                deviceFacts[deviceRef]?.let { current.confirmed[deviceRef] = it.copy(isConnected = status == "connected") }
             }
             if (current.awaiting.isNotEmpty()) return@post
-            current
-        }
-        // All parsed devices confirmed or rejected.
-        val confirmed = withPlatformLock(lock) { session.confirmed.values.toList() }
-        if (confirmed.isEmpty()) {
-            completeSelection(session, GarminDeviceSelectionResult.Failed("no_confirmed_devices"))
-            return@post
-        }
-        withPlatformLock(lock) {
-            // Replace/cache only the latest authorized device set; clear old native references.
-            appInstalledRequests.clear()
-            replaceAuthorizedSetLocked(confirmed)
-            val appUuid = watchAppUuid()
-            val ref = confirmed.first().deviceRef
-            if (!appUuid.isNullOrBlank() && ref in deviceEventsRegistered) {
-                ensureAppRegisteredLocked(ref, appUuid)
-                val id = nextRequestIdLocked()
-                appInstalledRequests[id] = AppQuery(session.generation, ref, appUuid)
-                try {
-                    registry.bridge?.queryAppInstalled(ref, appUuid, id)
-                } catch (e: Exception) {
-                    appInstalledRequests.remove(id)
-                    log.w(e) { "Garmin app status unavailable" }
-                }
+            if (current.confirmed.isEmpty()) {
+                completeSelectionLocked(current, GarminDeviceSelectionResult.Failed("no_confirmed_devices"))
+            } else {
+                replaceAuthorizedSetLocked(current.confirmed.values.toList())
+                completeSelectionLocked(current, GarminDeviceSelectionResult.Selected(deviceFacts.values.first()))
             }
         }
-        completeSelection(session, GarminDeviceSelectionResult.Selected(confirmed.first()))
     }
 
     override fun onNativeSendResult(requestId: Long, status: String) = post {
@@ -468,9 +444,12 @@ internal class IosGarminCompanionTransport(
 
     override fun onNativeAppInstalledResult(requestId: Long, installed: String) = post {
         withPlatformLock(lock) {
-            val (generation, deviceRef, uuid) = appInstalledRequests.remove(requestId) ?: return@post
-            if (generation != ownerGeneration || uuid != watchAppUuid() || appEventsRegistered[deviceRef] != uuid) return@post
+            val (generation, deviceRef, registration) = appInstalledRequests.remove(requestId) ?: return@post
+            if (registry.events !== this || generation != ownerGeneration ||
+                registration.uuid != watchAppUuid() || appEventsRegistered[deviceRef] != registration
+            ) return@post
             val previous = deviceFacts[deviceRef] ?: return@post
+            if (!previous.isConnected || previous.linkGeneration != registration.link) return@post
             deviceFacts[deviceRef] = previous.copy(
                 watchAppInstalled = when (installed) {
                     "installed" -> true
@@ -482,46 +461,51 @@ internal class IosGarminCompanionTransport(
         }
     }
 
-    override fun onNativeDeviceStatusChanged(deviceRef: String, name: String, status: String) = post {
+    override fun onNativeDeviceStatusChanged(registrationId: Long, deviceRef: String, name: String, status: String) = post {
         withPlatformLock(lock) {
-            if (ownerGeneration == null) return@post
+            if (registry.events !== this || deviceEventsRegistered[deviceRef] != registrationId) return@post
             val previous = deviceFacts[deviceRef] ?: return@post
             if (status == "invalid") {
                 // Losing authorization: clear native references for this device.
                 unregisterDeviceLocked(deviceRef)
                 deviceFacts.remove(deviceRef)
+                selectionSession?.confirmed?.remove(deviceRef)
                 _devices.value = deviceFacts.values.toList()
                 return@post
             }
-            deviceFacts[deviceRef] = previous.copy(
+            val connected = status == "connected"
+            val linkChanged = previous.linkGeneration != 0L && previous.isConnected != connected
+            val next = previous.copy(
                 name = name.ifEmpty { previous.name },
-                isConnected = status == "connected",
-                linkGeneration = if (previous.isConnected != (status == "connected")) ++linkSequence else previous.linkGeneration,
+                isConnected = connected,
+                linkGeneration = if (linkChanged) ++linkSequence else previous.linkGeneration,
+                watchAppInstalled = if (linkChanged) null else previous.watchAppInstalled,
             )
+            deviceFacts[deviceRef] = next
+            selectionSession?.confirmed?.let { if (deviceRef in it) it[deviceRef] = next }
+            if (linkChanged) {
+                unregisterDeviceLocked(deviceRef)
+                ensureDeviceRegisteredLocked(deviceRef)
+                if (connected) registerConnectedAppLocked(deviceRef)
+            }
             _devices.value = deviceFacts.values.toList()
         }
     }
 
-    override fun onNativeAppMessage(deviceRef: String, appUuid: String, message: Map<String, Any?>) = post {
-        withPlatformLock(lock) {
-            if (ownerGeneration == null) return@post
+    override fun onNativeAppMessage(registrationId: Long, deviceRef: String, appUuid: String, message: Map<String, Any?>) {
+        val receivedAt = monotonicNowMs()
+        post {
+            withPlatformLock(lock) {
+                val registration = appEventsRegistered[deviceRef] ?: return@post
+                val peer = deviceFacts[deviceRef] ?: return@post
+                if (registry.events !== this || registration.id != registrationId || !peer.isConnected ||
+                    peer.linkGeneration != registration.link || registration.uuid != watchAppUuid() ||
+                    !registration.uuid.equals(appUuid, ignoreCase = true)
+                ) return@post
+                val decoded = decodeBoundedDictionary(message) ?: return@post
+                _inbound.tryEmit(GarminInboundEnvelope(decoded, deviceRef, appUuid, receivedAt, registration.link))
+            }
         }
-        // Native device/app provenance is checked BEFORE decoding into an envelope.
-        val expected = watchAppUuid()
-        if (expected == null || !expected.equals(appUuid, ignoreCase = true)) {
-            log.w { "Dropped CIQ message: app provenance mismatch ($appUuid)" }
-            return@post
-        }
-        val decoded = decodeBoundedDictionary(message) ?: return@post
-        _inbound.tryEmit(
-            GarminInboundEnvelope(
-                message = decoded,
-                deviceRef = deviceRef,
-                appUuid = appUuid,
-                receivedAtMonotonicMs = monotonicNowMs(),
-                linkGeneration = withPlatformLock(lock) { deviceFacts[deviceRef]?.linkGeneration } ?: return@post,
-            ),
-        )
     }
 
     override fun onNativeGcmRequired() = post {
@@ -537,42 +521,66 @@ internal class IosGarminCompanionTransport(
     private fun ensureDeviceRegisteredLocked(deviceRef: String) {
         if (deviceRef in deviceEventsRegistered) return
         try {
-            registry.bridge?.registerDeviceEvents(deviceRef)
-            deviceEventsRegistered += deviceRef
+            val bridge = registry.bridge ?: return
+            val id = nextRequestIdLocked()
+            deviceEventsRegistered[deviceRef] = id
+            bridge.registerDeviceEvents(deviceRef, id, this)
         } catch (e: Exception) {
+            deviceEventsRegistered.remove(deviceRef)
             log.w(e) { "registerForDeviceEvents failed for $deviceRef" }
         }
     }
 
     private fun ensureAppRegisteredLocked(deviceRef: String, appUuid: String) {
-        if (appEventsRegistered[deviceRef] == appUuid) return
-        appEventsRegistered.remove(deviceRef)?.let { previous ->
-            runCatching { registry.bridge?.unregisterAppMessages(deviceRef, previous) }
-        }
+        val link = deviceFacts[deviceRef]?.linkGeneration ?: return
+        if (appEventsRegistered[deviceRef]?.let { it.uuid == appUuid && it.link == link } == true) return
+        unregisterAppLocked(deviceRef)
         try {
-            registry.bridge?.registerAppMessages(deviceRef, appUuid)
-            appEventsRegistered[deviceRef] = appUuid
+            val bridge = registry.bridge ?: return
+            val registration = AppRegistration(nextRequestIdLocked(), appUuid, link)
+            appEventsRegistered[deviceRef] = registration
+            bridge.registerAppMessages(deviceRef, appUuid, registration.id, this)
         } catch (e: Exception) {
+            appEventsRegistered.remove(deviceRef)
             log.w(e) { "registerForAppMessages failed for $deviceRef" }
         }
     }
 
-    private fun unregisterDeviceLocked(deviceRef: String) {
+    private fun registerConnectedAppLocked(deviceRef: String) {
+        val generation = ownerGeneration ?: return
+        val uuid = watchAppUuid() ?: return
+        if (uuid.isBlank() || deviceRef !in deviceEventsRegistered) return
+        ensureAppRegisteredLocked(deviceRef, uuid)
+        val registration = appEventsRegistered[deviceRef] ?: return
+        val id = nextRequestIdLocked()
+        appInstalledRequests[id] = AppQuery(generation, deviceRef, registration)
+        try {
+            registry.bridge?.queryAppInstalled(deviceRef, uuid, id)
+        } catch (e: Exception) {
+            appInstalledRequests.remove(id)
+            log.w(e) { "Garmin app status unavailable" }
+        }
+    }
+
+    private fun unregisterAppLocked(deviceRef: String) {
         appInstalledRequests.entries.removeAll { it.value.deviceRef == deviceRef }
         appEventsRegistered.remove(deviceRef)?.let { previous ->
-            runCatching { registry.bridge?.unregisterAppMessages(deviceRef, previous) }
+            runCatching { registry.bridge?.unregisterAppMessages(previous.id) }
         }
-        if (deviceEventsRegistered.remove(deviceRef)) {
-            runCatching { registry.bridge?.unregisterDeviceEvents(deviceRef) }
+    }
+
+    private fun unregisterDeviceLocked(deviceRef: String) {
+        unregisterAppLocked(deviceRef)
+        deviceEventsRegistered.remove(deviceRef)?.let { id ->
+            runCatching { registry.bridge?.unregisterDeviceEvents(id) }
         }
     }
 
     /** Paired unregister for every register performed; also drops the selection session. */
     private fun teardownListenersLocked(failSession: Boolean) {
-        appEventsRegistered.clear()
-        deviceEventsRegistered.clear()
-        runCatching { registry.bridge?.unregisterAllDeviceEvents() }
-        runCatching { registry.bridge?.unregisterAllAppMessages() }
+        registry.unregisterEvents(this)
+        eventsRegistered = false
+        (deviceEventsRegistered.keys + appEventsRegistered.keys).forEach(::unregisterDeviceLocked)
         sendRequests.values.toList().forEach { request ->
             post { request.onCompletion(GarminSendStatus.TRANSPORT_ERROR) }
         }
@@ -594,10 +602,16 @@ internal class IosGarminCompanionTransport(
         (deviceFacts.keys - replacementRefs).forEach { dropped -> unregisterDeviceLocked(dropped) }
         val replaced = LinkedHashMap<String, GarminDeviceSnapshot>()
         replacement.forEach { snapshot ->
+            // Retire provisional/previous delegates even when the UUID is unchanged.
+            unregisterDeviceLocked(snapshot.deviceRef)
             replaced[snapshot.deviceRef] = snapshot.copy(watchAppInstalled = null, linkGeneration = ++linkSequence)
         }
         deviceFacts.clear()
         deviceFacts.putAll(replaced)
+        replaced.values.forEach { peer ->
+            ensureDeviceRegisteredLocked(peer.deviceRef)
+            if (peer.isConnected) registerConnectedAppLocked(peer.deviceRef)
+        }
         _devices.value = deviceFacts.values.toList()
     }
 

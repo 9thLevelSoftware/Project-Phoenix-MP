@@ -31,7 +31,7 @@ import ConnectIQ
 /// main queue (the SDK's UI handoff with Garmin Connect Mobile must start from the
 /// main thread). SDK delegate callbacks may arrive on any thread and are forwarded
 /// straight to the Kotlin transport, which marshals onto the owner dispatcher.
-final class GarminCompanionBridge: NSObject, GarminNativeBridge, IQDeviceEventDelegate, IQAppMessageDelegate, IQUIOverrideDelegate {
+final class GarminCompanionBridge: NSObject, GarminNativeBridge, IQUIOverrideDelegate {
 
     static let shared = GarminCompanionBridge()
 
@@ -47,6 +47,8 @@ final class GarminCompanionBridge: NSObject, GarminNativeBridge, IQDeviceEventDe
     // confinement is enforced by the queue hop, not the compiler.
     nonisolated(unsafe) private var devicesByRef: [String: IQDevice] = [:]
     nonisolated(unsafe) private var appsByKey: [String: IQApp] = [:]
+    private var statusDelegates: [Int64: (IQDevice, DeviceDelegate)] = [:]
+    private var messageDelegates: [Int64: (IQApp, MessageDelegate)] = [:]
 
     private override init() {
         super.init()
@@ -74,26 +76,23 @@ final class GarminCompanionBridge: NSObject, GarminNativeBridge, IQDeviceEventDe
         }
     }
 
-    @objc(registerDeviceEventsDeviceRef:)
-    nonisolated func registerDeviceEvents(deviceRef: String) {
+    @objc(registerDeviceEventsDeviceRef:registrationId:events:)
+    nonisolated func registerDeviceEvents(deviceRef: String, registrationId: Int64, events: GarminNativeBridgeEvents) {
         onMain {
             guard let device = self.device(for: deviceRef) else { return }
-            ConnectIQ.sharedInstance().register(forDeviceEvents: device, delegate: self)
+            let delegate = DeviceDelegate(id: registrationId, events: events)
+            self.statusDelegates[registrationId] = (device, delegate)
+            ConnectIQ.sharedInstance().register(forDeviceEvents: device, delegate: delegate)
+            // A transition may have happened while the previous delegate was being retired.
+            delegate.deviceStatusChanged(device, status: ConnectIQ.sharedInstance().getDeviceStatus(device))
         }
     }
 
-    @objc(unregisterDeviceEventsDeviceRef:)
-    nonisolated func unregisterDeviceEvents(deviceRef: String) {
+    @objc(unregisterDeviceEventsRegistrationId:)
+    nonisolated func unregisterDeviceEvents(registrationId: Int64) {
         onMain {
-            guard let device = self.devicesByRef[deviceRef] else { return }
-            ConnectIQ.sharedInstance().unregister(forDeviceEvents: device, delegate: self)
-        }
-    }
-
-    @objc(unregisterAllDeviceEvents)
-    nonisolated func unregisterAllDeviceEvents() {
-        onMain {
-            ConnectIQ.sharedInstance().unregister(forAllDeviceEvents: self)
+            guard let (device, delegate) = self.statusDelegates.removeValue(forKey: registrationId) else { return }
+            ConnectIQ.sharedInstance().unregister(forDeviceEvents: device, delegate: delegate)
         }
     }
 
@@ -109,28 +108,22 @@ final class GarminCompanionBridge: NSObject, GarminNativeBridge, IQDeviceEventDe
         }
     }
 
-    @objc(registerAppMessagesDeviceRef:appUuid:)
-    nonisolated func registerAppMessages(deviceRef: String, appUuid: String) {
+    @objc(registerAppMessagesDeviceRef:appUuid:registrationId:events:)
+    nonisolated func registerAppMessages(deviceRef: String, appUuid: String, registrationId: Int64, events: GarminNativeBridgeEvents) {
         onMain {
             guard let device = self.device(for: deviceRef) else { return }
             let app = self.app(deviceRef: deviceRef, appUuid: appUuid, device: device)
-            ConnectIQ.sharedInstance().register(forAppMessages: app, delegate: self)
+            let delegate = MessageDelegate(id: registrationId, events: events)
+            self.messageDelegates[registrationId] = (app, delegate)
+            ConnectIQ.sharedInstance().register(forAppMessages: app, delegate: delegate)
         }
     }
 
-    @objc(unregisterAppMessagesDeviceRef:appUuid:)
-    nonisolated func unregisterAppMessages(deviceRef: String, appUuid: String) {
+    @objc(unregisterAppMessagesRegistrationId:)
+    nonisolated func unregisterAppMessages(registrationId: Int64) {
         onMain {
-            let key = Self.appKey(deviceRef: deviceRef, appUuid: appUuid)
-            guard let app = self.appsByKey[key] else { return }
-            ConnectIQ.sharedInstance().unregister(forAppMessages: app, delegate: self)
-        }
-    }
-
-    @objc(unregisterAllAppMessages)
-    nonisolated func unregisterAllAppMessages() {
-        onMain {
-            ConnectIQ.sharedInstance().unregister(forAllAppMessages: self)
+            guard let (app, delegate) = self.messageDelegates.removeValue(forKey: registrationId) else { return }
+            ConnectIQ.sharedInstance().unregister(forAppMessages: app, delegate: delegate)
         }
     }
 
@@ -174,10 +167,9 @@ final class GarminCompanionBridge: NSObject, GarminNativeBridge, IQDeviceEventDe
     @objc(shutdownSdk)
     nonisolated func shutdownSdk() {
         onMain {
-            // The iOS SDK exposes no explicit shutdown; drop all native references and
-            // unregister every listener (paired with each register performed above).
-            ConnectIQ.sharedInstance().unregister(forAllDeviceEvents: self)
-            ConnectIQ.sharedInstance().unregister(forAllAppMessages: self)
+            // Registrations are explicitly retired by ID. A replacement owner may
+            // already be active when the retiring transport asks to release caches.
+            guard self.statusDelegates.isEmpty && self.messageDelegates.isEmpty else { return }
             self.devicesByRef.removeAll()
             self.appsByKey.removeAll()
         }
@@ -215,42 +207,37 @@ final class GarminCompanionBridge: NSObject, GarminNativeBridge, IQDeviceEventDe
         }
     }
 
-    // MARK: - IQDeviceEventDelegate
+    // SDK deliveries may outlive unregister. Never resolve their receiver or token
+    // from the current registry, even for the same IQDevice / IQApp UUID pair.
+    private nonisolated class Registration: NSObject {
+        let id: Int64
+        let events: GarminNativeBridgeEvents
 
-    func deviceStatusChanged(_ device: IQDevice!, status: IQDeviceStatus) {
-        let ref = device.uuid.uuidString
-        devicesByRef[ref] = device
-        let name = device.friendlyName.isEmpty ? device.modelName : device.friendlyName
-        GarminCompanionBridgeRegistry.shared.events?.onNativeDeviceStatusChanged(
-            deviceRef: ref,
-            name: name ?? "",
-            status: Self.statusCode(status)
-        )
+        init(id: Int64, events: GarminNativeBridgeEvents) {
+            self.id = id
+            self.events = events
+        }
     }
 
-    func deviceCharacteristicsDiscovered(_ device: IQDevice!) {
-        // Services/characteristics are ready; report the current status again so the
-        // transport's confirmation flow sees a fully usable connection.
-        let ref = device.uuid.uuidString
-        GarminCompanionBridgeRegistry.shared.events?.onNativeDeviceStatusChanged(
-            deviceRef: ref,
-            name: device.friendlyName ?? "",
-            status: "connected"
-        )
+    private nonisolated final class DeviceDelegate: Registration, IQDeviceEventDelegate {
+        func deviceStatusChanged(_ device: IQDevice!, status: IQDeviceStatus) {
+            guard let device else { return }
+            let name = device.friendlyName.isEmpty ? device.modelName : device.friendlyName
+            events.onNativeDeviceStatusChanged(registrationId: id, deviceRef: device.uuid.uuidString,
+                                               name: name ?? "", status: GarminCompanionBridge.statusCode(status))
+        }
+
+        func deviceCharacteristicsDiscovered(_ device: IQDevice!) {
+            deviceStatusChanged(device, status: .connected)
+        }
     }
 
-    // MARK: - IQAppMessageDelegate
-
-    func receivedMessage(_ message: Any!, from app: IQApp!) {
-        // Forwarded RAW with native provenance; Kotlin checks receive/provenance
-        // BEFORE decoding into a GarminInboundEnvelope. `message` is only ever
-        // forwarded as a dictionary-shaped payload; non-dictionaries are dropped
-        // by the transport's bounded decode.
-        GarminCompanionBridgeRegistry.shared.events?.onNativeAppMessage(
-            deviceRef: app.device.uuid.uuidString,
-            appUuid: app.uuid.uuidString,
-            message: Self.bridgedDictionary(message)
-        )
+    private nonisolated final class MessageDelegate: Registration, IQAppMessageDelegate {
+        func receivedMessage(_ message: Any!, from app: IQApp!) {
+            guard let app, let dictionary = message as? [String: Any] else { return }
+            events.onNativeAppMessage(registrationId: id, deviceRef: app.device.uuid.uuidString,
+                                      appUuid: app.uuid.uuidString, message: dictionary)
+        }
     }
 
     // MARK: - IQUIOverrideDelegate
@@ -307,19 +294,17 @@ final class GarminCompanionBridge: NSObject, GarminNativeBridge, IQDeviceEventDe
         GarminCompanionBridgeRegistry.shared.events?.onNativeAppInstalledResult(requestId: requestId, installed: installed)
     }
 
-    private func onMain(_ work: @escaping @Sendable () -> Void) {
-        if Thread.isMainThread {
-            work()
-        } else {
-            DispatchQueue.main.async(execute: work)
-        }
+    private nonisolated func onMain(_ work: @escaping @MainActor @Sendable () -> Void) {
+        // Always enqueue: a main-thread unregister must not overtake an earlier
+        // background registration, nor may a status query overtake its delegate.
+        DispatchQueue.main.async(execute: work)
     }
 
     private static func appKey(deviceRef: String, appUuid: String) -> String {
         "\(deviceRef)|\(appUuid)"
     }
 
-    private static func statusCode(_ status: IQDeviceStatus) -> String {
+    private nonisolated static func statusCode(_ status: IQDeviceStatus) -> String {
         switch status {
         case .connected: return "connected"
         case .notConnected: return "not_connected"
@@ -345,15 +330,5 @@ final class GarminCompanionBridge: NSObject, GarminNativeBridge, IQDeviceEventDe
         case .failure_MaxRetries: return "failure_max_retries"
         default: return "failure_unknown"
         }
-    }
-
-    /// Bridges a native message object to a Kotlin `Map<String, Any?>`. The Kotlin
-    /// transport re-bounds and validates it after the provenance checks; this only
-    /// performs the Objective-C to Kotlin dictionary conversion.
-    private static func bridgedDictionary(_ message: Any?) -> [String: Any] {
-        guard let dictionary = message as? [String: Any] else {
-            return [:]
-        }
-        return dictionary
     }
 }
