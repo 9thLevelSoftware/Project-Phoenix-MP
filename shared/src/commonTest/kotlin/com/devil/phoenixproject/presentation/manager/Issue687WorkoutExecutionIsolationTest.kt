@@ -428,7 +428,7 @@ class Issue687WorkoutExecutionIsolationTest {
                 UserPreferences(
                     vbtEnabled = true,
                     velocityLossThresholdPercent = 20,
-                    autoEndOnVelocityLoss = false,
+                    autoEndOnVelocityLoss = true,
                 ),
             )
             advanceUntilIdle()
@@ -487,7 +487,7 @@ class Issue687WorkoutExecutionIsolationTest {
                 UserPreferences(
                     vbtEnabled = true,
                     velocityLossThresholdPercent = 20,
-                    autoEndOnVelocityLoss = false,
+                    autoEndOnVelocityLoss = true,
                 ),
             )
             advanceUntilIdle()
@@ -561,7 +561,7 @@ class Issue687WorkoutExecutionIsolationTest {
                 UserPreferences(
                     vbtEnabled = true,
                     velocityLossThresholdPercent = 20,
-                    autoEndOnVelocityLoss = false,
+                    autoEndOnVelocityLoss = true,
                 ),
             )
             advanceUntilIdle()

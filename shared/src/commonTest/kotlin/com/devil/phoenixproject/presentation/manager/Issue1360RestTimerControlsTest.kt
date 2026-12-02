@@ -54,6 +54,35 @@ class Issue1360RestTimerControlsTest {
         verifyCancelledCommit(pausing = true)
     }
 
+    @Test
+    fun setReadyUsesSelectedExercisesCalibrationBeforeRestAuthorityIsCaptured() = runTest {
+        val harness = DWSMTestHarness(this)
+        try {
+            val base = createTestRoutine(exerciseCount = 2, setsPerExercise = 2)
+            val routine = base.copy(
+                exercises = base.exercises.mapIndexed { index, entry ->
+                    entry.copy(
+                        exercise = entry.exercise.copy(isBodyweightOverride = index == 0),
+                        programMode = if (index == 0) ProgramMode.OldSchool else ProgramMode.TUT,
+                    )
+                },
+            )
+            routine.exercises.forEach { harness.fakeExerciseRepo.addExercise(it.exercise) }
+            advanceUntilIdle()
+            harness.dwsm.enterRoutineOverview(routine)
+            advanceUntilIdle()
+            harness.dwsm.enterSetReadyWithAdjustments(0, 0, adjustedWeight = 5f, adjustedReps = 10)
+            assertEquals(0, harness.coordinator.workoutParameters.value.warmupReps)
+            harness.dwsm.enterSetReady(1, 0)
+            assertEquals(3, harness.coordinator.workoutParameters.value.warmupReps)
+            harness.dwsm.enterSetReady(0, 1)
+            assertEquals(0, harness.coordinator.workoutParameters.value.warmupReps)
+            assertTrue(harness.fakeBleRepo.programCommands.isEmpty())
+        } finally {
+            harness.cleanup()
+        }
+    }
+
     private suspend fun TestScope.verifyCancelledCommit(pausing: Boolean) {
         val harness = DWSMTestHarness(this)
         try {

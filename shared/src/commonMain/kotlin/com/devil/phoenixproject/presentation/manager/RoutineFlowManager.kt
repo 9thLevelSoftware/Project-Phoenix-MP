@@ -1341,6 +1341,9 @@ class RoutineFlowManager(
         val hasVariableWarmups = initializeWarmups && exercise.warmupSets.isNotEmpty() && !exercise.exercise.isBodyweight
         val nextParams = coordinator._workoutParameters.value.copy(
             programMode = exercise.programMode,
+            // The rest recovery document snapshots these parameters before cable start-up.
+            // Never inherit calibration reps from the previous exercise or overview.
+            warmupReps = if (exercise.exercise.isBodyweight) 0 else Constants.DEFAULT_WARMUP_REPS,
             weightPerCableKg = weight,
             reps = reps,
             echoLevel = setEchoLevel,
