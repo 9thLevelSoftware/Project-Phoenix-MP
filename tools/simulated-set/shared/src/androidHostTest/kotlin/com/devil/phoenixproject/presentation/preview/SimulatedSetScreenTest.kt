@@ -101,13 +101,14 @@ class SimulatedSetScreenTest {
         fun snapshot() = durableRoots.flatMap { root -> root.walkTopDown().filter { it.isFile }.map { file ->
             file.absolutePath to MessageDigest.getInstance("SHA-256").digest(file.readBytes()).toList()
         }.toList() }.toMap()
+        // Capture before composition so fixture startup writes cannot hide in the baseline.
+        val before = snapshot()
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.6f)) {
                 SimulatedSetHost()
             }
         }
         rule.waitForIdle()
-        val before = snapshot()
         for (scenario in PreviewScenario.entries) {
             val choice = when (scenario) {
                 PreviewScenario.POWER_LOSS -> "Power loss"
