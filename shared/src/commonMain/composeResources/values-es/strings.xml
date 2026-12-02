@@ -308,6 +308,7 @@
     <!-- ==================== Resume Routine ==================== -->
     <string name="resume_workout_title">¿Reanudar entrenamiento?</string>
     <string name="resume_workout_saved">Tienes progreso guardado:</string>
+    <string name="resume_historical_power_as_reps">La parada por pérdida de potencia no está disponible. La serie guardada usará su objetivo fijo de %1$d repeticiones.</string>
     <string name="restart_from_set_1">Reiniciar desde la serie 1</string>
 
     <!-- ==================== Rest Timer ==================== -->

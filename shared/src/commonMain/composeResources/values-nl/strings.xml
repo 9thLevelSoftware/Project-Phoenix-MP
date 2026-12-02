@@ -317,6 +317,7 @@
     <!-- ==================== Resume Routine ==================== -->
     <string name="resume_workout_title">Training hervatten?</string>
     <string name="resume_workout_saved">Je hebt opgeslagen voortgang:</string>
+    <string name="resume_historical_power_as_reps">Automatisch stoppen bij vermogensverlies is niet beschikbaar. Voor de opgeslagen set geldt het vaste doel van %1$d herhalingen.</string>
     <string name="restart_from_set_1">Opnieuw vanaf set 1</string>
 
     <!-- ==================== Rest Timer ==================== -->
