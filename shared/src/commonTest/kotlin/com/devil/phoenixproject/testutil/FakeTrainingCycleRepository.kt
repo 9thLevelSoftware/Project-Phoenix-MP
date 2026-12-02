@@ -1,6 +1,8 @@
 package com.devil.phoenixproject.testutil
 
+import com.devil.phoenixproject.data.repository.ActiveCycleAction
 import com.devil.phoenixproject.data.repository.TrainingCycleRepository
+import com.devil.phoenixproject.data.repository.resolve
 import com.devil.phoenixproject.domain.model.CycleDay
 import com.devil.phoenixproject.domain.model.CycleItem
 import com.devil.phoenixproject.domain.model.CycleProgress
@@ -17,7 +19,7 @@ import kotlinx.coroutines.flow.map
  * Provides in-memory storage for training cycles and their progress, scoped by profileId.
  */
 @Suppress("unused") // Test utility methods are available for future tests
-class FakeTrainingCycleRepository : TrainingCycleRepository {
+class FakeTrainingCycleRepository(private val activeProfileId: () -> String? = { "default" }) : TrainingCycleRepository {
 
     private val cycles = mutableMapOf<String, TrainingCycle>()
     private val cycleDays = mutableMapOf<String, MutableList<CycleDay>>()
@@ -25,9 +27,8 @@ class FakeTrainingCycleRepository : TrainingCycleRepository {
     private val cycleProgressions = mutableMapOf<String, CycleProgression>()
     private val activeCycleIds = mutableMapOf<String, String?>()
 
-    // Issue #549: ordered log of mutating/read methods invoked on this fake. Tests can inspect
-    // it to assert call order (e.g. that the Home path calls `checkAndAutoAdvance` before
-    // `getCycleProgress`). Public read-only List, mutated only inside the fake's overrides.
+    // Keep rejected calls observable: no mutation alone does not prove the guard was used.
+    val activeActionAttempts = mutableListOf<Triple<String, String, ActiveCycleAction>>()
     private val _callLog = mutableListOf<String>()
     val callLog: List<String> get() = _callLog.toList()
     val updateCycleProgressAttempts = mutableListOf<CycleProgress>()
@@ -98,7 +99,10 @@ class FakeTrainingCycleRepository : TrainingCycleRepository {
     override suspend fun setActiveCycle(cycleId: String, profileId: String) {
         val selected = cycles[cycleId] ?: return
         if (selected.profileId != profileId) return
-        if (activeCycleIds[profileId] == cycleId && selected.isActive) return
+        if (activeCycleIds[profileId] == cycleId && selected.isActive) {
+            if (cycleId !in cycleProgress) initializeProgress(cycleId)
+            return
+        }
         val previousActiveId = activeCycleIds[profileId]
         if (previousActiveId != null && previousActiveId != cycleId) {
             cycles[previousActiveId]?.let { prev ->
@@ -147,6 +151,23 @@ class FakeTrainingCycleRepository : TrainingCycleRepository {
     override suspend fun getCycleProgress(cycleId: String): CycleProgress? {
         _callLog.add("getCycleProgress")
         return cycleProgress[cycleId]
+    }
+
+    override suspend fun applyActiveCycleAction(profileId: String, cycleId: String, action: ActiveCycleAction): CycleProgress? {
+        _callLog.add("applyActiveCycleAction")
+        activeActionAttempts += Triple(profileId, cycleId, action)
+        fun ownsCycle() = activeProfileId() == profileId && cycles[cycleId]?.profileId == profileId && activeCycleIds[profileId] == cycleId
+        if (!ownsCycle()) return null
+        val stored = cycleProgress[cycleId]
+        val days = getCycleDays(cycleId)
+        val updated = action.resolve(cycleId, days, stored) ?: return null
+        if (updated != stored) {
+            updateCycleProgressAttempts += updated
+            beforeUpdateCycleProgress(updated)
+            if (!ownsCycle() || cycleProgress[cycleId] != stored || getCycleDays(cycleId) != days) return null
+            cycleProgress[cycleId] = updated
+        }
+        return updated
     }
 
     override suspend fun initializeProgress(cycleId: String): CycleProgress {

@@ -72,6 +72,10 @@ data class Exercise(
             ExerciseCableIntent.EITHER, null -> null
         }
 
+    /** The catalog rope extension uses one pulley. This fallback is not a machine setup hint. */
+    internal val summaryCableCountHint: Int?
+        get() = preferredCableCount ?: if (!isCustom && id == "Triceps_Overhead_Extension_with_Rope") 1 else null
+
     /**
      * Whether this exercise uses a unified attachment (long bar or belt) connecting both cables.
      * Only BAR and BELT create a single combined load from both cables.

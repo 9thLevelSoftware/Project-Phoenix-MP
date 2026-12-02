@@ -6,6 +6,17 @@ import kotlin.test.assertEquals
 class ExerciseTest {
 
     @Test
+    fun `rope summary fallback respects custom rows and explicit choices`() {
+        val rope = Exercise(name = "Triceps Overhead Extension with Rope", muscleGroup = "Triceps", id = "Triceps_Overhead_Extension_with_Rope")
+        assertEquals(1, rope.summaryCableCountHint)
+        assertEquals(null, rope.preferredCableCount)
+        assertEquals(null, rope.copy(isCustom = true).summaryCableCountHint)
+        assertEquals(null, rope.copy(id = "other").summaryCableCountHint)
+        assertEquals(2, rope.copy(cableIntent = ExerciseCableIntent.DUAL).summaryCableCountHint)
+        assertEquals(1, rope.copy(cableIntent = ExerciseCableIntent.SINGLE).summaryCableCountHint)
+    }
+
+    @Test
     fun `muscleGroups defaults to muscleGroup for backward compatibility`() {
         val exercise = Exercise(
             name = "Test Exercise",

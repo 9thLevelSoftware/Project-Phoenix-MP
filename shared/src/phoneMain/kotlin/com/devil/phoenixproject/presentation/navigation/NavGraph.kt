@@ -453,8 +453,7 @@ fun NavGraph(
         ) {
             val globalSettings by viewModel.globalSettings.collectAsState()
             val backupStats by viewModel.backupStats.collectAsState()
-            // Refresh backup stats when Settings screen is displayed
-            LaunchedEffect(Unit) { viewModel.refreshBackupStats() }
+            LaunchedEffect(globalSettings.backupDestination) { viewModel.refreshBackupStats() }
             SettingsTab(
                 enableVideoPlayback = globalSettings.enableVideoPlayback,
                 themeMode = themeMode,
@@ -485,6 +484,7 @@ fun NavGraph(
                 includeRawTelemetryInBackups = globalSettings.includeRawTelemetryInBackups,
                 onIncludeRawTelemetryInBackupsChange = viewModel::setIncludeRawTelemetryInBackups,
                 backupStats = backupStats,
+                onBackupSaved = viewModel::refreshBackupStats,
                 onOpenBackupFolder = viewModel::openBackupFolder,
                 backupDestination = globalSettings.backupDestination,
                 onBackupDestinationChange = viewModel::setBackupDestination,

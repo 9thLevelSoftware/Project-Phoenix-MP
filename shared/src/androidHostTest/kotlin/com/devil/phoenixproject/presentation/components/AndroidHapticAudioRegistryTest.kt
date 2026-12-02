@@ -94,6 +94,12 @@ class AndroidHapticAudioRegistryTest {
         assertFailsWith<IllegalArgumentException> { HapticEvent.REP_COUNT_ANNOUNCED(0) }
         assertFailsWith<IllegalArgumentException> { HapticEvent.REP_COUNT_ANNOUNCED(26) }
         assertNull(AndroidCueResources.cueForEvent(HapticEvent.ERROR))
+        // Issue #1442: VELOCITY_THRESHOLD_REACHED is haptic-only (must not reuse boopbeepbeep)
+        assertNull(AndroidCueResources.eventCues[HapticEvent.VELOCITY_THRESHOLD_REACHED])
+        assertNull(AndroidCueResources.cueForEvent(HapticEvent.VELOCITY_THRESHOLD_REACHED))
+        assertEquals("boopbeepbeep", AndroidCueResources.cueForEvent(HapticEvent.FINAL_REP)?.name)
+        assertEquals(R.raw.boopbeepbeep, AndroidCueResources.cueForEvent(HapticEvent.FINAL_REP)?.rawResId)
+        assertEquals("boopbeepbeep", AndroidCueResources.cueForEvent(HapticEvent.WORKOUT_COMPLETE)?.name)
 
         assertTrue(
             AndroidCueResources.cueForEvent(

@@ -82,6 +82,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import co.touchlab.kermit.Logger
+import com.devil.phoenixproject.data.repository.ActiveCycleAction
 import com.devil.phoenixproject.data.repository.CycleConflictDraft
 import com.devil.phoenixproject.data.repository.ExerciseRepository
 import com.devil.phoenixproject.data.repository.ProfileExerciseBaselineRepository
@@ -243,7 +244,7 @@ fun TrainingCyclesScreen(navController: NavController, viewModel: MainViewModel)
     val creationSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showCreationSheet by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf<TrainingCycle?>(null) }
-    var cycleProgress by remember { mutableStateOf<Map<String, CycleProgress>>(emptyMap()) }
+    var cycleProgress by remember(profileId) { mutableStateOf<Map<String, CycleProgress>>(emptyMap()) }
     var creationState by remember { mutableStateOf<CycleCreationState>(CycleCreationState.Idle) }
     var showWarningDialog by remember { mutableStateOf<List<String>?>(null) }
     var showErrorDialog by remember { mutableStateOf<String?>(null) }
@@ -280,13 +281,13 @@ fun TrainingCyclesScreen(navController: NavController, viewModel: MainViewModel)
     }
 
     // Selected day for viewing different days in the active cycle
-    var selectedDayNumber by remember { mutableStateOf<Int?>(null) }
+    var selectedDayNumber by remember(profileId, activeCycle?.id) { mutableStateOf<Int?>(null) }
 
     suspend fun loadProgressMap(cycleList: List<TrainingCycle>, activeCycleId: String?): Map<String, CycleProgress> {
         val progressMap = mutableMapOf<String, CycleProgress>()
         cycleList.forEach { cycle ->
             val progress = if (cycle.id == activeCycleId) {
-                cycleRepository.checkAndAutoAdvance(cycle.id)
+                cycleRepository.applyActiveCycleAction(profileId, cycle.id, ActiveCycleAction.Refresh)
             } else {
                 cycleRepository.getCycleProgress(cycle.id)
             }
@@ -312,10 +313,12 @@ fun TrainingCyclesScreen(navController: NavController, viewModel: MainViewModel)
 
     // Load and refresh progress while this screen is open.
     // This keeps manual actions responsive and allows date rollover to apply automatically.
-    LaunchedEffect(cycles, activeCycle?.id) {
+    LaunchedEffect(profileId, cycles, activeCycle?.id) {
         while (true) {
             try {
                 cycleProgress = loadProgressMap(cycles, activeCycle?.id)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Logger.w("TrainingCycles") { "Progress refresh failed: ${e.message}" }
             }
@@ -387,12 +390,28 @@ fun TrainingCyclesScreen(navController: NavController, viewModel: MainViewModel)
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 // Active Cycle Section
-                if (activeCycle != null) {
+                if (activeCycleSnapshot != null && activeCycleSnapshot.profileId == profileId) {
                     item {
+                        val activeId = activeCycleSnapshot.id
+                        val renderedProgress = cycleProgress[activeId]
+                        fun applyAction(action: ActiveCycleAction) {
+                            scope.launch {
+                                try {
+                                    val updated = cycleRepository.applyActiveCycleAction(profileId, activeId, action) ?: return@launch
+                                    cycleProgress = cycleProgress + (activeId to updated)
+                                    selectedDayNumber = updated.currentDayNumber
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Logger.w(e) { "Cycle action failed for $activeId" }
+                                    showErrorDialog = e.message ?: "Could not update cycle progress"
+                                }
+                            }
+                        }
                         Box(modifier = widthModifier) {
                             ActiveCycleCard(
-                                cycle = activeCycle!!,
-                                progress = cycleProgress[activeCycle!!.id],
+                                cycle = activeCycleSnapshot,
+                                progress = renderedProgress,
                                 routines = allRoutines,
                                 missingTrainingMaxes = missingTrainingMaxes,
                                 onSetTrainingMaxes = {
@@ -423,31 +442,15 @@ fun TrainingCyclesScreen(navController: NavController, viewModel: MainViewModel)
                                     }
                                 },
                                 onAdvanceDay = {
-                                    scope.launch {
-                                        val activeId = activeCycle!!.id
-                                        cycleRepository.advanceToNextDay(activeId)
-                                        cycleRepository.getCycleProgress(activeId)?.let { updated ->
-                                            cycleProgress = cycleProgress.toMutableMap().apply {
-                                                this[activeId] = updated
-                                            }
-                                            selectedDayNumber = updated.currentDayNumber
-                                        }
-                                    }
+                                    renderedProgress?.let { applyAction(ActiveCycleAction.SkipRest(it.currentDayNumber)) }
                                 },
                                 onJumpToDay = { dayNumber ->
-                                    scope.launch {
-                                        val activeId = activeCycle!!.id
-                                        cycleRepository.jumpToDay(activeId, dayNumber)
-                                        cycleRepository.getCycleProgress(activeId)?.let { updated ->
-                                            cycleProgress = cycleProgress.toMutableMap().apply {
-                                                this[activeId] = updated
-                                            }
-                                            selectedDayNumber = updated.currentDayNumber
-                                        }
+                                    renderedProgress?.let {
+                                        applyAction(ActiveCycleAction.Jump(it.currentDayNumber, dayNumber))
                                     }
                                 },
                                 onEditCycle = {
-                                    navController.navigate(NavigationRoutes.CycleEditor.createRoute(activeCycle!!.id))
+                                    navController.navigate(NavigationRoutes.CycleEditor.createRoute(activeId))
                                 },
                             )
                         }
@@ -1245,6 +1248,7 @@ private fun ActiveCycleCard(
                     if (isViewingCurrentDay) {
                         OutlinedButton(
                             onClick = onAdvanceDay,
+                            enabled = progress != null,
                             modifier = Modifier.weight(1f),
                             shape = MaterialTheme.shapes.small,
                         ) {
@@ -1256,6 +1260,7 @@ private fun ActiveCycleCard(
                         // Viewing a different rest day - offer jump or return to today
                         OutlinedButton(
                             onClick = { onJumpToDay(displayedDayNumber) },
+                            enabled = progress != null,
                             modifier = Modifier.weight(1f),
                             shape = MaterialTheme.shapes.small,
                         ) {
@@ -1269,6 +1274,7 @@ private fun ActiveCycleCard(
                         if (hasRoutine) {
                             Button(
                                 onClick = { onStartWorkout(displayedCycleDay.routineId, cycle.id, displayedDayNumber) },
+                                enabled = progress != null,
                                 modifier = Modifier.weight(1f),
                                 shape = MaterialTheme.shapes.small,
                             ) {
@@ -1292,6 +1298,7 @@ private fun ActiveCycleCard(
                         if (hasRoutine) {
                             OutlinedButton(
                                 onClick = { onJumpToDay(displayedDayNumber) },
+                                enabled = progress != null,
                                 modifier = Modifier.weight(1f),
                                 shape = MaterialTheme.shapes.small,
                             ) {
@@ -1301,6 +1308,7 @@ private fun ActiveCycleCard(
                             }
                             Button(
                                 onClick = { onStartWorkout(displayedCycleDay.routineId, cycle.id, displayedDayNumber) },
+                                enabled = progress != null,
                                 modifier = Modifier.weight(1f),
                                 shape = MaterialTheme.shapes.small,
                             ) {
@@ -1311,6 +1319,7 @@ private fun ActiveCycleCard(
                         } else {
                             OutlinedButton(
                                 onClick = { onJumpToDay(displayedDayNumber) },
+                                enabled = progress != null,
                                 modifier = Modifier.weight(1f),
                                 shape = MaterialTheme.shapes.small,
                             ) {

@@ -1,5 +1,6 @@
 package com.devil.phoenixproject.data.repository
 
+import com.devil.phoenixproject.data.sync.PortalCycleProgressStateSyncDto
 import com.devil.phoenixproject.data.sync.PortalSyncAdapter
 import com.devil.phoenixproject.data.sync.PullTrainingCycleDto
 import com.devil.phoenixproject.domain.model.TrainingCycle
@@ -7,6 +8,7 @@ import com.devil.phoenixproject.testutil.FakeUserProfileRepository
 import com.devil.phoenixproject.testutil.createTestDatabase
 import kotlinx.coroutines.test.runTest
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.Test
@@ -21,6 +23,115 @@ class CycleServerVersionSyncTest {
     private suspend fun pushedBase(repo: SqlDelightSyncRepository): String? {
         val ctx = repo.getFullCyclesForSync("default").single { it.cycle.id == cycleId }
         return PortalSyncAdapter.toPortalTrainingCycle(ctx, "user-1").baseUpdatedAt
+    }
+
+    private suspend fun merge(sync: SqlDelightSyncRepository, aggregate: Boolean, vararg cycles: PullTrainingCycleDto) {
+        if (aggregate) {
+            sync.mergeAllPullData(sessions = emptyList(), routines = emptyList(), badges = emptyList(),
+                gamificationStats = null, personalRecords = emptyList(), lastSync = 0L,
+                profileId = "default", cycles = cycles.toList())
+        } else {
+            sync.mergePortalCycles(cycles.toList(), "default")
+        }
+    }
+
+    @Test
+    fun activePullWithOmittedProgressPersistsProgressOnBothPaths() = runTest {
+        for (aggregate in listOf(false, true)) {
+            val db = createTestDatabase()
+            val sync = SqlDelightSyncRepository(db, FakeUserProfileRepository())
+            val cycle = pulled(serverVersion).copy(status = "active")
+            val otherId = "other-profile-cycle"
+            val seed = SqlDelightTrainingCycleRepository(db)
+            seed.saveCycle(TrainingCycle.create(id = otherId, name = "Other", profileId = "other"))
+            seed.setActiveCycle(otherId, "other")
+            db.phoenixDatabaseQueries.deleteCycleProgress(otherId)
+            val otherState = assertNotNull(seed.getCycleSyncState(otherId))
+            val draft = pulled(serverVersion).copy(id = "inactive-cycle")
+            merge(sync, aggregate, cycle, draft)
+            val fresh = SqlDelightTrainingCycleRepository(db)
+            val repaired = assertNotNull(fresh.getCycleProgress(cycleId))
+            assertEquals(1, repaired.currentDayNumber, "aggregate=$aggregate")
+            val state = assertNotNull(fresh.getCycleSyncState(cycleId))
+            assertTrue(state.dirtyGeneration > state.acknowledgedGeneration)
+
+            merge(sync, aggregate, cycle, draft)
+            assertEquals(repaired, fresh.getCycleProgress(cycleId))
+            assertEquals(state, fresh.getCycleSyncState(cycleId))
+            assertNull(fresh.getCycleProgress(draft.id))
+            assertNull(fresh.getCycleProgress(otherId))
+            assertEquals(otherState, fresh.getCycleSyncState(otherId))
+        }
+    }
+
+    @Test
+    fun stalePullDoesNotRepairOrReactivateATombstonedCycleOnEitherPath() = runTest {
+        for (aggregate in listOf(false, true)) {
+            val db = createTestDatabase()
+            val sync = SqlDelightSyncRepository(db, FakeUserProfileRepository())
+            val cycle = pulled(serverVersion).copy(status = "active")
+            merge(sync, aggregate, cycle)
+            val repo = SqlDelightTrainingCycleRepository(db)
+            val queries = db.phoenixDatabaseQueries
+            val deletedAt = queries.selectTrainingCycleById(cycleId).executeAsOne().updatedAt + 1L
+            queries.softDeleteTrainingCycle(deletedAt, deletedAt, cycleId)
+            queries.deleteCycleProgress(cycleId)
+            val before = assertNotNull(repo.getCycleSyncState(cycleId))
+
+            merge(sync, aggregate, cycle)
+            assertEquals(deletedAt, queries.selectTrainingCycleById(cycleId).executeAsOne().deletedAt)
+            assertNull(queries.selectActiveTrainingCycle("default").executeAsOneOrNull())
+            assertNull(repo.getCycleProgress(cycleId))
+            assertEquals(before, repo.getCycleSyncState(cycleId))
+        }
+    }
+
+    @Test
+    fun populatedAndOmittedPullsRetainHistoryUntilAnAuthoritativeClearOnBothPaths() = runTest {
+        for (aggregate in listOf(false, true)) {
+            val db = createTestDatabase()
+            val sync = SqlDelightSyncRepository(db, FakeUserProfileRepository())
+            val repo = SqlDelightTrainingCycleRepository(db)
+            val state = PortalCycleProgressStateSyncDto(currentDayNumber = 3, cycleStartDate = 10L,
+                lastCompletedDate = 20L, lastAdvancedAt = 30L, completedDays = listOf(1),
+                missedDays = listOf(2), rotationCount = 4)
+            val active = pulled(serverVersion).copy(status = "active", progressStatePresent = true, progressState = state)
+            val inactive = active.copy(id = "inactive-cycle", status = "draft")
+            merge(sync, aggregate, active, inactive)
+            val stored = assertNotNull(repo.getCycleProgress(cycleId))
+            assertEquals(3, stored.currentDayNumber)
+            assertEquals(10L, stored.cycleStartDate)
+            assertEquals(20L, stored.lastCompletedDate)
+            assertEquals(30L, stored.lastAdvancedAt)
+            assertEquals(setOf(1), stored.completedDays)
+            assertEquals(setOf(2), stored.missedDays)
+            assertEquals(4, stored.rotationCount)
+            assertNotNull(repo.getCycleProgress(inactive.id))
+            val clean = assertNotNull(repo.getCycleSyncState(cycleId))
+            assertEquals(clean.acknowledgedGeneration, clean.dirtyGeneration)
+            merge(sync, aggregate, active, inactive)
+            merge(sync, aggregate, active.copy(progressStatePresent = null, progressState = null))
+            assertEquals(stored, repo.getCycleProgress(cycleId))
+            assertEquals(clean, repo.getCycleSyncState(cycleId))
+
+            val clear = active.copy(progressState = null)
+            merge(sync, aggregate, clear, inactive.copy(progressState = null))
+            val reset = assertNotNull(repo.getCycleProgress(cycleId))
+            assertEquals(1, reset.currentDayNumber)
+            assertEquals(emptySet(), reset.completedDays)
+            assertEquals(emptySet(), reset.missedDays)
+            assertEquals(0, reset.rotationCount)
+            assertNull(reset.lastCompletedDate)
+            assertNull(reset.lastAdvancedAt)
+            assertNull(repo.getCycleProgress(inactive.id))
+            val dirty = assertNotNull(repo.getCycleSyncState(cycleId))
+            assertTrue(dirty.dirtyGeneration > clean.dirtyGeneration)
+            assertTrue(dirty.dirtyGeneration > dirty.acknowledgedGeneration)
+            merge(sync, aggregate, clear, inactive.copy(progressState = null))
+            assertEquals(reset, repo.getCycleProgress(cycleId), "aggregate=$aggregate")
+            assertEquals(dirty, repo.getCycleSyncState(cycleId))
+            assertNull(repo.getCycleProgress(inactive.id))
+        }
     }
 
     @Test

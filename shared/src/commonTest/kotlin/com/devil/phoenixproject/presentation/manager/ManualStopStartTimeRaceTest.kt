@@ -10,6 +10,9 @@ import com.devil.phoenixproject.domain.model.RoutineExercise
 import com.devil.phoenixproject.domain.model.SessionTiming
 import com.devil.phoenixproject.domain.model.SetEndReason
 import com.devil.phoenixproject.testutil.DWSMTestHarness
+import com.devil.phoenixproject.testutil.FakeDataBackupManager
+import com.devil.phoenixproject.util.DataBackupManager
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -76,6 +79,128 @@ class ManualStopStartTimeRaceTest {
             "the legacy manual-stop save only runs without a current lease",
         )
         harness.coordinator.collectedMetrics.clear()
+    }
+
+    @Test
+    fun standaloneManualStopExportsTheCommittedSessionOnceUsingTheSettingAtStop() = runTest {
+        val exports = mutableListOf<String?>()
+        lateinit var harness: DWSMTestHarness
+        val backup = object : DataBackupManager by FakeDataBackupManager() {
+            override suspend fun exportSession(sessionId: String): Result<String> {
+                exports += harness.fakeWorkoutRepo.getSession(sessionId)?.id
+                return Result.success("test-backup")
+            }
+        }
+        harness = DWSMTestHarness(this, dataBackupManager = backup)
+        try {
+            runASetThenEndTheWorkout(harness)
+            harness.fakePrefsManager.setAutoBackupEnabled(true)
+            harness.coordinator._repCount.value = RepCount(workingReps = REPS, totalReps = REPS)
+            val commitGate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            var enteredCommit = false
+            harness.fakeWorkoutRepo.beforeSaveSession = {
+                enteredCommit = true
+                commitGate.await()
+            }
+            harness.dwsm.stopWorkout()
+            harness.fakePrefsManager.setAutoBackupEnabled(false)
+            advanceUntilIdle()
+            assertTrue(enteredCommit)
+            assertTrue(exports.isEmpty())
+            commitGate.complete(Unit)
+            advanceUntilIdle()
+
+            val saved = harness.fakeWorkoutRepo.allSessions().single { it.totalReps == REPS }
+            assertEquals(null, saved.routineSessionId)
+            assertEquals(listOf<String?>(saved.id), exports)
+        } finally {
+            harness.cleanup()
+        }
+    }
+
+    @Test
+    fun standaloneSnapshotStillExportsTheCommittedSet() = runTest {
+        val backup = FakeDataBackupManager()
+        val harness = DWSMTestHarness(this, dataBackupManager = backup)
+        try {
+            harness.fakeBleRepo.simulateConnect("Vee_Test")
+            harness.startCableSet(targetReps = REPS)
+            harness.fakePrefsManager.setAutoBackupEnabled(true)
+            harness.coordinator._repCount.value = RepCount(workingReps = REPS, isWarmupComplete = true)
+            val lease = harness.activeSessionEngine.currentExecutionLeaseForTest()
+            harness.activeSessionEngine.handleSetCompletion(lease, SetEndReason.TARGET_REPS_REACHED)
+            advanceUntilIdle()
+
+            val saved = harness.fakeWorkoutRepo.allSessions().single { it.id == lease.sessionId }
+            assertEquals(null, saved.routineSessionId)
+            assertEquals(saved.id, backup.lastExportedSessionId)
+        } finally {
+            harness.cleanup()
+        }
+    }
+
+    @Test
+    fun disabledManualStopDoesNotExportWhenEnabledBeforeCommit() = runTest {
+        val backup = FakeDataBackupManager()
+        val harness = DWSMTestHarness(this, dataBackupManager = backup)
+        try {
+            runASetThenEndTheWorkout(harness)
+            harness.fakePrefsManager.setAutoBackupEnabled(false)
+            harness.coordinator._repCount.value = RepCount(workingReps = REPS, totalReps = REPS)
+            harness.dwsm.stopWorkout()
+            harness.fakePrefsManager.setAutoBackupEnabled(true)
+            advanceUntilIdle()
+
+            val saved = harness.fakeWorkoutRepo.allSessions().single { it.totalReps == REPS }
+            assertEquals(null, saved.routineSessionId)
+            assertEquals(null, backup.lastExportedSessionId)
+        } finally {
+            harness.cleanup()
+        }
+    }
+
+    @Test
+    fun routineManualStopDoesNotExportAnIndividualSet() = runTest {
+        val backup = FakeDataBackupManager()
+        val harness = DWSMTestHarness(this, dataBackupManager = backup)
+        try {
+            runASetThenEndTheWorkout(harness)
+            harness.fakePrefsManager.setAutoBackupEnabled(true)
+            harness.coordinator.currentRoutineSessionId = "manual-routine"
+            harness.coordinator._repCount.value = RepCount(workingReps = REPS, totalReps = REPS)
+            harness.dwsm.stopWorkout()
+            advanceUntilIdle()
+
+            val saved = harness.fakeWorkoutRepo.allSessions().single { it.totalReps == REPS }
+            assertEquals("manual-routine", saved.routineSessionId)
+            assertEquals(null, backup.lastExportedSessionId)
+        } finally {
+            harness.cleanup()
+        }
+    }
+
+    @Test
+    fun abortedManualCommitDoesNotExport() = runTest {
+        val backup = FakeDataBackupManager()
+        val harness = DWSMTestHarness(this, dataBackupManager = backup)
+        try {
+            runASetThenEndTheWorkout(harness)
+            harness.fakePrefsManager.setAutoBackupEnabled(true)
+            harness.coordinator._repCount.value = RepCount(workingReps = REPS, totalReps = REPS)
+            var attempted = false
+            harness.fakeWorkoutRepo.beforeSaveSession = {
+                attempted = true
+                throw CancellationException("abort before session insert")
+            }
+            harness.dwsm.stopWorkout()
+            advanceUntilIdle()
+
+            assertTrue(attempted)
+            assertTrue(harness.fakeWorkoutRepo.allSessions().none { it.totalReps == REPS })
+            assertEquals(null, backup.lastExportedSessionId)
+        } finally {
+            harness.cleanup()
+        }
     }
 
     @Test
@@ -150,9 +275,11 @@ class ManualStopStartTimeRaceTest {
 
     @Test
     fun aManualStopWithNoStartNoRepsAndNoSamplesSavesNothing() = runTest {
-        val harness = DWSMTestHarness(this)
+        val backup = FakeDataBackupManager()
+        val harness = DWSMTestHarness(this, dataBackupManager = backup)
         try {
             runASetThenEndTheWorkout(harness)
+            harness.fakePrefsManager.setAutoBackupEnabled(true)
             val before = harness.fakeWorkoutRepo.allSessions().map { it.id }.toSet()
             harness.coordinator._repCount.value = RepCount()
             harness.coordinator.workoutStartTime = 0L
@@ -163,6 +290,7 @@ class ManualStopStartTimeRaceTest {
 
             val after = harness.fakeWorkoutRepo.allSessions().map { it.id }.toSet()
             assertEquals(before, after, "a Stop with no running set must not write an empty 1970 session")
+            assertEquals(null, backup.lastExportedSessionId)
         } finally {
             harness.cleanup()
         }

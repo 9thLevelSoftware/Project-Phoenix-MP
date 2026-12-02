@@ -25,6 +25,8 @@ class IosSoundPoolSelectionTest {
     fun namedAndNumberedPoolLoadersPreserveExpectedSoundNames() {
         assertEquals("auto_start_ready", IOS_EVENT_SOUND_FILES[HapticEvent.AUTO_START_READY])
         assertEquals("dominatrix_unlock", IOS_EVENT_SOUND_FILES[HapticEvent.DOMINATRIX_MODE_UNLOCKED])
+        assertNull(IOS_EVENT_SOUND_FILES[HapticEvent.VELOCITY_THRESHOLD_REACHED])
+        assertEquals("boopbeepbeep", IOS_EVENT_SOUND_FILES[HapticEvent.FINAL_REP])
         assertEquals(33, IOS_BADGE_SOUND_FILES.size)
         assertEquals(2, IOS_PR_SOUND_FILES.size)
 
@@ -58,6 +60,7 @@ class IosSoundPoolSelectionTest {
         val eventPlayers = mapOf(
             HapticEvent.AUTO_START_READY to "cue:auto_start_ready",
             HapticEvent.REP_COMPLETED to "cue:rep",
+            HapticEvent.VELOCITY_THRESHOLD_REACHED to "cue:must_be_ignored",
         )
         val badgePlayers = listOf("badge-1", "badge-2")
         val prPlayers = listOf("pr-1")
@@ -70,6 +73,12 @@ class IosSoundPoolSelectionTest {
         assertNull(
             selectIosSoundPlayer(
                 HapticEvent.ERROR, eventPlayers, badgePlayers, prPlayers, repPlayers, "tick",
+                neutral, mild, strong, dominatrix,
+            ),
+        )
+        assertNull(
+            selectIosSoundPlayer(
+                HapticEvent.VELOCITY_THRESHOLD_REACHED, eventPlayers, badgePlayers, prPlayers, repPlayers, "tick",
                 neutral, mild, strong, dominatrix,
             ),
         )
@@ -194,6 +203,7 @@ class IosSoundPoolSelectionTest {
         val center = NSNotificationCenter.defaultCenter
         try {
             manager.playSound(HapticEvent.ERROR)
+            manager.playSound(HapticEvent.VELOCITY_THRESHOLD_REACHED)
             manager.playSound(HapticEvent.AUTO_START_READY)
 
             center.postNotificationName(UIApplicationDidEnterBackgroundNotification, `object` = null)

@@ -7,6 +7,42 @@ import com.devil.phoenixproject.domain.model.CycleProgression
 import com.devil.phoenixproject.domain.model.TrainingCycle
 import kotlinx.coroutines.flow.Flow
 
+sealed interface ActiveCycleAction {
+    data object Refresh : ActiveCycleAction
+    data class Complete(val expectedDay: Int) : ActiveCycleAction
+    data class SkipRest(val expectedDay: Int) : ActiveCycleAction
+    data class Jump(val expectedDay: Int, val targetDay: Int) : ActiveCycleAction
+}
+
+/** Null means the captured action is stale or invalid. A missing row is never authority to jump. */
+internal fun ActiveCycleAction.resolve(cycleId: String, days: List<CycleDay>, stored: CycleProgress?): CycleProgress? {
+    val progress = stored ?: CycleProgress.create(cycleId = cycleId)
+    val current = days.singleOrNull { it.dayNumber == progress.currentDayNumber && it.dayNumber > 0 }
+    return when (this) {
+        ActiveCycleAction.Refresh -> {
+            var updated = progress
+            if (current != null) {
+                repeat(progress.pendingAutoAdvanceDays()) {
+                    updated = updated.advanceToNextDay(days.size, updated.currentDayNumber !in updated.completedDays)
+                }
+            }
+            updated
+        }
+        is ActiveCycleAction.Complete -> {
+            if (current == null || current.dayNumber != expectedDay || current.isRestDay || expectedDay in progress.completedDays) return null
+            progress.markDayCompleted(expectedDay)
+        }
+        is ActiveCycleAction.SkipRest -> {
+            if (current == null || current.dayNumber != expectedDay || !current.isRestDay) return null
+            progress.advanceToNextDay(days.size).takeIf { next -> days.any { it.dayNumber == next.currentDayNumber } }
+        }
+        is ActiveCycleAction.Jump -> {
+            if (stored == null || current?.dayNumber != expectedDay || targetDay < 1 || days.none { it.dayNumber == targetDay }) return null
+            progress.copy(currentDayNumber = targetDay)
+        }
+    }
+}
+
 /** Local sync bookkeeping for a cycle's structural graph. */
 data class CycleSyncState(
     val cycleId: String,
@@ -129,6 +165,9 @@ interface TrainingCycleRepository {
     suspend fun updateCycleDay(day: CycleDay)
 
     // ==================== Cycle Progress ====================
+
+    /** Applies only to the expected profile's still-active cycle, using its live days and progress. */
+    suspend fun applyActiveCycleAction(profileId: String, cycleId: String, action: ActiveCycleAction): CycleProgress?
 
     /**
      * Get progress for a specific cycle.

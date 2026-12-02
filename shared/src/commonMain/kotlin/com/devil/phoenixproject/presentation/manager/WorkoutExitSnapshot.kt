@@ -402,7 +402,7 @@ internal data class WorkoutExitSnapshot(
 internal data class WorkoutExecutionContext(
     val lease: ExecutionLease,
     val exerciseName: String?,
-    val preferredCableCount: Int?,
+    val summaryCableCountHint: Int?,
     val displayMultiplier: Int?,
     val sessionBodyWeightKg: Float,
     val routineSessionId: String?,

@@ -48,4 +48,8 @@ interface BackupDestinationResolver {
      * security-scoped bookmark resolution (issue #1423).
      */
     suspend fun resolveFolderPath(destination: BackupDestination.Custom): String? = null
+
+    /** Run folder I/O while platform directory permission is held. */
+    suspend fun <T> withFolderAccess(destination: BackupDestination.Custom, block: (String) -> T): T? =
+        resolveFolderPath(destination)?.let(block)
 }
