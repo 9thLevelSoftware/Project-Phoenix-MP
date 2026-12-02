@@ -72,6 +72,7 @@ class SqlDelightActiveWorkoutRuntimeRepositoryTest {
         insertRaw(2, payload)
         val loaded = assertIs<ActiveWorkoutRuntimeLoadResult.Loaded>(repository.load("profile-a", "routine-session-a"))
         assertEquals(10, loaded.document.sourceAuthority.commandTemplate.toWorkoutParameters().reps)
+        assertEquals(10, loaded.historicalPowerFallbackReps)
         val found = assertIs<ActiveWorkoutRuntimeDiscoveryResult.Found>(repository.discover("profile-a", "routine-a"))
         assertEquals(loaded, found.loadResult)
         assertEquals(payload, loaded.rowRevision.encodedPayloadIdentity)
@@ -86,6 +87,17 @@ class SqlDelightActiveWorkoutRuntimeRepositoryTest {
     @Test
     fun savedPowerWithNominalOnAmrapCannotResume() = runTest {
         assertRejectedHistoricalPower(historicalPowerPayload(JsonPrimitive(10), SetType.AMRAP))
+    }
+
+    @Test
+    fun savedPowerWithQuotedNominalCannotResume() = runTest {
+        assertRejectedHistoricalPower(historicalPowerPayload(JsonPrimitive("10")))
+    }
+
+    @Test
+    fun savedPowerWithUnknownRootFieldStillFailsStrictDecoding() = runTest {
+        val raw = json.parseToJsonElement(historicalPowerPayload(JsonPrimitive(10))) as JsonObject
+        assertRejectedHistoricalPower(JsonObject(raw + ("futureField" to JsonPrimitive(true))).toString())
     }
 
     private fun historicalPowerPayload(nominal: kotlinx.serialization.json.JsonElement, kind: SetType = SetType.STANDARD): String {

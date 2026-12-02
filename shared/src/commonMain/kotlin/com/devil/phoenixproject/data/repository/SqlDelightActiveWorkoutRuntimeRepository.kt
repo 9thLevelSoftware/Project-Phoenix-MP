@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
@@ -164,7 +165,7 @@ class SqlDelightActiveWorkoutRuntimeRepository internal constructor(
         }
 
         return try {
-            ActiveWorkoutRuntimeLoadResult.Loaded(codec.decode(payload), rowRevision)
+            decodeHistoricalPower(parsed, rowRevision) ?: ActiveWorkoutRuntimeLoadResult.Loaded(codec.decode(payload), rowRevision)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
@@ -174,6 +175,34 @@ class SqlDelightActiveWorkoutRuntimeRepository internal constructor(
                 attribution,
             )
         }
+    }
+
+    // The v2 writer at 89bf97b755 encoded defaults and nulls. Never hydrate a
+    // reducer, guess a REP count from its cap, or relax the normal strict codec.
+    private fun decodeHistoricalPower(root: JsonObject, revision: ActiveWorkoutRuntimeRowRevision): ActiveWorkoutRuntimeLoadResult.Loaded? {
+        if (root["powerLoss"] != JsonNull) return null
+        val authority = root["sourceAuthority"] as? JsonObject ?: return null
+        val template = authority["commandTemplate"] as? JsonObject ?: return null
+        if (template["powerLossTargetModeName"] != JsonPrimitive("POWER")) return null
+        val reps = template.optionalNonNegativeInt("powerLossSavedNominalReps") ?: return null
+        require((template.optionalNonNegativeInt("powerLossThresholdPercent") ?: 0) in 5..40)
+        require((template.optionalNonNegativeInt("powerLossMaxWorkingReps") ?: 0) >= 2)
+        require(template["powerLossRequireTwoConsecutive"] in setOf(JsonPrimitive(false), JsonPrimitive(true)))
+        val legacyKeys = setOf(
+            "powerLossTargetModeName", "powerLossSavedNominalReps", "powerLossThresholdPercent",
+            "powerLossMaxWorkingReps", "powerLossRequireTwoConsecutive",
+        )
+        val ordinary = JsonObject(template - legacyKeys)
+        val repAuthority = JsonObject(authority + ("commandTemplate" to ordinary))
+        val document = codec.decode(JsonObject((root - "powerLoss") + ("sourceAuthority" to repAuthority)).toString())
+        val source = document.sourceAuthority
+        val command = source.commandTemplate
+        require(source.plannedSetTypeName == "STANDARD" && source.isCableExercise && !source.isWarmup && !source.isTimed && !source.isBodyweight)
+        require(!source.isAmrap && !source.isJustLift && !command.isAMRAP && !command.isJustLift)
+        require(source.programModeName in setOf("OLD_SCHOOL", "PUMP", "ECHO"))
+        require(reps > 0 && reps == source.targetReps && reps == command.reps)
+        require(reps.toLong() + maxOf(command.warmupReps, com.devil.phoenixproject.util.Constants.DEFAULT_WARMUP_REPS) <= 254)
+        return ActiveWorkoutRuntimeLoadResult.Loaded(document, revision, historicalPowerFallbackReps = reps)
     }
 
     private fun JsonObject.attributionEnvelopeOrNull(): ActiveWorkoutRuntimeAttributionEnvelope? {

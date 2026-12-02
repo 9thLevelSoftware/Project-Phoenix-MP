@@ -41,6 +41,9 @@ fun ResumeRoutineDialog(
         text = {
             Column {
                 Text(stringResource(Res.string.resume_workout_saved))
+                progressInfo.historicalPowerFallbackReps?.let { reps ->
+                    Text(stringResource(Res.string.resume_historical_power_as_reps, reps))
+                }
                 Spacer(Modifier.height(8.dp))
                 Text(
                     stringResource(

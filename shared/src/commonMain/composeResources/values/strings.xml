@@ -307,6 +307,7 @@
     <!-- ==================== Resume Routine ==================== -->
     <string name="resume_workout_title">Resume Workout?</string>
     <string name="resume_workout_saved">You have progress saved:</string>
+    <string name="resume_historical_power_as_reps">Power-loss stopping is unavailable. The saved set uses its fixed target of %1$d reps instead.</string>
     <string name="restart_from_set_1">Restart from Set 1</string>
 
     <!-- ==================== Rest Timer ==================== -->
