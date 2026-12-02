@@ -17,8 +17,7 @@ internal fun projectGarminConnection(
     val matched = selectedDevice?.watchAppInstalled == true && watchAppMatched
     val error = errorCode ?: (transportState as? GarminTransportState.Error)?.code
     val availability = when {
-        !matched -> GarminAvailability.UNAVAILABLE
-        !enabled -> GarminAvailability.OFF
+        !enabled || !matched -> GarminAvailability.UNAVAILABLE
         recoveryRequired -> GarminAvailability.RECOVERY
         error != null -> GarminAvailability.ERROR
         transportState != GarminTransportState.Ready || !selectedDevice.isConnected || !preparedTarget -> GarminAvailability.SETUP

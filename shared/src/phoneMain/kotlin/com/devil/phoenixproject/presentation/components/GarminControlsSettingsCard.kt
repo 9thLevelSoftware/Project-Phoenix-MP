@@ -436,8 +436,7 @@ internal fun garminControlsCardState(
     connection: GarminConnectionUiState,
     arm: GarminArmUiState,
 ): GarminControlsCardState = when {
-    !connection.watchAppMatched -> GarminControlsCardState.UNAVAILABLE
-    !connection.enabled -> GarminControlsCardState.OFF
+    !connection.enabled || !connection.watchAppMatched -> GarminControlsCardState.UNAVAILABLE
     else -> when (connection.availability) {
         GarminAvailability.OFF -> GarminControlsCardState.OFF
         GarminAvailability.UNAVAILABLE -> GarminControlsCardState.UNAVAILABLE

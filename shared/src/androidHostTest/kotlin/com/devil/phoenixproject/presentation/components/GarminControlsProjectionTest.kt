@@ -17,6 +17,15 @@ class GarminControlsProjectionTest {
         }
     }
 
+    @Test fun disabledIsUnavailableEvenWithStaleMatch() {
+        val device = GarminDeviceSnapshot("watch", "Watch", true, true)
+        val connection = projectGarminConnection(false, device, true, GarminTransportState.Ready, true, false, armed = true)
+        assertEquals(false, connection.enabled)
+        assertEquals(GarminAvailability.UNAVAILABLE, connection.availability)
+        assertEquals(GarminControlsCardState.UNAVAILABLE, garminControlsCardState(connection, GarminArmUiState(armed = true)))
+        assertNull(garminStripState(connection, GarminArmUiState(armed = true)))
+    }
+
     @Test fun matchedSetupAndRecoveryCannotRenderArm() {
         fun check(prepared: Boolean, recovery: Boolean, card: GarminControlsCardState, strip: GarminStripState?) {
             val connection = projectGarminConnection(true, GarminDeviceSnapshot("watch", "Watch", true, true),
