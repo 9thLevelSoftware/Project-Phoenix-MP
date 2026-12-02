@@ -2169,4 +2169,7 @@
     <string name="assessment_suggested_weight_per_cable">Suggested Weight (Per cable)</string>
     <string name="assessment_load_total">Total</string>
     <string name="assessment_load_per_cable">Per cable</string>
+    <string name="assessment_empty_catalog">No exercises available.</string>
+    <string name="assessment_no_matches">No exercises match your search and filters.</string>
+    <string name="assessment_reset_search_filters">Reset search and filters</string>
 </resources>

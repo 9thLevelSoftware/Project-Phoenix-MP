@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import com.devil.phoenixproject.domain.assessment.AssessmentEngine
 import com.devil.phoenixproject.domain.model.Exercise
 import com.devil.phoenixproject.domain.model.ExerciseCableIntent
+import com.devil.phoenixproject.presentation.components.exercisepicker.filterAssessmentCandidates
 import com.devil.phoenixproject.testutil.FakeAssessmentRepository
 import com.devil.phoenixproject.testutil.FakeExerciseRepository
 import com.devil.phoenixproject.testutil.TestCoroutineRule
@@ -21,6 +22,36 @@ import org.junit.Test
 class AssessmentViewModelProfileScopeTest {
     @get:Rule
     val coroutineRule = TestCoroutineRule()
+
+    @Test
+    fun criteriaSurviveRepositoryUpdatesAndResetWithoutLosingInventory() = runTest {
+        val exercise = Exercise(id = "Barbell_Curl", name = "Barbell Curl", muscleGroup = "Arms", equipment = "BAR", isCustom = true)
+        val repository = FakeExerciseRepository().apply { addExercise(exercise) }
+        repository.addImage("Barbell_Curl", "image", 0)
+        val viewModel = readyViewModel(FakeAssessmentRepository(), repository)
+        advanceUntilIdle()
+        viewModel.updateSearchQuery("cUrL")
+        viewModel.toggleFavorites()
+        viewModel.toggleEssentials()
+        viewModel.toggleCustom()
+        assertEquals(emptyList(), filterAssessmentCandidates(assertIs<AssessmentStep.ExerciseSelection>(viewModel.currentStep.value)))
+        repository.toggleFavorite("Barbell_Curl")
+        advanceUntilIdle()
+        val updated = assertIs<AssessmentStep.ExerciseSelection>(viewModel.currentStep.value)
+        assertEquals("cUrL", updated.searchQuery)
+        assertEquals(true, updated.showFavoritesOnly && updated.showEssentialsOnly && updated.showCustomOnly)
+        assertEquals(listOf("Barbell_Curl"), filterAssessmentCandidates(updated).map { it.id })
+        viewModel.updateSearchQuery("")
+        assertEquals(true, assertIs<AssessmentStep.ExerciseSelection>(viewModel.currentStep.value).showFavoritesOnly)
+        viewModel.resetSearchAndFilters()
+        val reset = assertIs<AssessmentStep.ExerciseSelection>(viewModel.currentStep.value)
+        assertEquals(AssessmentStep.ExerciseSelection(exercises = updated.exercises), reset)
+        viewModel.selectExercise(reset.exercises.single())
+        advanceUntilIdle()
+        assertEquals(updated.exercises.single(), assertIs<AssessmentStep.Instruction>(viewModel.currentStep.value).exercise)
+        viewModel.reset()
+        assertEquals(reset, assertIs<AssessmentStep.ExerciseSelection>(viewModel.currentStep.value))
+    }
 
     @Test
     fun acceptResult_forwardsExplicitProfileAndPreservesUnitBoundary() = runTest {

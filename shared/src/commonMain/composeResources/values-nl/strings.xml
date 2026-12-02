@@ -2179,4 +2179,7 @@
     <string name="telemetry_cleanup_reassurance">Herhalingen gewichten samenvattingen en veiligheidsgebeurtenissen worden nooit gewijzigd.</string>
     <string name="telemetry_cleanup_backup_switch_title">Eerst telemetrie opruimen (aanbevolen)</string>
     <string name="telemetry_cleanup_failed">Het opruimen kon niet worden voltooid. Er is niets gewijzigd.</string>
+    <string name="assessment_empty_catalog">Geen oefeningen beschikbaar.</string>
+    <string name="assessment_no_matches">Geen oefeningen komen overeen met de zoekopdracht en filters.</string>
+    <string name="assessment_reset_search_filters">Zoekopdracht en filters resetten</string>
 </resources>

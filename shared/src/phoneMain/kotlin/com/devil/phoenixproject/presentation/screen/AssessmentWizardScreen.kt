@@ -30,6 +30,8 @@ import com.devil.phoenixproject.presentation.components.ExerciseDemoImage
 import com.devil.phoenixproject.presentation.components.ExpressiveCard
 import com.devil.phoenixproject.presentation.components.LoadingIndicator
 import com.devil.phoenixproject.presentation.components.LoadingIndicatorSize
+import com.devil.phoenixproject.presentation.components.exercisepicker.ExerciseFilterShelf
+import com.devil.phoenixproject.presentation.components.exercisepicker.filterAssessmentCandidates
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
 import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
 import com.devil.phoenixproject.presentation.viewmodel.AssessmentStep
@@ -132,8 +134,11 @@ fun AssessmentWizardScreen(
                     when (val step = currentStep) {
                         is AssessmentStep.ExerciseSelection -> ExerciseSelectionContent(
                             step = step,
-                            exercises = exercises,
                             onSearchQueryChange = viewModel::updateSearchQuery,
+                            onToggleFavorites = viewModel::toggleFavorites,
+                            onToggleEssentials = viewModel::toggleEssentials,
+                            onToggleCustom = viewModel::toggleCustom,
+                            onResetFilters = viewModel::resetSearchAndFilters,
                             onExerciseSelected = viewModel::selectExercise,
                         )
 
@@ -238,17 +243,14 @@ private fun WizardStepIndicator(
 @Composable
 private fun ExerciseSelectionContent(
     step: AssessmentStep.ExerciseSelection,
-    exercises: List<com.devil.phoenixproject.domain.model.Exercise>,
     onSearchQueryChange: (String) -> Unit,
+    onToggleFavorites: () -> Unit,
+    onToggleEssentials: () -> Unit,
+    onToggleCustom: () -> Unit,
+    onResetFilters: () -> Unit,
     onExerciseSelected: (com.devil.phoenixproject.domain.model.Exercise) -> Unit,
 ) {
-    val filteredExercises = remember(exercises, step.searchQuery) {
-        if (step.searchQuery.isBlank()) {
-            exercises
-        } else {
-            exercises.filter { it.name.contains(step.searchQuery, ignoreCase = true) }
-        }
-    }
+    val filteredExercises = remember(step) { filterAssessmentCandidates(step) }
 
     Column(
         modifier = Modifier
@@ -284,6 +286,33 @@ private fun ExerciseSelectionContent(
         )
 
         Spacer(modifier = Modifier.height(Spacing.small))
+
+        ExerciseFilterShelf(
+            showFavoritesOnly = step.showFavoritesOnly,
+            onToggleFavorites = onToggleFavorites,
+            showCustomOnly = step.showCustomOnly,
+            onToggleCustom = onToggleCustom,
+            enableEssentialsFilter = true,
+            showEssentialsOnly = step.showEssentialsOnly,
+            onToggleEssentials = onToggleEssentials,
+            selectedMuscles = emptySet(),
+            onToggleMuscle = {},
+            selectedEquipment = emptySet(),
+            onToggleEquipment = {},
+            onClearAll = onResetFilters,
+            showMuscleAndEquipmentFilters = false,
+            showClearFilter = false,
+            showSelectedCheckmark = true,
+        )
+
+        if (filteredExercises.isEmpty()) {
+            Text(stringResource(if (step.exercises.isEmpty()) Res.string.assessment_empty_catalog else Res.string.assessment_no_matches))
+            if (step.exercises.isNotEmpty()) {
+                TextButton(onClick = onResetFilters) {
+                    Text(stringResource(Res.string.assessment_reset_search_filters))
+                }
+            }
+        }
 
         // Exercise list
         LazyColumn(

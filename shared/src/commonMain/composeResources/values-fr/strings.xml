@@ -2159,4 +2159,7 @@
     <string name="telemetry_cleanup_reassurance">Répétitions poids résumés et événements de sécurité ne sont jamais modifiés.</string>
     <string name="telemetry_cleanup_backup_switch_title">Nettoyer la télémétrie d'abord (recommandé)</string>
     <string name="telemetry_cleanup_failed">Le nettoyage n'a pas pu aboutir. Rien n'a été modifié.</string>
+    <string name="assessment_empty_catalog">Aucun exercice disponible.</string>
+    <string name="assessment_no_matches">Aucun exercice ne correspond à la recherche et aux filtres.</string>
+    <string name="assessment_reset_search_filters">Réinitialiser la recherche et les filtres</string>
 </resources>
