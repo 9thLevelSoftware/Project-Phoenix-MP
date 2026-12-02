@@ -137,18 +137,51 @@ class MachineSafetyHazardCoordinatorTest {
             coordinator.requestReleaseRecovery(visible.identity),
         )
         stopStarted.await()
+        assertTrue(coordinator.recoveryInProgress.value)
         val acknowledgement = launch { coordinator.acknowledgeUnloaded(visible.identity) }
         runCurrent()
 
         assertFalse(acknowledgement.isCompleted)
+        assertTrue(coordinator.recoveryInProgress.value)
         assertFalse(coordinator.canStartMachine())
         assertIs<MachineSafetyUiState.Visible>(coordinator.uiState.value)
 
         releaseStop.complete(Unit)
         acknowledgement.join()
+        assertFalse(coordinator.recoveryInProgress.value)
         assertEquals(MachineSafetyUiState.Hidden, coordinator.uiState.value)
         assertTrue(coordinator.canStartMachine())
         assertEquals(1, transport.stopCalls)
+    }
+
+    @Test
+    fun `recovery ownership survives dismissal until transport finishes`() = runTest {
+        val store = InMemoryMachineSafetyHazardRepository()
+        val transport = FakeMachineSafetyTransport("trainer-1")
+        val coordinator = coordinator(store, transport)
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        transport.stopBlock = {
+            started.complete(Unit)
+            finish.await()
+            Result.success(Unit)
+        }
+        assertTrue(coordinator.recordTestConnectionLost("trainer-1"))
+        val identity = assertIs<MachineSafetyUiState.Visible>(coordinator.uiState.value).identity
+        assertFalse(coordinator.recoveryInProgress.value)
+        try {
+            assertEquals(MachineSafetyRecoveryRequestResult.STARTED, coordinator.requestReleaseRecovery(identity))
+            assertTrue(coordinator.recoveryInProgress.value)
+            started.await()
+            coordinator.hideTemporarily()
+            assertEquals(MachineSafetyUiState.Hidden, coordinator.uiState.value)
+            assertTrue(coordinator.recoveryInProgress.value)
+            finish.complete(Unit)
+            advanceUntilIdle()
+            assertFalse(coordinator.recoveryInProgress.value)
+        } finally {
+            finish.complete(Unit)
+        }
     }
 
     @Test

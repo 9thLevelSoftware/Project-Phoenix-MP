@@ -382,7 +382,7 @@ private struct ConnectScreen: View {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         ForEach(devices, id: \.address) { device in
                             Button {
-                                model.bridge.connectSelectedTrainer(address: device.address)
+                                model.bridge.connectSelectedTrainer(device: device)
                                 model.refresh()
                             } label: {
                                 HStack(spacing: 22) {

@@ -853,11 +853,15 @@ class MainViewModel(
     val connectionError: StateFlow<String?> get() = bleConnectionManager.connectionError
     val connectionLostDuringWorkout: StateFlow<Boolean> get() = bleConnectionManager.connectionLostDuringWorkout
     val machineSafetyUiState: StateFlow<MachineSafetyUiState> = machineSafetyCoordinator.uiState
+    val machineSafetyRecoveryInProgress: StateFlow<Boolean> = machineSafetyCoordinator.recoveryInProgress
 
     fun startScanning() = bleConnectionManager.startScanning()
     fun stopScanning() = bleConnectionManager.stopScanning()
-    fun cancelScanOrConnection() = bleConnectionManager.cancelScanOrConnection()
+    fun cancelScanOrConnection() {
+        if (!machineSafetyRecoveryInProgress.value) bleConnectionManager.cancelScanOrConnection()
+    }
     fun connectToDevice(deviceAddress: String) = bleConnectionManager.connectToDevice(deviceAddress)
+    fun connectToDevice(device: ScannedDevice) = bleConnectionManager.connectToDevice(device)
     fun disconnect() = bleConnectionManager.disconnect()
     fun clearConnectionError() = bleConnectionManager.clearConnectionError()
     fun dismissConnectionLostAlert() = bleConnectionManager.dismissConnectionLostAlert()
