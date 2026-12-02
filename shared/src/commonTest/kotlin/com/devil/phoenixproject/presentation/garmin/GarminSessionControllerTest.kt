@@ -244,6 +244,43 @@ class GarminSessionControllerTest {
     }
 
     @Test
+    fun disablingRevokesMatchAndRequiresFreshHelloAndExplicitRearm() = runControllerTest { ctx ->
+        prepareRoutineSetReady(ctx)
+        enableAndPrepare(ctx)
+        assertTrue(ctx.controller.armState.value.armed)
+        emitHello(ctx)
+        val oldState = ctx.currentState()
+        val oldCommand = assertNotNull(GarminProtocol.buildCommand(
+            oldState.controlEpoch, "old-start", oldState.contextId, oldState.revision,
+            GarminProtocol.ACTION_START_NEXT, assertNotNull(oldState.actionGrant), null,
+        ))
+        val detachCount = ctx.transport.detachCalls
+        ctx.controller.setEnabled(false)
+        settle()
+        assertFalse(ctx.controller.connectionState.value.enabled)
+        assertEquals(GarminAvailability.UNAVAILABLE, ctx.controller.connectionState.value.availability)
+        assertFalse(ctx.controller.connectionState.value.watchAppMatched)
+        assertFalse(ctx.controller.armState.value.armed)
+        assertTrue(ctx.transport.detachCalls > detachCount)
+        val resultsBefore = ctx.transport.results().size
+        ctx.transport.inbound.emit(GarminInboundEnvelope(oldCommand, DEV, APP, ctx.clockMs))
+        settle()
+        assertTrue(ctx.transport.results().drop(resultsBefore).none { it.stage == GarminProtocol.STAGE_APPLIED })
+        assertTrue(ctx.harness.coordinator.workoutState.value is WorkoutState.Idle)
+        ctx.controller.setEnabled(true)
+        settle()
+        assertTrue(ctx.controller.connectionState.value.enabled)
+        assertEquals(GarminAvailability.UNAVAILABLE, ctx.controller.connectionState.value.availability)
+        ctx.controller.arm()
+        assertFalse(ctx.controller.armState.value.armed)
+        emitHello(ctx)
+        assertEquals(GarminAvailability.CONNECTED, ctx.controller.connectionState.value.availability)
+        assertFalse(ctx.controller.armState.value.armed)
+        ctx.controller.arm()
+        assertTrue(ctx.controller.armState.value.armed)
+    }
+
+    @Test
     fun recoveryFromFailedMachineTeardownDisarmsWithoutAnotherGesture() = runControllerTest { ctx ->
         prepareActiveSet(ctx)
         enableAndPrepare(ctx)
