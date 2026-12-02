@@ -17,5 +17,6 @@ android {
 }
 dependencies {
     implementation(project(":shared"))
+    implementation("org.jetbrains.compose.foundation:foundation:1.12.2")
     implementation("androidx.activity:activity-compose:1.13.0")
 }
