@@ -62,6 +62,29 @@ class SqlDelightActiveWorkoutRuntimeRepositoryTest {
     }
 
     @Test
+    fun savedPowerWithoutNominalTargetCannotRestoreOrRewriteAWorkout() = runTest {
+        // Command-template wire fields from the former #1401 implementation (89bf97b755).
+        val ordinary = objectJson()
+        val authority = ordinary.getValue("sourceAuthority") as JsonObject
+        val template = authority.getValue("commandTemplate") as JsonObject
+        val legacy = JsonObject(template + mapOf(
+            "reps" to JsonPrimitive(0),
+            "powerLossTargetModeName" to JsonPrimitive("POWER"),
+            "powerLossThresholdPercent" to JsonPrimitive(20),
+            "powerLossMaxWorkingReps" to JsonPrimitive(16),
+            "powerLossRequireTwoConsecutive" to JsonPrimitive(true),
+            "powerLossSavedNominalReps" to JsonNull,
+        ))
+        val payload = JsonObject(ordinary + ("sourceAuthority" to JsonObject(authority + ("commandTemplate" to legacy)))).toString()
+        insertRaw(2, payload)
+        val rejected = assertIs<ActiveWorkoutRuntimeLoadResult.Rejected>(repository.load("profile-a", "routine-session-a"))
+        assertEquals(payload, rejected.rowRevision.encodedPayloadIdentity)
+        val found = assertIs<ActiveWorkoutRuntimeDiscoveryResult.Found>(repository.discover("profile-a", "routine-a"))
+        assertEquals(rejected, found.loadResult)
+        assertEquals(payload, scalar("SELECT runtime_json FROM ActiveWorkoutRuntime"))
+    }
+
+    @Test
     fun loadReturnsMissingWhenTheExactKeyHasNoRow() = runTest {
         assertIs<ActiveWorkoutRuntimeLoadResult.Missing>(repository.load("profile-a", "routine-session-a"))
     }

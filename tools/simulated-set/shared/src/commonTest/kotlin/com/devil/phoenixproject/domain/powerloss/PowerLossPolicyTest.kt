@@ -13,6 +13,17 @@ class PowerLossPolicyTest {
     private val baseline = policy.observe(PolicyState(), row(1, 100.0)).state
 
     @Test
+    fun capCannotStopFirstWorkingRepAndCountsAttemptsWithoutPower() {
+        kotlin.test.assertFailsWith<IllegalArgumentException> { PowerLossPolicy(cap = 1) }
+        val capped = PowerLossPolicy(requiredStreak = 2, cap = 2)
+        val first = capped.observe(PolicyState(), row(1, null))
+        assertNull(first.rep?.wouldStopReason)
+        val second = capped.observe(first.state, row(2, null))
+        assertEquals("Working rep cap: 2", second.rep?.wouldStopReason)
+        assertNull(second.referenceAtDecision)
+    }
+
+    @Test
     fun warmupCannotChangeState() {
         val warmup = row(0, 500.0).copy(key = RepKey(run, 0, true))
         val result = policy.observe(PolicyState(), warmup)

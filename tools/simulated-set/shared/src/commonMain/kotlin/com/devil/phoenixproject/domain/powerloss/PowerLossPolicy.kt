@@ -18,6 +18,11 @@ internal class PowerLossPolicy(
     private val requiredStreak: Int = 1,
     private val cap: Int = 20,
 ) {
+    init {
+        require(cap >= 2) { "The cap must allow at least two working reps" }
+        require(requiredStreak in 1..2)
+    }
+
     fun observe(state: PolicyState, observation: Observation): PolicyStep {
         val best = state.reference
         val priorOrdinal = best?.key?.ordinal
