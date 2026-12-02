@@ -87,7 +87,7 @@ internal interface GarminCiqSdkAppInfoListener {
 }
 
 internal interface GarminCiqSdk {
-    /** Set/replace the init listener; underlying SDK initialization starts at most once. */
+    /** Begin native initialization once per attachment. */
     fun initialize(listener: GarminCiqSdkListener)
     fun shutdown()
     fun listConnectedDevices(): List<GarminCiqNativeDevice>
@@ -104,6 +104,20 @@ internal interface GarminCiqSdk {
 // Real facade over com.garmin.connectiq:ciq-companion-app-sdk (GCM service relay).
 // ---------------------------------------------------------------------------
 
+private class NativeCiqInitListener(private val owner: GarminCiqSdkListener) : ConnectIQ.ConnectIQListener {
+    override fun onSdkReady() = owner.onSdkReady()
+
+    override fun onInitializeError(status: ConnectIQ.IQSdkErrorStatus) = owner.onInitializeError(
+        when (status) {
+            ConnectIQ.IQSdkErrorStatus.GCM_NOT_INSTALLED -> "gcm_not_installed"
+            ConnectIQ.IQSdkErrorStatus.GCM_UPGRADE_NEEDED -> "gcm_upgrade_needed"
+            ConnectIQ.IQSdkErrorStatus.SERVICE_ERROR -> "service_error"
+        },
+    )
+
+    override fun onSdkShutDown() = owner.onSdkShutDown()
+}
+
 internal class RealGarminCiqSdk(
     private val context: Context,
     private val connectType: GarminIqConnectType,
@@ -112,34 +126,7 @@ internal class RealGarminCiqSdk(
 
     private val devicesByRef = HashMap<String, IQDevice>()
     private val appsByUuid = HashMap<String, IQApp>()
-    private var initListener: GarminCiqSdkListener? = null
     private var initStarted = false
-    private var ready = false
-
-    private val sdkListener = object : ConnectIQ.ConnectIQListener {
-        override fun onSdkReady() {
-            ready = true
-            initListener?.onSdkReady()
-        }
-
-        override fun onInitializeError(status: ConnectIQ.IQSdkErrorStatus) {
-            ready = false
-            initStarted = false
-            initListener?.onInitializeError(
-                when (status) {
-                    ConnectIQ.IQSdkErrorStatus.GCM_NOT_INSTALLED -> "gcm_not_installed"
-                    ConnectIQ.IQSdkErrorStatus.GCM_UPGRADE_NEEDED -> "gcm_upgrade_needed"
-                    ConnectIQ.IQSdkErrorStatus.SERVICE_ERROR -> "service_error"
-                },
-            )
-        }
-
-        override fun onSdkShutDown() {
-            ready = false
-            initStarted = false
-            initListener?.onSdkShutDown()
-        }
-    }
 
     private val iq: ConnectIQ by lazy {
         val instance = ConnectIQ.getInstance(
@@ -156,20 +143,15 @@ internal class RealGarminCiqSdk(
     }
 
     override fun initialize(listener: GarminCiqSdkListener) {
-        initListener = listener
-        if (ready) {
-            listener.onSdkReady()
-            return
-        }
-        if (!initStarted) {
-            initStarted = true
-            // autoUI = false: the transport maps GCM-missing/upgrade errors to
-            // GarminTransportState.ClientUnavailable and the UI renders its own setup copy.
-            iq.initialize(context, false, sdkListener)
-        }
+        // Detach leaves CIQ running. Retire the previous binding before installing
+        // another; its delayed notifications still address its original listener.
+        if (initStarted) shutdown()
+        initStarted = true
+        iq.initialize(context, false, NativeCiqInitListener(listener))
     }
 
     override fun shutdown() {
+        initStarted = false
         runCatching { iq.shutdown(context) }
             .onFailure { log.w(it) { "CIQ SDK shutdown failed" } }
     }
@@ -324,8 +306,9 @@ internal class AndroidGarminCompanionTransport(
     )
     override val inbound: SharedFlow<GarminInboundEnvelope> = _inbound.asSharedFlow()
 
-    private var ownerGeneration: Long? = null
-    private var sdkInitStarted = false
+    @Volatile private var ownerGeneration: Long? = null // Unique even if the caller reuses its number.
+    private var attachmentSequence = 0L
+    private var callerGeneration: Long? = null
     private var sdkReady = false
     private var selectedRef: String? = null
     private var deferredSelection: ((GarminDeviceSelectionResult) -> Unit)? = null
@@ -342,43 +325,42 @@ internal class AndroidGarminCompanionTransport(
     // ---- lifecycle ----
 
     override fun attach(ownerGeneration: Long) {
-        val firstInit: Boolean
-        synchronized(lock) {
+        locked {
             // Recomposition with the same generation must not register listeners twice.
-            if (this.ownerGeneration == ownerGeneration && sdkInitStarted) return
+            if (callerGeneration == ownerGeneration) return
+            callerGeneration = ownerGeneration
+            val attachment = ++attachmentSequence
+            this.ownerGeneration = attachment
+            sdkReady = false
             teardownListenersLocked()
             failDeferredLocked(GarminDeviceSelectionResult.Cancelled)
-            this.ownerGeneration = ownerGeneration
-            firstInit = !sdkInitStarted
-            if (firstInit) sdkInitStarted = true
             _state.value = GarminTransportState.Initializing
+            if (this.ownerGeneration != attachment) return
             try {
-                sdk.initialize(SdkInitListener(ownerGeneration))
+                sdk.initialize(SdkInitListener(attachment))
             } catch (e: Exception) {
                 log.w(e) { "CIQ SDK initialize failed" }
                 _state.value = GarminTransportState.Error("init_failed")
-            }
-            if (!firstInit && sdkReady) {
-                // SDK already on; re-register this generation's listeners now.
-                _state.value = GarminTransportState.Ready
-                registerForCachedDevicesLocked(ownerGeneration)
             }
         }
     }
 
     override fun detach() {
-        synchronized(lock) {
+        locked {
+            ownerGeneration = null
+            callerGeneration = null
+            sdkReady = false
             teardownListenersLocked()
             failDeferredLocked(GarminDeviceSelectionResult.Cancelled)
-            ownerGeneration = null
         }
     }
 
     override fun shutdown() {
-        synchronized(lock) {
+        locked {
+            ownerGeneration = null
+            callerGeneration = null
             teardownListenersLocked()
             failDeferredLocked(GarminDeviceSelectionResult.Cancelled)
-            ownerGeneration = null
             sdkReady = false
             _state.value = GarminTransportState.ShutDown
             try {
@@ -392,24 +374,27 @@ internal class AndroidGarminCompanionTransport(
     // ---- outbound ----
 
     override fun send(deviceRef: String, message: Map<String, Any?>, onCompletion: (GarminSendStatus) -> Unit) {
-        synchronized(lock) {
+        locked {
             val generation = ownerGeneration
+            val deliver: (GarminSendStatus) -> Unit = { status ->
+                post { if (generation == ownerGeneration) onCompletion(status) }
+            }
             if (generation == null || !sdkReady) {
-                post { onCompletion(GarminSendStatus.TRANSPORT_ERROR) }
+                deliver(GarminSendStatus.TRANSPORT_ERROR)
                 return
             }
             val known = deviceFacts[deviceRef]
             if (known == null && deviceRef !in deviceEventsRegistered) {
-                post { onCompletion(GarminSendStatus.INVALID_TARGET) }
+                deliver(GarminSendStatus.INVALID_TARGET)
                 return
             }
             if (known?.watchAppInstalled == false) {
-                post { onCompletion(GarminSendStatus.APP_NOT_INSTALLED) }
+                deliver(GarminSendStatus.APP_NOT_INSTALLED)
                 return
             }
             val appUuid = watchAppUuid()
             if (appUuid == null) {
-                post { onCompletion(GarminSendStatus.APP_NOT_INSTALLED) }
+                deliver(GarminSendStatus.APP_NOT_INSTALLED)
                 return
             }
             // Device events before any send/app operation (interface contract).
@@ -417,23 +402,18 @@ internal class AndroidGarminCompanionTransport(
             ensureAppRegisteredLocked(deviceRef, generation)
             try {
                 sdk.send(deviceRef, appUuid, message, object : GarminCiqSdkSendListener {
-                    override fun onMessageStatus(status: String) = post {
-                        // Late callback for an older owner generation is dropped.
-                        if (generation != ownerGeneration) return@post
-                        onCompletion(mapSendStatus(status))
-                    }
+                    override fun onMessageStatus(status: String) = deliver(mapSendStatus(status))
                 })
             } catch (e: Exception) {
                 log.w(e) { "CIQ sendMessage failed" }
-                post { onCompletion(GarminSendStatus.TRANSPORT_ERROR) }
+                deliver(GarminSendStatus.TRANSPORT_ERROR)
             }
         }
     }
 
     override fun startDeviceSelection(onComplete: (GarminDeviceSelectionResult) -> Unit) {
-        val ready: Boolean
-        synchronized(lock) {
-            if (ownerGeneration == null) {
+        val generation = locked {
+            val current = ownerGeneration ?: run {
                 post { onComplete(GarminDeviceSelectionResult.Failed("not_attached")) }
                 return
             }
@@ -443,37 +423,39 @@ internal class AndroidGarminCompanionTransport(
                 deferredSelection = onComplete
                 return
             }
-            ready = true
+            current
         }
-        if (ready) runDeviceSelection(onComplete)
+        runDeviceSelection(generation, onComplete)
     }
 
-    private fun runDeviceSelection(onComplete: (GarminDeviceSelectionResult) -> Unit) {
-        val generation: Long
-        val connected: List<GarminCiqNativeDevice>
-        val merged: List<GarminCiqNativeDevice>
-        synchronized(lock) {
-            generation = ownerGeneration ?: run {
-                post { onComplete(GarminDeviceSelectionResult.Failed("not_attached")) }
-                return
-            }
+    private fun runDeviceSelection(generation: Long, onComplete: (GarminDeviceSelectionResult) -> Unit) {
+        val (connected, merged) = locked {
+            if (generation != ownerGeneration || !sdkReady) return
+            val connected: List<GarminCiqNativeDevice>
+            val merged: List<GarminCiqNativeDevice>
             try {
                 connected = sdk.listConnectedDevices()
+                if (generation != ownerGeneration) return
                 // Latest SDK-authorized device set: connected watches first, then known.
                 merged = (connected + sdk.listKnownDevices()).distinctBy { it.deviceRef }
             } catch (e: Exception) {
                 log.w(e) { "CIQ device query failed" }
-                post { onComplete(GarminDeviceSelectionResult.Failed("query_failed")) }
+                post { if (generation == ownerGeneration) onComplete(GarminDeviceSelectionResult.Failed("query_failed")) }
                 return
             }
+            if (generation != ownerGeneration) return
             replaceAuthorizedSetLocked(merged, connected.mapTo(LinkedHashSet()) { it.deviceRef })
             registerForCachedDevicesLocked(generation)
+            connected to merged
         }
 
         // App-install facts arrive asynchronously and update the cached snapshots.
         val appUuid = watchAppUuid()
         if (appUuid != null) {
-            merged.forEach { device -> queryAppInstalled(device.deviceRef, appUuid, generation) }
+            merged.forEach { device ->
+                if (generation != ownerGeneration) return
+                queryAppInstalled(device.deviceRef, appUuid, generation)
+            }
         }
 
         val result: GarminDeviceSelectionResult = when {
@@ -498,12 +480,13 @@ internal class AndroidGarminCompanionTransport(
             else -> GarminDeviceSelectionResult.Failed("multiple_known")
         }
         if (result is GarminDeviceSelectionResult.Selected) {
-            synchronized(lock) {
+            locked {
+                if (generation != ownerGeneration) return
                 selectedRef = result.device.deviceRef
                 ensureAppRegisteredLocked(result.device.deviceRef, generation)
             }
         }
-        post { onComplete(result) }
+        post { if (generation == ownerGeneration) onComplete(result) }
     }
 
     // ---- inbound ----
@@ -524,15 +507,20 @@ internal class AndroidGarminCompanionTransport(
             return@post
         }
         val receivedAt = monotonicNowMs()
+        val link = synchronized(lock) {
+            if (generation != ownerGeneration) return@post
+            deviceFacts[inbound.deviceRef]?.linkGeneration ?: return@post
+        }
         for (raw in inbound.rawMessages) {
             val decoded = decodeBoundedDictionary(raw) ?: continue
+            if (generation != ownerGeneration) return@post
             _inbound.tryEmit(
                 GarminInboundEnvelope(
                     message = decoded,
                     deviceRef = inbound.deviceRef,
                     appUuid = inbound.appUuid,
                     receivedAtMonotonicMs = receivedAt,
-                    linkGeneration = deviceFactsSnapshot(inbound.deviceRef)?.linkGeneration ?: continue,
+                    linkGeneration = link,
                 ),
             )
         }
@@ -542,23 +530,26 @@ internal class AndroidGarminCompanionTransport(
 
     private inner class SdkInitListener(private val generation: Long) : GarminCiqSdkListener {
         override fun onSdkReady() = post {
-            if (generation != ownerGeneration) return@post
-            synchronized(lock) {
+            locked {
+                if (generation != ownerGeneration) return@locked
                 sdkReady = true
                 _state.value = GarminTransportState.Ready
+                if (generation != ownerGeneration) return@locked
                 registerForCachedDevicesLocked(generation)
                 val pending = deferredSelection
                 deferredSelection = null
                 if (pending != null) {
                     // Run outside the lock; selection queries the SDK.
-                    post { runDeviceSelection(pending) }
+                    post { runDeviceSelection(generation, pending) }
+                } else {
+                    selectedRef?.let { ref -> post { refreshInstall(ref, generation) } }
                 }
             }
         }
 
         override fun onInitializeError(code: String) = post {
-            if (generation != ownerGeneration) return@post
-            synchronized(lock) {
+            locked {
+                if (generation != ownerGeneration) return@locked
                 sdkReady = false
                 _state.value = when (code) {
                     "gcm_not_installed", "gcm_upgrade_needed" -> GarminTransportState.ClientUnavailable
@@ -569,9 +560,13 @@ internal class AndroidGarminCompanionTransport(
         }
 
         override fun onSdkShutDown() = post {
-            synchronized(lock) {
+            locked {
+                if (generation != ownerGeneration) return@locked
+                ownerGeneration = null
+                callerGeneration = null
                 sdkReady = false
                 teardownListenersLocked()
+                failDeferredLocked(GarminDeviceSelectionResult.Cancelled)
                 _state.value = GarminTransportState.ShutDown
             }
         }
@@ -579,15 +574,18 @@ internal class AndroidGarminCompanionTransport(
 
     private inner class DeviceListener(private val generation: Long) : GarminCiqSdkDeviceListener {
         override fun onDeviceStatusChanged(deviceRef: String, name: String, connected: Boolean) = post {
-            if (generation != ownerGeneration) return@post
-            synchronized(lock) {
-                val previous = deviceFacts[deviceRef] ?: return@synchronized
+            locked {
+                if (generation != ownerGeneration) return@locked
+                val previous = deviceFacts[deviceRef] ?: return@locked
+                val changed = connected != previous.isConnected
                 deviceFacts[deviceRef] = previous.copy(
                     name = name.ifEmpty { previous.name },
                     isConnected = connected,
-                    linkGeneration = if (connected != previous.isConnected) ++linkSequence else previous.linkGeneration,
+                    watchAppInstalled = if (changed) null else previous.watchAppInstalled,
+                    linkGeneration = if (changed) ++linkSequence else previous.linkGeneration,
                 )
                 _devices.value = deviceFacts.values.toList()
+                if (changed && connected) post { refreshInstall(deviceRef, generation) }
             }
         }
     }
@@ -596,12 +594,20 @@ internal class AndroidGarminCompanionTransport(
         override fun onMessageReceived(inbound: GarminCiqNativeInbound) = onNativeInbound(inbound, generation)
     }
 
+    private fun refreshInstall(deviceRef: String, generation: Long) {
+        val uuid = watchAppUuid() ?: return
+        queryAppInstalled(deviceRef, uuid, generation)
+    }
+
     private fun queryAppInstalled(deviceRef: String, appUuid: String, generation: Long) {
+        val link = synchronized(lock) {
+            if (generation != ownerGeneration) return
+            deviceFacts[deviceRef]?.linkGeneration ?: return
+        }
         try {
             sdk.queryAppInfo(deviceRef, appUuid, object : GarminCiqSdkAppInfoListener {
                 override fun onAppInfo(status: String) = post {
-                    if (generation != ownerGeneration || appUuid != watchAppUuid()) return@post
-                    updateWatchAppInstalled(deviceRef, when (status) {
+                    updateWatchAppInstalled(generation, link, appUuid, deviceRef, when (status) {
                         "installed" -> true
                         "not_installed" -> false
                         else -> null
@@ -609,8 +615,7 @@ internal class AndroidGarminCompanionTransport(
                 }
 
                 override fun onAppNotInstalled() = post {
-                    if (generation != ownerGeneration || appUuid != watchAppUuid()) return@post
-                    updateWatchAppInstalled(deviceRef, false)
+                    updateWatchAppInstalled(generation, link, appUuid, deviceRef, false)
                 }
             })
         } catch (e: Exception) {
@@ -618,9 +623,11 @@ internal class AndroidGarminCompanionTransport(
         }
     }
 
-    private fun updateWatchAppInstalled(deviceRef: String, installed: Boolean?) {
-        synchronized(lock) {
+    private fun updateWatchAppInstalled(generation: Long, link: Long, appUuid: String, deviceRef: String, installed: Boolean?) {
+        locked {
+            if (generation != ownerGeneration || appUuid != watchAppUuid()) return
             val previous = deviceFacts[deviceRef] ?: return
+            if (link != previous.linkGeneration) return
             deviceFacts[deviceRef] = previous.copy(watchAppInstalled = installed)
             _devices.value = deviceFacts.values.toList()
         }
@@ -637,7 +644,7 @@ internal class AndroidGarminCompanionTransport(
     }
 
     private fun ensureDeviceRegisteredLocked(name: String, deviceRef: String, generation: Long) {
-        if (deviceRef in deviceEventsRegistered) return
+        if (generation != ownerGeneration || deviceRef in deviceEventsRegistered) return
         try {
             sdk.registerDeviceEvents(deviceRef, DeviceListener(generation))
             deviceEventsRegistered += deviceRef
@@ -648,7 +655,7 @@ internal class AndroidGarminCompanionTransport(
 
     private fun ensureAppRegisteredLocked(deviceRef: String, generation: Long) {
         val appUuid = watchAppUuid() ?: return
-        if (appEventsRegistered[deviceRef] == appUuid) return
+        if (generation != ownerGeneration || appEventsRegistered[deviceRef] == appUuid) return
         appEventsRegistered.remove(deviceRef)?.let { previous ->
             runCatching { sdk.unregisterAppEvents(deviceRef, previous) }
         }
@@ -671,7 +678,9 @@ internal class AndroidGarminCompanionTransport(
         }
         deviceEventsRegistered.clear()
         // A detached/restarted SDK has a new link lifetime even for cached device refs.
-        deviceFacts.entries.forEach { entry -> entry.setValue(entry.value.copy(linkGeneration = ++linkSequence)) }
+        deviceFacts.entries.forEach { entry ->
+            entry.setValue(entry.value.copy(watchAppInstalled = null, linkGeneration = ++linkSequence))
+        }
         _devices.value = deviceFacts.values.toList()
     }
 
@@ -689,12 +698,14 @@ internal class AndroidGarminCompanionTransport(
         }
         val replaced = LinkedHashMap<String, GarminDeviceSnapshot>()
         merged.forEach { device ->
+            val connected = device.deviceRef in connectedRefs
+            val sameLink = deviceFacts[device.deviceRef]?.takeIf { it.isConnected == connected }
             replaced[device.deviceRef] = GarminDeviceSnapshot(
                 deviceRef = device.deviceRef,
                 name = device.name,
-                isConnected = device.deviceRef in connectedRefs,
-                watchAppInstalled = deviceFacts[device.deviceRef]?.watchAppInstalled,
-                linkGeneration = deviceFacts[device.deviceRef]?.takeIf { it.isConnected == (device.deviceRef in connectedRefs) }?.linkGeneration ?: ++linkSequence,
+                isConnected = connected,
+                watchAppInstalled = sameLink?.watchAppInstalled,
+                linkGeneration = sameLink?.linkGeneration ?: ++linkSequence,
             )
         }
         deviceFacts.clear()
@@ -713,7 +724,24 @@ internal class AndroidGarminCompanionTransport(
         post { pending(result) }
     }
 
+    // Native methods can call back synchronously. Complete the outermost state
+    // transition and release its monitor before dispatching those callbacks.
+    private val afterUnlock = ThreadLocal<MutableList<() -> Unit>>()
+
+    private inline fun <T> locked(block: () -> T): T {
+        if (afterUnlock.get() != null) return synchronized(lock, block)
+        val callbacks = mutableListOf<() -> Unit>()
+        afterUnlock.set(callbacks)
+        try {
+            return synchronized(lock, block)
+        } finally {
+            afterUnlock.remove()
+            callbacks.forEach { post(it) }
+        }
+    }
+
     private fun post(block: () -> Unit) {
+        afterUnlock.get()?.let { callbacks -> callbacks += block; return }
         val context = kotlin.coroutines.EmptyCoroutineContext
         if (ownerDispatcher.isDispatchNeeded(context)) {
             ownerDispatcher.dispatch(context, Runnable { block() })
