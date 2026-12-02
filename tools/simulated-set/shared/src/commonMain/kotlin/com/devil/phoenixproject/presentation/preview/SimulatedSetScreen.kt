@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -15,14 +16,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.domain.powerloss.PreviewRep
 import com.devil.phoenixproject.domain.powerloss.PreviewScenario
-import com.devil.phoenixproject.presentation.components.BackHandler
+
 import kotlin.math.round
 
 private val PreviewScenario.label: String get() = when (this) {
@@ -35,7 +40,7 @@ private fun Double.display(): String = (round(this * 10) / 10).toString().remove
 
 @Composable
 internal fun SimulatedSetScreen(presenter: SimulatedSetPresenter, frame: PreviewFrame) {
-    BackHandler { presenter.leave(frame) }
+
     val rep = frame.rep
     val title = when {
         frame.page == PreviewPage.Summary -> "Simulated summary"
@@ -52,9 +57,12 @@ internal fun SimulatedSetScreen(presenter: SimulatedSetPresenter, frame: Preview
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text("Disconnected demo / simulated", style = MaterialTheme.typography.labelLarge,
+                val titleFocus = remember { FocusRequester() }
+                LaunchedEffect(titleFocus) { titleFocus.requestFocus() }
+                Text("Simulated set · Test fixture", style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary)
-                Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+                Text(title, modifier = Modifier.focusRequester(titleFocus).focusable().semantics { heading() },
+                    style = MaterialTheme.typography.headlineLarge)
                 Text(if (rep == null) "Choose an example" else "Simulated set / ${frame.scenario.label}",
                     style = MaterialTheme.typography.titleMedium)
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -62,10 +70,11 @@ internal fun SimulatedSetScreen(presenter: SimulatedSetPresenter, frame: Preview
                         if (rep == null) {
                             Text("Cable row · Example threshold")
                             Text("20% loss", style = MaterialTheme.typography.headlineMedium)
-                            Text("Step through sample working reps. Warm-up is excluded. This preview cannot start or stop a trainer, and nothing is saved.")
+                            Text("Step through simulated working reps. Warm-up is excluded. These are examples, not device measurements or training guidance. Nothing is saved.")
                         } else {
                             RepDetails(rep)
                             if (rep.wouldStopReason != null) {
+                                Text("No workout was stopped.")
                                 Text(when (frame.scenario) {
                                     PreviewScenario.POWER_LOSS -> "Loss is measured against the best working rep, not the warm-up."
                                     PreviewScenario.SHORT_RANGE -> "One active cable fell below 85% of its reference range."
@@ -95,7 +104,7 @@ internal fun SimulatedSetScreen(presenter: SimulatedSetPresenter, frame: Preview
                 if (rep != null) {
                     TextButton(onClick = { presenter.select(frame, frame.scenario) }) { Text("Choose another example") }
                 }
-                TextButton(onClick = { presenter.leave(frame) }) { Text("Leave preview") }
+
             }
         }
     }

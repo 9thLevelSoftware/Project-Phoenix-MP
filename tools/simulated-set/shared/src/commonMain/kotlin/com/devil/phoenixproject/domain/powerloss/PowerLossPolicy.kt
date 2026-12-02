@@ -24,7 +24,11 @@ internal class PowerLossPolicy(
         if (state.terminal || observation.key.warmup) return PolicyStep(state, null, priorOrdinal)
         val ordinal = observation.key.ordinal
         val watts = observation.watts?.takeIf { it.isFinite() && it > 0 }
-        val loss = watts?.let { current -> best?.watts?.let { ((it - current) * 100 / it).coerceAtLeast(0.0) } ?: 0.0 }
+        val trustedRange = observation.romMm.isNotEmpty() && observation.romMm.values.all {
+            it != null && it.isFinite() && it > 0
+        }
+        val loss = watts?.let { current -> best?.watts?.let { ((it - current) * 100 / it).coerceAtLeast(0.0) }
+            ?: 0.0.takeIf { trustedRange } }
         val ratios = observation.romMm.map { (cable, mm) ->
             val referenceMm = best?.romMm?.get(cable)
             if (mm != null && mm.isFinite() && mm > 0 && referenceMm != null && referenceMm.isFinite() && referenceMm > 0) {
@@ -42,7 +46,7 @@ internal class PowerLossPolicy(
             else -> "Power loss"
         }
         val warning = reason == null && !state.warned && loss != null && loss > 0 && loss >= threshold - 5
-        val newBest = if (watts != null && (best == null ||
+        val newBest = if (watts != null && trustedRange && (best == null ||
                 (watts > checkNotNull(best.watts) && ratios.isNotEmpty() && ratios.all { it != null && it >= 0.85 }))) {
             observation
         } else best

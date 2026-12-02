@@ -44,6 +44,18 @@ class PowerLossPolicyTest {
     }
 
     @Test
+    fun initialReferenceRequiresTrustedRangeOnEveryActiveCable() {
+        for (unknown in listOf(null, Double.NaN, 0.0, -1.0)) {
+            val first = policy.observe(PolicyState(), row(1, 300.0, unknown))
+            assertNull(first.state.reference)
+            assertNull(first.rep?.lossPercent)
+            val trusted = policy.observe(first.state, row(2, 100.0))
+            assertEquals(2, trusted.rep?.bestOrdinal)
+            assertNull(trusted.rep?.wouldStopReason)
+        }
+    }
+
+    @Test
     fun invalidPowerCannotQualifyButIndependentShortCableCan() {
         for (value in listOf(null, 0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY)) {
             val invalid = checkNotNull(policy.observe(baseline, row(2, value)).rep)

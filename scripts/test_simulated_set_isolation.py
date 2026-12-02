@@ -1,58 +1,44 @@
-"""Source guard for the disconnected preview. Not a substitute for device probes."""
+"""Check both sides of the sample's build boundary; not a device test."""
 from pathlib import Path
 import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "shared/src"
-PKG = "com.devil.phoenixproject."
+FIXTURE = ROOT / 'tools/simulated-set'
+COMMON = FIXTURE / 'shared/src/commonMain/kotlin'
 
 
 class SimulatedSetIsolation(unittest.TestCase):
-    def test_preview_accepts_only_presentation_pure_fixture_and_host_state_types(self):
-        allowed = {
-            PKG + 'domain.model.ConnectionState', PKG + 'domain.model.WorkoutState',
-            PKG + 'domain.model.RoutineFlowState', PKG + 'domain.powerloss.PreviewRep',
-            PKG + 'domain.powerloss.PreviewScenario', PKG + 'domain.powerloss.SimulatedSet',
-            PKG + 'presentation.components.BackHandler', PKG + 'presentation.manager.MachineTeardownState',
-        }
-        safe_prefixes = ('androidx.compose.', 'androidx.lifecycle.', 'kotlin.math.', 'kotlinx.coroutines.flow.')
-        sources = list(SRC.glob('*Main/kotlin/**/presentation/preview/*.kt'))
-        self.assertTrue(sources)
-        for source in sources:
-            with self.subTest(source=source.name):
-                code = source.read_text()
-                for name in re.findall(r'^import (\S+)', code, re.M):
-                    self.assertTrue(name in allowed or name.startswith(safe_prefixes), name)
-                body = re.sub(r'^(?:import|package) .+$', '', code, flags=re.M)
-                self.assertNotRegex(body, r'\b(?:com\.devil|java\.io|java\.net|platform\.|org\.koin|io\.ktor|kotlinx\.io)')
-                self.assertNotRegex(code, r'\b(?:rememberSaveable|SavedStateHandle|LocalContext|LocalPlatformContext)\b')
-
-    def test_fixture_has_no_platform_or_application_dependencies(self):
-        sources = list(SRC.glob('*Main/kotlin/**/domain/powerloss/*.kt'))
+    def test_fixture_imports(self):
+        sources = list(COMMON.rglob('*.kt'))
         self.assertTrue(sources)
         for source in sources:
             code = source.read_text()
+            allowed = ('kotlin.math.',) if 'domain' in source.parts else (
+                'androidx.compose.', 'kotlin.math.', 'kotlinx.coroutines.flow.',
+                'com.devil.phoenixproject.domain.powerloss.',
+            )
             with self.subTest(source=source.name):
                 for name in re.findall(r'^import (\S+)', code, re.M):
-                    self.assertTrue(name.startswith('kotlin.math.'), name)
+                    self.assertTrue(name.startswith(allowed), name)
                 body = re.sub(r'^(?:import|package) .+$', '', code, flags=re.M)
-                self.assertNotRegex(body, r'\b(?:com\.devil|java\.|platform\.|org\.koin|io\.ktor|kotlinx\.|kotlin\.io\.)')
+                self.assertNotRegex(body, r'\b(?:com\.devil|java\.|platform\.|org\.koin|io\.ktor|kotlinx\.io|rememberSaveable|SavedStateHandle|LocalContext)')
 
-    def test_only_internal_home_references_the_preview(self):
-        references = []
-        for source in SRC.glob('*Main/kotlin/**/*.kt'):
-            if 'presentation/preview/' in source.as_posix():
-                continue
-            code = source.read_text()
-            if re.search(r'presentation\.preview\b|\bSimulatedSetScreen\b|\brememberSimulatedSetHost\b', code):
-                references.append(source.relative_to(SRC).as_posix())
-        self.assertEqual(references, ['phoneMain/kotlin/com/devil/phoenixproject/presentation/screen/HomeScreen.kt'])
-        home = (SRC / references[0]).read_text()
-        self.assertRegex(home, r'if\s*\(DeviceInfo\.isDebugBuild\)\s*\{\s*rememberSimulatedSetHost\(')
-        # No independent NavHost destination or externally addressable alias.
-        for source in SRC.glob('*Main/kotlin/**/navigation/**/*.kt'):
-            self.assertNotRegex(source.read_text(), r'(?i)simulated[_ /-]*set|power[_ /-]*loss[_ /-]*preview')
+    def test_separate_build(self):
+        self.assertNotIn('simulated-set', (ROOT / 'settings.gradle.kts').read_text())
+        for build in FIXTURE.rglob('*.gradle.kts'):
+            if 'build' not in build.parts:
+                self.assertNotRegex(build.read_text(), r'includeBuild|projectDir\s*=|srcDir\s*\(')
+        manifest = (FIXTURE / 'androidApp/src/main/AndroidManifest.xml').read_text()
+        self.assertNotIn('uses-permission', manifest)
+
+    def test_no_application_source_references_the_preview(self):
+        for module in ('shared/src', 'androidApp/src', 'iosApp'):
+            for source in (ROOT / module).rglob('*'):
+                if source.suffix not in {'.kt', '.swift', '.xml', '.plist', '.kts', '.m'} or 'build' in source.parts:
+                    continue
+                with self.subTest(source=source.relative_to(ROOT)):
+                    self.assertNotRegex(source.read_text(), r'(?i)simulated[_ /-]*set|power[_ /-]*loss[_ /-]*preview|org\.example\.simulatedset')
 
 
 if __name__ == '__main__':
