@@ -184,6 +184,9 @@ class SqlDelightActiveWorkoutRuntimeRepository internal constructor(
         val authority = root["sourceAuthority"] as? JsonObject ?: return null
         val template = authority["commandTemplate"] as? JsonObject ?: return null
         if (template["powerLossTargetModeName"] != JsonPrimitive("POWER")) return null
+        // Accept only the compact representation emitted by the historical writer.
+        // Parsing into a map otherwise silently drops duplicate target fields.
+        require(root.toString() == revision.encodedPayloadIdentity)
         val reps = template.optionalNonNegativeInt("powerLossSavedNominalReps") ?: return null
         require((template.optionalNonNegativeInt("powerLossThresholdPercent") ?: 0) in 5..40)
         require((template.optionalNonNegativeInt("powerLossMaxWorkingReps") ?: 0) >= 2)

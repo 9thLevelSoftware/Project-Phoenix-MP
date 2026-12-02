@@ -95,6 +95,15 @@ class SqlDelightActiveWorkoutRuntimeRepositoryTest {
     }
 
     @Test
+    fun savedPowerWithAmbiguousRawNominalCannotResume() = runTest {
+        val raw = historicalPowerPayload(JsonPrimitive(10))
+        val key = "\"powerLossSavedNominalReps\""
+        val ambiguous = raw.replace("$key:10", "$key:8,$key:10")
+        assertTrue(ambiguous != raw)
+        assertRejectedHistoricalPower(ambiguous)
+    }
+
+    @Test
     fun savedPowerWithUnknownRootFieldStillFailsStrictDecoding() = runTest {
         val raw = json.parseToJsonElement(historicalPowerPayload(JsonPrimitive(10))) as JsonObject
         assertRejectedHistoricalPower(JsonObject(raw + ("futureField" to JsonPrimitive(true))).toString())
