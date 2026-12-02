@@ -19,6 +19,10 @@ plugins {
 
 allprojects {
     // Common configuration for all projects
+    tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+        systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+    }
+
     configurations.all {
         resolutionStrategy.dependencySubstitution {
             substitute(module("com.juul.kable:kable-core-android"))
