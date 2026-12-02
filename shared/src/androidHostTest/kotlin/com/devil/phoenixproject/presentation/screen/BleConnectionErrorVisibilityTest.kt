@@ -18,6 +18,7 @@ import androidx.test.ext.junit.rules.ActivityScenarioRule
 import com.devil.phoenixproject.data.repository.ExerciseRepository
 import com.devil.phoenixproject.data.repository.PersonalRecordRepository
 import com.devil.phoenixproject.data.repository.ProfileExerciseBaselineRepository
+import com.devil.phoenixproject.data.repository.ScannedDevice
 import com.devil.phoenixproject.data.repository.TrainingCycleRepository
 import com.devil.phoenixproject.data.repository.UserProfileRepository
 import com.devil.phoenixproject.data.repository.WorkoutRepository
@@ -26,16 +27,20 @@ import com.devil.phoenixproject.data.sync.ServerDeletionNotice
 import com.devil.phoenixproject.data.sync.SyncManager
 import com.devil.phoenixproject.data.sync.SyncState
 import com.devil.phoenixproject.domain.model.RoutineFlowState
+import com.devil.phoenixproject.domain.model.ConnectionState
 import com.devil.phoenixproject.domain.usecase.RoutineTimeEstimator
 import com.devil.phoenixproject.domain.usecase.TemplateConverter
 import com.devil.phoenixproject.presentation.navigation.NavigationRoutes
 import com.devil.phoenixproject.presentation.viewmodel.ProfileSwitcherViewModel
+import com.devil.phoenixproject.presentation.viewmodel.MainViewModel
 import com.devil.phoenixproject.presentation.viewmodel.RoutineCsvViewModel
 import com.devil.phoenixproject.testutil.WorkoutStateFixtures
 import com.devil.phoenixproject.ui.theme.ThemeMode
 import com.russhwolf.settings.MapSettings
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.spyk
+import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Before
@@ -98,12 +103,12 @@ class BleConnectionErrorVisibilityTest {
         stopKoin()
     }
 
-    private fun launchShell(initialRoute: String? = null) {
+    private fun launchShell(initialRoute: String? = null, viewModel: MainViewModel = fixture.viewModel) {
         val profileSwitcherViewModel = ProfileSwitcherViewModel(fixture.fakeUserProfileRepository)
         rule.setContent {
             val nav = rememberNavController().also { navController = it }
             EnhancedMainScreen(
-                viewModel = fixture.viewModel,
+                viewModel = viewModel,
                 exerciseRepository = fixture.fakeExerciseRepository,
                 themeMode = ThemeMode.SYSTEM,
                 onThemeModeChange = {},
@@ -125,6 +130,82 @@ class BleConnectionErrorVisibilityTest {
             }
         }
         rule.waitForIdle()
+    }
+
+    @Test
+    fun chooserUsesCurrentQualifiedRowsAndForwardsTappedIdentity() {
+        val old = ScannedDevice("vEe_Gym", "AA:01", -70, 1L)
+        val current = old.copy(rssi = -40, scanGeneration = 2L)
+        val other = current.copy(address = "AA:02")
+        val vit = ScannedDevice("vit200", "AA:03")
+        val phoenix = ScannedDevice("pHoEnIx", "AA:04")
+        val removed = ScannedDevice("VIT_old", "AA:05")
+        val unrelated = ScannedDevice("NotPhoenix", "AA:06")
+        val devices = MutableStateFlow(listOf(old, removed))
+        val vm = spyk(fixture.viewModel)
+        every { vm.scannedDevices } returns devices
+        fixture.fakeBleRepository.simulateScanning()
+        launchShell(NavigationRoutes.DailyRoutines.route, vm)
+
+        rule.onNodeWithText("VIT_old (AA:05)").assertIsDisplayed()
+        rule.runOnIdle { devices.value = listOf(other, current, vit, phoenix, unrelated) }
+        rule.onNodeWithText("VIT_old (AA:05)").assertDoesNotExist()
+        rule.onNodeWithText("NotPhoenix (AA:06)").assertDoesNotExist()
+        rule.onNodeWithText("vEe_Gym (AA:02)").assertIsDisplayed()
+        rule.onNodeWithText("vit200 (AA:03)").assertIsDisplayed()
+        rule.onNodeWithText("pHoEnIx (AA:04)").assertIsDisplayed()
+        rule.onNodeWithText("vEe_Gym (AA:01)").performClick()
+        verify(exactly = 1) { vm.connectToDevice(refEq(current)) }
+
+        rule.waitUntil(timeoutMillis = 5_000) {
+            (fixture.viewModel.connectionState.value as? ConnectionState.Connected)?.deviceAddress == current.address
+        }
+        rule.onNodeWithText("Select your trainer").assertDoesNotExist()
+        rule.runOnIdle { fixture.fakeBleRepository.simulateDisconnect() }
+        rule.onNodeWithText("Select your trainer").assertDoesNotExist()
+    }
+
+    @Test
+    fun recoverySuppressesChooserEvenWithQualifiedRowsWhileScanning() {
+        val recovery = MutableStateFlow(false)
+        val devices = MutableStateFlow(listOf(ScannedDevice("Headphones", "AA:01")))
+        val vm = spyk(fixture.viewModel)
+        every { vm.machineSafetyRecoveryInProgress } returns recovery
+        every { vm.scannedDevices } returns devices
+        fixture.fakeBleRepository.simulateScanning()
+        launchShell(NavigationRoutes.DailyRoutines.route, vm)
+
+        rule.onNodeWithText("Select your trainer").assertDoesNotExist()
+        rule.runOnIdle { devices.value = listOf(ScannedDevice("Phoenix", "AA:02")) }
+        rule.onNodeWithText("Select your trainer").assertIsDisplayed()
+        rule.runOnIdle { recovery.value = true }
+        rule.onNodeWithText("Select your trainer").assertDoesNotExist()
+        rule.onNodeWithText("Phoenix (AA:02)").assertDoesNotExist()
+    }
+
+    @Test
+    fun retryFromTopBarShowsFreshDiscoveryOutcomeThenConnects() {
+        launchShell(NavigationRoutes.DailyRoutines.route)
+        val connect = rule.onNodeWithContentDescription("Tap to connect to machine")
+        // Inject the two repository outcomes, not radio activity or the dialog state.
+        // The phone retries via Connect after dismissing its error dialog.
+        for (outcome in listOf("No trainer found", "Devices seen, trainer not identified")) {
+            fixture.fakeBleRepository.connectResult = Result.failure(IllegalStateException(outcome))
+            connect.performClick()
+            rule.waitUntil(timeoutMillis = 5_000) { fixture.viewModel.connectionError.value == outcome }
+            // Kable ends a discovery timeout disconnected; the generic fake ends a
+            // failed connect in Error. Supply the timeout's terminal radio state too.
+            rule.runOnIdle { fixture.fakeBleRepository.simulateDisconnect() }
+            rule.onNodeWithText(outcome).assertIsDisplayed()
+            rule.onNodeWithText("Select your trainer").assertDoesNotExist()
+            rule.onNodeWithText("OK").performClick()
+            rule.onNodeWithText(outcome).assertDoesNotExist()
+        }
+        fixture.fakeBleRepository.connectResult = Result.success(Unit)
+        connect.performClick()
+        rule.waitUntil(timeoutMillis = 5_000) { fixture.viewModel.connectionState.value is ConnectionState.Connected }
+        rule.onNodeWithText("Connection Failed").assertDoesNotExist()
+        rule.onNodeWithText("Select your trainer").assertDoesNotExist()
     }
 
     @Test

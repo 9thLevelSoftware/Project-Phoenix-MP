@@ -45,12 +45,39 @@ class TvSessionControllerTest {
             val connection = BleConnectionManager(peripheral, h.settingsManager, h.dwsm, h.coordinator.bleErrorEvents, h.workoutScope)
             val tv = TvSessionController(h.dwsm, connection, h.workoutScope, {})
             runCurrent()
-            assertFalse(tv.connectSelectedTrainer("not-in-scan"))
+            assertFalse(tv.connectSelectedTrainer(ScannedDevice("Missing", "not-in-scan", -50)))
             assertIs<ConnectionState.Disconnected>(h.fakeBleRepo.connectionState.value)
-            assertTrue(tv.connectSelectedTrainer("selected"))
+            assertTrue(tv.connectSelectedTrainer(devices[1]))
             runCurrent()
             assertEquals("selected", assertIs<ConnectionState.Connected>(h.fakeBleRepo.connectionState.value).deviceAddress)
             assertTrue(h.fakeBleRepo.programCommands.isEmpty())
+        } finally { h.cleanup() }
+    }
+
+    @Test
+    fun selectionRetainsScanGenerationAcrossSameAddressRediscovery() = runTest {
+        val h = DWSMTestHarness(this)
+        try {
+            val old = ScannedDevice("Vee_Test", "same", -40, scanGeneration = 1L)
+            val current = old.copy(rssi = -55, scanGeneration = 2L)
+            val scans = MutableStateFlow(listOf(old))
+            val attempts = mutableListOf<ScannedDevice>()
+            val peripheral = object : BleRepository by h.fakeBleRepo {
+                override val scannedDevices = scans
+                override suspend fun connect(device: ScannedDevice): Result<Unit> {
+                    attempts += device
+                    return Result.success(Unit)
+                }
+            }
+            val connection = BleConnectionManager(peripheral, h.settingsManager, h.dwsm, h.coordinator.bleErrorEvents, h.workoutScope)
+            val tv = TvSessionController(h.dwsm, connection, h.workoutScope, {})
+            scans.value = listOf(current)
+            assertFalse(tv.connectSelectedTrainer(old))
+            runCurrent()
+            assertTrue(attempts.isEmpty())
+            assertTrue(tv.connectSelectedTrainer(current))
+            runCurrent()
+            assertEquals(listOf(current), attempts)
         } finally { h.cleanup() }
     }
 

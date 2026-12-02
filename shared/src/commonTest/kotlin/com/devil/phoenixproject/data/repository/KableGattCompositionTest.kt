@@ -15,6 +15,7 @@ import com.devil.phoenixproject.util.CommandLimits
 import com.juul.kable.Advertisement
 import com.juul.kable.State
 import com.juul.kable.WriteType
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -25,10 +26,17 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -50,6 +58,7 @@ abstract class KableGattCompositionContract {
         val constructed = mutableListOf<Advertisement>()
         val peripherals = mutableListOf<CompositionGattFake>()
         var scanCollectors = 0
+        var scanCleanupGate: CompletableDeferred<Unit>? = null
         var connectGate: CompletableDeferred<Unit>? = null
         var repsSubscriptionGate: CompletableDeferred<Unit>? = null
         private val dispatcher = StandardTestDispatcher(scope.testScheduler)
@@ -61,6 +70,7 @@ abstract class KableGattCompositionContract {
                     try {
                         advertisements.collect { emit(it) }
                     } finally {
+                        withContext(NonCancellable) { scanCleanupGate?.await() }
                         scanCollectors--
                     }
                 }
@@ -148,7 +158,7 @@ abstract class KableGattCompositionContract {
             discover(f, first)
             val unknown = ScannedDevice("Vee_Unknown", "00000000-0000-4000-8000-000000000099", -10)
             assertTrue(f.repository.connect(unknown).isFailure)
-            assertEquals(ConnectionState.Disconnected, f.repository.connectionState.value)
+            assertEquals(ConnectionState.Scanning, f.repository.connectionState.value)
             assertTrue(f.constructed.isEmpty())
             assertTrue(f.repository.sendWorkoutCommand(loadCommand()).isFailure)
         }
@@ -162,7 +172,116 @@ abstract class KableGattCompositionContract {
             discover(f, first)
             assertTrue(f.repository.connect(stale).isFailure)
             assertTrue(f.constructed.isEmpty())
-            assertEquals(ConnectionState.Disconnected, f.repository.connectionState.value)
+            assertEquals(ConnectionState.Scanning, f.repository.connectionState.value)
+        }
+    }
+
+    @Test
+    fun previousScanSelectionCannotClaimSameAddressInReplacementManualScan() = runTest {
+        withFixture { f ->
+            discover(f, chosen)
+            val stale = f.repository.scannedDevices.value.single()
+            discover(f, chosen)
+            val current = f.repository.scannedDevices.value.single()
+
+            assertTrue(f.repository.connect(stale).isFailure)
+            assertEquals(ConnectionState.Scanning, f.repository.connectionState.value)
+            assertTrue(f.constructed.isEmpty())
+            assertTrue(f.repository.connect(current).isSuccess)
+            assertSame(chosen, f.constructed.single())
+        }
+    }
+
+    @Test
+    fun removedAndRediscoveredCandidateCannotBeClaimedByOldSelection() = runTest {
+        withFixture { f ->
+            discover(f, chosen)
+            val stale = f.repository.scannedDevices.value.single()
+            f.advertisements.emit(CompositionAdvertisement(
+                "00000000-0000-4000-8000-000000000002", "Other_Device",
+            ))
+            runCurrent()
+            assertTrue(f.repository.scannedDevices.value.isEmpty())
+            f.advertisements.emit(chosen)
+            runCurrent()
+            val current = f.repository.scannedDevices.value.single()
+            assertTrue(f.repository.connect(stale).isFailure)
+            assertTrue(f.constructed.isEmpty())
+            assertTrue(f.repository.connect(current).isSuccess)
+            assertSame(chosen, f.constructed.single())
+        }
+    }
+
+    @Test
+    fun selectionRemainsValidAfterSameScanAdvertisementRefresh() = runTest {
+        withFixture { f ->
+            discover(f, chosen)
+            val selection = f.repository.scannedDevices.value.single()
+            val refreshed = CompositionAdvertisement("00000000-0000-4000-8000-000000000002", "Vee_Chosen", -30)
+            f.advertisements.emit(refreshed)
+            runCurrent()
+            assertTrue(f.repository.connect(selection).isSuccess)
+            assertSame(refreshed, f.constructed.single())
+        }
+    }
+
+    @Test
+    fun previousScanSelectionCannotClaimSameAddressInReplacementAutomaticScan() = runTest {
+        withFixture { f ->
+            val candidate = CompositionAdvertisement(
+                "00000000-0000-4000-8000-000000000010", null, peripheralName = "Vee_Cached",
+            )
+            discover(f, candidate)
+            val stale = f.repository.scannedDevices.value.single()
+            val scan = async { f.repository.scanAndConnect(5_000L) }
+            try {
+                runCurrent()
+                f.advertisements.emit(candidate)
+                runCurrent()
+                val current = f.repository.scannedDevices.value.single()
+                assertTrue(f.repository.connect(stale).isFailure)
+                assertEquals(ConnectionState.Scanning, f.repository.connectionState.value)
+                assertTrue(f.constructed.isEmpty())
+                val selection = async { f.repository.connect(current) }
+                assertTrue(selection.await().isSuccess)
+                assertTrue(scan.await().isSuccess)
+                assertSame(candidate, f.constructed.single())
+            } finally {
+                scan.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun removedAndRediscoveredAutomaticCandidateRejectsOldSelection() = runTest {
+        withFixture { f ->
+            val candidate = CompositionAdvertisement(
+                "00000000-0000-4000-8000-000000000010", null, peripheralName = "Vee_Cached",
+            )
+            val scan = async { f.repository.scanAndConnect(5_000L) }
+            try {
+                runCurrent()
+                f.advertisements.emit(candidate)
+                runCurrent()
+                val stale = f.repository.scannedDevices.value.single()
+                f.advertisements.emit(CompositionAdvertisement(
+                    "00000000-0000-4000-8000-000000000010", "Other_Device",
+                ))
+                runCurrent()
+                assertTrue(f.repository.scannedDevices.value.isEmpty())
+                f.advertisements.emit(candidate)
+                runCurrent()
+                val current = f.repository.scannedDevices.value.single()
+                assertTrue(f.repository.connect(stale).isFailure)
+                assertEquals(ConnectionState.Scanning, f.repository.connectionState.value)
+                assertTrue(f.constructed.isEmpty())
+                val selection = async { f.repository.connect(current) }
+                assertTrue(selection.await().isSuccess)
+                assertTrue(scan.await().isSuccess)
+                assertSame(candidate, f.constructed.single())
+            } finally {
+                scan.cancelAndJoin()
+            }
         }
     }
 
@@ -222,6 +341,71 @@ abstract class KableGattCompositionContract {
             runCurrent()
             assertTrue(next.writes.all { it.bytes.contentEquals(byteArrayOf(0, 0, 0, 0)) }, "Only heartbeat no-op is allowed without an explicit command")
             assertEquals(1, p.writes.size, "Old connection must not receive a replay")
+        }
+    }
+
+    @Test
+    fun safetyRecoveryCleanupDoesNotSuppressLaterReconnect() = runTest {
+        withFixture { f ->
+            val requests = mutableListOf<ReconnectionRequest>()
+            backgroundScope.launch { f.repository.reconnectionRequested.collect { requests += it } }
+            val recovery = async {
+                BleRepositoryMachineSafetyTransport(f.repository).connectMatchingTrainer(chosen.identifier.toString())
+            }
+            runCurrent()
+            f.advertisements.emit(chosen)
+            assertTrue(recovery.await().isSuccess)
+            assertIs<ConnectionState.Connected>(f.repository.connectionState.value)
+            f.peripherals.single().dropConnection()
+            runCurrent()
+            assertEquals(chosen.identifier.toString(), requests.single().deviceAddress)
+        }
+    }
+
+    @Test
+    fun oldDisconnectObserverOutlivingJoinCannotClearReplacement() = runTest {
+        withFixture { f ->
+            val old = connectChosen(f)
+            discover(f, first)
+            val selection = f.repository.scannedDevices.value.single()
+            val requests = mutableListOf<ReconnectionRequest>()
+            backgroundScope.launch { f.repository.reconnectionRequested.collect { requests += it } }
+            val replacement = async(start = CoroutineStart.LAZY) { f.repository.connect(selection) }
+            // This collector runs inline in the old observer, after it identified the drop.
+            // Drive virtual time while its call stack is parked; no threads or sleeps needed.
+            val inlineDispatcher = object : CoroutineDispatcher() {
+                override fun dispatch(context: CoroutineContext, block: Runnable) = block.run()
+            }
+            val checkpoint = launch(inlineDispatcher) {
+                ConnectionLogRepository.instance.logs.drop(1).first { entries ->
+                    entries.firstOrNull()?.let { it.message == "Device disconnected" && it.deviceAddress == chosen.identifier.toString() } == true
+                }
+                replacement.start()
+                runCurrent()
+                assertFalse(replacement.isCompleted, "Entry cleanup must be joining the old observer")
+                advanceTimeBy(BleConstants.GATT_OPERATION_TIMEOUT_MS)
+                runCurrent()
+                assertTrue(replacement.isCompleted, "Replacement must finish while the old observer is parked")
+            }
+            try {
+                old.dropConnection()
+                runCurrent()
+                assertTrue(checkpoint.isCompleted, "The old observer must reach the checkpoint")
+                assertTrue(replacement.await().isSuccess)
+                val current = f.peripherals.last()
+                assertEquals(first.identifier.toString(), assertIs<ConnectionState.Connected>(f.repository.connectionState.value).deviceAddress)
+                assertTrue(current.activeObservations > 0)
+                val command = loadCommand()
+                assertTrue(f.repository.sendWorkoutCommand(command).isSuccess)
+                assertTrue(current.writes.any { it.bytes.contentEquals(command) })
+                assertTrue(requests.isEmpty())
+                current.dropConnection()
+                runCurrent()
+                assertEquals(first.identifier.toString(), requests.single().deviceAddress)
+            } finally {
+                checkpoint.cancelAndJoin()
+                replacement.cancelAndJoin()
+            }
         }
     }
 
@@ -325,14 +509,15 @@ abstract class KableGattCompositionContract {
     @Test
     fun cancellationDuringReplacementEntryCleanupClearsConnectedState() = runTest {
         withFixture { f ->
-            discover(f, first, chosen)
-            val firstSelection = f.repository.scannedDevices.value.single { it.address == first.identifier.toString() }
-            val chosenSelection = f.repository.scannedDevices.value.single { it.address == chosen.identifier.toString() }
+            discover(f, first)
+            val firstSelection = f.repository.scannedDevices.value.single()
             assertTrue(f.repository.connect(firstSelection).isSuccess)
             runCurrent()
             val old = f.peripherals.single()
             assertEquals(first.identifier.toString(), assertIs<ConnectionState.Connected>(f.repository.connectionState.value).deviceAddress)
             assertEquals(1, old.connectCalls)
+            discover(f, chosen)
+            val chosenSelection = f.repository.scannedDevices.value.single()
             val states = mutableListOf<ConnectionState>()
             val requests = mutableListOf<ReconnectionRequest>()
             backgroundScope.launch { f.repository.connectionState.collect { states += it } }
@@ -372,7 +557,8 @@ abstract class KableGattCompositionContract {
                 assertEquals(1, f.peripherals.size)
                 assertTrue(old.writes.isEmpty())
 
-                assertTrue(f.repository.connect(chosenSelection).isSuccess)
+                discover(f, chosen)
+                assertTrue(f.repository.connect(f.repository.scannedDevices.value.single()).isSuccess)
                 runCurrent()
                 assertEquals(listOf<Advertisement>(first, chosen), f.constructed)
                 assertConnectionUsefulThenDrops(f, f.peripherals.last(), chosen)
@@ -387,14 +573,15 @@ abstract class KableGattCompositionContract {
     @Test
     fun cancelledConnectCannotTearDownQueuedReplacement() = runTest {
         withFixture { f ->
-            discover(f, first, chosen)
-            val firstSelection = f.repository.scannedDevices.value.single { it.address == first.identifier.toString() }
-            val chosenSelection = f.repository.scannedDevices.value.single { it.address == chosen.identifier.toString() }
+            discover(f, first)
+            val firstSelection = f.repository.scannedDevices.value.single()
             f.connectGate = CompletableDeferred()
             val a = async { f.repository.connect(firstSelection) }
             runCurrent()
             val old = f.peripherals.single()
             assertEquals(ConnectionState.Connecting, f.repository.connectionState.value)
+            discover(f, chosen)
+            val chosenSelection = f.repository.scannedDevices.value.single()
             f.connectGate = null
             val b = async { f.repository.connect(chosenSelection) }
             // Queue B BEFORE A's cancelled continuation, without yielding. Explicit
@@ -421,9 +608,8 @@ abstract class KableGattCompositionContract {
     @Test
     fun replacementWaitsForCancelledConnectCleanupToFinish() = runTest {
         withFixture { f ->
-            discover(f, first, chosen)
-            val firstSelection = f.repository.scannedDevices.value.single { it.address == first.identifier.toString() }
-            val chosenSelection = f.repository.scannedDevices.value.single { it.address == chosen.identifier.toString() }
+            discover(f, first)
+            val firstSelection = f.repository.scannedDevices.value.single()
             f.connectGate = CompletableDeferred()
             val a = async { f.repository.connect(firstSelection) }
             runCurrent()
@@ -434,6 +620,8 @@ abstract class KableGattCompositionContract {
             runCurrent()
             assertEquals(1, old.disconnectCalls)
             assertFalse(a.isCompleted, "A must be parked inside NonCancellable cleanup")
+            discover(f, chosen)
+            val chosenSelection = f.repository.scannedDevices.value.single()
             f.connectGate = null
             val b = async { f.repository.connect(chosenSelection) }
             try {
@@ -459,23 +647,36 @@ abstract class KableGattCompositionContract {
     @Test
     fun cancellingWaitingConnectDoesNotAffectAdmissionOwner() = runTest {
         withFixture { f ->
+            discover(f, first)
+            f.connectGate = CompletableDeferred()
+            val prior = async { f.repository.connect(f.repository.scannedDevices.value.single()) }
+            runCurrent()
+            val priorPeripheral = f.peripherals.single()
+            val cleanup = CompletableDeferred<Unit>()
+            priorPeripheral.disconnectReturnGate = cleanup
+            prior.cancel()
+            runCurrent()
             discover(f, first, chosen)
             val firstSelection = f.repository.scannedDevices.value.single { it.address == first.identifier.toString() }
             val chosenSelection = f.repository.scannedDevices.value.single { it.address == chosen.identifier.toString() }
             val physicalConnect = CompletableDeferred<Unit>()
             f.connectGate = physicalConnect
             val a = async { f.repository.connect(firstSelection) }
-            runCurrent()
-            val owner = f.peripherals.single()
-            f.connectGate = null
             val waiter = async { f.repository.connect(chosenSelection) }
             try {
                 runCurrent()
+                assertFalse(a.isCompleted)
+                assertFalse(waiter.isCompleted)
+                cleanup.complete(Unit)
+                prior.join()
+                runCurrent()
+                val owner = f.peripherals.last()
+                assertEquals(2, f.peripherals.size)
                 assertFalse(waiter.isCompleted)
                 waiter.cancelAndJoin()
                 runCurrent()
                 assertTrue(waiter.isCancelled)
-                assertEquals(1, f.peripherals.size, "Cancelled waiter must not construct a peripheral")
+                assertEquals(2, f.peripherals.size, "Cancelled waiter must not construct a peripheral")
                 assertEquals(0, owner.disconnectCalls, "Cancelled waiter must not clean the admission owner")
                 assertFalse(a.isCompleted)
                 assertEquals(ConnectionState.Connecting, f.repository.connectionState.value)
@@ -484,6 +685,9 @@ abstract class KableGattCompositionContract {
                 runCurrent()
                 assertConnectionUsefulThenDrops(f, owner, first)
             } finally {
+                cleanup.complete(Unit)
+                physicalConnect.complete(Unit)
+                prior.cancelAndJoin()
                 a.cancelAndJoin()
                 waiter.cancelAndJoin()
             }
@@ -493,9 +697,8 @@ abstract class KableGattCompositionContract {
     @Test
     fun cancelledConnectCleanupReleasesAdmissionAfterFiveSecondBound() = runTest {
         withFixture { f ->
-            discover(f, first, chosen)
-            val firstSelection = f.repository.scannedDevices.value.single { it.address == first.identifier.toString() }
-            val chosenSelection = f.repository.scannedDevices.value.single { it.address == chosen.identifier.toString() }
+            discover(f, first)
+            val firstSelection = f.repository.scannedDevices.value.single()
             f.connectGate = CompletableDeferred()
             val a = async { f.repository.connect(firstSelection) }
             runCurrent()
@@ -504,6 +707,8 @@ abstract class KableGattCompositionContract {
             old.disconnectReturnGate = cleanupReturn
             a.cancel()
             runCurrent()
+            discover(f, chosen)
+            val chosenSelection = f.repository.scannedDevices.value.single()
             f.connectGate = null
             val b = async { f.repository.connect(chosenSelection) }
             try {
@@ -542,13 +747,14 @@ abstract class KableGattCompositionContract {
 
     private suspend fun TestScope.assertExplicitTeardownInvalidatesQueuedConnect(cancel: Boolean) {
         withFixture { f ->
-            discover(f, first, chosen)
-            val firstSelection = f.repository.scannedDevices.value.single { it.address == first.identifier.toString() }
-            val chosenSelection = f.repository.scannedDevices.value.single { it.address == chosen.identifier.toString() }
+            discover(f, first)
+            val firstSelection = f.repository.scannedDevices.value.single()
             f.connectGate = CompletableDeferred()
             val owner = async { f.repository.connect(firstSelection) }
             runCurrent()
             val old = f.peripherals.single()
+            discover(f, chosen)
+            val chosenSelection = f.repository.scannedDevices.value.single()
             f.connectGate = null
             val waiter = async { f.repository.connect(chosenSelection) }
             val states = mutableListOf<ConnectionState>()
@@ -573,7 +779,8 @@ abstract class KableGattCompositionContract {
                 assertTrue(old.writes.isEmpty())
                 assertTrue(f.repository.sendWorkoutCommand(loadCommand()).isFailure)
 
-                assertTrue(f.repository.connect(chosenSelection).isSuccess, "Only a fresh explicit request may connect")
+                discover(f, chosen)
+                assertTrue(f.repository.connect(f.repository.scannedDevices.value.single()).isSuccess, "Only a fresh explicit request may connect")
                 runCurrent()
                 assertEquals(listOf<Advertisement>(first, chosen), f.constructed)
                 assertConnectionUsefulThenDrops(f, f.peripherals.last(), chosen)
@@ -596,14 +803,15 @@ abstract class KableGattCompositionContract {
 
     private suspend fun TestScope.assertTeardownInvalidatesReplacementAfterEntryCleanup(cancel: Boolean) {
         withFixture { f ->
-            discover(f, first, chosen)
-            val firstSelection = f.repository.scannedDevices.value.single { it.address == first.identifier.toString() }
-            val chosenSelection = f.repository.scannedDevices.value.single { it.address == chosen.identifier.toString() }
+            discover(f, first)
+            val firstSelection = f.repository.scannedDevices.value.single()
             assertTrue(f.repository.connect(firstSelection).isSuccess)
             runCurrent()
             val old = f.peripherals.single()
             assertEquals(first.identifier.toString(), assertIs<ConnectionState.Connected>(f.repository.connectionState.value).deviceAddress)
 
+            discover(f, chosen)
+            val chosenSelection = f.repository.scannedDevices.value.single()
             val states = mutableListOf<ConnectionState>()
             val requests = mutableListOf<ReconnectionRequest>()
             backgroundScope.launch { f.repository.connectionState.collect { states += it } }
@@ -636,7 +844,8 @@ abstract class KableGattCompositionContract {
                 assertTrue(requests.isEmpty(), "Explicit teardown and stale cleanup must not request reconnect")
                 assertTrue(f.repository.sendWorkoutCommand(loadCommand()).isFailure)
 
-                assertTrue(f.repository.connect(chosenSelection).isSuccess, "A genuinely fresh request must remain admissible")
+                discover(f, chosen)
+                assertTrue(f.repository.connect(f.repository.scannedDevices.value.single()).isSuccess, "A genuinely fresh request must remain admissible")
                 runCurrent()
                 assertEquals(listOf<Advertisement>(first, chosen), f.constructed)
                 assertConnectionUsefulThenDrops(f, f.peripherals.last(), chosen)
@@ -660,9 +869,8 @@ abstract class KableGattCompositionContract {
 
     private suspend fun TestScope.assertFreshConnectAfterTeardownDuringCleanup(cancel: Boolean) {
         withFixture { f ->
-            discover(f, first, chosen)
-            val firstSelection = f.repository.scannedDevices.value.single { it.address == first.identifier.toString() }
-            val chosenSelection = f.repository.scannedDevices.value.single { it.address == chosen.identifier.toString() }
+            discover(f, first)
+            val firstSelection = f.repository.scannedDevices.value.single()
             f.connectGate = CompletableDeferred()
             val owner = async { f.repository.connect(firstSelection) }
             runCurrent()
@@ -673,12 +881,16 @@ abstract class KableGattCompositionContract {
             runCurrent()
             assertEquals(1, old.disconnectCalls)
             assertFalse(owner.isCompleted, "Cancelled owner must still hold admission during noncancellable cleanup")
+            discover(f, chosen)
+            val chosenSelection = f.repository.scannedDevices.value.single()
             f.connectGate = null
             val stale = async { f.repository.connect(chosenSelection) }
             runCurrent()
             assertFalse(stale.isCompleted)
             if (cancel) f.repository.cancelConnection() else f.repository.disconnect()
-            val fresh = async { f.repository.connect(chosenSelection) }
+            discover(f, chosen)
+            val freshSelection = f.repository.scannedDevices.value.single()
+            val fresh = async { f.repository.connect(freshSelection) }
             try {
                 runCurrent()
                 assertFalse(owner.isCompleted)
@@ -738,9 +950,8 @@ abstract class KableGattCompositionContract {
     @Test
     fun cancellationDuringSupersededPeripheralCleanupDisconnectsExactAttemptBeforeAdmissionRelease() = runTest {
         withFixture { f ->
-            discover(f, first, chosen)
-            val firstSelection = f.repository.scannedDevices.value.single { it.address == first.identifier.toString() }
-            val chosenSelection = f.repository.scannedDevices.value.single { it.address == chosen.identifier.toString() }
+            discover(f, first)
+            val firstSelection = f.repository.scannedDevices.value.single()
             val physicalConnect = CompletableDeferred<Unit>()
             f.connectGate = physicalConnect
             val owner = async { f.repository.connect(firstSelection) }
@@ -767,6 +978,8 @@ abstract class KableGattCompositionContract {
                 owner.cancel()
                 runCurrent()
                 assertFalse(owner.isCompleted, "Captured-P cleanup must remain inside the NonCancellable admission lease")
+                discover(f, chosen)
+                val chosenSelection = f.repository.scannedDevices.value.single()
                 val freshConnect = async { f.repository.connect(chosenSelection) }
                 fresh = freshConnect
                 runCurrent()
@@ -875,9 +1088,8 @@ abstract class KableGattCompositionContract {
     @Test
     fun admissionWaitTimesOutWithoutCleaningOwnerAndDoesNotRunLater() = runTest {
         withFixture { f ->
-            discover(f, first, chosen)
-            val firstSelection = f.repository.scannedDevices.value.single { it.address == first.identifier.toString() }
-            val chosenSelection = f.repository.scannedDevices.value.single { it.address == chosen.identifier.toString() }
+            discover(f, first)
+            val firstSelection = f.repository.scannedDevices.value.single()
             assertTrue(f.repository.connect(firstSelection).isSuccess)
             runCurrent()
             val old = f.peripherals.single()
@@ -885,12 +1097,16 @@ abstract class KableGattCompositionContract {
             old.disconnectReturnGate = cleanupReturn
             // Hold a real replacement inside entry cleanup, beyond the admission
             // bound, without depending on its independent physical-connect retry timer.
+            discover(f, chosen)
+            val chosenSelection = f.repository.scannedDevices.value.single()
             val owner = async { f.repository.connect(chosenSelection) }
             runCurrent()
             assertEquals(1, old.disconnectCalls)
             assertFalse(owner.isCompleted)
+            discover(f, first)
+            val waiterSelection = f.repository.scannedDevices.value.single()
             val stateBeforeWait = f.repository.connectionState.value
-            val waiter = async { f.repository.connect(firstSelection) }
+            val waiter = async { f.repository.connect(waiterSelection) }
             try {
                 runCurrent()
                 advanceTimeBy(BleConstants.CONNECTION_TIMEOUT_MS - 1)
@@ -910,13 +1126,12 @@ abstract class KableGattCompositionContract {
                 assertEquals(stateBeforeWait, f.repository.connectionState.value, "Wait timeout owns no connection-state publication")
                 assertEquals(listOf<Advertisement>(first), f.constructed)
                 cleanupReturn.complete(Unit)
-                assertTrue(owner.await().isSuccess)
+                assertTrue(owner.await().isFailure, "Replacing the scan supersedes the owner parked in entry cleanup")
                 runCurrent()
-                assertEquals(listOf<Advertisement>(first, chosen), f.constructed, "Expired waiter must be removed, never admitted later")
-                assertConnectionUsefulThenDrops(f, f.peripherals.last(), chosen)
-                assertTrue(f.repository.connect(firstSelection).isSuccess, "Timeout must not leak the admission mutex")
+                assertEquals(listOf<Advertisement>(first), f.constructed, "Neither superseded owner nor expired waiter may construct a peripheral")
+                assertTrue(f.repository.connect(waiterSelection).isSuccess, "Timeout must not leak the admission mutex")
                 runCurrent()
-                assertEquals(listOf<Advertisement>(first, chosen, first), f.constructed)
+                assertEquals(listOf<Advertisement>(first, first), f.constructed)
                 assertConnectionUsefulThenDrops(f, f.peripherals.last(), first)
             } finally {
                 cleanupReturn.complete(Unit)
@@ -1089,7 +1304,7 @@ abstract class KableGattCompositionContract {
     }
 
     @Test
-    fun phoenixPrefixDeviceHasDiscoveryAndPlaceholderEvictionParity() = runTest {
+    fun phoenixPrefixDeviceHasDiscoveryParity() = runTest {
         withFixture { f ->
             val unnamed = CompositionAdvertisement(
                 id = "00000000-0000-4000-8000-000000000010",
@@ -1111,7 +1326,7 @@ abstract class KableGattCompositionContract {
             )
 
             discover(f, unnamed)
-            assertEquals(listOf("Trainer (${unnamed.identifier})"), f.repository.scannedDevices.value.map { it.name })
+            assertTrue(f.repository.scannedDevices.value.isEmpty())
 
             f.advertisements.emit(phoenixNamed)
             runCurrent()
@@ -1134,6 +1349,839 @@ abstract class KableGattCompositionContract {
                 assertEquals("Phoenix_Test", state.deviceName)
             } finally {
                 scanConnect.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun manualScanQualifiesCurrentAdvertisementAndRetainsNamedDevices() = runTest {
+        withFixture { f ->
+            val id = "00000000-0000-4000-8000-000000000010"
+            val qualified = CompositionAdvertisement(id, null, peripheralName = "Vee_Cached")
+            discover(f, first, qualified)
+            assertEquals(setOf("Vee_First", "Vee_Cached"), f.repository.scannedDevices.value.map { it.name }.toSet())
+            val stale = f.repository.scannedDevices.value.single { it.address == id }
+            f.advertisements.emit(CompositionAdvertisement(id, null, uuids = emptyList(), peripheralName = "Vee_Cached"))
+            f.advertisements.emit(CompositionAdvertisement("00000000-0000-4000-8000-000000000011", null, peripheralName = "Other"))
+            runCurrent()
+            assertEquals(listOf("Vee_First"), f.repository.scannedDevices.value.map { it.name })
+            assertTrue(f.repository.connect(stale).isFailure)
+            assertTrue(f.constructed.isEmpty())
+            val named = f.repository.scannedDevices.value.single()
+            assertTrue(f.repository.connect(named).isSuccess)
+            assertSame(first, f.constructed.single())
+        }
+    }
+
+    @Test
+    fun manualScanQualifiedCachedNameConnectsOnlyAfterSelection() = runTest {
+        withFixture { f ->
+            val candidate = CompositionAdvertisement("00000000-0000-4000-8000-000000000010", null, peripheralName = "Vee_Cached")
+            discover(f, candidate)
+            assertTrue(f.constructed.isEmpty())
+            val selection = f.repository.scannedDevices.value.single()
+            assertEquals("Vee_Cached", selection.name)
+            assertTrue(f.repository.connect(selection).isSuccess)
+            assertSame(candidate, f.constructed.single())
+        }
+    }
+
+    @Test
+    fun oldConnectedPeripheralDisconnectDoesNotOverwriteReplacementScan() = runTest {
+        withFixture { f ->
+            val old = connectChosen(f)
+            assertTrue(f.repository.startScanning().isSuccess)
+            runCurrent()
+            old.dropConnection()
+            runCurrent()
+            assertEquals(ConnectionState.Scanning, f.repository.connectionState.value)
+            assertEquals(1, f.scanCollectors)
+            f.advertisements.emit(first)
+            runCurrent()
+            assertEquals(listOf("Vee_First"), f.repository.scannedDevices.value.map { it.name })
+        }
+    }
+
+    @Test
+    fun autoScanOffersQualifiedCachedNameWithoutConnecting() = runTest {
+        withFixture { f ->
+            val candidate = CompositionAdvertisement(
+                id = "00000000-0000-4000-8000-000000000010",
+                name = null,
+                peripheralName = "Vee_Chosen",
+            )
+            val scan = async { f.repository.scanAndConnect(5_000L) }
+            try {
+                runCurrent()
+                f.advertisements.emit(candidate)
+                runCurrent()
+                assertEquals(listOf(candidate.identifier.toString()), f.repository.scannedDevices.value.map { it.address })
+                assertEquals("Vee_Chosen", f.repository.scannedDevices.value.single().name)
+                assertTrue(f.constructed.isEmpty())
+                assertFalse(scan.isCompleted)
+            } finally {
+                scan.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun cachedNameSelectionWaitsForReadinessAndDoesNotDoubleConnectOnLateName() = runTest {
+        withFixture { f ->
+            val candidate = CompositionAdvertisement("00000000-0000-4000-8000-000000000010", null, peripheralName = "Vee_Chosen")
+            val gate = CompletableDeferred<Unit>()
+            f.repsSubscriptionGate = gate
+            val scan = async { f.repository.scanAndConnect(5_000L) }
+            try {
+                runCurrent()
+                f.advertisements.emit(candidate)
+                runCurrent()
+                val device = f.repository.scannedDevices.value.single()
+                val selection = async { f.repository.connect(device) }
+                runCurrent()
+                assertEquals(1, f.constructed.size)
+                assertSame(candidate, f.constructed.single())
+                assertFalse(selection.isCompleted)
+                assertFalse(scan.isCompleted)
+                assertFalse(f.repository.connectionState.value is ConnectionState.Connected)
+                assertTrue(f.peripherals.single().writes.isEmpty())
+                f.advertisements.emit(CompositionAdvertisement("00000000-0000-4000-8000-000000000010", "Vee_Chosen"))
+                runCurrent()
+                assertEquals(1, f.constructed.size)
+                gate.complete(Unit)
+                assertTrue(selection.await().isSuccess)
+                assertTrue(scan.await().isSuccess)
+                assertEquals(candidate.identifier.toString(), assertIs<ConnectionState.Connected>(f.repository.connectionState.value).deviceAddress)
+                assertEquals(1, f.constructed.size)
+                assertTrue(f.peripherals.single().writes.isEmpty())
+            } finally {
+                gate.complete(Unit)
+                scan.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun lateNamedAdvertisementAndTapShareOneConnection() = runTest {
+        withFixture { f ->
+            val id = "00000000-0000-4000-8000-000000000010"
+            val gate = CompletableDeferred<Unit>()
+            f.repsSubscriptionGate = gate
+            val scan = async { f.repository.scanAndConnect(5_000L) }
+            try {
+                runCurrent()
+                f.advertisements.emit(CompositionAdvertisement(id, null, peripheralName = "Vee_Chosen"))
+                runCurrent()
+                val device = f.repository.scannedDevices.value.single()
+                f.advertisements.emit(CompositionAdvertisement(id, "Vee_Chosen"))
+                runCurrent()
+                val selection = async { f.repository.connect(device) }
+                runCurrent()
+                assertFalse(selection.isCompleted)
+                assertEquals(1, f.constructed.size)
+                gate.complete(Unit)
+                assertTrue(scan.await().isSuccess)
+                assertTrue(selection.await().isSuccess)
+                assertEquals(1, f.constructed.size)
+            } finally {
+                gate.complete(Unit)
+                scan.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun staleSameAddressCannotJoinClaimedAutomaticConnection() = runTest {
+        withFixture { f ->
+            val id = "00000000-0000-4000-8000-000000000010"
+            val candidate = CompositionAdvertisement(id, null, peripheralName = "Vee_Chosen")
+            discover(f, candidate)
+            val stale = f.repository.scannedDevices.value.single()
+            val gate = CompletableDeferred<Unit>()
+            f.repsSubscriptionGate = gate
+            val scan = async { f.repository.scanAndConnect(5_000L) }
+            try {
+                runCurrent()
+                f.advertisements.emit(candidate)
+                runCurrent()
+                val current = f.repository.scannedDevices.value.single()
+                f.advertisements.emit(CompositionAdvertisement(id, "Vee_Chosen"))
+                runCurrent()
+                assertEquals(1, f.constructed.size)
+                assertTrue(f.repository.connect(stale).isFailure)
+                val selection = async { f.repository.connect(current) }
+                runCurrent()
+                assertFalse(selection.isCompleted)
+                gate.complete(Unit)
+                assertTrue(scan.await().isSuccess)
+                assertTrue(selection.await().isSuccess)
+                assertEquals(1, f.constructed.size)
+            } finally {
+                gate.complete(Unit)
+                scan.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun autoScanRejectsUnqualifiedAdvertisementsAndDistinguishesEmpty() = runTest {
+        withFixture { f ->
+            val scan = async { f.repository.scanAndConnect(1000) }
+            runCurrent()
+            f.advertisements.emit(CompositionAdvertisement("00000000-0000-4000-8000-000000000020", null, uuids = emptyList(), peripheralName = "Vee_Cached"))
+            f.advertisements.emit(CompositionAdvertisement("00000000-0000-4000-8000-000000000021", "Other", peripheralName = "Vee_Cached"))
+            f.advertisements.emit(CompositionAdvertisement("00000000-0000-4000-8000-000000000022", null, peripheralName = "Other"))
+            runCurrent()
+            assertTrue(f.repository.scannedDevices.value.isEmpty())
+            assertTrue(f.constructed.isEmpty())
+            advanceTimeBy(1000)
+            runCurrent()
+            assertEquals("Devices seen, trainer not identified", scan.await().exceptionOrNull()?.message)
+        }
+        withFixture { f ->
+            val scan = async { f.repository.scanAndConnect(1000) }
+            runCurrent()
+            advanceTimeBy(1000)
+            runCurrent()
+            assertEquals("No trainer found", scan.await().exceptionOrNull()?.message)
+            assertTrue(f.constructed.isEmpty())
+        }
+    }
+
+    @Test
+    fun successfulManualSelectionCannotBeReused() = runTest {
+        withFixture { f ->
+            discover(f, chosen)
+            val selection = f.repository.scannedDevices.value.single()
+            assertTrue(f.repository.connect(selection).isSuccess)
+            assertTrue(f.repository.connect(selection).isFailure)
+            assertEquals(listOf<Advertisement>(chosen), f.constructed)
+            assertEquals(chosen.identifier.toString(), assertIs<ConnectionState.Connected>(f.repository.connectionState.value).deviceAddress)
+        }
+    }
+
+    @Test
+    fun timedOutManualScanSelectionCannotBeReused() = runTest {
+        withFixture { f ->
+            discover(f, chosen)
+            val selection = f.repository.scannedDevices.value.single()
+            advanceTimeBy(BleConstants.SCAN_TIMEOUT_MS)
+            runCurrent()
+            assertTrue(f.repository.connect(selection).isFailure)
+            assertTrue(f.constructed.isEmpty())
+        }
+    }
+
+    @Test
+    fun claimedManualSelectionInvalidatesOtherDiscoveredDevices() = runTest {
+        withFixture { f ->
+            discover(f, first, chosen)
+            val devices = f.repository.scannedDevices.value
+            val selected = devices.single { it.address == first.identifier.toString() }
+            val stale = devices.single { it.address == chosen.identifier.toString() }
+            assertTrue(f.repository.connect(selected).isSuccess)
+            assertTrue(f.repository.connect(stale).isFailure)
+            assertEquals(listOf<Advertisement>(first), f.constructed)
+        }
+    }
+
+    @Test
+    fun stoppingManualScanClearsVisibleDevices() = runTest {
+        withFixture { f ->
+            discover(f, first, chosen)
+            assertEquals(2, f.repository.scannedDevices.value.size)
+            f.repository.stopScanning()
+            assertTrue(f.repository.scannedDevices.value.isEmpty())
+        }
+    }
+
+    @Test
+    fun claimedConnectionIsRejectedWhenNewScanStartsDuringCleanup() = runTest {
+        withFixture { f ->
+            discover(f, first)
+            val selection = f.repository.scannedDevices.value.single()
+            val cleanup = CompletableDeferred<Unit>()
+            f.scanCleanupGate = cleanup
+            val connection = async { f.repository.connect(selection) }
+            runCurrent()
+            val replacement = async { f.repository.startScanning() }
+            try {
+                runCurrent()
+                assertFalse(connection.isCompleted)
+                assertFalse(replacement.isCompleted)
+                assertEquals(1, f.scanCollectors)
+                cleanup.complete(Unit)
+                runCurrent()
+                assertTrue(replacement.await().isSuccess)
+                assertTrue(connection.await().isFailure)
+                assertTrue(f.constructed.isEmpty())
+                assertEquals(1, f.scanCollectors)
+                assertEquals(ConnectionState.Scanning, f.repository.connectionState.value)
+            } finally {
+                cleanup.complete(Unit)
+                connection.cancelAndJoin()
+                replacement.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun stoppedManualScanRejectsItsOldSelection() = runTest {
+        withFixture { f ->
+            discover(f, chosen)
+            val selection = f.repository.scannedDevices.value.single()
+            f.repository.stopScanning()
+            assertTrue(f.repository.connect(selection).isFailure)
+            assertTrue(f.constructed.isEmpty())
+        }
+    }
+
+    @Test
+    fun staleManualSelectionDoesNotStopReplacementScan() = runTest {
+        withFixture { f ->
+            discover(f, chosen)
+            val stale = f.repository.scannedDevices.value.single()
+            f.repository.stopScanning()
+            assertTrue(f.repository.startScanning().isSuccess)
+            runCurrent()
+            assertTrue(f.repository.connect(stale).isFailure)
+            runCurrent()
+            assertEquals(1, f.scanCollectors)
+            assertEquals(ConnectionState.Scanning, f.repository.connectionState.value)
+            assertTrue(f.constructed.isEmpty())
+        }
+    }
+
+    @Test
+    fun cancelInvalidatesPendingAutomaticScanRegistration() = runTest {
+        withFixture { f ->
+            discover(f, first)
+            val cleanup = CompletableDeferred<Unit>()
+            f.scanCleanupGate = cleanup
+            val pending = async { f.repository.scanAndConnect(5_000L) }
+            var teardown: kotlinx.coroutines.Deferred<Unit>? = null
+            try {
+                runCurrent()
+                assertFalse(pending.isCompleted)
+                val cancel = async { f.repository.cancelConnection() }
+                teardown = cancel
+                runCurrent()
+                assertFalse(cancel.isCompleted, "Cancellation must wait for scanner cleanup")
+                cleanup.complete(Unit)
+                cancel.await()
+                runCurrent()
+                assertTrue(pending.await().isFailure)
+                assertEquals(0, f.scanCollectors)
+                assertTrue(f.constructed.isEmpty())
+                assertEquals(ConnectionState.Disconnected, f.repository.connectionState.value)
+            } finally {
+                cleanup.complete(Unit)
+                pending.cancelAndJoin()
+                teardown?.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun stopInvalidatesPendingScanRegistration() = runTest {
+        for (automatic in listOf(false, true)) {
+            withFixture { f ->
+                discover(f, first)
+                val cleanup = CompletableDeferred<Unit>()
+                f.scanCleanupGate = cleanup
+                val pending = async {
+                    if (automatic) f.repository.scanAndConnect(5_000L) else f.repository.startScanning()
+                }
+                var teardown: kotlinx.coroutines.Deferred<Unit>? = null
+                try {
+                    runCurrent()
+                    assertFalse(pending.isCompleted)
+                    val stop = async { f.repository.stopScanning() }
+                    teardown = stop
+                    runCurrent()
+                    assertFalse(stop.isCompleted, "Stop must wait for scanner cleanup")
+                    cleanup.complete(Unit)
+                    stop.await()
+                    runCurrent()
+                    assertTrue(pending.await().isFailure)
+                    assertEquals(0, f.scanCollectors)
+                    assertEquals(ConnectionState.Disconnected, f.repository.connectionState.value)
+                    assertTrue(f.constructed.isEmpty())
+                } finally {
+                    cleanup.complete(Unit)
+                    pending.cancelAndJoin()
+                    teardown?.cancelAndJoin()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun supersededStartsCannotRegisterAfterReplacementOrStop() = runTest {
+        for (automatic in listOf(false, true)) {
+            for (stopReplacement in listOf(false, true)) {
+                withFixture { f ->
+                    discover(f, first)
+                    val cleanup = CompletableDeferred<Unit>()
+                    f.scanCleanupGate = cleanup
+                    val pending = async {
+                        if (automatic) f.repository.scanAndConnect(5_000L) else f.repository.startScanning()
+                    }
+                    try {
+                        runCurrent()
+                        assertFalse(pending.isCompleted)
+                        val replacement = async { f.repository.startScanning() }
+                        runCurrent()
+                        assertFalse(replacement.isCompleted)
+                        assertEquals(1, f.scanCollectors)
+                        val stop = if (stopReplacement) async { f.repository.stopScanning() } else null
+                        runCurrent()
+                        cleanup.complete(Unit)
+                        stop?.join()
+                        runCurrent()
+                        assertTrue(pending.await().isFailure)
+                        assertEquals(!stopReplacement, replacement.await().isSuccess)
+                        if (!stopReplacement) {
+                            f.advertisements.emit(chosen)
+                            runCurrent()
+                            assertEquals(1, f.scanCollectors)
+                            assertEquals(listOf(chosen.identifier.toString()), f.repository.scannedDevices.value.map { it.address })
+                            assertEquals(ConnectionState.Scanning, f.repository.connectionState.value)
+                        } else {
+                            assertEquals(0, f.scanCollectors)
+                            assertEquals(ConnectionState.Disconnected, f.repository.connectionState.value)
+                        }
+                        assertTrue(f.constructed.isEmpty())
+                    } finally {
+                        cleanup.complete(Unit)
+                        pending.cancelAndJoin()
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun cancelledAdmittedHandoffClearsDetachedScanWithoutTouchingReplacement() = runTest {
+        for (replace in listOf(false, true)) {
+            withFixture { f ->
+                discover(f, first, chosen)
+                val selection = f.repository.scannedDevices.value.first { it.address == first.identifier.toString() }
+                val cleanup = CompletableDeferred<Unit>()
+                f.scanCleanupGate = cleanup
+                val request = async { f.repository.connect(selection) }
+                try {
+                    runCurrent()
+                    assertFalse(request.isCompleted, "Admitted handoff must wait for scanner cleanup")
+                    val replacement = if (replace) async { f.repository.startScanning() } else null
+                    runCurrent()
+                    if (replacement != null) assertFalse(replacement.isCompleted)
+                    request.cancelAndJoin()
+                    assertTrue(request.isCancelled, "Caller cancellation must propagate")
+                    assertTrue(f.constructed.isEmpty())
+                    if (replace) {
+                        assertEquals(ConnectionState.Scanning, f.repository.connectionState.value)
+                        assertTrue(f.repository.scannedDevices.value.isEmpty())
+                    } else {
+                        assertEquals(ConnectionState.Disconnected, f.repository.connectionState.value)
+                        assertTrue(f.repository.scannedDevices.value.isEmpty())
+                        assertTrue(f.repository.connect(selection).isFailure)
+                    }
+                    cleanup.complete(Unit)
+                    runCurrent()
+                    if (replacement != null) {
+                        assertTrue(replacement.await().isSuccess)
+                        f.advertisements.emit(chosen)
+                        runCurrent()
+                    }
+                    assertEquals(if (replace) 1 else 0, f.scanCollectors)
+                    if (replace) {
+                        assertEquals(ConnectionState.Scanning, f.repository.connectionState.value)
+                        assertEquals(listOf(chosen.identifier.toString()), f.repository.scannedDevices.value.map { it.address })
+                    }
+                } finally {
+                    cleanup.complete(Unit)
+                    request.cancelAndJoin()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun cancelledAutomaticHandoffClearsScanningState() = runTest {
+        withFixture { f ->
+            val cleanup = CompletableDeferred<Unit>()
+            f.scanCleanupGate = cleanup
+            val scan = async { f.repository.scanAndConnect(5_000L) }
+            try {
+                runCurrent()
+                f.advertisements.emit(first)
+                runCurrent()
+                assertFalse(scan.isCompleted)
+                assertEquals(1, f.scanCollectors)
+                scan.cancel()
+                cleanup.complete(Unit)
+                scan.join()
+                runCurrent()
+                assertTrue(scan.isCancelled)
+                assertEquals(0, f.scanCollectors)
+                assertTrue(f.constructed.isEmpty())
+                assertTrue(f.repository.scannedDevices.value.isEmpty())
+                assertEquals(ConnectionState.Disconnected, f.repository.connectionState.value)
+            } finally {
+                cleanup.complete(Unit)
+                scan.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun replacementScanDuringEntryCleanupRejectsOldSelection() = runTest {
+        withFixture { f ->
+            val old = connectChosen(f)
+            discover(f, first)
+            val selection = f.repository.scannedDevices.value.single()
+            val gate = CompletableDeferred<Unit>()
+            old.disconnectGateOnCalls = setOf(old.disconnectCalls + 1)
+            old.disconnectGate = gate
+            val request = async { f.repository.connect(selection) }
+            try {
+                runCurrent()
+                assertFalse(request.isCompleted)
+                assertTrue(f.repository.startScanning().isSuccess)
+                runCurrent()
+                f.advertisements.emit(chosen)
+                runCurrent()
+                gate.complete(Unit)
+                assertTrue(request.await().isFailure)
+                runCurrent()
+                assertEquals(listOf<Advertisement>(chosen), f.constructed)
+                assertEquals(ConnectionState.Scanning, f.repository.connectionState.value)
+                assertEquals(listOf(chosen.identifier.toString()), f.repository.scannedDevices.value.map { it.address })
+            } finally {
+                gate.complete(Unit)
+                request.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun cancelledEntryCleanupDoesNotOverwriteReplacementScan() = runTest {
+        withFixture { f ->
+            val old = connectChosen(f)
+            discover(f, first)
+            val selection = f.repository.scannedDevices.value.single()
+            val gate = CompletableDeferred<Unit>()
+            old.disconnectGateOnCalls = setOf(old.disconnectCalls + 1)
+            old.disconnectGate = gate
+            val request = async { f.repository.connect(selection) }
+            try {
+                runCurrent()
+                assertFalse(request.isCompleted)
+                assertTrue(f.repository.startScanning().isSuccess)
+                runCurrent()
+                f.advertisements.emit(chosen)
+                runCurrent()
+                request.cancelAndJoin()
+                assertTrue(request.isCancelled)
+                assertEquals(ConnectionState.Scanning, f.repository.connectionState.value)
+                assertEquals(listOf(chosen.identifier.toString()), f.repository.scannedDevices.value.map { it.address })
+            } finally {
+                gate.complete(Unit)
+                request.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun teardownRevokesOldConnectionBeforeWaitingForAutomaticScanCleanup() = runTest {
+        for (cancel in listOf(false, true)) {
+            withFixture { f ->
+                val old = connectChosen(f)
+                assertTrue(old.activeObservations > 0)
+                val cleanup = CompletableDeferred<Unit>()
+                val disconnectGate = CompletableDeferred<Unit>()
+                old.disconnectGateOnCalls = setOf(old.disconnectCalls + 1)
+                old.disconnectGate = disconnectGate
+                f.scanCleanupGate = cleanup
+                val scan = async { f.repository.scanAndConnect(5_000L) }
+                var teardown: kotlinx.coroutines.Deferred<Unit>? = null
+                try {
+                    runCurrent()
+                    assertEquals(1, f.scanCollectors)
+                    teardown = async {
+                        if (cancel) f.repository.cancelConnection() else f.repository.disconnect()
+                    }
+                    runCurrent()
+                    assertFalse(teardown.isCompleted, "Teardown must join scanner cleanup")
+                    assertEquals(0, old.activeObservations, "Old observers must be revoked before the scan join")
+                    cleanup.complete(Unit)
+                    runCurrent()
+                    assertFalse(teardown.isCompleted, "Old peripheral disconnect must be parked")
+                    scan.await()
+                    f.scanCleanupGate = null
+                    discover(f, first)
+                    assertTrue(f.repository.connect(f.repository.scannedDevices.value.single()).isSuccess)
+                    runCurrent()
+                    val replacement = f.peripherals.last()
+                    disconnectGate.complete(Unit)
+                    teardown.await()
+                    runCurrent()
+                    assertEquals(0, replacement.disconnectCalls)
+                    assertIs<ConnectionState.Connected>(f.repository.connectionState.value)
+                    assertTrue(replacement.activeObservations > 0)
+                } finally {
+                    cleanup.complete(Unit)
+                    disconnectGate.complete(Unit)
+                    scan.cancelAndJoin()
+                    teardown?.cancelAndJoin()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun teardownCannotPublishDisconnectedOverReplacementScan() = runTest {
+        for (cancel in listOf(false, true)) {
+            withFixture { f ->
+                val old = connectChosen(f)
+                val gate = CompletableDeferred<Unit>()
+                old.disconnectGateOnCalls = setOf(old.disconnectCalls + 1)
+                old.disconnectGate = gate
+                val teardown = async {
+                    if (cancel) f.repository.cancelConnection() else f.repository.disconnect()
+                }
+                try {
+                    runCurrent()
+                    assertFalse(teardown.isCompleted)
+                    assertTrue(f.repository.startScanning().isSuccess)
+                    runCurrent()
+                    f.advertisements.emit(first)
+                    runCurrent()
+                    gate.complete(Unit)
+                    teardown.join()
+                    assertEquals(ConnectionState.Scanning, f.repository.connectionState.value)
+                    assertEquals(listOf(first.identifier.toString()), f.repository.scannedDevices.value.map { it.address })
+                } finally {
+                    gate.complete(Unit)
+                    teardown.cancelAndJoin()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun oldStopCannotPublishDisconnectedOverReplacementScan() = runTest {
+        withFixture { f ->
+            discover(f, first)
+            val cleanup = CompletableDeferred<Unit>()
+            f.scanCleanupGate = cleanup
+            val stop = async { f.repository.stopScanning() }
+            try {
+                runCurrent()
+                assertFalse(stop.isCompleted, "Old scanner cleanup must be parked")
+                val replacement = async { f.repository.startScanning() }
+                runCurrent()
+                assertFalse(replacement.isCompleted)
+                assertEquals(1, f.scanCollectors)
+                cleanup.complete(Unit)
+                stop.join()
+                runCurrent()
+                assertTrue(replacement.await().isSuccess)
+                f.advertisements.emit(chosen)
+                runCurrent()
+                assertEquals(ConnectionState.Scanning, f.repository.connectionState.value)
+                assertEquals(1, f.scanCollectors)
+                assertEquals(listOf(chosen.identifier.toString()), f.repository.scannedDevices.value.map { it.address })
+            } finally {
+                cleanup.complete(Unit)
+                stop.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun replacementScanDuringPhysicalConnectCannotPublishOldConnection() = runTest {
+        withFixture { f ->
+            discover(f, first)
+            val selection = f.repository.scannedDevices.value.single()
+            val gate = CompletableDeferred<Unit>()
+            f.connectGate = gate
+            val owner = async { f.repository.connect(selection) }
+            try {
+                runCurrent()
+                val old = f.peripherals.single()
+                discover(f, chosen)
+                gate.complete(Unit)
+                runCurrent()
+                assertTrue(owner.await().isFailure)
+                assertEquals(1, old.disconnectCalls)
+                assertFalse(f.repository.connectionState.value is ConnectionState.Connected)
+                assertEquals(chosen.identifier.toString(), f.repository.scannedDevices.value.single().address)
+            } finally {
+                gate.complete(Unit)
+                owner.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun replacementScanDuringReadyUpCannotPublishOldConnection() = runTest {
+        withFixture { f ->
+            discover(f, first)
+            val selection = f.repository.scannedDevices.value.single()
+            val gate = CompletableDeferred<Unit>()
+            f.repsSubscriptionGate = gate
+            val owner = async { f.repository.connect(selection) }
+            try {
+                runCurrent()
+                val old = f.peripherals.single()
+                assertFalse(owner.isCompleted, "Ready-up must be parked at notification subscription")
+                discover(f, chosen)
+                gate.complete(Unit)
+                runCurrent()
+                assertTrue(owner.await().isFailure)
+                assertEquals(1, old.disconnectCalls)
+                assertFalse(f.repository.connectionState.value is ConnectionState.Connected)
+                assertEquals(chosen.identifier.toString(), f.repository.scannedDevices.value.single().address)
+            } finally {
+                gate.complete(Unit)
+                owner.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun cancelledTeardownStillDisconnectsAfterScannerCleanup() = runTest {
+        for (cancel in listOf(false, true)) {
+            withFixture { f ->
+                val old = connectChosen(f)
+                val gate = CompletableDeferred<Unit>()
+                f.scanCleanupGate = gate
+                discover(f, first)
+                val teardown = async {
+                    if (cancel) f.repository.cancelConnection() else f.repository.disconnect()
+                }
+                try {
+                    runCurrent()
+                    assertFalse(teardown.isCompleted)
+                    teardown.cancel()
+                    runCurrent()
+                    gate.complete(Unit)
+                    teardown.join()
+                    runCurrent()
+                    assertTrue(teardown.isCancelled)
+                    assertEquals(1, old.disconnectCalls)
+                    assertEquals(ConnectionState.Disconnected, f.repository.connectionState.value)
+                } finally {
+                    gate.complete(Unit)
+                    teardown.cancelAndJoin()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun stoppedAutomaticSelectionWaitingForAdmissionCannotReplaceOwner() = runTest {
+        withFixture { f ->
+            discover(f, first)
+            val ownerDevice = f.repository.scannedDevices.value.single()
+            val gate = CompletableDeferred<Unit>()
+            f.connectGate = gate
+            val owner = async { f.repository.connect(ownerDevice) }
+            var scan: kotlinx.coroutines.Deferred<Result<Unit>>? = null
+            try {
+                runCurrent()
+                assertEquals(1, f.constructed.size)
+                f.connectGate = null
+                scan = async { f.repository.scanAndConnect(5_000L) }
+                runCurrent()
+                f.advertisements.emit(chosen)
+                runCurrent()
+                assertFalse(scan.isCompleted)
+                f.repository.stopScanning()
+                gate.complete(Unit)
+                assertTrue(owner.await().isFailure, "A replacement scan supersedes an unfinished owner even when stopped")
+                assertTrue(scan.await().isFailure)
+                assertEquals(listOf<Advertisement>(first), f.constructed)
+                assertEquals(1, f.peripherals.single().disconnectCalls)
+                assertFalse(f.repository.connectionState.value is ConnectionState.Connected)
+            } finally {
+                gate.complete(Unit)
+                scan?.cancelAndJoin()
+                owner.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun unrelatedTrafficDoesNotChangeEmptyAutoScanResult() = runTest {
+        withFixture { f ->
+            val scan = async { f.repository.scanAndConnect(1000) }
+            runCurrent()
+            f.advertisements.emit(CompositionAdvertisement("00000000-0000-4000-8000-000000000040", "Headphones", uuids = emptyList()))
+            runCurrent()
+            advanceTimeBy(1000)
+            runCurrent()
+            assertEquals("No trainer found", scan.await().exceptionOrNull()?.message)
+        }
+    }
+
+    @Test
+    fun explicitTeardownStopsManualScanAndInvalidatesSelection() = runTest {
+        for (cancel in listOf(false, true)) {
+            withFixture { f ->
+                discover(f, chosen)
+                val selection = f.repository.scannedDevices.value.single()
+                assertEquals(1, f.scanCollectors)
+                if (cancel) f.repository.cancelConnection() else f.repository.disconnect()
+                runCurrent()
+                assertEquals(0, f.scanCollectors)
+                assertTrue(f.repository.scannedDevices.value.isEmpty())
+                assertEquals(ConnectionState.Disconnected, f.repository.connectionState.value)
+                assertTrue(f.repository.connect(selection).isFailure)
+                f.advertisements.emit(chosen)
+                runCurrent()
+                assertTrue(f.constructed.isEmpty())
+                assertTrue(f.repository.scannedDevices.value.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun disconnectStopsAutomaticScanBeforeLaterAdvertisement() = runTest {
+        assertExplicitTeardownStopsAutomaticScan(cancel = false)
+    }
+
+    @Test
+    fun cancelConnectionStopsAutomaticScanBeforeLaterAdvertisement() = runTest {
+        assertExplicitTeardownStopsAutomaticScan(cancel = true)
+    }
+
+    private suspend fun TestScope.assertExplicitTeardownStopsAutomaticScan(cancel: Boolean) {
+        withFixture { f ->
+            val scan = async { f.repository.scanAndConnect(5_000L) }
+            try {
+                runCurrent()
+                assertEquals(1, f.scanCollectors)
+                val candidate = CompositionAdvertisement(
+                    "00000000-0000-4000-8000-000000000010", null, peripheralName = "Vee_Cached",
+                )
+                f.advertisements.emit(candidate)
+                runCurrent()
+                assertEquals(1, f.repository.scannedDevices.value.size)
+                if (cancel) f.repository.cancelConnection() else f.repository.disconnect()
+                runCurrent()
+                assertTrue(f.repository.scannedDevices.value.isEmpty())
+                assertEquals(0, f.scanCollectors)
+                assertTrue(scan.isCompleted)
+                assertTrue(scan.await().isFailure)
+                f.advertisements.emit(chosen)
+                runCurrent()
+                assertTrue(f.constructed.isEmpty())
+                assertEquals(ConnectionState.Disconnected, f.repository.connectionState.value)
+            } finally {
+                scan.cancelAndJoin()
             }
         }
     }

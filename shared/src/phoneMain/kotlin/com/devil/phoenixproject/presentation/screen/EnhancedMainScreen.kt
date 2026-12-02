@@ -11,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,6 +45,8 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -232,8 +236,10 @@ fun EnhancedMainScreen(
     val workoutState by viewModel.workoutState.collectAsState()
     val connectionState by viewModel.connectionState.collectAsState()
     val connectionError by viewModel.connectionError.collectAsState()
+    val scannedDevices by viewModel.scannedDevices.collectAsState()
     val connectionLostDuringWorkout by viewModel.connectionLostDuringWorkout.collectAsState()
     val machineSafetyUiState by viewModel.machineSafetyUiState.collectAsState()
+    val machineSafetyRecoveryInProgress by viewModel.machineSafetyRecoveryInProgress.collectAsState()
     val topBarTitle by viewModel.topBarTitle.collectAsState()
     val topBarBackAction by viewModel.topBarBackAction.collectAsState()
 
@@ -708,6 +714,34 @@ fun EnhancedMainScreen(
                             viewModel.acknowledgeMachineSafetyUnloaded(visible.identity)
                             viewModel.dismissConnectionLostAlert()
                         }
+                    },
+                )
+            }
+
+            val selectionCandidates = scannedDevices.filter {
+                it.name.startsWith("Vee_", ignoreCase = true) ||
+                    it.name.startsWith("VIT", ignoreCase = true) ||
+                    it.name.startsWith("Phoenix", ignoreCase = true)
+            }
+            if (!machineSafetyRecoveryInProgress && connectionState is ConnectionState.Scanning && selectionCandidates.isNotEmpty()) {
+                AlertDialog(
+                    onDismissRequest = { viewModel.cancelScanOrConnection() },
+                    title = { Text("Select your trainer") },
+                    text = {
+                        Column(modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                            Text("A trainer may be nearby. Select it to connect.")
+                            selectionCandidates.forEach { device ->
+                                TextButton(onClick = {
+                                    if (!viewModel.machineSafetyRecoveryInProgress.value) viewModel.connectToDevice(device)
+                                }) {
+                                    Text("${device.name} (${device.address})")
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = {
+                        TextButton(onClick = { viewModel.cancelScanOrConnection() }) { Text("Cancel") }
                     },
                 )
             }
