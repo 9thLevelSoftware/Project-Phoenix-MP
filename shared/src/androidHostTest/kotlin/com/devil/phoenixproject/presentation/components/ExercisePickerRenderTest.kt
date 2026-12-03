@@ -17,6 +17,7 @@ import com.devil.phoenixproject.domain.model.Exercise
 import com.devil.phoenixproject.testutil.FakeExerciseRepository
 import com.devil.phoenixproject.testutil.RENDER_NARROW
 import com.devil.phoenixproject.testutil.RENDER_PHONE
+import com.devil.phoenixproject.testutil.saveDialog
 import com.devil.phoenixproject.testutil.saveScreen
 import com.devil.phoenixproject.testutil.setScreen
 import com.devil.phoenixproject.ui.theme.ThemeMode
@@ -55,6 +56,7 @@ class ExercisePickerRenderTest {
         customOnly: Boolean = false,
         loading: Boolean = false,
         history: Boolean = true,
+        smallNames: Boolean = false,
     ) {
         val repository = FakeExerciseRepository()
         list.forEach(repository::addExercise)
@@ -88,6 +90,7 @@ class ExercisePickerRenderTest {
                     },
                     isLoading = loading,
                     fullScreen = true,
+                    rowNameStyle = if (smallNames) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                 )
             }
         }
@@ -114,6 +117,54 @@ class ExercisePickerRenderTest {
         show(fontScale = 1.3f)
         rule.onNodeWithText("Bench Press").assertExists()
         rule.saveScreen("picker-narrow-de.png")
+    }
+
+    private val busyRows = listOf(
+        exercise("a", "Incline Dumbbell Bench Press", "Chest", favorite = true, performed = 128),
+        exercise("b", "Single Arm Cable Lateral Raise", "Shoulders", performed = 4),
+        exercise("c", "Bulgarian Split Squat", "Legs"),
+    )
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun narrowRowsWithEveryAccessory() {
+        show(list = busyRows)
+        rule.saveScreen("picker-narrow-busy.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun narrowRowsJustBelowLargeTextWithSmallNames() {
+        show(list = busyRows, fontScale = 1.14f, smallNames = true)
+        rule.saveScreen("picker-narrow-busy-small.png")
+    }
+
+    private fun showHost(host: @androidx.compose.runtime.Composable (FakeExerciseRepository) -> Unit) {
+        val repository = FakeExerciseRepository()
+        exercises.forEach(repository::addExercise)
+        rule.setScreen(ThemeMode.DARK, 1f) { host(repository) }
+        rule.waitForIdle()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h800dp-xhdpi")
+    fun fullScreenHost() {
+        showHost { ExercisePickerDialog(true, {}, {}, it, enableVideoPlayback = false, fullScreen = true) }
+        rule.saveDialog("picker-host-full.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h800dp-xhdpi")
+    fun sheetHost() {
+        showHost { ExercisePickerDialog(true, {}, {}, it, enableVideoPlayback = false) }
+        rule.saveDialog("picker-host-sheet.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h800dp-xhdpi")
+    fun tagHost() {
+        showHost { MiniExercisePickerDialog(it, {}, {}) }
+        rule.saveDialog("picker-host-tag.png")
     }
 
     @Test
