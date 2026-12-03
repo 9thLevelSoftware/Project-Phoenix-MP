@@ -86,6 +86,7 @@ fun DayStrip(
     currentSelection: Int,
     onDaySelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = Spacing.medium),
 ) {
     val listState = rememberLazyListState()
 
@@ -105,7 +106,7 @@ fun DayStrip(
         state = listState,
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-        contentPadding = PaddingValues(horizontal = Spacing.medium),
+        contentPadding = contentPadding,
     ) {
         items(
             items = days,
