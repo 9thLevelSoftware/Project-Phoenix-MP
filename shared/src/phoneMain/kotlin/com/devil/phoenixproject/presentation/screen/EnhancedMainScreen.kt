@@ -105,10 +105,12 @@ import com.devil.phoenixproject.domain.model.WorkoutState
 import com.devil.phoenixproject.presentation.components.ConnectionErrorDialog
 import com.devil.phoenixproject.presentation.components.ConnectionLostDialog
 import com.devil.phoenixproject.presentation.components.HapticFeedbackEffect
+import com.devil.phoenixproject.presentation.components.LocalTopBarActions
 import com.devil.phoenixproject.presentation.components.ProfileAddDialog
 import com.devil.phoenixproject.presentation.components.ProfileColors
 import com.devil.phoenixproject.presentation.components.ProfileRecoveryDialog
 import com.devil.phoenixproject.presentation.components.ProfileSwitcherSheet
+import com.devil.phoenixproject.presentation.components.TopBarActionsState
 import com.devil.phoenixproject.presentation.components.normalizedProfileColorIndex
 import com.devil.phoenixproject.presentation.navigation.BottomNavItem
 import com.devil.phoenixproject.presentation.manager.MachineSafetyUiState
@@ -441,8 +443,10 @@ fun EnhancedMainScreen(
         // initialized synchronously from the loaded preferences, so the saved choice is
         // applied before first paint (SD10 — no Standard flash on cold start).
         val globalSettings by viewModel.globalSettings.collectAsState()
+        val topBarActions = remember { TopBarActionsState() }
 
         CompositionLocalProvider(
+            LocalTopBarActions provides topBarActions,
             LocalWindowSizeClass provides windowSizeClass,
             LocalPlatformAccessibilitySettings provides platformAccessibilitySettings,
             LocalWeightTextScale provides globalSettings.weightTextScale,
@@ -492,6 +496,7 @@ fun EnhancedMainScreen(
                 },
                 topBar = {
                     if (shouldShowTopBar) {
+                        val hasScreenActions = topBarActions.current != null
                         TopAppBar(
                             title = {
                                 Column(
@@ -500,7 +505,7 @@ fun EnhancedMainScreen(
                                 ) {
                                     Text(
                                         text = visibleTopBarTitle,
-                                        style = if (hideTopBarSubtitle) {
+                                        style = if (hideTopBarSubtitle || hasScreenActions) {
                                             MaterialTheme.typography.titleMedium
                                         } else {
                                             MaterialTheme.typography.titleLarge
@@ -568,22 +573,28 @@ fun EnhancedMainScreen(
                                 actionIconContentColor = MaterialTheme.colorScheme.onSurface,
                             ),
                             actions = {
-                                // Cloud sync status icon
-                                SyncStatusIcon(
-                                    syncState = syncState,
-                                    isAuthenticated = isAuthenticated,
-                                    lastSyncTime = lastSyncTime,
-                                    onErrorTap = {
-                                        navController.navigate(NavigationRoutes.LinkAccount.route) {
-                                            launchSingleTop = true
-                                        }
-                                    },
-                                )
+                                val screenActions = topBarActions.current
+                                if (screenActions != null) {
+                                    // A screen's own actions take the sync icon's room.
+                                    screenActions()
+                                } else {
+                                    // Cloud sync status icon
+                                    SyncStatusIcon(
+                                        syncState = syncState,
+                                        isAuthenticated = isAuthenticated,
+                                        lastSyncTime = lastSyncTime,
+                                        onErrorTap = {
+                                            navController.navigate(NavigationRoutes.LinkAccount.route) {
+                                                launchSingleTop = true
+                                            }
+                                        },
+                                    )
+                                }
 
                                 // Connection status icon with text label
                                 ConnectionStatusIndicator(
                                     connectionState = connectionState,
-                                    compact = useCompactTopBar,
+                                    compact = useCompactTopBar || screenActions != null,
                                     onToggleConnection = {
                                         if (connectionState is ConnectionState.Connected) {
                                             viewModel.disconnect()
