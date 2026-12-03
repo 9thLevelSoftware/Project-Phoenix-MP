@@ -72,6 +72,7 @@ import co.touchlab.kermit.Logger
 import com.devil.phoenixproject.data.repository.ExerciseImageEntity
 import com.devil.phoenixproject.data.repository.ExerciseRepository
 import com.devil.phoenixproject.domain.model.ConnectionState
+import com.devil.phoenixproject.domain.model.EccentricLoad
 import com.devil.phoenixproject.domain.model.EchoLevel
 import com.devil.phoenixproject.domain.model.ProgramMode
 import com.devil.phoenixproject.domain.model.RoutineExercise
@@ -238,6 +239,8 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
                     setIndex = 0,
                     adjustedWeight = adjustments.weight,
                     adjustedReps = adjustments.reps,
+                    adjustedEchoLevel = adjustments.echoLevel,
+                    adjustedEccentricLoad = EccentricLoad.nearest(adjustments.eccentricLoadPercent),
                 )
                 navController.navigate(NavigationRoutes.SetReady.route)
             },
@@ -443,7 +446,7 @@ private fun defaultOverviewAdjustments(exercise: RoutineExercise): ExerciseOverv
     return ExerciseOverviewAdjustments(
         weight = initialWeight,
         reps = initialReps,
-        echoLevel = exercise.echoLevel,
+        echoLevel = exercise.getEchoLevelForSet(0),
         eccentricLoadPercent = exercise.eccentricLoad.percentage,
     )
 }

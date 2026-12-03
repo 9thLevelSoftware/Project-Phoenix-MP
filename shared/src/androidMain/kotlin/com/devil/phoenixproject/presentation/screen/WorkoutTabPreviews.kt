@@ -293,6 +293,7 @@ private fun WorkoutTabRestingPreview() {
             workoutState = WorkoutState.Resting(
                 restSecondsRemaining = 45,
                 nextExerciseName = "Bicep Curls",
+                nextExerciseIndex = 0,
                 isLastExercise = false,
                 currentSet = 2,
                 totalSets = 4,

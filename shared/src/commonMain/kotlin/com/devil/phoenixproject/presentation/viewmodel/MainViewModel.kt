@@ -28,6 +28,7 @@ import com.devil.phoenixproject.data.repository.UserProfileRepository
 import com.devil.phoenixproject.data.repository.VelocityOneRepMaxRepository
 import com.devil.phoenixproject.data.repository.WorkoutRepository
 import com.devil.phoenixproject.data.sync.SyncTriggerManager
+import com.devil.phoenixproject.domain.model.EccentricLoad
 import com.devil.phoenixproject.domain.model.AppliedRoutineModifier
 import com.devil.phoenixproject.domain.model.Badge
 import com.devil.phoenixproject.domain.model.BleCompatibilitySetting
@@ -1178,7 +1179,21 @@ class MainViewModel(
     fun enterRoutineOverview(routine: Routine, modifier: AppliedRoutineModifier) = workoutSessionManager.enterRoutineOverview(routine, modifier)
     fun selectExerciseInOverview(index: Int) = workoutSessionManager.selectExerciseInOverview(index)
     fun enterSetReady(exerciseIndex: Int, setIndex: Int) = workoutSessionManager.enterSetReady(exerciseIndex, setIndex)
-    fun enterSetReadyWithAdjustments(exerciseIndex: Int, setIndex: Int, adjustedWeight: Float, adjustedReps: Int) = workoutSessionManager.enterSetReadyWithAdjustments(exerciseIndex, setIndex, adjustedWeight, adjustedReps)
+    fun enterSetReadyWithAdjustments(
+        exerciseIndex: Int,
+        setIndex: Int,
+        adjustedWeight: Float,
+        adjustedReps: Int,
+        adjustedEchoLevel: EchoLevel? = null,
+        adjustedEccentricLoad: EccentricLoad? = null,
+    ) = workoutSessionManager.enterSetReadyWithAdjustments(
+        exerciseIndex,
+        setIndex,
+        adjustedWeight,
+        adjustedReps,
+        adjustedEchoLevel,
+        adjustedEccentricLoad,
+    )
     fun updateSetReadyWeight(weight: Float) = workoutSessionManager.updateSetReadyWeight(weight)
     fun updateSetReadyReps(reps: Int) = workoutSessionManager.updateSetReadyReps(reps)
     fun updateSetReadyProgressionKg(valueKg: Float) = workoutSessionManager.updateSetReadyProgressionKg(valueKg)

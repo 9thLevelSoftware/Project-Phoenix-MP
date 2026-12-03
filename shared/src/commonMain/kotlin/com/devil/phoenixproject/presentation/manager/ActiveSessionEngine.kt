@@ -1672,6 +1672,7 @@ class ActiveSessionEngine(
             isLastExercise = false,
             currentSet = document.sourceSetIndex + 1,
             totalSets = preparation.sourceExercise.setReps.size,
+            nextExerciseIndex = document.sourceExerciseIndex,
         )
         beforeRestoredRoutineFlowPublicationForTest?.invoke()
         coordinator._routineFlowState.value = RoutineFlowState.SetReady(
@@ -12466,6 +12467,7 @@ class ActiveSessionEngine(
             val nextExercise = nextExerciseFromStep
 
             val exerciseForNextSet = nextExerciseFromStep ?: currentExercise
+            val nextExerciseIndex = if (nextExerciseFromStep != null) nextStep?.first else coordinator._currentExerciseIndex.value
             val nextExerciseIsBodyweight = exerciseForNextSet?.exercise?.isBodyweight ?: false
 
             if (persistedTimerClaim == null && !deferredTransition && exerciseForNextSet != null && !nextExerciseIsBodyweight) {
@@ -12545,6 +12547,7 @@ class ActiveSessionEngine(
                         totalSets = displayTotalSets,
                         isSupersetTransition = isSupersetTransition,
                         supersetLabel = supersetLabel,
+                        nextExerciseIndex = nextExerciseIndex,
                     )
                 } else {
                     return@launch
@@ -12651,6 +12654,7 @@ class ActiveSessionEngine(
                             totalSets = displayTotalSets,
                             isSupersetTransition = isSupersetTransition,
                             supersetLabel = supersetLabel,
+                            nextExerciseIndex = nextExerciseIndex,
                         )
                     }
 
@@ -12940,6 +12944,7 @@ class ActiveSessionEngine(
                 totalSets = displayTotalSets,
                 isSupersetTransition = isSupersetTransition,
                 supersetLabel = supersetLabel,
+                nextExerciseIndex = if (nextExercise != null) nextStep?.first else document.sourceExerciseIndex,
             ),
             navigationParameters = navigationParameters,
         )

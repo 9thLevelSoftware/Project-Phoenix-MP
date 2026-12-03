@@ -626,16 +626,10 @@ fun WorkoutTab(
                 }
 
                 is WorkoutState.Resting -> {
-                    // Issue #222: Determine if next exercise is bodyweight to hide config card
-                    // Parse the next exercise name to find the matching exercise in the routine
-                    val nextExerciseName = workoutState.nextExerciseName
-                    val nextExercise = loadedRoutine?.exercises?.find {
-                        it.exercise.name == nextExerciseName ||
-                            it.exercise.displayName == nextExerciseName ||
-                            nextExerciseName.startsWith(it.exercise.name) ||
-                            nextExerciseName.startsWith(it.exercise.displayName)
-                    }
-                    val isNextBodyweight = nextExercise?.exercise?.isBodyweight != false
+                    // Issue #222: a bodyweight next exercise has no config card. An unknown next
+                    // exercise keeps the config card for the parameters the engine published.
+                    val nextExercise = workoutState.nextExerciseIndex?.let { loadedRoutine?.exercises?.getOrNull(it) }
+                    val isNextBodyweight = nextExercise?.exercise?.isBodyweight == true
                     val showNextProgression = !isNextBodyweight && workoutParameters.programMode != ProgramMode.Echo
 
                     RestTimerCard(
