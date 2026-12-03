@@ -3,6 +3,7 @@ package com.devil.phoenixproject.presentation.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -67,6 +68,7 @@ fun SupersetContainer(
             modifier = Modifier
                 .weight(1f)
                 .padding(start = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
         ) {
             content()
         }

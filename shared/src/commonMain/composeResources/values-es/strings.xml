@@ -1543,7 +1543,10 @@
     <string name="routine_editor_new_routine">Nueva rutina</string>
     <string name="routine_editor_more_actions">Más acciones</string>
     <string name="routine_editor_adjust_all_weights">Ajustar todos los pesos</string>
-    <string name="routine_editor_empty_prompt">Toca + para añadir tu primer ejercicio</string>
+    <string name="routine_editor_empty_prompt">Añade tu primer ejercicio.</string>
+    <string name="routine_editor_batch_superset">Superserie</string>
+    <string name="routine_editor_batch_unlink">Desvincular</string>
+    <string name="routine_editor_batch_weights">Pesos</string>
     <string name="routine_editor_copy_suffix">%1$s (Copia)</string>
     <string name="routine_editor_reorder_exercise">Reordenar ejercicio</string>
     <string name="routine_editor_add_to_routine">Añadir a la rutina</string>

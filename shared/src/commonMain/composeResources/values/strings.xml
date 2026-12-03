@@ -1542,7 +1542,10 @@
     <string name="routine_editor_new_routine">New Routine</string>
     <string name="routine_editor_more_actions">More actions</string>
     <string name="routine_editor_adjust_all_weights">Adjust All Weights</string>
-    <string name="routine_editor_empty_prompt">Tap + to add your first exercise</string>
+    <string name="routine_editor_empty_prompt">Add your first exercise.</string>
+    <string name="routine_editor_batch_superset">Superset</string>
+    <string name="routine_editor_batch_unlink">Unlink</string>
+    <string name="routine_editor_batch_weights">Weights</string>
     <string name="routine_editor_copy_suffix">%1$s (Copy)</string>
     <string name="routine_editor_reorder_exercise">Reorder exercise</string>
     <string name="routine_editor_add_to_routine">Add to Routine</string>

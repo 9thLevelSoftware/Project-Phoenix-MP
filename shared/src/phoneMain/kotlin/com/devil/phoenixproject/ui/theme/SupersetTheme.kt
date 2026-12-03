@@ -1,6 +1,5 @@
 package com.devil.phoenixproject.ui.theme
 
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -26,19 +25,4 @@ object SupersetTheme {
      * Cycles through the 4 colors if index exceeds range.
      */
     fun colorForIndex(index: Int): Color = colors[((index % colors.size) + colors.size) % colors.size]
-
-    /**
-     * Get a background tint color for superset containers.
-     * Uses lower alpha for subtle visual grouping.
-     *
-     * @param index The superset color index
-     * @param isDarkTheme Whether the app is in dark theme mode
-     * @return A semi-transparent version of the superset color
-     */
-    @Composable
-    fun backgroundTint(index: Int, isDarkTheme: Boolean): Color {
-        val base = colorForIndex(index)
-        val alpha = if (isDarkTheme) 0.12f else 0.08f
-        return base.copy(alpha = alpha)
-    }
 }

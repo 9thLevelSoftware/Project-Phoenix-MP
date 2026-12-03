@@ -1552,7 +1552,10 @@
     <string name="routine_editor_new_routine">Nieuwe routine</string>
     <string name="routine_editor_more_actions">Meer acties</string>
     <string name="routine_editor_adjust_all_weights">Alle gewichten aanpassen</string>
-    <string name="routine_editor_empty_prompt">Tik op + om je eerste oefening toe te voegen</string>
+    <string name="routine_editor_empty_prompt">Voeg je eerste oefening toe.</string>
+    <string name="routine_editor_batch_superset">Superset</string>
+    <string name="routine_editor_batch_unlink">Ontkoppelen</string>
+    <string name="routine_editor_batch_weights">Gewichten</string>
     <string name="routine_editor_copy_suffix">%1$s (Kopie)</string>
     <string name="routine_editor_reorder_exercise">Oefening herschikken</string>
     <string name="routine_editor_add_to_routine">Aan routine toevoegen</string>
