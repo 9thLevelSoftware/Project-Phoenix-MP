@@ -100,8 +100,8 @@ internal fun CycleEditorContent(
                 OutlinedTextField(
                     value = description,
                     onValueChange = onDescriptionChange,
-                    // A placeholder, as drawn: a floating label cuts a notch out of the filled field.
-                    placeholder = { Text(stringResource(Res.string.label_description_optional)) },
+                    // A label rather than a bare placeholder, so a filled field keeps its name.
+                    label = { Text(stringResource(Res.string.label_description_optional)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     shape = PhoenixActionShape,
