@@ -1382,7 +1382,6 @@
     <string name="integrations_data_empty_subtitle">Browse imported provider data</string>
     <string name="integrations_data_count_subtitle_one">1 workout plus provider records</string>
     <string name="integrations_data_count_subtitle_other">%1$d workouts plus provider records</string>
-    <string name="integrations_cd_view_data">View integration data</string>
     <string name="integrations_cd_hide_api_key">Hide API key</string>
     <string name="integrations_cd_show_api_key">Show API key</string>
     <string name="external_workouts">Workouts</string>

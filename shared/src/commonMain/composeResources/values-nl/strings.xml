@@ -1392,7 +1392,6 @@
     <string name="integrations_data_empty_subtitle">Blader door geïmporteerde providergegevens</string>
     <string name="integrations_data_count_subtitle_one">1 training plus providergegevens</string>
     <string name="integrations_data_count_subtitle_other">%1$d trainingen plus providergegevens</string>
-    <string name="integrations_cd_view_data">Integratiegegevens bekijken</string>
     <string name="integrations_cd_hide_api_key">API-sleutel verbergen</string>
     <string name="integrations_cd_show_api_key">API-sleutel tonen</string>
     <string name="external_workouts">Trainingen</string>

@@ -1383,7 +1383,6 @@
     <string name="integrations_data_empty_subtitle">Explora datos importados de otros servicios</string>
     <string name="integrations_data_count_subtitle_one">1 entrenamiento y registros del proveedor</string>
     <string name="integrations_data_count_subtitle_other">%1$d entrenamientos y registros del proveedor</string>
-    <string name="integrations_cd_view_data">Ver datos de integraciones</string>
     <string name="integrations_cd_hide_api_key">Ocultar clave API</string>
     <string name="integrations_cd_show_api_key">Mostrar clave API</string>
     <string name="external_workouts">Entrenamientos</string>

@@ -30,6 +30,11 @@ import com.devil.phoenixproject.testutil.FakeIntegrationSyncCursorRepository
 import com.devil.phoenixproject.testutil.FakePortalApiClient
 import com.devil.phoenixproject.testutil.FakeUserProfileRepository
 import com.devil.phoenixproject.testutil.FakeWorkoutRepository
+import com.devil.phoenixproject.testutil.RENDER_NARROW
+import com.devil.phoenixproject.testutil.RENDER_PHONE
+import com.devil.phoenixproject.testutil.saveScreen
+import com.devil.phoenixproject.testutil.setScreen
+import com.devil.phoenixproject.ui.theme.ThemeMode
 import com.russhwolf.settings.MapSettings
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,15 +43,15 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
-import org.junit.Test
 import org.junit.runner.RunWith
+import org.junit.Test
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w402dp-h874dp-xxhdpi")
@@ -188,5 +193,34 @@ class IntegrationsScreenTest {
         rule.onNodeWithText("0 programs").assertDoesNotExist()
         rule.onNodeWithText("0 current").assertDoesNotExist()
         rule.onNodeWithText("0 stats").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = RENDER_PHONE)
+    fun connectedRender() = render(ThemeMode.DARK, "integrations-dark.png", ConnectionStatus.CONNECTED)
+
+    @Test
+    @Config(qualifiers = RENDER_NARROW)
+    fun connectedNarrowRender() = render(ThemeMode.LIGHT, "integrations-narrow.png", ConnectionStatus.CONNECTED, 1.3f)
+
+    @Test
+    @Config(qualifiers = RENDER_PHONE)
+    fun errorRender() = render(ThemeMode.LIGHT, "integrations-error-light.png", ConnectionStatus.ERROR)
+
+    private fun render(themeMode: ThemeMode, name: String, status: ConnectionStatus, fontScale: Float = 1f) {
+        runBlocking {
+            listOf(IntegrationProvider.HEVY, IntegrationProvider.GOOGLE_HEALTH).forEach {
+                activityRepo.updateIntegrationStatus(
+                    provider = it,
+                    status = status,
+                    profileId = "default",
+                    lastSyncAt = 1_700_000_000_000L,
+                    errorMessage = if (status == ConnectionStatus.ERROR) "The saved key is no longer accepted." else null,
+                )
+            }
+        }
+        rule.setScreen(themeMode, fontScale) { IntegrationsScreen(weightUnit = WeightUnit.KG) }
+        rule.waitForIdle()
+        rule.saveScreen(name)
     }
 }

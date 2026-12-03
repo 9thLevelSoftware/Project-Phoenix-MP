@@ -1398,7 +1398,6 @@ WIR GEWÄHRLEISTEN NICHT, DASS DIE FUNKTIONEN DER ANWENDUNG DEINEN ANFORDERUNGEN
     <string name="integrations_data_empty_subtitle">Importierte Anbieterdaten durchsuchen</string>
     <string name="integrations_data_count_subtitle_one">1 Training plus Anbieterdaten</string>
     <string name="integrations_data_count_subtitle_other">%1$d Trainings plus Anbieterdaten</string>
-    <string name="integrations_cd_view_data">Integrationsdaten anzeigen</string>
     <string name="integrations_cd_hide_api_key">API-Schlüssel ausblenden</string>
     <string name="integrations_cd_show_api_key">API-Schlüssel anzeigen</string>
     <string name="external_workouts">Trainings</string>

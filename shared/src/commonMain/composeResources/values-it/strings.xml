@@ -1366,7 +1366,6 @@
     <string name="integrations_data_empty_subtitle">Sfoglia i dati importati dai provider</string>
     <string name="integrations_data_count_subtitle_one">1 allenamento più i record del provider</string>
     <string name="integrations_data_count_subtitle_other">%1$d allenamenti più i record del provider</string>
-    <string name="integrations_cd_view_data">Visualizza dati integrazioni</string>
     <string name="integrations_cd_hide_api_key">Nascondi chiave API</string>
     <string name="integrations_cd_show_api_key">Mostra chiave API</string>
     <string name="external_workouts">Allenamenti</string>
