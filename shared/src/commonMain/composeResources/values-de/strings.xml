@@ -1217,6 +1217,7 @@ WIR GEWÄHRLEISTEN NICHT, DASS DIE FUNKTIONEN DER ANWENDUNG DEINEN ANFORDERUNGEN
     <!-- Workout HUD -->
     <string name="hud_weight_per_cable_label">Gewicht/Kabel</string>
     <string name="hud_adaptive">Adaptiv</string>
+    <string name="echo_level_eccentric_summary">%1$s · %2$s exz.</string>
     <string name="hud_set_of">Satz %1$d / %2$d</string>
     <string name="hud_time_label">ZEIT</string>
     <string name="hud_reps_label">WDH.</string>
