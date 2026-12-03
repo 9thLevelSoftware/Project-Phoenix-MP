@@ -1708,7 +1708,7 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="readiness_rec_green">Deine Trainingsbelastung ist ausgewogen. Gib heute Gas.</string>
     <string name="readiness_rec_yellow">Dein jüngstes Volumen ist leicht unausgewogen. Erwäge eine moderate Einheit.</string>
     <string name="readiness_rec_red">Deine akute Belastung ist im Vergleich zur Basis hoch. Eine leichtere Einheit oder ein Ruhetag wird empfohlen.</string>
-    <string name="readiness_acwr_value">ACWR: %1$s</string>
+    <string name="readiness_acwr_label">ACWR</string>
     <string name="readiness_acute_7d">Akut (7T)</string>
     <string name="readiness_chronic_avg">Chronisch (Ø/Wo.)</string>
     <string name="biomech_strength_ascending">Aufsteigend</string>

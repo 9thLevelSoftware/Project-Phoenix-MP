@@ -1701,7 +1701,7 @@
     <string name="readiness_rec_green">Je trainingsbelasting is in balans. Ga vandaag voor vooruitgang.</string>
     <string name="readiness_rec_yellow">Je recente volume is licht uit balans. Overweeg een matige sessie.</string>
     <string name="readiness_rec_red">Je acute belasting is hoog ten opzichte van je basislijn. Een lichtere sessie of rustdag wordt aanbevolen.</string>
-    <string name="readiness_acwr_value">ACWR: %1$s</string>
+    <string name="readiness_acwr_label">ACWR</string>
     <string name="readiness_acute_7d">Acuut (7d)</string>
     <string name="readiness_chronic_avg">Chronisch (gem./wk)</string>
     <string name="biomech_strength_ascending">Oplopend</string>

@@ -1681,7 +1681,7 @@
     <string name="readiness_rec_green">Votre charge d'entraînement est bien équilibrée. Visez la progression aujourd'hui.</string>
     <string name="readiness_rec_yellow">Votre volume récent est légèrement déséquilibré. Envisagez une séance modérée.</string>
     <string name="readiness_rec_red">Votre charge aiguë est élevée par rapport à votre base. Une séance légère ou un jour de repos est recommandé.</string>
-    <string name="readiness_acwr_value">ACWR : %1$s</string>
+    <string name="readiness_acwr_label">ACWR</string>
     <string name="readiness_acute_7d">Aiguë (7j)</string>
     <string name="readiness_chronic_avg">Chronique (moy./sem.)</string>
     <string name="biomech_strength_ascending">Ascendant</string>

@@ -1731,7 +1731,7 @@
     <string name="readiness_rec_green">Your training load is well balanced. Push for progress today.</string>
     <string name="readiness_rec_yellow">Your recent volume is slightly off balance. Consider a moderate session.</string>
     <string name="readiness_rec_red">Your acute load is high relative to your baseline. A lighter session or rest day is recommended.</string>
-    <string name="readiness_acwr_value">ACWR: %1$s</string>
+    <string name="readiness_acwr_label">ACWR</string>
     <string name="readiness_acute_7d">Acute (7d)</string>
     <string name="readiness_chronic_avg">Chronic (avg/wk)</string>
     <string name="biomech_strength_ascending">Ascending</string>
