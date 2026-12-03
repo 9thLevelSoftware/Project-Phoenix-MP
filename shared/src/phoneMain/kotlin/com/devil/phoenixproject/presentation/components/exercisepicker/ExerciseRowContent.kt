@@ -1,5 +1,12 @@
 package com.devil.phoenixproject.presentation.components.exercisepicker
 
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,20 +63,28 @@ fun ExerciseRowContent(
     rowNameStyle: TextStyle = MaterialTheme.typography.titleMedium,
     customEquipmentOverlay: Map<String, String> = emptyMap(),
     modifier: Modifier = Modifier,
+    /** Shows a favorite star at the end of the row. */
+    onToggleFavorite: (() -> Unit)? = null,
+    /** Shows a history button at the end of the row. */
+    onViewHistory: (() -> Unit)? = null,
 ) {
+    // At large text the buttons would leave the name no room; swipe and long press still do both.
+    val showActions = !isCompactAccessibilityLayout()
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
             .combinedClickable(
                 onClick = onClick,
                 onLongClickLabel = onLongPressLabel,
                 onLongClick = onLongPress,
             ),
-        color = MaterialTheme.colorScheme.surface,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Thumbnail (64dp, with custom border indicator)
@@ -99,7 +114,7 @@ fun ExerciseRowContent(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (exercise.isFavorite) {
+                    if (exercise.isFavorite && (onToggleFavorite == null || !showActions)) {
                         Box(
                             modifier = Modifier
                                 .size(6.dp)
@@ -134,6 +149,41 @@ fun ExerciseRowContent(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
+                }
+            }
+
+            if (showActions && (onToggleFavorite != null || onViewHistory != null)) {
+                Row {
+                    if (onToggleFavorite != null) {
+                        IconButton(onClick = onToggleFavorite, modifier = Modifier.size(width = 40.dp, height = 48.dp)) {
+                            Icon(
+                                imageVector = if (exercise.isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                                contentDescription = stringResource(
+                                    if (exercise.isFavorite) {
+                                        Res.string.cd_remove_from_favorites
+                                    } else {
+                                        Res.string.cd_add_to_favorites
+                                    },
+                                ),
+                                tint = if (exercise.isFavorite) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    if (onViewHistory != null) {
+                        IconButton(onClick = onViewHistory, modifier = Modifier.size(width = 40.dp, height = 48.dp)) {
+                            Icon(
+                                Icons.Default.BarChart,
+                                contentDescription = stringResource(Res.string.cd_exercise_history_detail),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

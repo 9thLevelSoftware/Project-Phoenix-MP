@@ -458,6 +458,8 @@ fun PhoenixFilterPill(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    iconContentDescription: String? = null,
     dotColor: Color? = null,
     role: Role = Role.Checkbox,
     maxLines: Int = 1,
@@ -481,6 +483,9 @@ fun PhoenixFilterPill(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (dotColor != null) PhoenixStatusDot(dotColor)
+                if (icon != null) {
+                    Icon(icon, contentDescription = iconContentDescription, modifier = Modifier.size(18.dp))
+                }
                 Text(
                     label,
                     style = MaterialTheme.typography.labelLarge,

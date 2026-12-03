@@ -1,6 +1,5 @@
 package com.devil.phoenixproject.presentation.components.exercisepicker
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
@@ -18,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
@@ -57,8 +55,6 @@ fun AlphabetStrip(letters: List<Char>, onLetterTap: (Char) -> Unit, modifier: Mo
     Box(
         modifier = modifier
             .width(48.dp) // gesture surface ≥48dp wide (a11y minimum)
-            .clip(MaterialTheme.shapes.extraSmall)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f))
             .onSizeChanged { size -> stripHeightPx = size.height.toFloat() }
             .pointerInput(letters) {
                 awaitEachGesture {
