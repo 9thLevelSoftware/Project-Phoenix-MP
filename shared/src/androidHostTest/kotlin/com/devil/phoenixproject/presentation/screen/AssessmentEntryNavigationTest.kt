@@ -131,7 +131,7 @@ class AssessmentEntryNavigationTest {
     private fun openProgress() {
         rule.runOnIdle { nav.navigate(NavigationRoutes.Analytics.route) }
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("Progress tracking").performClick()
+        rule.onNodeWithText("Progress").performClick()
     }
 
     private fun openProgressPicker() {

@@ -1,5 +1,20 @@
 package com.devil.phoenixproject.presentation.screen
 
+import projectphoenix.shared.generated.resources.home_recent_activity_date_time_separator
+import projectphoenix.shared.generated.resources.home_recent_activity_time_pattern
+import projectphoenix.shared.generated.resources.home_recent_activity_date_pattern
+import projectphoenix.shared.generated.resources.home_recent_activity_group_detail
+import projectphoenix.shared.generated.resources.home_recent_activity_many_reps
+import projectphoenix.shared.generated.resources.home_recent_activity_one_rep
+import projectphoenix.shared.generated.resources.home_recent_activity_many_sets
+import projectphoenix.shared.generated.resources.home_recent_activity_one_set
+import androidx.compose.foundation.layout.ColumnScope
+import com.devil.phoenixproject.presentation.components.PhoenixSectionTitle
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.PhoenixRowSurface
+import com.devil.phoenixproject.presentation.components.PhoenixMutedText
+import com.devil.phoenixproject.presentation.components.PhoenixFlatCard
+import com.devil.phoenixproject.presentation.components.PhoenixActivityRow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -7,10 +22,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +40,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
@@ -36,11 +47,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -83,7 +91,6 @@ import com.devil.phoenixproject.presentation.components.ClearExerciseLabelDialog
 import com.devil.phoenixproject.presentation.components.DestructiveConfirmDialog
 import com.devil.phoenixproject.presentation.components.EmptyState
 import com.devil.phoenixproject.presentation.components.MiniExercisePickerDialog
-import com.devil.phoenixproject.presentation.components.PhoenixSectionCard
 import com.devil.phoenixproject.presentation.components.WorkoutHistoryCardSkeleton
 import com.devil.phoenixproject.presentation.components.SessionHeartRateCard
 import com.devil.phoenixproject.presentation.components.RepBiomechanicsDetail
@@ -92,7 +99,6 @@ import com.devil.phoenixproject.presentation.components.charts.HistoryTimePeriod
 import com.devil.phoenixproject.presentation.manager.HistoryItem
 import com.devil.phoenixproject.presentation.manager.lazyColumnKey
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
-import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
 import com.devil.phoenixproject.presentation.util.WeightDisplayFormatter
 import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.ui.theme.ExpressiveMotion
@@ -163,47 +169,26 @@ fun HistoryTab(
         }
     }
 
-    val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
-    val widthModifier = if (contentMaxWidth != null) {
-        Modifier.widthIn(max = contentMaxWidth).fillMaxWidth()
-    } else {
-        Modifier.fillMaxWidth()
-    }
+    val widthModifier = Modifier.widthIn(max = PhoenixScreenDefaults.MaxContentWidth).fillMaxWidth()
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = Spacing.medium, vertical = Spacing.medium),
+            .padding(start = 20.dp, end = 20.dp, top = PhoenixScreenDefaults.SectionSpacing),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Time period filter chips — scrollable for Bold Text accessibility
-        Row(
-            modifier = widthModifier
-                .horizontalScroll(rememberScrollState())
-                .padding(bottom = Spacing.small),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            HistoryTimePeriod.entries.forEach { period ->
-                FilterChip(
-                    selected = selectedPeriod == period,
-                    onClick = { selectedPeriod = period },
-                    label = {
-                        Text(
-                            period.label,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    },
-                )
-            }
-        }
+        HistoryPeriodPills(
+            selected = selectedPeriod,
+            onSelect = { selectedPeriod = it },
+            modifier = widthModifier.padding(bottom = PhoenixScreenDefaults.SectionSpacing),
+        )
 
         if (isLoading) {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Spacing.small),
-                contentPadding = PaddingValues(bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
+                contentPadding = PaddingValues(bottom = 24.dp),
             ) {
                 items(3) {
                     WorkoutHistoryCardSkeleton(modifier = widthModifier)
@@ -225,8 +210,8 @@ fun HistoryTab(
             LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Spacing.small),
-                contentPadding = PaddingValues(bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
+                contentPadding = PaddingValues(bottom = 24.dp),
             ) {
                 items(filteredHistory.size, key = { index ->
                     filteredHistory[index].lazyColumnKey
@@ -333,73 +318,24 @@ internal fun WorkoutHistoryCard(
     val canEditJustLiftLabel = session.isJustLift
     val isLabeled = !session.exerciseId.isNullOrBlank() || !session.exerciseName.isNullOrBlank()
 
-    PhoenixSectionCard(
-        modifier = Modifier
-            .clip(MaterialTheme.shapes.medium)
-            .clickable { isExpanded = !isExpanded },
-        maxWidth = ResponsiveDimensions.contentMaxWidth(),
-    ) {
+    HistoryCard(onClick = { isExpanded = !isExpanded }) {
         Column(
             modifier = Modifier.fillMaxWidth(),
         ) {
-            // Header: stringResource(Res.string.nav_single_exercise) with chevron
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(Res.string.nav_single_exercise),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = stringResource(if (isExpanded) Res.string.cd_collapse else Res.string.cd_expand),
-                    modifier = Modifier.rotate(chevronRotation),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(Spacing.small))
-
-            HorizontalDivider(
-                thickness = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
+            HistoryCardHeader(
+                title = exerciseName,
+                kind = stringResource(Res.string.nav_single_exercise),
+                timestamp = session.timestamp,
+                isExpanded = isExpanded,
+                chevronRotation = chevronRotation,
             )
 
-            Spacer(modifier = Modifier.height(Spacing.small))
-
-            // #972: exercise name + label controls on the card header, visible while
-            // collapsed — that discoverability is the point of this change. The
-            // controls are real buttons (not bare text) so a tap opens the picker or
-            // the clear confirm instead of toggling the card's expand state. Unlabeled
-            // Just Lift segments keep today's Tag affordance. Shared with
-            // GroupedRoutineCard via JustLiftLabelControls so the two cards can't
-            // drift apart.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-            ) {
-                Text(
-                    exerciseName,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                if (canEditJustLiftLabel && !isCompactAccessibilityLayout()) {
-                    JustLiftLabelControls(
-                        isLabeled = isLabeled,
-                        compact = false,
-                        onChange = { showExerciseTagPicker = true },
-                        onClear = { showClearLabelConfirm = true },
-                    )
-                }
-            }
-            if (canEditJustLiftLabel && isCompactAccessibilityLayout()) {
+            // #972: label controls on the card header, visible while collapsed — that
+            // discoverability is the point of this change. The controls are real buttons
+            // (not bare text) so a tap opens the picker or the clear confirm instead of
+            // toggling the card's expand state. Shared with GroupedRoutineCard via
+            // JustLiftLabelControls so the two cards can't drift apart.
+            if (canEditJustLiftLabel) {
                 Spacer(modifier = Modifier.height(Spacing.extraSmall))
                 JustLiftLabelControls(
                     isLabeled = isLabeled,
@@ -409,98 +345,27 @@ internal fun WorkoutHistoryCard(
                 )
             }
 
-            // Date and Time (no label, just the timestamp)
-            Text(
-                formatTimestamp(session.timestamp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Spacer(modifier = Modifier.height(12.dp))
 
-            Spacer(modifier = Modifier.height(Spacing.medium))
-
-            // Total Reps | Total Sets
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    stringResource(Res.string.insights_total_reps),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    session.totalReps.toString(),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+            val loadText = if (EchoAchievedLoadResolver.isEcho(session)) {
+                AchievedLoadPresentation.sessionLoadText(session, weightUnit, formatWeight)
+            } else {
+                formatWeight(session.effectiveHeaviestKgPerCable(), weightUnit)
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    stringResource(Res.string.history_total_sets),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    singleSessionHistorySetCount(
-                        reps = session.reps,
-                        workingReps = session.workingReps,
-                    ).toString(),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(Spacing.small))
-
-            // Measured Peak | Workout Mode
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    stringResource(Res.string.history_measured_peak),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                val loadText = if (EchoAchievedLoadResolver.isEcho(session)) {
-                    AchievedLoadPresentation.sessionLoadText(session, weightUnit, formatWeight)
-                } else {
-                    formatWeight(session.effectiveHeaviestKgPerCable(), weightUnit)
-                }
-                Text(
+            HistoryStatGrid(
+                stringResource(Res.string.history_total_sets) to singleSessionHistorySetCount(
+                    reps = session.reps,
+                    workingReps = session.workingReps,
+                ).toString(),
+                stringResource(Res.string.insights_total_reps) to session.totalReps.toString(),
+                stringResource(Res.string.history_measured_peak) to
                     if (isBodyweight || loadText == AchievedLoadPresentation.LOAD_UNAVAILABLE) {
                         loadText
                     } else {
                         stringResource(Res.string.summary_unit_per_cable, loadText)
                     },
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    stringResource(Res.string.exercise_edit_workout_mode),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    session.mode,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
+                stringResource(Res.string.exercise_edit_workout_mode) to session.mode,
+            )
 
             RackContextRow(
                 session = session,
@@ -517,12 +382,6 @@ internal fun WorkoutHistoryCard(
                 Column(
                     modifier = Modifier.padding(top = Spacing.medium),
                 ) {
-                    HorizontalDivider(
-                        thickness = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                    Spacer(modifier = Modifier.height(Spacing.medium))
-
                     val summary = session.toSetSummary()
                     if (summary != null) {
                         SetSummaryCard(
@@ -553,36 +412,9 @@ internal fun WorkoutHistoryCard(
                             },
                         )
                     } else {
-                        // Pre-v0.2.1 session - show message
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            ),
-                            shape = MaterialTheme.shapes.small,
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(Spacing.medium),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Info,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(modifier = Modifier.width(Spacing.small))
-                                // Issue #591: see per-set drill-down note —
-                                // frame this honestly instead of blaming the
-                                // app version.
-                                Text(
-                                    stringResource(Res.string.detailed_metrics_not_captured),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                        // Pre-v0.2.1 session. Issue #591: see the per-set drill-down note —
+                        // frame this honestly instead of blaming the app version.
+                        MetricsNotCapturedNote()
                     }
 
                     // CompletedSet breakdown (set-level tracking)
@@ -618,43 +450,11 @@ internal fun WorkoutHistoryCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(Spacing.small))
-
-            // Divider
-            HorizontalDivider(
-                thickness = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
+            HistoryDeleteButton(
+                label = stringResource(Res.string.action_delete),
+                iconDescription = stringResource(Res.string.cd_delete_workout),
+                onClick = { showDeleteDialog = true },
             )
-
-            Spacer(modifier = Modifier.height(Spacing.small))
-
-            // Action Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(
-                    onClick = { showDeleteDialog = true },
-                    modifier = Modifier.heightIn(min = 48.dp), // Material 3 Expressive: Taller button
-                    shape = MaterialTheme.shapes.medium, // Material 3 Expressive: More rounded (was 16dp)
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                ) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = stringResource(Res.string.cd_delete_workout),
-                        modifier = Modifier.size(20.dp), // Material 3 Expressive: Larger icon (was 18dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        stringResource(Res.string.action_delete),
-                        style = MaterialTheme.typography.titleMedium, // Material 3 Expressive: Larger text
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
         }
     }
 
@@ -736,14 +536,7 @@ private fun CompletedSetsSection(
     if (completedSets.isNotEmpty()) {
         Spacer(modifier = Modifier.height(Spacing.medium))
 
-        Text(
-            stringResource(Res.string.history_set_breakdown),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-        )
-
-        Spacer(modifier = Modifier.height(Spacing.small))
+        PhoenixSectionTitle(stringResource(Res.string.history_set_breakdown))
 
         completedSets.forEach { set ->
             Row(
@@ -834,14 +627,7 @@ private fun RepDetailsSection(
     if (repMetrics.isNotEmpty()) {
         Spacer(modifier = Modifier.height(Spacing.medium))
 
-        Text(
-            stringResource(Res.string.history_rep_details),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-        )
-
-        Spacer(modifier = Modifier.height(Spacing.small))
+        PhoenixSectionTitle(stringResource(Res.string.history_rep_details))
 
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
             repMetrics.forEach { rep ->
@@ -943,169 +729,53 @@ internal fun GroupedRoutineCard(
             }
     }
 
-    PhoenixSectionCard(
-        modifier = Modifier
-            .clip(MaterialTheme.shapes.medium)
-            .clickable { isExpanded = !isExpanded },
-        maxWidth = ResponsiveDimensions.contentMaxWidth(),
-    ) {
+    HistoryCard(onClick = { isExpanded = !isExpanded }) {
         Column(
             modifier = Modifier.fillMaxWidth(),
         ) {
-            // Header: stringResource(Res.string.history_daily_routine) with chevron
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(Res.string.history_daily_routine),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = stringResource(if (isExpanded) Res.string.cd_collapse else Res.string.cd_expand),
-                    modifier = Modifier.rotate(chevronRotation),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(Spacing.small))
-
-            HorizontalDivider(
-                thickness = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
+            HistoryCardHeader(
+                title = groupedItem.routineName,
+                kind = stringResource(Res.string.history_daily_routine),
+                timestamp = groupedItem.timestamp,
+                isExpanded = isExpanded,
+                chevronRotation = chevronRotation,
             )
 
-            Spacer(modifier = Modifier.height(Spacing.small))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Routine Name
-            Text(
-                groupedItem.routineName,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            // Date and Time (no label, just the timestamp)
-            Text(
-                formatTimestamp(groupedItem.timestamp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            Spacer(modifier = Modifier.height(Spacing.small))
-
-            HorizontalDivider(
-                thickness = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
-
-            Spacer(modifier = Modifier.height(Spacing.medium))
-
-            // Display each exercise group
-            exercisesWithNames.forEachIndexed { index, exerciseGroup ->
-                // Exercise Name
-                Text(
-                    exerciseGroup.exerciseName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-
-                Spacer(modifier = Modifier.height(Spacing.small))
-
-                // Total Reps | Total Sets
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        stringResource(Res.string.insights_total_reps),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        exerciseGroup.totalReps.toString(),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        stringResource(Res.string.history_total_sets),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        exerciseGroup.totalSets.toString(),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(Spacing.small))
-
-                // Measured Peak | Workout Mode
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        stringResource(Res.string.history_measured_peak),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        exerciseGroup.highestWeightPerCableKg
-                            ?.let {
-                                val load = formatWeight(it, weightUnit)
-                                if (exerciseGroup.exerciseId in bodyweightExerciseIds) {
-                                    load
-                                } else {
-                                    stringResource(Res.string.summary_unit_per_cable, load)
-                                }
+            Column(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+                exercisesWithNames.forEach { exerciseGroup ->
+                    val sets = if (exerciseGroup.totalSets == 1) {
+                        stringResource(Res.string.home_recent_activity_one_set)
+                    } else {
+                        stringResource(Res.string.home_recent_activity_many_sets, exerciseGroup.totalSets)
+                    }
+                    val reps = if (exerciseGroup.totalReps == 1) {
+                        stringResource(Res.string.home_recent_activity_one_rep)
+                    } else {
+                        stringResource(Res.string.home_recent_activity_many_reps, exerciseGroup.totalReps)
+                    }
+                    val load = exerciseGroup.highestWeightPerCableKg
+                        ?.let {
+                            val load = formatWeight(it, weightUnit)
+                            if (exerciseGroup.exerciseId in bodyweightExerciseIds) {
+                                load
+                            } else {
+                                stringResource(Res.string.summary_unit_per_cable, load)
                             }
-                            ?: AchievedLoadPresentation.LOAD_UNAVAILABLE,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        }
+                        ?: AchievedLoadPresentation.LOAD_UNAVAILABLE
+                    val counts = stringResource(Res.string.home_recent_activity_group_detail, sets, reps)
+                    val countsAndMode = stringResource(Res.string.home_recent_activity_group_detail, counts, exerciseGroup.mode)
+                    PhoenixActivityRow(
+                        title = exerciseGroup.exerciseName,
+                        // Row details never wrap: the load keeps its own line, and large text gives the mode one too.
+                        details = if (isCompactAccessibilityLayout()) {
+                            listOf(counts, exerciseGroup.mode, load)
+                        } else {
+                            listOf(countsAndMode, load)
+                        },
                     )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        stringResource(Res.string.exercise_edit_workout_mode),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        exerciseGroup.mode,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-
-                // Add spacing between exercises (except for the last one)
-                if (index < exercisesWithNames.size - 1) {
-                    Spacer(modifier = Modifier.height(Spacing.medium))
-                    HorizontalDivider(
-                        thickness = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                    Spacer(modifier = Modifier.height(Spacing.medium))
                 }
             }
 
@@ -1116,16 +786,7 @@ internal fun GroupedRoutineCard(
                 exit = if (reduceMotion) ExitTransition.None else shrinkVertically(animationSpec = ExpressiveMotion.SpringDefaultIntSize),
             ) {
                 Column(modifier = Modifier.padding(top = Spacing.medium)) {
-                    HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                    Spacer(modifier = Modifier.height(Spacing.medium))
-
-                    Text(
-                        stringResource(Res.string.history_detailed_set_metrics),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.height(Spacing.small))
+                    PhoenixSectionTitle(stringResource(Res.string.history_detailed_set_metrics))
 
                     groupedItem.sessions.forEachIndexed { index, session ->
                         val summary = session.toSetSummary()
@@ -1149,7 +810,7 @@ internal fun GroupedRoutineCard(
                                 modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             if (canEditJustLiftLabel && !isCompactAccessibilityLayout()) {
                                 // Compact tier: same controls as the single-session
@@ -1206,34 +867,13 @@ internal fun GroupedRoutineCard(
                                 },
                             )
                         } else {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                                shape = MaterialTheme.shapes.small,
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(Spacing.medium),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(Icons.Default.Info, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Spacer(modifier = Modifier.width(Spacing.small))
-                                    // Issue #591: The "after v0.2.1" copy is
-                                    // misleading for current sessions whose
-                                    // metric columns were nulled by a sync pull
-                                    // or by a zero-rep save. History now also
-                                    // filters zero-rep rows out of routine
-                                    // grouping so this card only appears for
-                                    // real legacy / unmeasured rows. Frame it
-                                    // honestly: this set's detailed metrics
-                                    // were not captured for this device, not
-                                    // "you need a newer app".
-                                    Text(
-                                        stringResource(Res.string.detailed_metrics_not_captured),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
+                            // Issue #591: The "after v0.2.1" copy is misleading for current
+                            // sessions whose metric columns were nulled by a sync pull or by a
+                            // zero-rep save. History now also filters zero-rep rows out of
+                            // routine grouping so this note only appears for real legacy or
+                            // unmeasured rows: this set's detailed metrics were not captured
+                            // for this device, not "you need a newer app".
+                            MetricsNotCapturedNote()
                         }
 
                         // CompletedSet breakdown per session
@@ -1298,43 +938,11 @@ internal fun GroupedRoutineCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(Spacing.small))
-
-            // Divider
-            HorizontalDivider(
-                thickness = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
+            HistoryDeleteButton(
+                label = stringResource(Res.string.delete_all_sets),
+                iconDescription = stringResource(Res.string.cd_delete_routine),
+                onClick = { showDeleteDialog = true },
             )
-
-            Spacer(modifier = Modifier.height(Spacing.small))
-
-            // Action Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(
-                    onClick = { showDeleteDialog = true },
-                    modifier = Modifier.heightIn(min = 48.dp), // Material 3 Expressive: Taller button
-                    shape = MaterialTheme.shapes.medium, // Material 3 Expressive: More rounded (was 16dp)
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                ) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = stringResource(Res.string.cd_delete_routine),
-                        modifier = Modifier.size(20.dp), // Material 3 Expressive: Larger icon (was 18dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        stringResource(Res.string.delete_all_sets),
-                        style = MaterialTheme.typography.titleMedium, // Material 3 Expressive: Larger text
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
         }
     }
 
@@ -1588,9 +1196,97 @@ private fun JustLiftLabelControls(
 internal fun singleSessionHistorySetCount(reps: Int, workingReps: Int): Int =
     if (reps == 0 || workingReps > 0) 1 else 0
 
-private fun formatTimestamp(timestamp: Long): String {
-    // Format as "MMM dd, yyyy at HH:mm"
-    val date = KmpUtils.formatTimestamp(timestamp, "MMM dd, yyyy")
-    val time = KmpUtils.formatTimestamp(timestamp, "HH:mm")
-    return "$date at $time"
+private fun formatTimestamp(timestamp: Long, datePattern: String, timePattern: String, separator: String): String {
+    // Home's recent-activity format, with the year added once a workout is from another year.
+    fun yearOf(millis: Long) = KmpUtils.formatTimestamp(millis, "yyyy-MM-dd").substringBefore('-')
+    val thisYear = yearOf(currentTimeMillis()) == yearOf(timestamp)
+    return formatRecentActivityDateTime(timestamp, if (thisYear) datePattern else "MMM dd, yyyy", timePattern, separator)
+}
+
+/** A history entry: a flat Home card that expands when tapped. */
+@Composable
+private fun HistoryCard(onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    PhoenixFlatCard(
+        modifier = Modifier
+            .widthIn(max = PhoenixScreenDefaults.MaxContentWidth)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick),
+        content = content,
+    )
+}
+
+/** The workout name leads; what kind of entry it is and when it happened sit underneath. */
+@Composable
+private fun HistoryCardHeader(title: String, kind: String, timestamp: Long, isExpanded: Boolean, chevronRotation: Float) {
+    val separator = stringResource(Res.string.home_recent_activity_date_time_separator)
+    val time = formatTimestamp(
+        timestamp = timestamp,
+        datePattern = stringResource(Res.string.home_recent_activity_date_pattern),
+        timePattern = stringResource(Res.string.home_recent_activity_time_pattern),
+        separator = separator,
+    )
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            PhoenixMutedText("$kind$separator$time")
+        }
+        Icon(
+            imageVector = Icons.Default.KeyboardArrowDown,
+            contentDescription = stringResource(if (isExpanded) Res.string.cd_collapse else Res.string.cd_expand),
+            modifier = Modifier.rotate(chevronRotation),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private val STAT_SHARES = listOf(0.8f, 0.8f, 1.5f, 1.1f)
+
+/** Label over value, four to a line; two where large text needs the room. */
+@Composable
+private fun HistoryStatGrid(vararg stats: Pair<String, String>) {
+    val columns = if (isCompactAccessibilityLayout()) 2 else 4
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+        stats.toList().chunked(columns).forEach { line ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                line.forEach { (label, value) ->
+                    // Counts need less room than a load with its unit, or a mode name.
+                    val share = if (columns == 4) STAT_SHARES[stats.indexOfFirst { it.first == label }] else 1f
+                    Column(modifier = Modifier.weight(share), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricsNotCapturedNote() {
+    PhoenixRowSurface {
+        Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(modifier = Modifier.width(Spacing.small))
+            PhoenixMutedText(stringResource(Res.string.detailed_metrics_not_captured))
+        }
+    }
+}
+
+@Composable
+private fun HistoryDeleteButton(label: String, iconDescription: String, onClick: () -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth().padding(top = Spacing.extraSmall), horizontalArrangement = Arrangement.End) {
+        TextButton(
+            onClick = onClick,
+            modifier = Modifier.heightIn(min = 48.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) {
+            Icon(Icons.Default.Delete, contentDescription = iconDescription, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        }
+    }
 }

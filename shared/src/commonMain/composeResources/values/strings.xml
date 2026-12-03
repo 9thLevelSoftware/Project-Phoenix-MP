@@ -441,7 +441,6 @@
 
     <!-- ==================== Issue 1: AnalyticsScreen ==================== -->
     <string name="analytics_progress">Progress</string>
-    <string name="analytics_progress_subtitle">Track your strength gains over time</string>
     <string name="analytics_personal_records">Personal Records</string>
     <string name="analytics_no_prs_title">No PRs Yet</string>
     <string name="analytics_no_prs_message">Complete workouts to set personal records!</string>
@@ -543,7 +542,6 @@
     <string name="cd_hands_off_handles">Hands off handles</string>
     <string name="cd_workout_completed">Workout completed</string>
     <string name="cd_workout_error">Workout error</string>
-    <string name="cd_workout_history">Workout history</string>
 
     <!-- Exercises -->
     <string name="cd_previous_exercise">Previous exercise</string>
@@ -597,8 +595,6 @@
 
     <!-- Stats / Analytics -->
     <string name="cd_analytics">Analytics</string>
-    <string name="cd_dashboard">Dashboard overview</string>
-    <string name="cd_progress_tracking">Progress tracking</string>
     <string name="cd_achievements">Achievements</string>
     <string name="cd_earned">Earned</string>
     <string name="cd_streak">Streak</string>
@@ -1263,30 +1259,14 @@
     <string name="insights_days_since_first">Days Since First</string>
     <string name="insights_favorite_exercise">Favorite Exercise</string>
     <string name="insights_favorite_mode">Favorite Mode</string>
-    <string name="insights_dashboard">Dashboard</string>
-    <string name="insights_training_overview">Your training overview</string>
-    <string name="insights_weekly_snapshot">Weekly Snapshot</string>
-    <string name="insights_weekly_snapshot_subtitle">How this week compares to your prior 7 days</string>
-    <string name="insights_weekly_snapshot_def">Completed sessions, volume, and personal records.</string>
     <string name="insights_weekly_snapshot_time">Last 7 days vs prior 7 days</string>
     <string name="insights_weekly_snapshot_so_what">Review weekly momentum before adjusting volume or weight.</string>
-    <string name="insights_performance_trends">Performance Trends</string>
-    <string name="insights_performance_trends_subtitle">Muscle focus and strength coverage</string>
-    <string name="insights_performance_trends_def">Personal record coverage across major muscle groups.</string>
     <string name="insights_performance_trends_time">All-time PRs</string>
     <string name="insights_performance_trends_so_what">Spot well-trained and undertrained regions to keep balance.</string>
-    <string name="insights_consistency_title">Consistency</string>
-    <string name="insights_consistency_subtitle">Session cadence over the last 30 days</string>
-    <string name="insights_consistency_def">Your workout count compared against a 3-session/week target.</string>
     <string name="insights_consistency_time">Last 30 days</string>
     <string name="insights_consistency_so_what">Consistent weekly sessions drive steady long-term progression.</string>
-    <string name="insights_training_load_balance">Training Load &amp; Balance</string>
-    <string name="insights_training_load_balance_subtitle">Volume, intensity, and mode breakdown</string>
-    <string name="insights_workload_intensity_def">How total workload (volume) and peak load (intensity) move together.</string>
     <string name="insights_workload_intensity_so_what">When peak weight rises alongside dropping volume, consider a lighter recovery session.</string>
-    <string name="insights_volume_history_def">Total lifted workload per workout period.</string>
     <string name="insights_volume_history_so_what">Build volume gradually (5–10% per week) to avoid excess fatigue.</string>
-    <string name="insights_mode_dist_def">Breakdown of sessions across training modes.</string>
     <string name="insights_mode_dist_so_what">Use mode distribution to verify variety across Echo, Old School, and specialty modes.</string>
     <string name="insights_no_insights_title">No Insights Yet</string>
     <string name="insights_no_insights_message">Complete workouts to unlock insights</string>
@@ -1722,20 +1702,21 @@
     <string name="biomech_strength_descending">Descending</string>
     <string name="biomech_strength_bell_shaped">Bell-shaped</string>
     <string name="biomech_strength_flat">Flat</string>
+    <string name="biomech_strength_profile_value">Strength profile: %1$s</string>
     <string name="biomech_title">Biomechanics</string>
     <string name="biomech_avg_mcv_value">Avg MCV: %1$s mm/s</string>
     <string name="biomech_avg_mcv_empty">Avg MCV: —</string>
     <string name="biomech_side_cable_a">Cable A</string>
     <string name="biomech_side_cable_b">Cable B</string>
     <string name="biomech_side_balanced">Balanced</string>
-    <string name="biomech_asymmetry_value">Asymmetry: %1$s%% (%2$s)</string>
-    <string name="biomech_vel_loss_value">Vel. Loss: %1$s%%</string>
+    <string name="biomech_asymmetry_value">Asymmetry: %1$s% (%2$s)</string>
+    <string name="biomech_vel_loss_value">Vel. Loss: %1$s%</string>
     <string name="biomech_vel_loss_empty">Vel. Loss: —</string>
     <string name="biomech_view_per_rep_details">View Per-Rep Details</string>
     <string name="biomech_no_per_rep_data">No per-rep biomechanics data available</string>
     <string name="biomech_rep_number">Rep %1$d</string>
     <string name="biomech_velocity_mms">%1$s mm/s</string>
-    <string name="biomech_sticking_point_rom">Sticking point: %1$s%% ROM</string>
+    <string name="biomech_sticking_point_rom">Sticking point: %1$s% ROM</string>
     <string name="hrm_card_sensor_cd">Heart Rate Sensor</string>
     <string name="hrm_card_analytics_header">HEART RATE ANALYTICS</string>
     <string name="hrm_card_cooldown_active_title">Recovery Cooldown Active</string>

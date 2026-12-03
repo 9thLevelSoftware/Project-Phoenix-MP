@@ -574,10 +574,9 @@ fun EnhancedMainScreen(
                             ),
                             actions = {
                                 val screenActions = topBarActions.current
-                                if (screenActions != null) {
-                                    // A screen's own actions take the sync icon's room.
-                                    screenActions()
-                                } else {
+                                // A screen's own actions take the sync icon's room unless they ask to share it.
+                                screenActions?.invoke(this)
+                                if (screenActions == null || topBarActions.keepsSyncStatus) {
                                     // Cloud sync status icon
                                     SyncStatusIcon(
                                         syncState = syncState,

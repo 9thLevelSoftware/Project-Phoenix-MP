@@ -446,7 +446,6 @@
 
     <!-- ==================== Issue 1: AnalyticsScreen ==================== -->
     <string name="analytics_progress">Progressi</string>
-    <string name="analytics_progress_subtitle">Monitora i tuoi guadagni di forza nel tempo</string>
     <string name="analytics_personal_records">Record personali</string>
     <string name="analytics_no_prs_title">Nessun PR ancora</string>
     <string name="analytics_no_prs_message">Completa gli allenamenti per stabilire i tuoi record personali!</string>
@@ -546,7 +545,6 @@
     <string name="cd_hands_off_handles">Lascia le impugnature</string>
     <string name="cd_workout_completed">Allenamento completato</string>
     <string name="cd_workout_error">Errore allenamento</string>
-    <string name="cd_workout_history">Cronologia allenamenti</string>
     <!-- Exercises -->
     <string name="cd_previous_exercise">Esercizio precedente</string>
     <string name="cd_next_exercise">Esercizio successivo</string>
@@ -591,8 +589,6 @@
     <string name="cd_rest_day">Giorno di riposo</string>
     <!-- Stats / Analytics -->
     <string name="cd_analytics">Analisi</string>
-    <string name="cd_dashboard">Panoramica dashboard</string>
-    <string name="cd_progress_tracking">Monitoraggio progressi</string>
     <string name="cd_achievements">Obiettivi</string>
     <string name="cd_earned">Ottenuto</string>
     <string name="cd_streak">Serie consecutiva</string>
@@ -1248,30 +1244,14 @@
     <string name="insights_days_since_first">Giorni dal primo</string>
     <string name="insights_favorite_exercise">Esercizio preferito</string>
     <string name="insights_favorite_mode">Modalità preferita</string>
-    <string name="insights_dashboard">Panoramica</string>
-    <string name="insights_training_overview">Il riepilogo del tuo allenamento</string>
-    <string name="insights_weekly_snapshot">Istantanea settimanale</string>
-    <string name="insights_weekly_snapshot_subtitle">Confronto tra questa settimana e i 7 giorni precedenti</string>
-    <string name="insights_weekly_snapshot_def">Sessioni completate, volume e record personali.</string>
     <string name="insights_weekly_snapshot_time">Ultimi 7 giorni vs 7 giorni precedenti</string>
     <string name="insights_weekly_snapshot_so_what">Valuta il ritmo settimanale prima di modificare volume o carico.</string>
-    <string name="insights_performance_trends">Andamento prestazioni</string>
-    <string name="insights_performance_trends_subtitle">Focus muscolare e copertura di forza</string>
-    <string name="insights_performance_trends_def">Distribuzione dei record personali nei principali gruppi muscolari.</string>
     <string name="insights_performance_trends_time">PR di sempre</string>
     <string name="insights_performance_trends_so_what">Individua le aree ben allenate e quelle trascurate per mantenere l’equilibrio.</string>
-    <string name="insights_consistency_title">Costanza</string>
-    <string name="insights_consistency_subtitle">Frequenza delle sessioni negli ultimi 30 giorni</string>
-    <string name="insights_consistency_def">Numero di allenamenti confrontato con un obiettivo di 3 sessioni/settimana.</string>
     <string name="insights_consistency_time">Ultimi 30 giorni</string>
     <string name="insights_consistency_so_what">Sessioni settimanali regolari favoriscono una progressione costante nel lungo periodo.</string>
-    <string name="insights_training_load_balance">Carico ed equilibrio</string>
-    <string name="insights_training_load_balance_subtitle">Ripartizione di volume, intensità e modalità</string>
-    <string name="insights_workload_intensity_def">Come evolvono insieme il carico di lavoro totale (volume) e il picco di carico (intensità).</string>
     <string name="insights_workload_intensity_so_what">Quando il peso massimo sale mentre il volume cala, valuta una sessione di recupero più leggera.</string>
-    <string name="insights_volume_history_def">Carico totale sollevato per periodo di allenamento.</string>
     <string name="insights_volume_history_so_what">Aumenta il volume gradualmente (5–10% a settimana) per evitare affaticamento eccessivo.</string>
-    <string name="insights_mode_dist_def">Ripartizione delle sessioni tra le varie modalità di allenamento.</string>
     <string name="insights_mode_dist_so_what">Usa la distribuzione delle modalità per verificare la varietà tra Echo, Old School e modalità speciali.</string>
     <string name="insights_no_insights_title">Nessun consiglio ancora</string>
     <string name="insights_no_insights_message">Completa gli allenamenti per sbloccare i consigli</string>
@@ -1703,20 +1683,21 @@
     <string name="biomech_strength_descending">Discendente</string>
     <string name="biomech_strength_bell_shaped">A campana</string>
     <string name="biomech_strength_flat">Piatto</string>
+    <string name="biomech_strength_profile_value">Profilo di forza: %1$s</string>
     <string name="biomech_title">Biomeccanica</string>
     <string name="biomech_avg_mcv_value">MCV media: %1$s mm/s</string>
     <string name="biomech_avg_mcv_empty">MCV media: —</string>
     <string name="biomech_side_cable_a">Cavo A</string>
     <string name="biomech_side_cable_b">Cavo B</string>
     <string name="biomech_side_balanced">Bilanciato</string>
-    <string name="biomech_asymmetry_value">Asimmetria: %1$s%% (%2$s)</string>
-    <string name="biomech_vel_loss_value">Perd. vel.: %1$s%%</string>
+    <string name="biomech_asymmetry_value">Asimmetria: %1$s% (%2$s)</string>
+    <string name="biomech_vel_loss_value">Perd. vel.: %1$s%</string>
     <string name="biomech_vel_loss_empty">Perd. vel.: —</string>
     <string name="biomech_view_per_rep_details">Vedi dettagli per rip.</string>
     <string name="biomech_no_per_rep_data">Nessun dato biomeccanico per ripetizione</string>
     <string name="biomech_rep_number">Rip. %1$d</string>
     <string name="biomech_velocity_mms">%1$s mm/s</string>
-    <string name="biomech_sticking_point_rom">Punto critico: %1$s%% ROM</string>
+    <string name="biomech_sticking_point_rom">Punto critico: %1$s% ROM</string>
     <string name="hrm_card_sensor_cd">Sensore frequenza cardiaca</string>
     <string name="hrm_card_analytics_header">ANALISI FREQUENZA CARDIACA</string>
     <string name="hrm_card_cooldown_active_title">Recupero attivo in corso</string>

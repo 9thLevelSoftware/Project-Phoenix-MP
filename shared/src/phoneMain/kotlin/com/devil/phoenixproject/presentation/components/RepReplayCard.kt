@@ -1,9 +1,10 @@
 package com.devil.phoenixproject.presentation.components
 
+import com.devil.phoenixproject.presentation.components.PhoenixRowSurface
+import com.devil.phoenixproject.presentation.components.PhoenixMutedText
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -67,47 +68,28 @@ fun RepReplayCard(
     val concentricSeconds = repData.concentricDurationMs / 1000f
     val eccentricSeconds = repData.eccentricDurationMs / 1000f
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-        shape = MaterialTheme.shapes.small,
-    ) {
+    PhoenixRowSurface(modifier = modifier, shape = MaterialTheme.shapes.medium) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(Spacing.small),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.small),
         ) {
-            // Title row: Rep number + warmup badge
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            // Title row: Rep number + warmup note
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
                 Text(
                     stringResource(Res.string.biomech_rep_number, repData.repNumber),
+                    modifier = Modifier.alignByBaseline(),
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold,
                 )
-
                 if (repData.isWarmup) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        shape = MaterialTheme.shapes.extraSmall,
-                    ) {
-                        Text(
-                            stringResource(Res.string.rep_replay_warmup_badge),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                        )
-                    }
+                    PhoenixMutedText(
+                        stringResource(Res.string.rep_replay_warmup_badge),
+                        modifier = Modifier.alignByBaseline(),
+                    )
                 }
             }
-
-            Spacer(modifier = Modifier.height(Spacing.small))
 
             // Force sparkline
             ForceSparkline(
@@ -116,29 +98,30 @@ fun RepReplayCard(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Spacer(modifier = Modifier.height(Spacing.small))
-
             // Metrics row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.small),
             ) {
                 // Peak Force
                 MetricColumn(
                     label = stringResource(Res.string.summary_peak_force),
                     value = formatWeight(peakForce, weightUnit),
+                    modifier = Modifier.weight(1f),
                 )
 
                 // Concentric duration
                 MetricColumn(
                     label = stringResource(Res.string.phase_concentric),
                     value = stringResource(Res.string.rep_replay_seconds_short, KmpUtils.formatFloat(concentricSeconds, 1)),
+                    modifier = Modifier.weight(1f),
                 )
 
                 // Eccentric duration
                 MetricColumn(
                     label = stringResource(Res.string.phase_eccentric),
                     value = stringResource(Res.string.rep_replay_seconds_short, KmpUtils.formatFloat(eccentricSeconds, 1)),
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -149,20 +132,13 @@ fun RepReplayCard(
  * Helper composable for displaying a labeled metric value.
  */
 @Composable
-private fun MetricColumn(label: String, value: String) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+private fun MetricColumn(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Text(value, style = MaterialTheme.typography.titleSmall)
     }
 }
