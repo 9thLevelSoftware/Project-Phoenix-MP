@@ -75,6 +75,33 @@ class ConnectionDialogsRenderTest {
         assertEquals(listOf("reconnect", "checked", "later"), events)
     }
 
+    private fun showPlainLoss() {
+        rule.setScreen(ThemeMode.DARK, 1.3f) {
+            ConnectionLostDialog(hazard = null, onReconnect = { events += "reconnect" }, onDismiss = { events += "later" })
+        }
+    }
+
+    private fun assertPlainLossActionsReachable() {
+        listOf("Stopp anfordern", "Später erinnern").forEach { action(it).assertUnclipped() }
+        action("Griffe in Ruheposition").assertDoesNotExist()
+        action("Stopp anfordern").performClick()
+        action("Später erinnern").performClick()
+        assertEquals(listOf("reconnect", "later"), events)
+    }
+
+    @Test
+    fun plainLossFitsAShortPhone() {
+        showPlainLoss()
+        assertPlainLossActionsReachable()
+    }
+
+    @Test
+    @Config(qualifiers = LANDSCAPE_PHONE)
+    fun plainLossFitsALandscapePhone() {
+        showPlainLoss()
+        assertPlainLossActionsReachable()
+    }
+
     @Test
     fun lostActionsFitAShortPhone() {
         showLost(ThemeMode.DARK, "connection-lost-short-de.png")
