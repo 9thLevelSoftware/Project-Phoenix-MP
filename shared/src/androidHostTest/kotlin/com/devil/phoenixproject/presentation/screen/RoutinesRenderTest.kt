@@ -88,6 +88,7 @@ class RoutinesRenderTest {
                 routines = routines,
                 routineGroups = if (routines.isEmpty()) emptyList() else listOf(RoutineGroup(id = "ppl", name = "Push / Pull / Legs")),
                 profiles = if (withProfiles) listOf(UserProfile(id = "other", name = "Sam", colorIndex = 1, createdAt = 0L, isActive = false)) else emptyList(),
+                onMoveToProfile = { ids, target -> events += "moveProfile:${ids.sorted()}:$target" },
                 onStartWorkout = { events += "start:${it.id}" },
                 onDeleteRoutine = { events += "delete:$it" },
                 onDeleteRoutines = { events += "deleteAll:${it.sorted()}" },
@@ -137,6 +138,19 @@ class RoutinesRenderTest {
         rule.onNodeWithText("Remove from Group").performClick()
         assertEquals(listOf("move:[legs, pull]:null"), events)
         rule.onNodeWithText("Create New Routine").assertIsDisplayed()
+    }
+
+    @Test
+    fun duplicateAndProfilePickerUseTheDialogButtons() {
+        rule.setScreen(ThemeMode.LIGHT) { Tab(routines, withProfiles = true) }
+        rule.onNodeWithText("Pull Day").performTouchInput { longClick() }
+        rule.onNodeWithContentDescription("Copy selected").performClick()
+        rule.saveDialog("routines-duplicate-dialog.png")
+        rule.onAllNodesWithText("Cancel")[1].performClick()
+        rule.onNodeWithText("Move to Profile").performClick()
+        rule.saveDialog("routines-profile-picker.png")
+        rule.onNodeWithText("Sam").performClick()
+        assertEquals(listOf("moveProfile:[pull]:other"), events)
     }
 
     @Test
