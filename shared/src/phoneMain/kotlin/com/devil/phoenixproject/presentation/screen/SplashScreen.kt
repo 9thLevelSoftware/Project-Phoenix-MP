@@ -11,17 +11,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,8 +29,11 @@ import kotlinx.coroutines.delay
 import com.devil.phoenixproject.presentation.util.rememberPlatformAccessibilitySettings
 import com.devil.phoenixproject.ui.theme.ApplyStatusBarAppearance
 import com.devil.phoenixproject.ui.theme.ExpressiveMotion
-import com.devil.phoenixproject.ui.theme.Slate800
-import com.devil.phoenixproject.ui.theme.Slate900
+import com.devil.phoenixproject.ui.theme.FlameOrange
+import com.devil.phoenixproject.ui.theme.FlameRed
+import com.devil.phoenixproject.ui.theme.FlameYellow
+import com.devil.phoenixproject.ui.theme.Slate400
+import com.devil.phoenixproject.ui.theme.Slate950
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.*
@@ -43,18 +44,31 @@ private val FireYellow = Color(0xFFFFB347)
 private val FireRed = Color(0xFFE63946)
 private val EmberGold = Color(0xFFFFD700)
 
+// Brand gradient of the wordmark.
+private val BrandGradientStart = Color(0xFFF97316)
+private val BrandGradientEnd = Color(0xFFEF4444)
+
+// The dark celebration gradient. It is fixed rather than read from the theme: the splash is
+// dark in every theme mode, including light.
+private val SplashBackground = Brush.verticalGradient(
+    0.00f to Slate950,
+    0.25f to FlameOrange.copy(alpha = 0.20f).compositeOver(Slate950),
+    0.50f to FlameYellow.copy(alpha = 0.15f).compositeOver(Slate950),
+    0.75f to FlameRed.copy(alpha = 0.15f).compositeOver(Slate950),
+    1.00f to Slate950,
+)
+
 /**
  * Animated splash screen with the Project Phoenix logo.
  * Features:
  * - Dramatic logo entrance with scale and bounce
- * - Animated fire glow behind the logo
  * - Rising ember particles
- * - Pulsing phoenix glow
+ * - Gentle breathing once the logo has landed
  * - "Project Phoenix" text fade-in
  */
 @Composable
 fun SplashScreen(modifier: Modifier = Modifier) {
-    // Splash uses the dark Phoenix Flame gradient regardless of theme mode, so keep
+    // Splash uses the dark celebration gradient regardless of theme mode, so keep
     // status bar icons light for contrast while SplashScreen is visible.
     ApplyStatusBarAppearance(isDark = true)
 
@@ -84,18 +98,10 @@ fun SplashScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    val logoBreath: Float
-    val glowIntensity: Float
-    val fireFlicker: Float
-    if (reduceMotion) {
-        logoBreath = 1f
-        glowIntensity = 0.8f
-        fireFlicker = 1f
+    val logoBreath: Float = if (reduceMotion) {
+        1f
     } else {
-        // Infinite transition for continuous animations
-        val infiniteTransition = rememberInfiniteTransition(label = "splash")
-
-        val animatedLogoBreath by infiniteTransition.animateFloat(
+        val breath by rememberInfiniteTransition(label = "splash").animateFloat(
             initialValue = 1f,
             targetValue = 1.04f,
             animationSpec = infiniteRepeatable(
@@ -104,27 +110,7 @@ fun SplashScreen(modifier: Modifier = Modifier) {
             ),
             label = "breath",
         )
-        val animatedGlowIntensity by infiniteTransition.animateFloat(
-            initialValue = 0.6f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1500, easing = EaseInOutQuad),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "glow",
-        )
-        val animatedFireFlicker by infiniteTransition.animateFloat(
-            initialValue = 0.8f,
-            targetValue = 1.2f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(300, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "flicker",
-        )
-        logoBreath = animatedLogoBreath
-        glowIntensity = animatedGlowIntensity
-        fireFlicker = animatedFireFlicker
+        breath
     }
 
     // Logo entrance animation
@@ -157,23 +143,13 @@ fun SplashScreen(modifier: Modifier = Modifier) {
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Slate900,
-                        Slate800,
-                        Slate900,
-                    ),
-                ),
-            ),
+            .background(SplashBackground),
         contentAlignment = Alignment.Center,
     ) {
         val isNarrow = maxWidth < 360.dp
         val isShort = maxHeight < 520.dp
         val fontScale = LocalDensity.current.fontScale
         val logoMaxDim = minOf(maxWidth * 0.55f, maxHeight * 0.38f, 220.dp)
-        val glowOuterSize = (logoMaxDim * 1.35f).coerceAtMost(maxWidth * 0.85f)
-        val glowInnerSize = (logoMaxDim * 1.05f).coerceAtMost(maxWidth * 0.65f)
 
         // Ember particles layer (behind logo)
         if (!reduceMotion && showEmbers) {
@@ -182,42 +158,6 @@ fun SplashScreen(modifier: Modifier = Modifier) {
                 particleCount = 25,
             )
         }
-
-        // Fire glow behind logo
-        Box(
-            modifier = Modifier
-                .size(glowOuterSize)
-                .scale(logoScale * logoBreath * 1.2f)
-                .alpha(glowIntensity * 0.5f * logoAlpha)
-                .blur(40.dp)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            FireOrange.copy(alpha = (fireFlicker * 0.8f).coerceIn(0f, 1f)),
-                            FireYellow.copy(alpha = 0.4f),
-                            Color.Transparent,
-                        ),
-                    ),
-                ),
-        )
-
-        // Secondary inner glow
-        Box(
-            modifier = Modifier
-                .size(glowInnerSize)
-                .scale(logoScale * logoBreath * 1.05f)
-                .alpha(glowIntensity * 0.7f * logoAlpha)
-                .blur(25.dp)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            FireYellow.copy(alpha = 0.9f),
-                            FireOrange.copy(alpha = 0.5f),
-                            Color.Transparent,
-                        ),
-                    ),
-                ),
-        )
 
         // Main content column
         Column(
@@ -240,53 +180,42 @@ fun SplashScreen(modifier: Modifier = Modifier) {
                 contentScale = ContentScale.Fit,
             )
 
-            Spacer(modifier = Modifier.height(if (isShort) 16.dp else 32.dp))
+            Spacer(modifier = Modifier.height(if (isShort) 12.dp else 20.dp))
 
-            // "Project Phoenix" text
-            val titleStyle = if (isNarrow || fontScale >= 1.2f) {
+            // "Project Phoenix" wordmark
+            val compactTitle = isNarrow || fontScale >= 1.2f
+            val titleStyle = if (compactTitle) {
                 MaterialTheme.typography.titleLarge
             } else {
-                MaterialTheme.typography.headlineSmall
-            }
-            val titleTracking = when {
-                isNarrow || fontScale >= 1.2f -> 1.5.sp
-                else -> 4.sp
+                MaterialTheme.typography.headlineMedium
             }
             Text(
                 text = stringResource(Res.string.splash_title_upper),
                 style = titleStyle.copy(
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = titleTracking,
-                    color = FireOrange,
-                    shadow = Shadow(
-                        color = FireYellow.copy(alpha = 0.6f),
-                        offset = Offset(0f, 0f),
-                        blurRadius = 12f,
-                    ),
+                    letterSpacing = if (compactTitle) 1.5.sp else 2.sp,
+                    // Not fillMaxWidth: the gradient spans the letters.
+                    brush = Brush.horizontalGradient(listOf(BrandGradientStart, BrandGradientEnd)),
                 ),
                 textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .fillMaxWidth()
                     .alpha(textAlpha)
                     .offset(y = textOffset.dp),
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Tagline
             Text(
-                text = stringResource(Res.string.splash_tagline),
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = FontWeight.Light,
+                text = stringResource(Res.string.splash_tagline).uppercase(),
+                style = MaterialTheme.typography.labelLarge.copy(
                     letterSpacing = if (isNarrow) 1.sp else 2.sp,
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = Slate400,
                 ),
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .alpha(textAlpha * 0.8f)
+                    .alpha(textAlpha)
                     .offset(y = textOffset.dp),
             )
         }
