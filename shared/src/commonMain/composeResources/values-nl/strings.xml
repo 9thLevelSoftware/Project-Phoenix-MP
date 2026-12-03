@@ -1672,8 +1672,7 @@
     <string name="logs_copied_to_clipboard">Logboeken gekopieerd naar klembord</string>
     <string name="logs_filter_hrm">HRM</string>
     <string name="logs_count">%1$d logboeken</string>
-    <string name="logs_logging_on">Loggen AAN</string>
-    <string name="logs_logging_off">Loggen UIT</string>
+    <string name="logs_logging">Loggen</string>
     <string name="logs_empty_title">Nog geen logboeken</string>
     <string name="logs_empty_subtitle">Verbindingsgebeurtenissen verschijnen hier</string>
     <string name="logs_content_preview">Voorbeeld van loginhoud:</string>

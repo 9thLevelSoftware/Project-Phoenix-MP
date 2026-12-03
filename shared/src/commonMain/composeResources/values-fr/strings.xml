@@ -1652,8 +1652,7 @@
     <string name="logs_copied_to_clipboard">Journaux copiés dans le presse-papiers</string>
     <string name="logs_filter_hrm">HRM</string>
     <string name="logs_count">%1$d journaux</string>
-    <string name="logs_logging_on">Journalisation ACTIVÉE</string>
-    <string name="logs_logging_off">Journalisation DÉSACTIVÉE</string>
+    <string name="logs_logging">Journalisation</string>
     <string name="logs_empty_title">Aucun journal pour le moment</string>
     <string name="logs_empty_subtitle">Les événements de connexion apparaîtront ici</string>
     <string name="logs_content_preview">Aperçu du contenu du journal :</string>

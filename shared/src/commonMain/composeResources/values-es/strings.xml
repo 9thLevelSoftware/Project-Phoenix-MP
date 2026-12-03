@@ -1663,8 +1663,7 @@
     <string name="logs_copied_to_clipboard">Registros copiados al portapapeles</string>
     <string name="logs_filter_hrm">HRM</string>
     <string name="logs_count">%1$d registros</string>
-    <string name="logs_logging_on">Registro ACTIVADO</string>
-    <string name="logs_logging_off">Registro DESACTIVADO</string>
+    <string name="logs_logging">Registro</string>
     <string name="logs_empty_title">Aún no hay registros</string>
     <string name="logs_empty_subtitle">Los eventos de conexión aparecerán aquí</string>
     <string name="logs_content_preview">Vista previa del contenido del registro:</string>

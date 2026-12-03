@@ -1683,8 +1683,7 @@
     <string name="logs_copied_to_clipboard">Log copiati negli appunti</string>
     <string name="logs_filter_hrm">HRM</string>
     <string name="logs_count">%1$d log</string>
-    <string name="logs_logging_on">Registrazione ON</string>
-    <string name="logs_logging_off">Registrazione OFF</string>
+    <string name="logs_logging">Registrazione</string>
     <string name="logs_empty_title">Nessun log disponibile</string>
     <string name="logs_empty_subtitle">Gli eventi di connessione appariranno qui</string>
     <string name="logs_content_preview">Anteprima contenuto log:</string>

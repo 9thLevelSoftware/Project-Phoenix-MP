@@ -1702,8 +1702,7 @@
     <string name="logs_copied_to_clipboard">Logs copied to clipboard</string>
     <string name="logs_filter_hrm">HRM</string>
     <string name="logs_count">%1$d logs</string>
-    <string name="logs_logging_on">Logging ON</string>
-    <string name="logs_logging_off">Logging OFF</string>
+    <string name="logs_logging">Logging</string>
     <string name="logs_empty_title">No logs yet</string>
     <string name="logs_empty_subtitle">Connection events will appear here</string>
     <string name="logs_content_preview">Log content preview:</string>

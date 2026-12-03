@@ -1679,8 +1679,7 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="logs_copied_to_clipboard">Protokolle in die Zwischenablage kopiert</string>
     <string name="logs_filter_hrm">HRM</string>
     <string name="logs_count">%1$d Protokolle</string>
-    <string name="logs_logging_on">Protokollierung EIN</string>
-    <string name="logs_logging_off">Protokollierung AUS</string>
+    <string name="logs_logging">Protokollierung</string>
     <string name="logs_empty_title">Noch keine Protokolle</string>
     <string name="logs_empty_subtitle">Verbindungsereignisse werden hier angezeigt</string>
     <string name="logs_content_preview">Vorschau des Protokollinhalts:</string>
