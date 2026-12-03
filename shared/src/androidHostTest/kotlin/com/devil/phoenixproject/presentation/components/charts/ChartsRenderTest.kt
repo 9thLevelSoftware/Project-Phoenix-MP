@@ -21,6 +21,8 @@ import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutSession
 import com.devil.phoenixproject.domain.model.currentTimeMillis
 import com.devil.phoenixproject.presentation.components.PhoenixFlatCard
+import com.devil.phoenixproject.presentation.components.VolumeHistoryChart
+import com.devil.phoenixproject.presentation.components.VolumePoint
 import com.devil.phoenixproject.testutil.RENDER_NARROW
 import com.devil.phoenixproject.testutil.RENDER_PHONE
 import com.devil.phoenixproject.testutil.saveScreen
@@ -109,6 +111,26 @@ class ChartsRenderTest {
         show(ThemeMode.LIGHT, 1.3f) { Filled() }
         rule.saveScreen("charts-narrow-de.png")
     }
+
+    private fun slices(theme: ThemeMode, file: String) {
+        val eight = modes + listOf("Seventh" to 2f, "Eighth" to 2f)
+        show(theme) {
+            Card { MuscleGroupCircleChart(eight.take(5)) }
+            Card { MuscleGroupCircleChart(eight) }
+            Card {
+                VolumeHistoryChart(
+                    listOf(VolumePoint("Mon", 2100f), VolumePoint("Tue", 0f), VolumePoint("Wed", 3400f)),
+                )
+            }
+        }
+        rule.saveScreen(file)
+    }
+
+    @Test
+    fun fiveAndEightSlicesDark() = slices(ThemeMode.DARK, "charts-slices-dark.png")
+
+    @Test
+    fun fiveAndEightSlicesLight() = slices(ThemeMode.LIGHT, "charts-slices-light.png")
 
     @Test
     fun emptyStates() {

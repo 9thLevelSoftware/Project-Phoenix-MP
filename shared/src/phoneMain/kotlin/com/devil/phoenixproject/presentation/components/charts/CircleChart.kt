@@ -1,7 +1,7 @@
 package com.devil.phoenixproject.presentation.components.charts
 
+import androidx.compose.ui.graphics.Color
 import com.devil.phoenixproject.ui.theme.SupersetTheme
-import com.devil.phoenixproject.ui.theme.DataColors
 import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.height
@@ -39,6 +39,14 @@ import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.*
 import projectphoenix.shared.generated.resources.Res
 
+/** Hues the four superset colours lack, for the fifth to eighth slice. */
+private val extraSliceColors = listOf(
+    Color(0xFF06B6D4), // cyan
+    Color(0xFF94A3B8), // slate
+    Color(0xFFB91C1C), // red
+    Color(0xFF84CC16), // lime
+)
+
 /**
  * Material 3 Expressive Circle Chart (Donut Chart)
  * Custom Compose Canvas implementation for beautiful donut/pie visualizations
@@ -59,15 +67,7 @@ fun MuscleGroupCircleChart(
     }
 
     // At least eight distinct slices: the superset colours first, so neighbours stay apart.
-    val colorScheme = MaterialTheme.colorScheme
-    val colors = remember(colorScheme) {
-        SupersetTheme.colors + listOf(
-            DataColors.Volume,
-            colorScheme.primary,
-            colorScheme.outline,
-            colorScheme.error,
-        )
-    }
+    val colors = SupersetTheme.colors + extraSliceColors
 
     // Calculate total and normalized values
     val total = validData.sumOf { it.second.toDouble() }.toFloat().coerceAtLeast(1e-6f)
