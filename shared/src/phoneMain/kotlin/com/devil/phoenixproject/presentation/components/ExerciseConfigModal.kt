@@ -13,9 +13,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.devil.phoenixproject.domain.model.EccentricLoad
 import com.devil.phoenixproject.domain.model.EchoLevel
 import com.devil.phoenixproject.domain.model.ExerciseConfig
 import com.devil.phoenixproject.domain.model.ProgramMode
+import kotlin.math.roundToInt
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.percentLabel
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
@@ -92,7 +94,21 @@ fun ExerciseConfigModal(
             }
 
             Button(
-                onClick = { onConfirm(config) },
+                onClick = {
+                    onConfirm(
+                        when (config.mode) {
+                            ProgramMode.Echo -> config.copy(
+                                eccentricLoadPercent = EccentricLoad.nearest(config.eccentricLoadPercent).percentage,
+                            )
+
+                            ProgramMode.EccentricOnly -> config.copy(
+                                eccentricLoadPercent = config.eccentricLoadPercent.coerceIn(100, 150),
+                            )
+
+                            else -> config
+                        },
+                    )
+                },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
@@ -451,7 +467,7 @@ private fun EccentricConfigPanel(
         formatWeight = formatWeight,
     )
     EccentricSlider(
-        percent = eccentricPercent,
+        percent = eccentricPercent.coerceIn(100, 150),
         onPercentChange = onEccentricPercentChange,
         label = stringResource(Res.string.eccentric_overload),
     )
@@ -469,15 +485,18 @@ private fun EchoConfigPanel(
         onLevelChange = onEchoLevelChange,
     )
 
+    // Echo only runs the EccentricLoad values, 10% apart in this range. A stored load below
+    // the range stays as shown unless the user moves the slider.
     EccentricSlider(
-        percent = eccentricPercent,
+        percent = EccentricLoad.nearest(eccentricPercent).percentage,
         onPercentChange = onEccentricPercentChange,
         label = stringResource(Res.string.eccentric_load),
+        stepPercent = 10,
     )
 }
 
 @Composable
-private fun EccentricSlider(percent: Int, onPercentChange: (Int) -> Unit, label: String) {
+private fun EccentricSlider(percent: Int, onPercentChange: (Int) -> Unit, label: String, stepPercent: Int = 5) {
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -501,11 +520,11 @@ private fun EccentricSlider(percent: Int, onPercentChange: (Int) -> Unit, label:
         Spacer(modifier = Modifier.height(Spacing.small))
 
         ExpressiveSlider(
-            value = percent.toFloat(),
-            onValueChange = { onPercentChange(it.toInt()) },
+            value = percent.coerceIn(100, 150).toFloat(),
+            onValueChange = { onPercentChange(it.roundToInt()) },
             valueRange = 100f..150f,
-            steps = 9,
-            remoteStep = 1f,
+            steps = 50 / stepPercent - 1,
+            remoteStep = if (stepPercent == 5) 1f else stepPercent.toFloat(),
             modifier = Modifier.fillMaxWidth(),
         )
 

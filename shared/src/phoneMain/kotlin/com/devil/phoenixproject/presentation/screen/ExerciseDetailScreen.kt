@@ -10,18 +10,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.devil.phoenixproject.domain.model.ConnectionState
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutSession
@@ -31,24 +33,29 @@ import com.devil.phoenixproject.domain.usecase.CurrentOneRepMax
 import com.devil.phoenixproject.domain.usecase.CurrentOneRepMaxSource
 import com.devil.phoenixproject.domain.usecase.ResolveCurrentOneRepMaxUseCase
 import com.devil.phoenixproject.domain.usecase.estimatedOneRepMaxPerCableOrNull
+import com.devil.phoenixproject.presentation.components.AnimatedActionButton
+import com.devil.phoenixproject.presentation.components.PhoenixFilterPill
+import com.devil.phoenixproject.presentation.components.PhoenixFlatCard
+import com.devil.phoenixproject.presentation.components.PhoenixGroupCard
+import com.devil.phoenixproject.presentation.components.PhoenixMutedText
+import com.devil.phoenixproject.presentation.components.PhoenixRowSurface
+import com.devil.phoenixproject.presentation.components.PhoenixScreenBackground
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.PhoenixSectionTitle
+import com.devil.phoenixproject.presentation.components.PhoenixSegmentedControl
+import com.devil.phoenixproject.presentation.components.PhoenixStatusDot
 import com.devil.phoenixproject.presentation.components.charts.ProgressionLineChart
 import com.devil.phoenixproject.presentation.components.charts.VolumeTrendChart
 import com.devil.phoenixproject.presentation.util.DurationFormatter
-import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
 import com.devil.phoenixproject.presentation.util.WeightDisplayFormatter
 import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.presentation.viewmodel.MainViewModel
 import com.devil.phoenixproject.ui.theme.AccessibilityTheme
-import com.devil.phoenixproject.ui.theme.Spacing
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import com.devil.phoenixproject.util.KmpUtils
-import com.devil.phoenixproject.presentation.components.ExpressiveCard
-import com.devil.phoenixproject.presentation.components.ShimmerBox
 import kotlin.coroutines.cancellation.CancellationException
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import projectphoenix.shared.generated.resources.*
-import projectphoenix.shared.generated.resources.Res
 
 internal data class ExerciseDetailOneRepMaxRequest(
     val exerciseId: String,
@@ -143,8 +150,15 @@ fun ExerciseDetailScreen(
         val exercise = viewModel.exerciseRepository.getExerciseById(exerciseId)
         exerciseName = exercise?.name ?: unknownExerciseLabel
         exerciseIsBodyweight = exercise?.isBodyweight == true
-        // Clear topbar title to allow dynamic title from EnhancedMainScreen
-        viewModel.updateTopBarTitle("")
+    }
+
+    // The exercise name is the screen's title; the shell's fallback shows until it resolves.
+    DisposableEffect(exerciseName) {
+        viewModel.updateTopBarTitle(exerciseName.orEmpty())
+        onDispose {
+            // Leave a title the next screen has already published.
+            if (viewModel.topBarTitle.value == exerciseName) viewModel.updateTopBarTitle("")
+        }
     }
 
     val resolveCurrentOneRepMax: ResolveCurrentOneRepMaxUseCase = koinInject()
@@ -208,158 +222,169 @@ fun ExerciseDetailScreen(
     // View mode toggle: "charts" or "table"
     var viewMode by remember { mutableStateOf("charts") }
 
-    val backgroundGradient = screenBackgroundBrush()
+    ExerciseDetailContent(
+        exerciseName = exerciseName,
+        oneRepMaxState = oneRepMaxState,
+        previousSessionOneRepMax = previousSessionOneRepMax,
+        oneRepMaxData = oneRepMaxData,
+        weightTrendData = weightTrendData,
+        chronologicalSessions = chronologicalSessions,
+        exerciseSessions = exerciseSessions,
+        exerciseIsBodyweight = exerciseIsBodyweight,
+        weightUnit = weightUnit,
+        formatWeight = viewModel::formatWeight,
+        isConnected = isConnected,
+        assessmentProfileId = assessmentProfileId,
+        onNavigateToStrengthAssessment = onNavigateToStrengthAssessment,
+        viewMode = viewMode,
+        onViewModeChange = { viewMode = it },
+    )
+}
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(backgroundGradient),
-    ) {
-        val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
-        Box(
+@Composable
+internal fun ExerciseDetailContent(
+    exerciseName: String?,
+    oneRepMaxState: ExerciseDetailOneRepMaxState,
+    previousSessionOneRepMax: Float?,
+    oneRepMaxData: List<Pair<Long, Float>>,
+    weightTrendData: List<Pair<Long, Float>>,
+    chronologicalSessions: List<WorkoutSession>,
+    exerciseSessions: List<WorkoutSession>,
+    exerciseIsBodyweight: Boolean,
+    weightUnit: WeightUnit,
+    formatWeight: (Float, WeightUnit) -> String,
+    isConnected: Boolean,
+    assessmentProfileId: String?,
+    onNavigateToStrengthAssessment: (String) -> Unit,
+    viewMode: String,
+    onViewModeChange: (String) -> Unit,
+) {
+    val blockModifier = Modifier.widthIn(max = PhoenixScreenDefaults.MaxContentWidth).fillMaxWidth()
+    val sectionModifier = Modifier.padding(top = PhoenixScreenDefaults.SectionSpacing).then(blockModifier)
+
+    PhoenixScreenBackground {
+        LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.TopCenter,
+            contentPadding = PhoenixScreenDefaults.ContentPadding,
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            LazyColumn(
-                modifier = if (contentMaxWidth != null) {
-                    Modifier.widthIn(max = contentMaxWidth).fillMaxSize()
-                } else {
-                    Modifier.fillMaxSize()
-                },
-                contentPadding = PaddingValues(horizontal = Spacing.medium, vertical = Spacing.medium),
-                verticalArrangement = Arrangement.spacedBy(Spacing.medium),
-            ) {
-                // Exercise name hero title — shimmer while resolving from repository
+            // The top bar truncates long names, so the full name also wraps here.
+            if (exerciseName != null) {
                 item {
-                    if (exerciseName == null) {
-                        ShimmerBox(
-                            modifier = Modifier
-                                .width(180.dp)
-                                .height(32.dp),
-                        )
-                    } else {
-                        Text(
-                            exerciseName!!,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
-
-                // 1RM Hero Card
-                item {
-                    OneRepMaxCard(
-                        state = oneRepMaxState,
-                        previousSessionOneRepMax = previousSessionOneRepMax,
-                        weightUnit = weightUnit,
-                        formatWeight = viewModel::formatWeight,
+                    Text(
+                        exerciseName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = blockModifier,
                     )
                 }
+            }
 
-                // Assess 1RM button - launches VBT assessment wizard
-                item {
-                    OutlinedButton(
-                        onClick = {
-                            assessmentProfileId?.let(onNavigateToStrengthAssessment)
-                        },
-                        enabled = isConnected && assessmentProfileId != null,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.small,
-                    ) {
-                        Text(
-                            text = stringResource(if (isConnected) Res.string.detail_assess_1rm else Res.string.detail_assess_1rm_connect),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
+            // 1RM Hero Card
+            item {
+                OneRepMaxCard(
+                    state = oneRepMaxState,
+                    previousSessionOneRepMax = previousSessionOneRepMax,
+                    weightUnit = weightUnit,
+                    formatWeight = formatWeight,
+                    modifier = sectionModifier,
+                )
+            }
 
-                // View mode toggle
-                item {
-                    ViewModeToggle(
-                        viewMode = viewMode,
-                        onViewModeChange = { viewMode = it },
-                    )
-                }
+            // Assess 1RM button - launches VBT assessment wizard
+            item {
+                AnimatedActionButton(
+                    label = stringResource(if (isConnected) Res.string.detail_assess_1rm else Res.string.detail_assess_1rm_connect),
+                    icon = Icons.Outlined.FitnessCenter,
+                    onClick = {
+                        assessmentProfileId?.let(onNavigateToStrengthAssessment)
+                    },
+                    isPrimary = false,
+                    enabled = isConnected && assessmentProfileId != null,
+                    heightOverride = 60.dp,
+                    allowTwoLineLabel = true,
+                    modifier = sectionModifier,
+                )
+            }
 
-                if (viewMode == "charts") {
-                    // 1RM Progression Chart
-                    if (oneRepMaxData.size >= 2) {
-                        item {
-                            ProgressionChartCard(
-                                data = oneRepMaxData,
-                                weightUnit = weightUnit,
-                                formatWeight = viewModel::formatWeight,
-                            )
-                        }
-                    }
+            // View mode toggle
+            item {
+                ViewModeToggle(
+                    viewMode = viewMode,
+                    onViewModeChange = onViewModeChange,
+                    modifier = sectionModifier,
+                )
+            }
 
-                    // Weight Trend Chart
-                    if (weightTrendData.size >= 2) {
-                        item {
-                            WeightTrendChartCard(
-                                data = weightTrendData,
-                                weightUnit = weightUnit,
-                                formatWeight = viewModel::formatWeight,
-                            )
-                        }
-                    }
-
-                    // Volume Progression Chart
-                    if (chronologicalSessions.isNotEmpty()) {
-                        item {
-                            VolumeChartCard(
-                                sessions = chronologicalSessions,
-                                weightUnit = weightUnit,
-                            )
-                        }
-                    }
-
-                    // History Header
+            if (viewMode == "charts") {
+                // 1RM Progression Chart
+                if (oneRepMaxData.size >= 2) {
                     item {
-                        Text(
-                            stringResource(Res.string.detail_history_header),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = Spacing.medium),
-                        )
-                    }
-
-                    // History List
-                    if (exerciseSessions.isEmpty()) {
-                        item {
-                            Text(
-                                stringResource(Res.string.detail_no_workout_history),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        items(exerciseSessions, key = { it.id }) { session ->
-                            SessionHistoryRow(
-                                session = session,
-                                weightUnit = weightUnit,
-                                isBodyweight = exerciseIsBodyweight,
-                            )
-                        }
-                    }
-                } else {
-                    // Table view
-                    item {
-                        ExerciseHistoryTable(
-                            sessions = exerciseSessions,
+                        ProgressionChartCard(
+                            data = oneRepMaxData,
                             weightUnit = weightUnit,
-                            formatWeight = viewModel::formatWeight,
-                            isBodyweight = exerciseIsBodyweight,
+                            formatWeight = formatWeight,
+                            modifier = sectionModifier,
                         )
                     }
                 }
 
-                // Bottom padding
+                // Weight Trend Chart
+                if (weightTrendData.size >= 2) {
+                    item {
+                        WeightTrendChartCard(
+                            data = weightTrendData,
+                            weightUnit = weightUnit,
+                            formatWeight = formatWeight,
+                            modifier = sectionModifier,
+                        )
+                    }
+                }
+
+                // Volume Progression Chart
+                if (chronologicalSessions.isNotEmpty()) {
+                    item {
+                        VolumeChartCard(
+                            sessions = chronologicalSessions,
+                            weightUnit = weightUnit,
+                            modifier = sectionModifier,
+                        )
+                    }
+                }
+
+                // History: the rows sit closer together than the sections do.
                 item {
-                    Spacer(Modifier.height(80.dp))
+                    PhoenixSectionTitle(
+                        stringResource(Res.string.detail_history_header),
+                        modifier = sectionModifier,
+                    )
+                    if (exerciseSessions.isEmpty()) {
+                        PhoenixMutedText(
+                            stringResource(Res.string.detail_no_workout_history),
+                            modifier = sectionModifier,
+                        )
+                    }
+                }
+                // The title sits right on the first row; later rows are a row gap apart.
+                items(exerciseSessions, key = { it.id }) { session ->
+                    val gap = if (session.id == exerciseSessions.first().id) 0.dp else PhoenixScreenDefaults.RowSpacing
+                    SessionHistoryRow(
+                        session = session,
+                        weightUnit = weightUnit,
+                        isBodyweight = exerciseIsBodyweight,
+                        modifier = blockModifier.padding(top = gap),
+                    )
+                }
+            } else {
+                // Table view
+                item {
+                    ExerciseHistoryTable(
+                        sessions = exerciseSessions,
+                        weightUnit = weightUnit,
+                        formatWeight = formatWeight,
+                        isBodyweight = exerciseIsBodyweight,
+                        modifier = sectionModifier,
+                    )
                 }
             }
         }
@@ -367,11 +392,12 @@ fun ExerciseDetailScreen(
 }
 
 @Composable
-private fun OneRepMaxCard(
+internal fun OneRepMaxCard(
     state: ExerciseDetailOneRepMaxState,
     previousSessionOneRepMax: Float?,
     weightUnit: WeightUnit,
     formatWeight: (Float, WeightUnit) -> String,
+    modifier: Modifier = Modifier,
 ) {
     val resolution = (state as? ExerciseDetailOneRepMaxState.Ready)?.resolution
     val delta = if (
@@ -383,101 +409,109 @@ private fun OneRepMaxCard(
         null
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-        ),
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                stringResource(Res.string.detail_estimated_1rm_header),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
-            )
+    val stacked = isCompactAccessibilityLayout() || LocalDensity.current.fontScale >= 1.3f
 
-            Spacer(Modifier.height(8.dp))
-
-            when {
-                resolution != null -> {
-                    Text(
-                        formatWeight(resolution.perCableKg, weightUnit),
-                        style = MaterialTheme.typography.displayMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    Text(
-                        stringResource(
-                            when (resolution.source) {
-                                CurrentOneRepMaxSource.VELOCITY -> Res.string.detail_source_velocity
-                                CurrentOneRepMaxSource.ASSESSMENT -> Res.string.detail_source_assessment
-                                CurrentOneRepMaxSource.SESSION -> Res.string.detail_source_session
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f),
-                    )
-
-                    if (delta != null && delta != 0f) {
-                        Spacer(Modifier.height(8.dp))
-                        val isPositive = delta > 0
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                if (isPositive) {
-                                    Icons.AutoMirrored.Filled.TrendingUp
-                                } else {
-                                    Icons.AutoMirrored.Filled.TrendingDown
-                                },
-                                contentDescription = null,
-                                tint = if (isPositive) AccessibilityTheme.colors.success else AccessibilityTheme.colors.error,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                stringResource(
-                                    Res.string.detail_delta_from_last,
-                                    "${if (isPositive) "+" else ""}${formatWeight(delta, weightUnit)}",
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (isPositive) AccessibilityTheme.colors.success else AccessibilityTheme.colors.error,
-                            )
-                        }
-                    }
+    PhoenixFlatCard(modifier = modifier) {
+        if (stacked) {
+            OneRepMaxValue(state, weightUnit, formatWeight)
+            if (delta != null && delta != 0f) {
+                OneRepMaxDelta(delta, weightUnit, formatWeight, Modifier.padding(top = 8.dp))
+            }
+        } else {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    OneRepMaxValue(state, weightUnit, formatWeight)
                 }
-
-                state is ExerciseDetailOneRepMaxState.Failed -> Text(
-                    stringResource(Res.string.detail_unable_to_load_1rm),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
-                )
-
-                state is ExerciseDetailOneRepMaxState.Loading -> Text(
-                    stringResource(Res.string.detail_loading_ellipsis),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.5f),
-                )
-
-                else -> Text(
-                    stringResource(Res.string.label_no_data),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.5f),
-                )
+                if (delta != null && delta != 0f) {
+                    OneRepMaxDelta(delta, weightUnit, formatWeight)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ProgressionChartCard(data: List<Pair<Long, Float>>, weightUnit: WeightUnit, formatWeight: (Float, WeightUnit) -> String) {
+private fun OneRepMaxValue(
+    state: ExerciseDetailOneRepMaxState,
+    weightUnit: WeightUnit,
+    formatWeight: (Float, WeightUnit) -> String,
+) {
+    val resolution = (state as? ExerciseDetailOneRepMaxState.Ready)?.resolution
+    Text(
+        stringResource(Res.string.detail_estimated_1rm_header),
+        style = MaterialTheme.typography.labelSmall,
+        letterSpacing = 1.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (resolution != null) {
+        Text(
+            formatWeight(resolution.perCableKg, weightUnit),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        PhoenixMutedText(
+            stringResource(
+                when (resolution.source) {
+                    CurrentOneRepMaxSource.VELOCITY -> Res.string.detail_source_velocity
+                    CurrentOneRepMaxSource.ASSESSMENT -> Res.string.detail_source_assessment
+                    CurrentOneRepMaxSource.SESSION -> Res.string.detail_source_session
+                },
+            ),
+        )
+    } else {
+        Text(
+            stringResource(
+                when (state) {
+                    is ExerciseDetailOneRepMaxState.Failed -> Res.string.detail_unable_to_load_1rm
+                    is ExerciseDetailOneRepMaxState.Loading -> Res.string.detail_loading_ellipsis
+                    is ExerciseDetailOneRepMaxState.Ready -> Res.string.label_no_data
+                },
+            ),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun OneRepMaxDelta(
+    delta: Float,
+    weightUnit: WeightUnit,
+    formatWeight: (Float, WeightUnit) -> String,
+    modifier: Modifier = Modifier,
+) {
+    val isPositive = delta > 0
+    val ink = if (isPositive) AccessibilityTheme.colors.success else AccessibilityTheme.colors.error
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            if (isPositive) {
+                Icons.AutoMirrored.Filled.TrendingUp
+            } else {
+                Icons.AutoMirrored.Filled.TrendingDown
+            },
+            contentDescription = null,
+            tint = ink,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(2.dp))
+        Text(
+            stringResource(
+                Res.string.detail_delta_from_last,
+                "${if (isPositive) "+" else ""}${formatWeight(delta, weightUnit)}",
+            ),
+            style = MaterialTheme.typography.labelLarge,
+            color = ink,
+        )
+    }
+}
+
+@Composable
+internal fun ProgressionChartCard(
+    data: List<Pair<Long, Float>>,
+    weightUnit: WeightUnit,
+    formatWeight: (Float, WeightUnit) -> String,
+    modifier: Modifier = Modifier,
+) {
     var selectedTimeRange by remember { mutableStateOf(TimeRange.DAYS_90) }
 
     // Filter data by time range
@@ -492,199 +526,96 @@ private fun ProgressionChartCard(data: List<Pair<Long, Float>>, weightUnit: Weig
         data.filter { it.first >= cutoff }
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        ),
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-        ) {
-            Text(
-                stringResource(Res.string.detail_chart_1rm_progression),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-
-            Spacer(Modifier.height(16.dp))
-
-            if (filteredData.size >= 2) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(150.dp)
-                        .background(
-                            MaterialTheme.colorScheme.surface,
-                            MaterialTheme.shapes.extraSmall,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        ProgressionLineChart(
-                            data = filteredData,
-                            weightUnit = weightUnit,
-                            formatWeight = formatWeight,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(150.dp),
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            // Time range selector
-            val useCompact = isCompactAccessibilityLayout()
-            if (useCompact) {
-                @OptIn(ExperimentalLayoutApi::class)
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TimeRange.entries.forEach { range ->
-                        FilterChip(
-                            selected = selectedTimeRange == range,
-                            onClick = { selectedTimeRange = range },
-                            label = { Text(range.label) },
-                        )
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TimeRange.entries.forEach { range ->
-                        FilterChip(
-                            selected = selectedTimeRange == range,
-                            onClick = { selectedTimeRange = range },
-                            label = { Text(range.label) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ViewModeToggle(viewMode: String, onViewModeChange: (String) -> Unit) {
-    SingleChoiceSegmentedButtonRow(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        SegmentedButton(
-            selected = viewMode == "charts",
-            onClick = { onViewModeChange("charts") },
-            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-            icon = {
-                SegmentedButtonDefaults.Icon(active = viewMode == "charts") {
-                    Icon(
-                        Icons.Default.BarChart,
-                        contentDescription = null,
-                        modifier = Modifier.size(SegmentedButtonDefaults.IconSize),
-                    )
-                }
-            },
-        ) {
-            Text(stringResource(Res.string.label_charts))
-        }
-        SegmentedButton(
-            selected = viewMode == "table",
-            onClick = { onViewModeChange("table") },
-            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-            icon = {
-                SegmentedButtonDefaults.Icon(active = viewMode == "table") {
-                    Icon(
-                        Icons.Default.TableChart,
-                        contentDescription = null,
-                        modifier = Modifier.size(SegmentedButtonDefaults.IconSize),
-                    )
-                }
-            },
-        ) {
-            Text(stringResource(Res.string.label_table))
-        }
-    }
-}
-
-@Composable
-private fun WeightTrendChartCard(data: List<Pair<Long, Float>>, weightUnit: WeightUnit, formatWeight: (Float, WeightUnit) -> String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        ),
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                stringResource(Res.string.detail_chart_weight_trend),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-
-            Spacer(Modifier.height(16.dp))
-
-            Box(
+    ChartSection(stringResource(Res.string.detail_chart_1rm_progression), modifier) {
+        if (filteredData.size >= 2) {
+            ProgressionLineChart(
+                data = filteredData,
+                weightUnit = weightUnit,
+                formatWeight = formatWeight,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(150.dp)
-                    .background(
-                        MaterialTheme.colorScheme.surface,
-                        MaterialTheme.shapes.extraSmall,
-                    ),
-                contentAlignment = Alignment.Center,
+                    .height(150.dp),
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        // Time range selector
+        if (isCompactAccessibilityLayout()) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ProgressionLineChart(
-                    data = data,
-                    weightUnit = weightUnit,
-                    formatWeight = formatWeight,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(150.dp),
-                    lineColor = MaterialTheme.colorScheme.tertiary,
-                    fillColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.2f),
-                )
+                TimeRange.entries.forEach { range ->
+                    PhoenixFilterPill(
+                        label = range.label,
+                        selected = selectedTimeRange == range,
+                        onClick = { selectedTimeRange = range },
+                        role = Role.RadioButton,
+                    )
+                }
             }
+        } else {
+            PhoenixSegmentedControl(
+                options = TimeRange.entries,
+                selected = selectedTimeRange,
+                onSelect = { selectedTimeRange = it },
+                label = { it.label },
+            )
         }
     }
 }
 
+/** A chart under its section title. */
 @Composable
-private fun VolumeChartCard(sessions: List<WorkoutSession>, weightUnit: WeightUnit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        ),
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                stringResource(Res.string.detail_chart_volume),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-            )
+private fun ChartSection(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier = modifier) {
+        PhoenixSectionTitle(title)
+        PhoenixFlatCard(content = content)
+    }
+}
 
-            Spacer(Modifier.height(16.dp))
+@Composable
+internal fun ViewModeToggle(viewMode: String, onViewModeChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    PhoenixSegmentedControl(
+        options = listOf("charts", "table"),
+        selected = viewMode,
+        onSelect = onViewModeChange,
+        label = { stringResource(if (it == "charts") Res.string.label_charts else Res.string.label_table) },
+        modifier = modifier,
+    )
+}
 
-            VolumeTrendChart(
-                workoutSessions = sessions,
-                weightUnit = weightUnit,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+@Composable
+private fun WeightTrendChartCard(
+    data: List<Pair<Long, Float>>,
+    weightUnit: WeightUnit,
+    formatWeight: (Float, WeightUnit) -> String,
+    modifier: Modifier = Modifier,
+) {
+    ChartSection(stringResource(Res.string.detail_chart_weight_trend), modifier) {
+        ProgressionLineChart(
+            data = data,
+            weightUnit = weightUnit,
+            formatWeight = formatWeight,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(150.dp),
+            lineColor = MaterialTheme.colorScheme.tertiary,
+            fillColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.2f),
+        )
+    }
+}
+
+@Composable
+internal fun VolumeChartCard(sessions: List<WorkoutSession>, weightUnit: WeightUnit, modifier: Modifier = Modifier) {
+    ChartSection(stringResource(Res.string.detail_chart_volume), modifier) {
+        VolumeTrendChart(
+            workoutSessions = sessions,
+            weightUnit = weightUnit,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -694,33 +625,16 @@ private fun ExerciseHistoryTable(
     weightUnit: WeightUnit,
     formatWeight: (Float, WeightUnit) -> String,
     isBodyweight: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     if (sessions.isEmpty()) {
-        Text(
-            stringResource(Res.string.detail_no_workout_history),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        PhoenixMutedText(stringResource(Res.string.detail_no_workout_history), modifier = modifier)
         return
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        ),
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                stringResource(Res.string.detail_session_data_header),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-
-            Spacer(Modifier.height(12.dp))
-
+    Column(modifier = modifier) {
+        PhoenixSectionTitle(stringResource(Res.string.detail_session_data_header))
+        PhoenixGroupCard {
             // Horizontally scrollable to handle narrow screens
             val scrollState = rememberScrollState()
             Column(
@@ -752,9 +666,9 @@ private fun ExerciseHistoryTable(
                 // Data rows
                 sessions.forEachIndexed { index, session ->
                     val bgColor = if (index % 2 == 0) {
-                        MaterialTheme.colorScheme.surface
+                        MaterialTheme.colorScheme.surfaceContainer
                     } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
+                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.4f)
                     }
                     val bottomShape = if (index == sessions.lastIndex) {
                         RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp)
@@ -833,60 +747,42 @@ private fun TableCell(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SessionHistoryRow(
+internal fun SessionHistoryRow(
     session: WorkoutSession,
     weightUnit: WeightUnit,
     isBodyweight: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     var isExpanded by remember { mutableStateOf(false) }
 
-    ExpressiveCard(
-        onClick = { isExpanded = !isExpanded },
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.small,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+    PhoenixRowSurface(modifier = modifier, onClick = { isExpanded = !isExpanded }) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PhoenixStatusDot(MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
+                    val unitLabel = stringResource(
+                        if (weightUnit == WeightUnit.LB) Res.string.label_lbs else Res.string.label_kg,
+                    )
+                    val load = WeightDisplayFormatter.formatDisplayWeight(session.displayHeaviestKgPerCable(isBodyweight), weightUnit)
                     Text(
-                        KmpUtils.formatTimestamp(session.timestamp, "MMM dd, yyyy"),
-                        style = MaterialTheme.typography.titleSmall,
+                        stringResource(Res.string.detail_session_weight_reps, "$load $unitLabel", session.workingReps),
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Text(
-                        stringResource(
-                            Res.string.detail_session_weight_reps,
-                            WeightDisplayFormatter.formatDisplayWeight(session.displayHeaviestKgPerCable(isBodyweight), weightUnit),
-                            session.workingReps,
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    PhoenixMutedText("${KmpUtils.formatTimestamp(session.timestamp, "MMM dd, yyyy")} • ${session.mode}")
                 }
-
                 Icon(
                     if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = stringResource(if (isExpanded) Res.string.cd_collapse else Res.string.cd_expand),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
                 )
             }
 
             // Expanded details
             if (isExpanded) {
                 Spacer(Modifier.height(12.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Spacer(Modifier.height(12.dp))
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,

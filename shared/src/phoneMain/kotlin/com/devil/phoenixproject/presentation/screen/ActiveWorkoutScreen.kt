@@ -42,6 +42,7 @@ import com.devil.phoenixproject.data.repository.GamificationRepository
 import com.devil.phoenixproject.data.repository.UserProfileRepository
 import com.devil.phoenixproject.domain.model.ConnectionState
 import com.devil.phoenixproject.domain.model.RoutineFlowState
+import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutState
 import com.devil.phoenixproject.domain.voice.SafeWordState
 import com.devil.phoenixproject.domain.voice.SafeWordUnavailableReason
@@ -72,6 +73,8 @@ import projectphoenix.shared.generated.resources.action_exit
 import projectphoenix.shared.generated.resources.end_workout
 import projectphoenix.shared.generated.resources.exit_workout_message
 import projectphoenix.shared.generated.resources.exit_workout_title
+import projectphoenix.shared.generated.resources.label_kg
+import projectphoenix.shared.generated.resources.label_lbs
 import projectphoenix.shared.generated.resources.rest_control_authority_failed
 import projectphoenix.shared.generated.resources.rest_control_not_resting
 import projectphoenix.shared.generated.resources.rest_control_persistence_failed
@@ -81,6 +84,7 @@ import projectphoenix.shared.generated.resources.skip_exercise
 import projectphoenix.shared.generated.resources.stop_current_set_message
 import projectphoenix.shared.generated.resources.stop_current_set_title
 import projectphoenix.shared.generated.resources.stop_set
+import projectphoenix.shared.generated.resources.summary_unit_per_cable
 import projectphoenix.shared.generated.resources.voice_stop_reason_audio_focus_lost
 import projectphoenix.shared.generated.resources.voice_stop_reason_not_calibrated
 import projectphoenix.shared.generated.resources.voice_stop_reason_not_configured
@@ -723,13 +727,15 @@ fun ActiveWorkoutScreen(
 
     // PR Celebration Dialog - shows first if both PR and badges earned
     celebrationQueue.prCelebrationEvent?.let { event ->
+        val prUnitLabel = stringResource(
+            if (weightUnit == WeightUnit.LB) Res.string.label_lbs else Res.string.label_kg,
+        )
+        val prWeight = "${WeightDisplayFormatter.formatDisplayWeight(event.weightPerCableKg, weightUnit)} $prUnitLabel"
+        val prLoad = if (event.isBodyweight) prWeight else stringResource(Res.string.summary_unit_per_cable, prWeight)
         PRCelebrationDialog(
             show = true,
             exerciseName = event.exerciseName,
-            weight = "${WeightDisplayFormatter.formatDisplayWeight(
-                event.weightPerCableKg,
-                weightUnit,
-            )} × ${event.reps} reps",
+            weight = "$prLoad × ${event.reps} reps",
             workoutMode = event.workoutMode,
             phaseLabel = event.phaseLabel,
             onDismiss = { celebrationQueue.onPrDialogDismissed() },

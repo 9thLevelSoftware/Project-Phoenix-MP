@@ -463,7 +463,6 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
 
     <!-- ==================== Issue 2: SmartInsightsTab ==================== -->
     <string name="insights_title">Smarte Einblicke</string>
-    <string name="insights_subtitle">Personalisierte Trainingsempfehlungen</string>
     <string name="insights_weekly_volume">Volumen diese Woche</string>
     <string name="insights_training_balance">Trainingsbalance</string>
     <string name="insights_exercise_variety">Übungsvielfalt</string>
@@ -732,6 +731,7 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
     <string name="custom_equipment_remove_title">Gerät entfernen?</string>
     <string name="custom_equipment_remove_message">Übungen, die es verwenden, behalten einen lesbaren Namen. Der Eintrag steht nicht mehr als Filter und Dropdown-Option zur Verfügung. Wird derselbe Name erneut hinzugefügt, wird er für diese Übungen wiederverwendet.</string>
     <string name="custom_equipment_official_title">Offizielle Geräte</string>
+    <string name="custom_equipment_your_title">Deine Geräte</string>
     <string name="custom_equipment_official_body">Die offizielle Liste ist festgelegt. Deine eigenen Namen erscheinen danach im Übungs-Dropdown und nach den Filter-Chips.</string>
     <string name="custom_equipment_error_empty">Gib einen Namen mit Buchstaben oder Zahlen ein.</string>
     <string name="custom_equipment_error_too_long">Namen können bis zu 32 Zeichen lang sein.</string>
@@ -1217,6 +1217,7 @@ WIR GEWÄHRLEISTEN NICHT, DASS DIE FUNKTIONEN DER ANWENDUNG DEINEN ANFORDERUNGEN
     <!-- Workout HUD -->
     <string name="hud_weight_per_cable_label">Gewicht/Kabel</string>
     <string name="hud_adaptive">Adaptiv</string>
+    <string name="echo_level_eccentric_summary">%1$s · %2$s exz.</string>
     <string name="hud_set_of">Satz %1$d / %2$d</string>
     <string name="hud_time_label">ZEIT</string>
     <string name="hud_reps_label">WDH.</string>
@@ -1321,30 +1322,16 @@ WIR GEWÄHRLEISTEN NICHT, DASS DIE FUNKTIONEN DER ANWENDUNG DEINEN ANFORDERUNGEN
     <string name="insights_mode_dist_so_what">Nutze die Modusverteilung, um Abwechslung zwischen Echo, Old School und Spezialmodi sicherzustellen.</string>
     <string name="insights_no_insights_title">Noch keine Einblicke</string>
     <string name="insights_no_insights_message">Schließe Trainings ab, um Einblicke freizuschalten</string>
-    <string name="smart_insights_weekly_volume_title">Wochenvolumen</string>
-    <string name="smart_insights_weekly_volume_subtitle">Belastung nach Muskelgruppe in den letzten 7 Tagen</string>
-    <string name="smart_insights_training_balance_title">Trainingsbalance</string>
-    <string name="smart_insights_training_balance_subtitle">Verteilung von Druck-, Zug- und Unterkörperübungen</string>
-    <string name="smart_insights_recovery_plateaus_title">Erholung &amp; Plateaus</string>
-    <string name="smart_insights_recovery_plateaus_subtitle">Wenig trainierte Bewegungen und Gewichtsstagnation</string>
-    <string name="smart_insights_readiness_schedule_title">Bereitschaft &amp; Zeitplan</string>
-    <string name="smart_insights_readiness_schedule_subtitle">Wann du am stärksten bist und heutige Belastungsempfehlung</string>
     <string name="smart_insights_readiness_title">Trainingsbereitschaft</string>
-    <string name="smart_insights_readiness_def">Vergleicht deine letzten 7 Trainingstage mit deinem 28-Tage-Basiswert.</string>
     <string name="smart_insights_readiness_time">Akut 7 T. vs. Chronisch 28 T.</string>
     <string name="smart_insights_readiness_so_what">Passe die Intensität an oder priorisiere Erholung, wenn die Bereitschaft sinkt.</string>
-    <string name="smart_insights_weekly_volume_def">Wöchentliche Belastungsverteilung nach Muskelgruppen.</string>
     <string name="smart_insights_last_7_days">Letzte 7 Tage</string>
     <string name="smart_insights_weekly_volume_so_what">Stelle sicher, dass deine Hauptmuskelgruppen wöchentlich konstant Volumen erhalten.</string>
-    <string name="smart_insights_balance_def">Anteil von Drücken, Ziehen und Beinen an deinem aktuellen Volumen.</string>
     <string name="smart_insights_last_28_days">Letzte 28 Tage</string>
     <string name="smart_insights_balance_so_what">Verlagere kommende Einheiten stärker auf den unterrepräsentierten Bereich.</string>
-    <string name="smart_insights_variety_def">Übungen, die kürzlich nicht trainiert wurden.</string>
     <string name="smart_insights_variety_so_what">Nimm diese Woche eine vernachlässigte Bewegung wieder auf, um deine Leistungsfähigkeit zu erhalten.</string>
-    <string name="smart_insights_plateau_def">Übungen mit stagnierender Spitzenlast-Steigerung.</string>
     <string name="smart_insights_recent_sessions">Aktuelle vergleichbare Einheiten</string>
     <string name="smart_insights_plateau_so_what">Variiere Wiederholungen, Tempo oder Übungsvariante, um neue Reize zu setzen.</string>
-    <string name="smart_insights_best_window_def">Zeitfenster, in denen deine stärksten Einheiten stattfinden.</string>
     <string name="smart_insights_best_window_so_what">Plane Schlüsseleinheiten in deinem leistungsstärksten Zeitfenster.</string>
     <string name="smart_insights_sets_reps">%1$d Sätze · %2$d Wdh.</string>
     <string name="smart_insights_plateau_at">%1$s bei %2$s</string>
@@ -1412,7 +1399,6 @@ WIR GEWÄHRLEISTEN NICHT, DASS DIE FUNKTIONEN DER ANWENDUNG DEINEN ANFORDERUNGEN
     <string name="integrations_data_empty_subtitle">Importierte Anbieterdaten durchsuchen</string>
     <string name="integrations_data_count_subtitle_one">1 Training plus Anbieterdaten</string>
     <string name="integrations_data_count_subtitle_other">%1$d Trainings plus Anbieterdaten</string>
-    <string name="integrations_cd_view_data">Integrationsdaten anzeigen</string>
     <string name="integrations_cd_hide_api_key">API-Schlüssel ausblenden</string>
     <string name="integrations_cd_show_api_key">API-Schlüssel anzeigen</string>
     <string name="external_workouts">Trainings</string>
@@ -1550,10 +1536,10 @@ WIR GEWÄHRLEISTEN NICHT, DASS DIE FUNKTIONEN DER ANWENDUNG DEINEN ANFORDERUNGEN
     <string name="link_session_expired">Sitzung abgelaufen: %1$s</string>
     <string name="link_connection_issue">Verbindungsproblem. Bitte versuche es erneut.</string>
     <string name="link_sign_in_again">Bitte melde dich erneut an.</string>
-    <string name="link_sync_workouts_subtitle">Trainings geräteübergreifend synchronisieren</string>
     <string name="link_this_portal_account">dieses Phoenix-Portal-Konto</string>
     <string name="link_unlink_confirm_message">%1$s von diesem Gerät trennen? Dein lokaler Trainingsverlauf bleibt auf diesem Gerät.</string>
     <string name="link_linked_account">Verknüpftes Konto</string>
+    <string name="link_account_section">Konto</string>
     <string name="link_syncing_progress">Synchronisiere… (%1$d Seiten, %2$d Einträge)</string>
     <string name="link_sync_error">Sync-Fehler: %1$s</string>
     <string name="link_auth_failed">Authentifizierung fehlgeschlagen — bitte abmelden und erneut anmelden</string>
@@ -1693,8 +1679,7 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="logs_copied_to_clipboard">Protokolle in die Zwischenablage kopiert</string>
     <string name="logs_filter_hrm">HRM</string>
     <string name="logs_count">%1$d Protokolle</string>
-    <string name="logs_logging_on">Protokollierung EIN</string>
-    <string name="logs_logging_off">Protokollierung AUS</string>
+    <string name="logs_logging">Protokollierung</string>
     <string name="logs_empty_title">Noch keine Protokolle</string>
     <string name="logs_empty_subtitle">Verbindungsereignisse werden hier angezeigt</string>
     <string name="logs_content_preview">Vorschau des Protokollinhalts:</string>
@@ -1712,7 +1697,7 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="recent_sessions_state_collapsed">eingeklappt</string>
     <string name="recent_sessions_header">LETZTE EINHEITEN</string>
     <string name="recent_sessions_col_date">Datum</string>
-    <string name="recent_sessions_col_weight">Gewicht</string>
+    <string name="recent_sessions_col_weight">Gewicht/Kabel</string>
     <string name="recent_sessions_col_time">Zeit</string>
     <string name="recent_sessions_duration_suffix">, Dauer %1$s</string>
     <string name="recent_sessions_row_cd">%1$s, %2$s, %3$s%4$s</string>
@@ -1924,7 +1909,7 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="summary_stat_energy">Energie</string>
     <string name="summary_unit_kcal">(kcal)</string>
     <string name="summary_echo_phase_breakdown">Echo-Phasenübersicht</string>
-    <string name="summary_echo_peak_per_cable">Spitze: %1$s %2$s/Seil</string>
+    <string name="summary_echo_peak_per_cable">Höchste Einzelkabel-Spitze: %1$s %2$s</string>
     <string name="summary_unit_per_cable">%1$s/Seil</string>
     <string name="summary_burnout_phase">Ausbelastung</string>
     <string name="summary_rpe_label">RPE</string>
@@ -2022,7 +2007,7 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="countdown_start_now">Jetzt starten</string>
     <string name="detail_assess_1rm">1RM testen</string>
     <string name="detail_assess_1rm_connect">1RM testen (Zuerst mit Trainer verbinden)</string>
-    <string name="detail_history_header">VERLAUF</string>
+    <string name="detail_history_header">Verlauf</string>
     <string name="detail_no_workout_history">Kein Trainingsverlauf für diese Übung.</string>
     <string name="detail_estimated_1rm_header">GESCHÄTZTES 1RM</string>
     <string name="detail_source_velocity">Geschwindigkeitsprofil</string>
@@ -2031,10 +2016,10 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="detail_delta_from_last">%1$s zum letzten</string>
     <string name="detail_unable_to_load_1rm">1RM konnte nicht geladen werden</string>
     <string name="detail_loading_ellipsis">Wird geladen…</string>
-    <string name="detail_chart_1rm_progression">1RM-FORTSCHRITT</string>
-    <string name="detail_chart_weight_trend">GEWICHTSTREND</string>
-    <string name="detail_chart_volume">VOLUMEN</string>
-    <string name="detail_session_data_header">EINHEITSDATEN</string>
+    <string name="detail_chart_1rm_progression">1RM-Fortschritt</string>
+    <string name="detail_chart_weight_trend">Gewichtstrend</string>
+    <string name="detail_chart_volume">Volumen</string>
+    <string name="detail_session_data_header">Einheitsdaten</string>
     <string name="detail_table_weight_unit">Gewicht (%1$s)</string>
     <string name="detail_table_volume_unit">Volumen (%1$s)</string>
     <string name="detail_table_1rm_unit">1RM (%1$s)</string>
@@ -2060,7 +2045,7 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="just_lift_resting_seconds">Pause: %1$ds</string>
     <string name="just_lift_workout_complete">Training abgeschlossen</string>
     <string name="just_lift_workout_status">Trainingsstatus</string>
-    <string name="just_lift_load_label">Last</string>
+    <string name="just_lift_load_label">Gesamtlast</string>
     <string name="just_lift_finish_set">Satz beenden</string>
     <string name="just_lift_starting_ellipsis">STARTET...</string>
     <string name="just_lift_release_handles_stop">Griffe loslassen zum Stoppen</string>
@@ -2241,4 +2226,7 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="telemetry_cleanup_reassurance">Wiederholungen Gewichte Zusammenfassungen und Sicherheitsereignisse werden nie verändert.</string>
     <string name="telemetry_cleanup_backup_switch_title">Zuerst Telemetrie bereinigen (empfohlen)</string>
     <string name="telemetry_cleanup_failed">Die Bereinigung konnte nicht abgeschlossen werden. Es wurde nichts verändert.</string>
+    <string name="assessment_empty_catalog">Keine Übungen verfügbar.</string>
+    <string name="assessment_no_matches">Keine Übungen entsprechen der Suche und den Filtern.</string>
+    <string name="assessment_reset_search_filters">Suche und Filter zurücksetzen</string>
 </resources>

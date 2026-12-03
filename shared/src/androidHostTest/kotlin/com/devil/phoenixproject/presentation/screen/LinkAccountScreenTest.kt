@@ -15,7 +15,12 @@ import com.devil.phoenixproject.data.sync.AuthEvent
 import com.devil.phoenixproject.data.sync.PortalUser
 import com.devil.phoenixproject.data.sync.SyncManager
 import com.devil.phoenixproject.data.sync.SyncState
+import com.devil.phoenixproject.testutil.RENDER_NARROW
+import com.devil.phoenixproject.testutil.RENDER_PHONE
+import com.devil.phoenixproject.testutil.saveScreen
+import com.devil.phoenixproject.testutil.setScreen
 import com.devil.phoenixproject.ui.sync.LinkAccountViewModel
+import com.devil.phoenixproject.ui.theme.ThemeMode
 import io.mockk.every
 import io.mockk.mockk
 import kotlin.test.assertEquals
@@ -24,14 +29,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
-import org.junit.Test
 import org.junit.runner.RunWith
+import org.junit.Test
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w402dp-h874dp-xxhdpi")
@@ -133,5 +138,38 @@ class LinkAccountScreenTest {
 
         rule.onNodeWithText("Sync paused — subscription required").assertIsDisplayed()
         rule.onNodeWithText("Last synced:", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = RENDER_PHONE)
+    fun linkedRender() = render(ThemeMode.DARK, "link-linked-dark.png")
+
+    @Test
+    @Config(qualifiers = RENDER_NARROW)
+    fun linkedErrorNarrowRender() {
+        syncStateFlow.value = SyncState.Error("The server refused the upload because the connection timed out.")
+        render(ThemeMode.LIGHT, "link-linked-narrow-error.png", fontScale = 1.3f)
+        rule.onNodeWithText("connection timed out", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = RENDER_PHONE)
+    fun signedOutRender() {
+        isAuthenticatedFlow.value = false
+        render(ThemeMode.LIGHT, "link-signed-out-light.png")
+        rule.onNodeWithText("Or continue with").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = RENDER_NARROW)
+    fun signedOutNarrowRender() {
+        isAuthenticatedFlow.value = false
+        render(ThemeMode.DARK, "link-signed-out-narrow.png", fontScale = 1.3f)
+    }
+
+    private fun render(themeMode: ThemeMode, name: String, fontScale: Float = 1f) {
+        rule.setScreen(themeMode, fontScale) { LinkAccountScreen() }
+        rule.waitForIdle()
+        rule.saveScreen(name)
     }
 }

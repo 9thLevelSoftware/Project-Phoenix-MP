@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -71,6 +72,69 @@ class KableBleConnectionManagerTest {
         val reconnectionRequests = mutableListOf<ReconnectionRequest>()
         val repEventsFromChar = mutableListOf<ByteArray>()
         val diagnostics = mutableListOf<DiagnosticPacket>()
+    }
+
+    @Test
+    fun `cancelled scope clears lazy discovery scan without entering collector`() = runTest {
+        var entered = false
+        val (manager, tracker, scope) = createTestManager(StandardTestDispatcher(testScheduler)) {
+            flow { entered = true; awaitCancellation() }
+        }
+        scope.cancel()
+        manager.startScanning()
+        runCurrent()
+        assertFalse(entered)
+        assertEquals(ConnectionState.Disconnected, tracker.connectionStates.last())
+        assertTrue(tracker.scannedDevicesUpdates.last().isEmpty())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `cancelling scope during manual discovery clears results and disconnects`() = runTest {
+        var activeCollectors = 0
+        val (manager, tracker, scope) = createTestManager(StandardTestDispatcher(testScheduler)) {
+            flow {
+                activeCollectors++
+                try {
+                    emit(CompositionAdvertisement(name = "Vee_Test"))
+                    awaitCancellation()
+                } finally {
+                    activeCollectors--
+                }
+            }
+        }
+        try {
+            assertTrue(manager.startScanning().isSuccess)
+            runCurrent()
+            assertEquals(1, activeCollectors)
+            assertEquals(ConnectionState.Scanning, tracker.connectionStates.last())
+            assertTrue(tracker.scannedDevicesUpdates.last().isNotEmpty())
+
+            scope.cancel()
+            runCurrent()
+
+            assertEquals(0, activeCollectors)
+            assertTrue(tracker.scannedDevicesUpdates.last().isEmpty())
+            assertEquals(ConnectionState.Disconnected, tracker.connectionStates.last())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `cancelled scope resolves lazy automatic scan without waiting for timeout`() = runTest {
+        var entered = false
+        val (manager, tracker, scope) = createTestManager(StandardTestDispatcher(testScheduler)) {
+            flow { entered = true; awaitCancellation() }
+        }
+        scope.cancel()
+        val scan = async { manager.scanAndConnect(60_000L) }
+        runCurrent()
+        assertTrue(scan.isCompleted, "A collector cancelled before entry must resolve selection")
+        assertTrue(scan.await().isFailure)
+        assertFalse(entered)
+        assertEquals(ConnectionState.Disconnected, tracker.connectionStates.last())
+        assertTrue(tracker.scannedDevicesUpdates.last().isEmpty())
     }
 
     // =========================================================================

@@ -215,6 +215,7 @@ class BleConnectionManager(
     }
 
     private fun scheduleCancelTeardown(onlyCancelWhenConnecting: Boolean) {
+        val epoch = TrainerRadioOwnership.ordinaryEpoch() ?: return
         val activeConnectionJob = connectionJob
         connectionJob = null
         activeConnectionJob?.cancel()
@@ -222,22 +223,28 @@ class BleConnectionManager(
         pendingCancelJob = scope.launch {
             previousCancel?.join()
             activeConnectionJob?.join()
-            bleRepository.stopScanning()
-            if (!onlyCancelWhenConnecting || connectionState.value is ConnectionState.Connecting) {
-                bleRepository.cancelConnection()
+            TrainerRadioOwnership.teardownIfCurrent(epoch) {
+                bleRepository.stopScanning()
+                if (!onlyCancelWhenConnecting || connectionState.value is ConnectionState.Connecting) {
+                    bleRepository.cancelConnection()
+                }
             }
         }
     }
 
     fun connectToDevice(deviceAddress: String) {
+        val device = scannedDevices.value.find { it.address == deviceAddress }
+        if (device == null) {
+            Logger.e { "Device not found in scanned devices: $deviceAddress" }
+            return
+        }
+        connectToDevice(device)
+    }
+
+    fun connectToDevice(device: ScannedDevice) {
         scope.launch {
-            val device = scannedDevices.value.find { it.address == deviceAddress }
-            if (device != null) {
-                bleRepository.connect(device).onFailure { e ->
-                    _connectionError.value = e.message ?: "Failed to connect"
-                }
-            } else {
-                Logger.e { "Device not found in scanned devices: $deviceAddress" }
+            bleRepository.connect(device).onFailure { e ->
+                _connectionError.value = e.message ?: "Failed to connect"
             }
         }
     }

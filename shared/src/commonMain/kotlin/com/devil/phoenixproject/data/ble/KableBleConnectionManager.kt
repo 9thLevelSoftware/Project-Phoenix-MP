@@ -27,6 +27,7 @@ import kotlinx.atomicfu.locks.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
@@ -68,9 +69,6 @@ import kotlinx.coroutines.withTimeoutOrNull
  * @param onRepEventFromCharacteristic Callback for rep events from REPS characteristic
  * @param onDiagnosticData Callback for diagnostic snapshots from one-shot diagnostic reads
  */
-@OptIn(ExperimentalUuidApi::class)
-private const val UNNAMED_SCAN_MATCH_LABEL = "Unnamed device"
-
 private class ConnectionRequestSupersededException :
     IllegalStateException("Connection request superseded by explicit teardown")
 
@@ -165,6 +163,41 @@ class KableBleConnectionManager(
     /** Discovered advertisements keyed by identifier for connection lookup. */
     private val advertisementLock = reentrantLock()
     private val discoveredAdvertisements = mutableMapOf<String, Advertisement>()
+    // Candidate identities survive advertisement refreshes, but not removal or a new scan.
+    // All access is protected by advertisementLock.
+    private val candidateIdentities = mutableMapOf<String, Long>()
+    private var nextCandidateIdentity = 0L
+
+    private fun recordAdvertisement(id: String, advertisement: Advertisement): Long {
+        val identity = if (discoveredAdvertisements.containsKey(id)) {
+            candidateIdentities.getValue(id)
+        } else {
+            (++nextCandidateIdentity).also { candidateIdentities[id] = it }
+        }
+        discoveredAdvertisements[id] = advertisement
+        return identity
+    }
+
+    private fun clearAdvertisements() {
+        discoveredAdvertisements.clear()
+        candidateIdentities.clear()
+    }
+
+    private fun removeAdvertisement(id: String): Advertisement? {
+        candidateIdentities.remove(id)
+        return discoveredAdvertisements.remove(id)
+    }
+
+    private class AutomaticScan {
+        val selection = CompletableDeferred<Advertisement>()
+        val result = CompletableDeferred<Result<Unit>>()
+        var selectedAddress: String? = null
+        var selectedCandidateIdentity: Long? = null
+    }
+
+    // Protected by advertisementLock; selection and named discovery have one winner.
+    private var automaticScan: AutomaticScan? = null
+    private var scanGeneration = 0L
 
     /**
      * Scan-stop summary that separates named trainers from nameless service-UUID matches, so
@@ -187,6 +220,9 @@ class KableBleConnectionManager(
     /** Active scanning job reference. */
     @Volatile
     private var scanJob: Job? = null
+    // Retain the real collector until its cleanup completes, even when ownership
+    // moves to a placeholder, stop, or a connection handoff.
+    private var scanCleanupJob: Job? = null
 
     /** Active state observer job — must be cancelled before launching a new one. */
     @Volatile
@@ -300,9 +336,107 @@ class KableBleConnectionManager(
         }
     }
 
-    private suspend fun cancelActiveScanJob() {
-        val previousScan = scanJob
-        scanJob = null
+    private class ScanReservation(val generation: Long, val placeholder: Job, val previous: Job?)
+
+    private fun reserveScan(session: AutomaticScan?): ScanReservation = advertisementLock.withLock {
+        val previous = scanCleanupJob
+        scanJob?.cancel()
+        automaticScan?.selection?.cancel()
+        scanGeneration++
+        val placeholder = Job()
+        scanJob = placeholder
+        automaticScan = session
+        clearAdvertisements()
+        onScannedDevicesChanged(emptyList())
+        reportConnectionState(ConnectionState.Scanning)
+        ScanReservation(scanGeneration, placeholder, previous)
+    }
+
+    private suspend fun awaitPreviousScan(reservation: ScanReservation) {
+        try {
+            reservation.previous?.cancelAndJoin()
+        } catch (e: CancellationException) {
+            advertisementLock.withLock {
+                if (scanJob === reservation.placeholder) {
+                    scanGeneration++
+                    scanJob = null
+                    automaticScan?.selection?.cancel()
+                    automaticScan = null
+                    clearAdvertisements()
+                    onScannedDevicesChanged(emptyList())
+                    reportConnectionState(ConnectionState.Disconnected)
+                }
+            }
+            reservation.placeholder.cancel()
+            throw e
+        }
+    }
+
+    private fun registerScan(reservation: ScanReservation, job: Job): Boolean = advertisementLock.withLock {
+        if (scanGeneration != reservation.generation || scanJob !== reservation.placeholder) {
+            job.cancel()
+            false
+        } else {
+            scanJob = job
+            scanCleanupJob = job
+            // Own cleanup for both running scans and lazy jobs cancelled before entry.
+            // Do not disturb a selected automatic scan: its caller owns the handoff.
+            job.invokeOnCompletion {
+                advertisementLock.withLock {
+                    val session = automaticScan
+                    if (scanGeneration == reservation.generation && scanJob === job &&
+                        (session == null || session.selectedAddress == null)
+                    ) {
+                        scanJob = null
+                        scanGeneration++
+                        session?.selection?.cancel()
+                        automaticScan = null
+                        clearAdvertisements()
+                        onScannedDevicesChanged(emptyList())
+                        if (lastReportedState == ConnectionState.Scanning) {
+                            reportConnectionState(ConnectionState.Disconnected)
+                        }
+                    }
+                }
+            }
+            reservation.placeholder.cancel()
+            true
+        }
+    }
+
+    private fun reportScanDisconnected(generation: Long) {
+        advertisementLock.withLock {
+            if (scanGeneration == generation && lastReportedState == ConnectionState.Scanning) {
+                reportConnectionState(ConnectionState.Disconnected)
+            }
+        }
+    }
+
+    private suspend fun cancelActiveScanJob(
+        onlyAutomatic: Boolean = false,
+        reportStopped: Boolean = false,
+        preserveConnected: Boolean = false,
+    ): Long {
+        val (previousScan, generation) = advertisementLock.withLock {
+            if (onlyAutomatic && automaticScan == null) return scanGeneration
+            // A successful manual handoff has already detached the scan. In particular,
+            // safety recovery calls stopScanning in finally after connecting; do not
+            // invalidate the live connection's generation in that case.
+            if (preserveConnected && scanJob == null && automaticScan == null &&
+                lastReportedState is ConnectionState.Connected
+            ) return scanGeneration
+            scanGeneration++
+            if (reportStopped && lastReportedState == ConnectionState.Scanning) {
+                reportConnectionState(ConnectionState.Disconnected)
+            }
+            clearAdvertisements()
+            if (onlyAutomatic || reportStopped) onScannedDevicesChanged(emptyList())
+            automaticScan?.selection?.cancel()
+            automaticScan = null
+            scanJob?.cancel()
+            scanJob = null
+            scanCleanupJob to scanGeneration
+        }
         if (previousScan != null) {
             if (previousScan !== currentCoroutineContext()[Job]) {
                 previousScan.cancelAndJoin()
@@ -310,6 +444,7 @@ class KableBleConnectionManager(
                 previousScan.cancel()
             }
         }
+        return generation
     }
 
     // -------------------------------------------------------------------------
@@ -331,7 +466,7 @@ class KableBleConnectionManager(
         compatibilityPathActive = false
         if (clearScannedDevices) {
             advertisementLock.withLock {
-                discoveredAdvertisements.clear()
+                clearAdvertisements()
             }
             onScannedDevicesChanged(emptyList())
         }
@@ -346,19 +481,13 @@ class KableBleConnectionManager(
         logRepo.info(LogEventType.SCAN_START, "Starting BLE scan for Phoenix devices")
 
         return try {
-            // Cancel and join any existing scan job before clearing scan state.
-            cancelActiveScanJob()
-
-            onScannedDevicesChanged(emptyList())
-            advertisementLock.withLock {
-                discoveredAdvertisements.clear()
-            }
-            reportConnectionState(ConnectionState.Scanning)
+            val reservation = reserveScan(null)
+            awaitPreviousScan(reservation)
 
             // Track scanned devices locally for filtering logic
             var currentScannedDevices = emptyList<ScannedDevice>()
 
-            scanJob = scope.launch {
+            val activeScan = scope.launch(start = CoroutineStart.LAZY) {
                 try {
                     withTimeoutOrNull(BleConstants.SCAN_TIMEOUT_MS) {
                         advertisements()
@@ -369,7 +498,20 @@ class KableBleConnectionManager(
                                 }
                             }
                             .filter { advertisement ->
-                                val matched = matchesTrainerScanFilter(advertisement)
+                                val matched = hasRecognizedTrainerName(advertisement.name) ||
+                                    (advertisement.name == null && hasRecognizedTrainerName(advertisement.peripheralName) &&
+                                        advertisement.uuids.any { it.toString().equals(BleConstants.NUS_SERVICE_UUID_STRING, ignoreCase = true) })
+                                if (!matched) {
+                                    advertisementLock.withLock {
+                                        if (scanGeneration == reservation.generation) {
+                                            val id = advertisement.identifier.toString()
+                                            if (removeAdvertisement(id) != null) {
+                                                currentScannedDevices = currentScannedDevices.filterNot { it.address == id }
+                                                onScannedDevicesChanged(currentScannedDevices)
+                                            }
+                                        }
+                                    }
+                                }
                                 val name = advertisement.name
                                 if (name != null) {
                                     if (matched) {
@@ -383,54 +525,26 @@ class KableBleConnectionManager(
                                 matched
                             }
                             .onEach { advertisement ->
+                                advertisementLock.withLock {
+                                if (scanGeneration != reservation.generation) return@onEach
                                 @Suppress("REDUNDANT_CALL_OF_CONVERSION_METHOD") // Needed for iOS where identifier is Uuid
                                 val identifier = advertisement.identifier.toString()
-                                val advertisedName = advertisement.name
-                                val hasRealName = hasRecognizedTrainerName(advertisedName)
+                                val advertisedName = advertisement.name ?: advertisement.peripheralName
+                                val name = advertisedName ?: return@onEach
 
-                                // Use name if available, otherwise use identifier as placeholder
-                                val name = advertisedName ?: "Trainer ($identifier)"
-
-                                // Skip devices without a real Phoenix name if we already have one
-                                if (!hasRealName) {
-                                    val alreadyHaveRealDevice = currentScannedDevices.any { existing ->
-                                        hasRecognizedTrainerName(existing.name)
-                                    }
-                                    if (alreadyHaveRealDevice) {
-                                        log.d { "Skipping nameless device $identifier - already have named Phoenix device" }
-                                        return@onEach
-                                    }
-                                }
-
-                                val isNewDiscovery = advertisementLock.withLock {
-                                    val isNew = !discoveredAdvertisements.containsKey(identifier)
-                                    discoveredAdvertisements[identifier] = advertisement
-                                    isNew
-                                }
+                                val isNewDiscovery = !discoveredAdvertisements.containsKey(identifier)
+                                val candidateIdentity = recordAdvertisement(identifier, advertisement)
 
                                 // Only log if this is a new device
                                 if (isNewDiscovery) {
                                     log.d { "Discovered device: $name ($identifier) RSSI: ${advertisement.rssi}" }
-                                    if (advertisedName == null) {
-                                        // A nameless advertisement only matched by service UUID / FEF3
-                                        // data. 0xFEF3 is a generic vendor UUID, so this may be an
-                                        // unrelated device nearby; the log must not call it a trainer.
-                                        logRepo.info(
-                                            LogEventType.DEVICE_FOUND,
-                                            "Found unnamed device matching Phoenix service UUID",
-                                            UNNAMED_SCAN_MATCH_LABEL,
-                                            identifier,
-                                            "RSSI: ${advertisement.rssi} dBm; matched by service UUID only, no device name",
-                                        )
-                                    } else {
-                                        logRepo.info(
-                                            LogEventType.DEVICE_FOUND,
-                                            "Found Phoenix device",
-                                            name,
-                                            identifier,
-                                            "RSSI: ${advertisement.rssi} dBm",
-                                        )
-                                    }
+                                    logRepo.info(
+                                        LogEventType.DEVICE_FOUND,
+                                        "Found Phoenix device",
+                                        name,
+                                        identifier,
+                                        "RSSI: ${advertisement.rssi} dBm",
+                                    )
                                 }
 
                                 // Update scanned devices list
@@ -438,17 +552,9 @@ class KableBleConnectionManager(
                                     name = name,
                                     address = identifier,
                                     rssi = advertisement.rssi,
+                                    scanGeneration = candidateIdentity,
                                 )
-                                var devices = currentScannedDevices.toMutableList()
-
-                                // If this is a real-named device, remove any placeholder devices first
-                                // (same physical device can advertise with different identifiers)
-                                if (hasRealName) {
-                                    devices = devices.filter { existing ->
-                                        hasRecognizedTrainerName(existing.name) ||
-                                            existing.address == identifier // Keep if same address (will update below)
-                                    }.toMutableList()
-                                }
+                                val devices = currentScannedDevices.toMutableList()
 
                                 val existingIndex = devices.indexOfFirst { it.address == identifier }
                                 if (existingIndex >= 0) {
@@ -459,13 +565,14 @@ class KableBleConnectionManager(
                                 val sorted = devices.sortedByDescending { it.rssi }
                                 currentScannedDevices = sorted
                                 onScannedDevicesChanged(sorted)
+                                }
                             }
                             .catch { e ->
                                 e.rethrowIfCancellation()
                                 log.e { "Scan error: ${e.message}" }
                                 logRepo.error(LogEventType.ERROR, "BLE scan failed", details = e.message)
                                 // Return to Disconnected instead of Error for scan failures - user can retry
-                                reportConnectionState(ConnectionState.Disconnected)
+                                reportScanDisconnected(reservation.generation)
                             }
                             .collect {}
                     }
@@ -477,17 +584,21 @@ class KableBleConnectionManager(
                             "Scan auto-stopped after timeout",
                             details = "${scanResultSummary()} in ${BleConstants.SCAN_TIMEOUT_MS}ms",
                         )
-                        reportConnectionState(ConnectionState.Disconnected)
+                        reportScanDisconnected(reservation.generation)
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     log.e(e) { "Scan error: ${e.message}" }
                     logRepo.error(LogEventType.ERROR, "BLE scan failed", details = e.message)
-                    reportConnectionState(ConnectionState.Disconnected)
+                    reportScanDisconnected(reservation.generation)
                 }
             }
 
+            if (!registerScan(reservation, activeScan)) {
+                return Result.failure(IllegalStateException("Scan superseded"))
+            }
+            activeScan.start()
             Result.success(Unit)
         } catch (e: Exception) {
             e.rethrowIfCancellation()
@@ -508,10 +619,7 @@ class KableBleConnectionManager(
             "BLE scan stopped",
             details = scanResultSummary(),
         )
-        cancelActiveScanJob()
-        if (lastReportedState == ConnectionState.Scanning) {
-            reportConnectionState(ConnectionState.Disconnected)
-        }
+        cancelActiveScanJob(reportStopped = true, preserveConnected = true)
     }
 
     /**
@@ -555,84 +663,93 @@ class KableBleConnectionManager(
      * This is the simple flow matching parent repo behavior.
      */
     suspend fun scanAndConnect(timeoutMs: Long = 30000L): Result<Unit> {
-        log.i { "scanAndConnect: Starting scan and auto-connect (timeout: ${timeoutMs}ms)" }
-        logRepo.info(LogEventType.SCAN_START, "Scan and connect started")
-
-        return try {
-            cancelActiveScanJob()
-            // Connection cleanup is handled inside connect() to ensure consistent behavior.
-            reportConnectionState(ConnectionState.Scanning)
-            onScannedDevicesChanged(emptyList())
-            advertisementLock.withLock {
-                discoveredAdvertisements.clear()
-            }
-
-            // Track scan phase under scanJob so stopScanning() can abort it cleanly.
-            val foundAdvertisement = CompletableDeferred<Advertisement?>()
-            val activeScan = scope.launch {
-                try {
-                    val found = withTimeoutOrNull(timeoutMs) {
-                        advertisements()
-                            .filter { adv -> hasRecognizedTrainerName(adv.name) }
-                            .first()
-                    }
-                    foundAdvertisement.complete(found)
-                } catch (e: CancellationException) {
-                    foundAdvertisement.cancel(e)
-                    throw e
-                } catch (e: Exception) {
-                    foundAdvertisement.completeExceptionally(e)
-                } finally {
-                    if (scanJob === coroutineContext[Job]) {
-                        scanJob = null
+        val session = AutomaticScan()
+        val reservation = reserveScan(session)
+        awaitPreviousScan(reservation)
+        val generation = reservation.generation
+        var sawAmbiguous = false
+        val activeScan = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                advertisements().collect { adv ->
+                    advertisementLock.withLock {
+                        if (automaticScan !== session || session.selection.isCompleted) return@withLock
+                        val id = adv.identifier.toString()
+                        if (hasRecognizedTrainerName(adv.name)) {
+                            session.selectedCandidateIdentity = recordAdvertisement(id, adv)
+                            session.selectedAddress = id
+                            session.selection.complete(adv)
+                        } else if (adv.name == null && hasRecognizedTrainerName(adv.peripheralName) &&
+                            adv.uuids.any { it.toString().equals(BleConstants.NUS_SERVICE_UUID_STRING, ignoreCase = true) }
+                        ) {
+                            recordAdvertisement(id, adv)
+                            onScannedDevicesChanged(discoveredAdvertisements.values.map {
+                                ScannedDevice(it.peripheralName ?: "Trainer", it.identifier.toString(), it.rssi, candidateIdentities.getValue(it.identifier.toString()))
+                            })
+                        } else {
+                            if (hasRecognizedTrainerName(adv.peripheralName) ||
+                                adv.uuids.any { it.toString().equals(BleConstants.NUS_SERVICE_UUID_STRING, ignoreCase = true) } ||
+                                matchesTrainerScanFilter(adv)
+                            ) sawAmbiguous = true
+                            if (removeAdvertisement(id) != null) {
+                                onScannedDevicesChanged(discoveredAdvertisements.values.map {
+                                    ScannedDevice(it.peripheralName ?: "Trainer", it.identifier.toString(), it.rssi, candidateIdentities.getValue(it.identifier.toString()))
+                                })
+                            }
+                        }
                     }
                 }
+            } catch (e: CancellationException) {
+                session.selection.cancel(e)
+                throw e
+            } catch (e: Exception) {
+                session.selection.completeExceptionally(e)
             }
-            scanJob = activeScan
-
+        }
+        if (!registerScan(reservation, activeScan)) {
+            return Result.failure(IllegalStateException("Scan superseded"))
+        }
+        activeScan.start()
+        try {
             val advertisement = try {
-                foundAdvertisement.await()
+                withTimeoutOrNull(timeoutMs) { session.selection.await() }
             } catch (e: CancellationException) {
                 currentCoroutineContext().ensureActive()
-                if (lastReportedState == ConnectionState.Scanning) {
-                    reportConnectionState(ConnectionState.Disconnected)
-                }
                 return Result.failure(IllegalStateException("Scan cancelled"))
-            } finally {
-                if (activeScan.isActive) {
-                    activeScan.cancel()
-                }
-                if (scanJob === activeScan) {
-                    scanJob = null
-                }
             }
-
             if (advertisement == null) {
-                log.w { "scanAndConnect: No Phoenix device found within timeout" }
-                logRepo.error(LogEventType.SCAN_STOP, "No device found", details = "Timeout after ${timeoutMs}ms")
-                reportConnectionState(ConnectionState.Disconnected)
-                return Result.failure(Exception("No trainer found"))
+                reportScanDisconnected(generation)
+                return Result.failure(IllegalStateException(
+                    if (advertisementLock.withLock { sawAmbiguous || discoveredAdvertisements.isNotEmpty() })
+                        "Devices seen, trainer not identified" else "No trainer found",
+                ))
             }
-
-            @Suppress("REDUNDANT_CALL_OF_CONVERSION_METHOD") // Needed for iOS where identifier is Uuid
-            val identifier = advertisement.identifier.toString()
-            val name = advertisement.name ?: "Trainer"
-            log.i { "scanAndConnect: Found device $name ($identifier), connecting..." }
-
-            // Store for connection
-            advertisementLock.withLock {
-                discoveredAdvertisements[identifier] = advertisement
-            }
-            val device = ScannedDevice(name = name, address = identifier, rssi = advertisement.rssi)
-            onScannedDevicesChanged(listOf(device))
-
-            // Connect to it
-            connect(device)
+            activeScan.cancelAndJoin()
+            val id = advertisement.identifier.toString()
+            val identity = advertisementLock.withLock { candidateIdentities[id] }
+            val device = ScannedDevice(advertisement.name ?: advertisement.peripheralName ?: "Trainer", id, advertisement.rssi, identity)
+            val result = connectDirect(device, generation, session)
+            session.result.complete(result)
+            return result
         } catch (e: Exception) {
             e.rethrowIfCancellation()
-            log.e { "scanAndConnect failed: ${e.message}" }
-            reportConnectionState(ConnectionState.Disconnected)
-            Result.failure(e)
+            reportScanDisconnected(generation)
+            return Result.failure(e)
+        } finally {
+            withContext(NonCancellable) {
+                activeScan.cancelAndJoin()
+                advertisementLock.withLock {
+                    if (scanJob === activeScan) scanJob = null
+                    if (automaticScan === session) {
+                        automaticScan = null
+                        clearAdvertisements()
+                        onScannedDevicesChanged(emptyList())
+                        if (scanGeneration == generation && lastReportedState == ConnectionState.Scanning) {
+                            reportConnectionState(ConnectionState.Disconnected)
+                        }
+                    }
+                }
+                session.result.complete(Result.failure(IllegalStateException("Scan ended")))
+            }
         }
     }
 
@@ -641,6 +758,34 @@ class KableBleConnectionManager(
     // -------------------------------------------------------------------------
 
     suspend fun connect(device: ScannedDevice): Result<Unit> {
+        val selection = advertisementLock.withLock {
+            automaticScan?.let { session ->
+                if (device.scanGeneration != null && session.selectedAddress == device.address &&
+                    session.selectedCandidateIdentity == device.scanGeneration
+                ) return@withLock session
+            }
+            if (device.scanGeneration == null || device.scanGeneration != candidateIdentities[device.address]) {
+                return Result.failure(IllegalStateException("Scan selection is no longer available"))
+            }
+            automaticScan?.let { session ->
+                val advertisement = discoveredAdvertisements[device.address]
+                if (advertisement != null && !session.selection.isCompleted) {
+                    session.selectedAddress = device.address
+                    session.selectedCandidateIdentity = device.scanGeneration
+                    session.selection.complete(advertisement)
+                }
+                if (session.selectedAddress == device.address) session else null
+            }
+        }
+        if (selection != null) return selection.result.await()
+        val generation = advertisementLock.withLock {
+            if (automaticScan != null || device.scanGeneration == null ||
+                device.scanGeneration != candidateIdentities[device.address]) null else scanGeneration
+        } ?: return Result.failure(IllegalStateException("Scan selection is no longer available"))
+        return connectDirect(device, generation, null)
+    }
+
+    private suspend fun connectDirect(device: ScannedDevice, generation: Long, session: AutomaticScan?): Result<Unit> {
         val requestEpoch = teardownEpoch.value
         var admitted = false
         try {
@@ -664,15 +809,54 @@ class KableBleConnectionManager(
             if (requestEpoch != teardownEpoch.value) {
                 return Result.failure(IllegalStateException("Connection request superseded by explicit teardown"))
             }
-            // Only an admitted, current request may perform connection cleanup.
-            // A cancelled, expired or invalidated waiter owns no connection state.
-            return connectAdmitted(device, requestEpoch)
+            // Claim the exact generation before any cleanup can disturb an existing connection.
+            val claim = advertisementLock.withLock {
+                val advertisement = discoveredAdvertisements[device.address]
+                if (scanGeneration != generation || automaticScan !== session || advertisement == null ||
+                    device.scanGeneration == null || device.scanGeneration != candidateIdentities[device.address]) {
+                    null
+                } else {
+                    val job = scanJob
+                    scanJob = null
+                    clearAdvertisements()
+                    onScannedDevicesChanged(emptyList())
+                    advertisement to job
+                }
+            } ?: return Result.failure(IllegalStateException("Scan selection is no longer available"))
+            try {
+                claim.second?.cancelAndJoin()
+            } catch (e: CancellationException) {
+                advertisementLock.withLock {
+                    // The claim detached this scan. Never clear a later reservation.
+                    if (scanGeneration == generation && scanJob == null && automaticScan === session) {
+                        scanGeneration++
+                        automaticScan = null
+                        clearAdvertisements()
+                        onScannedDevicesChanged(emptyList())
+                        if (lastReportedState == ConnectionState.Scanning) {
+                            reportConnectionState(ConnectionState.Disconnected)
+                        }
+                    }
+                }
+                throw e
+            }
+            val stillCurrent = advertisementLock.withLock {
+                scanGeneration == generation && automaticScan === session
+            }
+            if (!stillCurrent) return Result.failure(IllegalStateException("Scan selection is no longer available"))
+            return connectAdmitted(device, requestEpoch, claim.first, generation, session)
         } finally {
             if (admitted) connectAdmission.unlock()
         }
     }
 
-    private suspend fun connectAdmitted(device: ScannedDevice, requestEpoch: Long): Result<Unit> {
+    private suspend fun connectAdmitted(
+        device: ScannedDevice,
+        requestEpoch: Long,
+        advertisement: Advertisement,
+        generation: Long,
+        session: AutomaticScan?,
+    ): Result<Unit> {
         var capturedAttemptPeripheral: Peripheral? = null
         return try {
             log.i { "Connecting to device: ${device.name}" }
@@ -690,49 +874,45 @@ class KableBleConnectionManager(
                 return Result.failure(IllegalStateException("Connection request superseded by explicit teardown"))
             }
 
-            // A prior explicit teardown must not suppress this connection's reconnect.
-            isExplicitDisconnect = false
-            reportConnectionState(ConnectionState.Connecting)
-
-            val advertisement = advertisementLock.withLock { discoveredAdvertisements[device.address] }
-            if (advertisement == null) {
-                log.e { "Advertisement not found for device: ${device.address}" }
-                logRepo.error(
-                    LogEventType.CONNECT_FAIL,
-                    "Device not found in scanned list",
-                    device.name,
-                    device.address,
-                )
-                reportConnectionState(ConnectionState.Disconnected)
-                return Result.failure(IllegalStateException("Device not found in scanned list"))
+            // Reserve publication atomically with scan replacement after entry cleanup.
+            val attemptPeripheral = advertisementLock.withLock {
+                if (requestEpoch != teardownEpoch.value || scanGeneration != generation || automaticScan !== session) {
+                    return Result.failure(IllegalStateException("Connection request superseded"))
+                }
+                isExplicitDisconnect = false
+                reportConnectionState(ConnectionState.Connecting)
+                connectedDeviceName = device.name
+                connectedDeviceAddress = device.address
+                createPeripheral(advertisement).also {
+                    capturedAttemptPeripheral = it
+                    peripheral = it
+                }
             }
 
-            connectedDeviceName = device.name
-            connectedDeviceAddress = device.address
-            stopScanning()
-
-            // Create peripheral
-            // Note: MTU negotiation is handled in onDeviceReady() via expect/actual
-            // pattern (requestMtuIfSupported) since Kable's requestMtu requires
-            // platform-specific AndroidPeripheral cast
-            val attemptPeripheral = createPeripheral(advertisement)
-            capturedAttemptPeripheral = attemptPeripheral
-            peripheral = attemptPeripheral
-
-            // Entry cleanup settled the previous observer/ready-up before replacement.
+            // Settlement is bounded: an old observer may still be returning from a callback.
             readyGate = CompletableDeferred()
 
             // The observer is independently scoped; never consume a late old-peripheral event.
             stateObserverJob = attemptPeripheral.state
                 .onEach { state ->
-                    currentCoroutineContext().ensureActive()
+                    val observerContext = currentCoroutineContext()
+                    observerContext.ensureActive()
                     if (peripheral !== attemptPeripheral) return@onEach
+                    // Check the captured collector and peripheral under the same lock as replacement
+                    // publication, immediately before committing any connection-scoped effects.
+                    fun ownsConnection() = observerContext[Job]?.isActive == true &&
+                        peripheral === attemptPeripheral && requestEpoch == teardownEpoch.value
                     when (state) {
                         is State.Connecting -> {
-                            reportConnectionState(ConnectionState.Connecting)
+                            advertisementLock.withLock {
+                                if (scanGeneration == generation && automaticScan === session &&
+                                    ownsConnection()
+                                ) reportConnectionState(ConnectionState.Connecting)
+                            }
                         }
 
-                        is State.Connected -> {
+                        is State.Connected -> advertisementLock.withLock {
+                            if (!ownsConnection()) return@onEach
                             // Physical link is up; ready-up still must complete before wasReadyConnected becomes true.
                             hasPhysicalConnection = true
                             log.i { "Connection established to ${device.name}" }
@@ -763,15 +943,21 @@ class KableBleConnectionManager(
                                         // Check exact ownership AFTER ready-up suspensions,
                                         // including a ready job that outlived bounded cleanup.
                                         requireReadyAttempt(attemptPeripheral, gate)
-                                        wasReadyConnected = true
-                                        reportConnectionState(
-                                            ConnectionState.Connected(
-                                                deviceName = device.name,
-                                                deviceAddress = device.address,
-                                                hardwareModel = HardwareDetection.detectModel(device.name),
-                                            ),
-                                        )
-                                        gate.complete(Unit)
+                                        advertisementLock.withLock {
+                                            if (scanGeneration != generation || automaticScan !== session ||
+                                                requestEpoch != teardownEpoch.value || peripheral !== attemptPeripheral ||
+                                                readyGate !== gate || isExplicitDisconnect
+                                            ) throw ConnectionRequestSupersededException()
+                                            wasReadyConnected = true
+                                            reportConnectionState(
+                                                ConnectionState.Connected(
+                                                    deviceName = device.name,
+                                                    deviceAddress = device.address,
+                                                    hardwareModel = HardwareDetection.detectModel(device.name),
+                                                ),
+                                            )
+                                            gate.complete(Unit)
+                                        }
                                     } catch (e: TimeoutCancellationException) {
                                         val failure = BleDeviceInitializationException(
                                             "Device initialization timeout after ${BleConstants.CONNECTION_TIMEOUT_MS}ms",
@@ -825,15 +1011,13 @@ class KableBleConnectionManager(
                         }
 
                         is State.Disconnected -> {
-                            // Capture device info and connection state BEFORE clearing
-                            val deviceName = connectedDeviceName
-                            val deviceAddress = connectedDeviceAddress
-                            val hadPhysical = hasPhysicalConnection
-                            val shouldRequestReconnect = wasReadyConnected && !isExplicitDisconnect && deviceAddress.isNotEmpty()
-                            val disconnectEpoch = teardownEpoch.value
-
-                            // Only process disconnect if the physical link had actually connected
-                            if (hadPhysical) {
+                            if (!hasPhysicalConnection) return@onEach // Initial state before connect().
+                            val deviceName = device.name
+                            val deviceAddress = device.address
+                            logRepo.info(LogEventType.DISCONNECT, "Device disconnected", deviceName, deviceAddress)
+                            val shouldRequestReconnect = advertisementLock.withLock {
+                                if (!ownsConnection() || !hasPhysicalConnection) return@onEach
+                                val reconnect = wasReadyConnected && !isExplicitDisconnect && deviceAddress.isNotEmpty()
                                 // Issue #333 (v10 ready gate): fail the gate so a connect
                                 // attempt waiting on ready-up surfaces the disconnect
                                 // instead of timing out.
@@ -846,23 +1030,14 @@ class KableBleConnectionManager(
                                 deviceReadyJob = null
                                 cancelObserverAndDiagnosticJobs()
 
-                                logRepo.info(
-                                    LogEventType.DISCONNECT,
-                                    "Device disconnected",
-                                    deviceName,
-                                    deviceAddress,
-                                )
-
                                 // Stop all polling jobs and disco mode
                                 pollingEngine.stopAll()
                                 discoMode.shutdown()
                                 clearConnectionState()
-                                reportConnectionState(ConnectionState.Disconnected)
-                            } else {
-                                // This is the initial Disconnected state when Peripheral is created
-                                // Don't reset state or peripheral - we're about to call connect()
-                                log.d { "Peripheral initial state: Disconnected (awaiting connect() call)" }
-                                return@onEach // Skip the rest of this handler
+                                if (lastReportedState != ConnectionState.Scanning) {
+                                    reportConnectionState(ConnectionState.Disconnected)
+                                }
+                                reconnect && scanGeneration == generation
                             }
 
                             // Request auto-reconnect ONLY if:
@@ -872,7 +1047,9 @@ class KableBleConnectionManager(
                             if (shouldRequestReconnect) {
                                 log.i { "Requesting auto-reconnect to $deviceName ($deviceAddress)" }
                                 scope.launch {
-                                    if (teardownEpoch.value != disconnectEpoch) return@launch
+                                    if (teardownEpoch.value != requestEpoch ||
+                                        advertisementLock.withLock { scanGeneration != generation }
+                                    ) return@launch
                                     onReconnectionRequested(
                                         ReconnectionRequest(
                                             deviceName = deviceName,
@@ -883,9 +1060,6 @@ class KableBleConnectionManager(
                                     )
                                 }
                             }
-
-                            // Reset explicit flag for next connection cycle
-                            isExplicitDisconnect = false
                         }
                     }
                 }
@@ -920,8 +1094,10 @@ class KableBleConnectionManager(
                     // Explicit teardown can finish while Kable's physical attempt
                     // remains suspended. Recheck before waiting on a ready gate that
                     // teardown may already have invalidated.
-                    if (requestEpoch != teardownEpoch.value) {
-                        throw ConnectionRequestSupersededException()
+                    advertisementLock.withLock {
+                        if (requestEpoch != teardownEpoch.value || scanGeneration != generation || automaticScan !== session) {
+                            throw ConnectionRequestSupersededException()
+                        }
                     }
 
                     // Issue #333 (v10 ready gate): connect() succeeding only means the
@@ -931,11 +1107,12 @@ class KableBleConnectionManager(
                         deviceReadyJob?.cancel()
                         deviceReadyJob = null
                     }
-                    if (requestEpoch != teardownEpoch.value) {
-                        throw ConnectionRequestSupersededException()
+                    advertisementLock.withLock {
+                        if (requestEpoch != teardownEpoch.value || scanGeneration != generation || automaticScan !== session) {
+                            throw ConnectionRequestSupersededException()
+                        }
+                        return Result.success(Unit)
                     }
-
-                    return Result.success(Unit) // Success, exit retry loop
                 } catch (e: ConnectionRequestSupersededException) {
                     lastException = e
                     // Let failure cleanup disconnect the captured attempt inside its
@@ -989,11 +1166,11 @@ class KableBleConnectionManager(
             // Failure cleanup, like cancellation, must finish before admission releases.
             throw lastException ?: Exception("Connection failed after ${BleConstants.Timing.CONNECTION_RETRY_COUNT} attempts")
         } catch (e: CancellationException) {
-            cleanupFailedConnection(capturedAttemptPeripheral)
+            cleanupFailedConnection(capturedAttemptPeripheral, generation)
             throw e
         } catch (e: Exception) {
             e.rethrowIfCancellation()
-            cleanupFailedConnection(capturedAttemptPeripheral)
+            cleanupFailedConnection(capturedAttemptPeripheral, generation)
             // A cancellation arriving during NonCancellable failure cleanup still propagates.
             currentCoroutineContext().ensureActive()
             log.e { "Connection failed: ${e.message}" }
@@ -1009,17 +1186,19 @@ class KableBleConnectionManager(
     }
 
     /** Called only by the admitted connect caller; includes job settlement in the bound. */
-    private suspend fun cleanupFailedConnection(attemptPeripheral: Peripheral?) {
+    private suspend fun cleanupFailedConnection(attemptPeripheral: Peripheral?, generation: Long) {
         withContext(NonCancellable) {
             try {
                 withTimeoutOrNull(BleConstants.GATT_OPERATION_TIMEOUT_MS) {
                     cleanupExistingConnection(attemptPeripheral)
                 }
             } finally {
-                val currentPeripheral = peripheral
-                if (attemptPeripheral == null || currentPeripheral == null || currentPeripheral === attemptPeripheral) {
-                    clearConnectionState()
-                    reportConnectionState(ConnectionState.Disconnected)
+                advertisementLock.withLock {
+                    val currentPeripheral = peripheral
+                    if (attemptPeripheral == null || currentPeripheral == null || currentPeripheral === attemptPeripheral) {
+                        clearConnectionState()
+                        if (scanGeneration == generation) reportConnectionState(ConnectionState.Disconnected)
+                    }
                 }
             }
         }
@@ -1483,6 +1662,9 @@ class KableBleConnectionManager(
         teardownEpoch.incrementAndGet()
         log.i { "Disconnecting (explicit)" }
         isExplicitDisconnect = true // Mark as explicit disconnect to prevent auto-reconnect
+        // Capture and revoke this connection before joining scanner cleanup: a fresh
+        // connection may otherwise become current while that join is suspended.
+        val disconnectingPeripheral = peripheral
 
         // Issue #333: stop an in-flight ready-up so it cannot publish Connected
         // after this explicit teardown reports Disconnected.
@@ -1495,14 +1677,26 @@ class KableBleConnectionManager(
         pollingEngine.stopAll()
         discoMode.shutdown()
 
+        var scanGenerationAtTeardown: Long? = null
         try {
-            peripheral?.disconnect()
-        } catch (e: Exception) {
-            e.rethrowIfCancellation()
-            log.e { "Disconnect error: ${e.message}" }
+            scanGenerationAtTeardown = cancelActiveScanJob(reportStopped = true)
+        } finally {
+            withContext(NonCancellable) {
+                try {
+                    withTimeoutOrNull(BleConstants.GATT_OPERATION_TIMEOUT_MS) { disconnectingPeripheral?.disconnect() }
+                } catch (e: Exception) {
+                    e.rethrowIfCancellation()
+                    log.e { "Disconnect error: ${e.message}" }
+                } finally {
+                    advertisementLock.withLock {
+                        if (peripheral === disconnectingPeripheral) clearConnectionState()
+                        if (scanGeneration == scanGenerationAtTeardown && peripheral == null) {
+                            reportConnectionState(ConnectionState.Disconnected)
+                        }
+                    }
+                }
+            }
         }
-        clearConnectionState()
-        reportConnectionState(ConnectionState.Disconnected)
     }
 
     /**
@@ -1568,6 +1762,7 @@ class KableBleConnectionManager(
         teardownEpoch.incrementAndGet()
         log.i { "Cancelling in-progress connection" }
         isExplicitDisconnect = true // Prevent auto-reconnect
+        val disconnectingPeripheral = peripheral
         // Issue #333: stop an in-flight ready-up so it cannot publish Connected
         // after this cancellation reports Disconnected.
         readyGate.completeExceptionally(ConnectionRequestSupersededException())
@@ -1576,14 +1771,26 @@ class KableBleConnectionManager(
         cancelObserverAndDiagnosticJobs()
         pollingEngine.stopAll()
         discoMode.shutdown()
+        var scanGenerationAtTeardown: Long? = null
         try {
-            peripheral?.disconnect()
-        } catch (e: Exception) {
-            e.rethrowIfCancellation()
-            log.e { "Cancel connection error: ${e.message}" }
+            scanGenerationAtTeardown = cancelActiveScanJob(reportStopped = true)
+        } finally {
+            withContext(NonCancellable) {
+                try {
+                    withTimeoutOrNull(BleConstants.GATT_OPERATION_TIMEOUT_MS) { disconnectingPeripheral?.disconnect() }
+                } catch (e: Exception) {
+                    e.rethrowIfCancellation()
+                    log.e { "Cancel connection error: ${e.message}" }
+                } finally {
+                    advertisementLock.withLock {
+                        if (peripheral === disconnectingPeripheral) clearConnectionState()
+                        if (scanGeneration == scanGenerationAtTeardown && peripheral == null) {
+                            reportConnectionState(ConnectionState.Disconnected)
+                        }
+                    }
+                }
+            }
         }
-        clearConnectionState()
-        reportConnectionState(ConnectionState.Disconnected)
     }
 
     // -------------------------------------------------------------------------
@@ -1611,15 +1818,16 @@ class KableBleConnectionManager(
             return
         }
         val existingPeripheral = attemptPeripheral ?: currentPeripheral
-        val observer = stateObserverJob
-        val ready = deviceReadyJob
-        // Revoke the exact ready attempt BEFORE cancellation/suspension. If a job
-        // exceeds the settlement bound, its post-suspension checks still reject it.
-        readyGate = CompletableDeferred()
-        stateObserverJob = null
-        deviceReadyJob = null
-        observer?.cancel()
-        ready?.cancel()
+        val (observer, ready) = advertisementLock.withLock {
+            val jobs = stateObserverJob to deviceReadyJob
+            // Revoke both jobs before releasing the observer's ownership lock or suspending.
+            readyGate = CompletableDeferred()
+            stateObserverJob = null
+            deviceReadyJob = null
+            jobs.first?.cancel()
+            jobs.second?.cancel()
+            jobs
+        }
         cancelObserverAndDiagnosticJobs()
         pollingEngine.stopAll()
         discoMode.shutdown()

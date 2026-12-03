@@ -450,7 +450,6 @@
 
     <!-- ==================== Issue 2: SmartInsightsTab ==================== -->
     <string name="insights_title">Smart Insights</string>
-    <string name="insights_subtitle">Personalized training recommendations</string>
     <string name="insights_weekly_volume">This Week's Volume</string>
     <string name="insights_training_balance">Training Balance</string>
     <string name="insights_exercise_variety">Exercise Variety</string>
@@ -719,6 +718,7 @@
     <string name="custom_equipment_remove_title">Remove equipment?</string>
     <string name="custom_equipment_remove_message">Exercises that use it keep a readable name. The entry stops being a filter and dropdown option. Adding the same name again reuses it for those exercises.</string>
     <string name="custom_equipment_official_title">Official equipment</string>
+    <string name="custom_equipment_your_title">Your equipment</string>
     <string name="custom_equipment_official_body">The official list is fixed. Your custom names appear after it in the exercise dropdown and after the filter chips.</string>
     <string name="custom_equipment_error_empty">Enter a name using letters or numbers.</string>
     <string name="custom_equipment_error_too_long">Names can be up to 32 characters.</string>
@@ -1262,6 +1262,7 @@
     <!-- Workout HUD -->
     <string name="hud_weight_per_cable_label">Weight/cable</string>
     <string name="hud_adaptive">Adaptive</string>
+    <string name="echo_level_eccentric_summary">%1$s · %2$s ecc</string>
     <string name="hud_set_of">Set %1$d / %2$d</string>
     <string name="hud_time_label">TIME</string>
     <string name="hud_reps_label">REPS</string>
@@ -1366,30 +1367,16 @@
     <string name="insights_mode_dist_so_what">Use mode distribution to verify variety across Echo, Old School, and specialty modes.</string>
     <string name="insights_no_insights_title">No Insights Yet</string>
     <string name="insights_no_insights_message">Complete workouts to unlock insights</string>
-    <string name="smart_insights_weekly_volume_title">Weekly Volume</string>
-    <string name="smart_insights_weekly_volume_subtitle">Muscle-group workload over the last 7 days</string>
-    <string name="smart_insights_training_balance_title">Training Balance</string>
-    <string name="smart_insights_training_balance_subtitle">Push, pull, and lower-body distribution</string>
-    <string name="smart_insights_recovery_plateaus_title">Recovery &amp; Plateaus</string>
-    <string name="smart_insights_recovery_plateaus_subtitle">Undertrained movements and weight plateaus</string>
-    <string name="smart_insights_readiness_schedule_title">Readiness &amp; Schedule</string>
-    <string name="smart_insights_readiness_schedule_subtitle">When you perform best and today's load guidance</string>
     <string name="smart_insights_readiness_title">Training Readiness</string>
-    <string name="smart_insights_readiness_def">Compares your last 7 days of training against your 28-day baseline.</string>
     <string name="smart_insights_readiness_time">Acute 7d vs Chronic 28d</string>
     <string name="smart_insights_readiness_so_what">Adjust intensity or prioritize recovery when readiness dips.</string>
-    <string name="smart_insights_weekly_volume_def">Weekly muscle-group workload breakdown.</string>
     <string name="smart_insights_last_7_days">Last 7 days</string>
     <string name="smart_insights_weekly_volume_so_what">Ensure primary target muscle groups receive consistent weekly volume.</string>
-    <string name="smart_insights_balance_def">Push/pull/legs share of your recent volume.</string>
     <string name="smart_insights_last_28_days">Last 28 days</string>
     <string name="smart_insights_balance_so_what">Shift upcoming sessions toward the underrepresented bucket.</string>
-    <string name="smart_insights_variety_def">Exercises not trained recently.</string>
     <string name="smart_insights_variety_so_what">Reintroduce one neglected movement this week to maintain capacity.</string>
-    <string name="smart_insights_plateau_def">Movements with stalled peak load progression.</string>
     <string name="smart_insights_recent_sessions">Recent comparable sessions</string>
     <string name="smart_insights_plateau_so_what">Change reps, tempo, or exercise variant to restart overload.</string>
-    <string name="smart_insights_best_window_def">Time windows associated with your strongest sessions.</string>
     <string name="smart_insights_best_window_so_what">Schedule key sessions in your best-performing window.</string>
     <string name="smart_insights_sets_reps">%1$d sets · %2$d reps</string>
     <string name="smart_insights_plateau_at">%1$s at %2$s</string>
@@ -1457,7 +1444,6 @@
     <string name="integrations_data_empty_subtitle">Browse imported provider data</string>
     <string name="integrations_data_count_subtitle_one">1 workout plus provider records</string>
     <string name="integrations_data_count_subtitle_other">%1$d workouts plus provider records</string>
-    <string name="integrations_cd_view_data">View integration data</string>
     <string name="integrations_cd_hide_api_key">Hide API key</string>
     <string name="integrations_cd_show_api_key">Show API key</string>
     <string name="external_workouts">Workouts</string>
@@ -1595,10 +1581,10 @@
     <string name="link_session_expired">Session expired: %1$s</string>
     <string name="link_connection_issue">Connection issue. Please try again.</string>
     <string name="link_sign_in_again">Please sign in again.</string>
-    <string name="link_sync_workouts_subtitle">Sync your workouts across devices</string>
     <string name="link_this_portal_account">this Phoenix Portal account</string>
     <string name="link_unlink_confirm_message">Unlink %1$s from this device? Your local workout history will stay on this device.</string>
     <string name="link_linked_account">Linked Account</string>
+    <string name="link_account_section">Account</string>
     <string name="link_syncing_progress">Syncing... (%1$d pages, %2$d items)</string>
     <string name="link_sync_error">Sync error: %1$s</string>
     <string name="link_auth_failed">Authentication failed — please sign out and sign back in</string>
@@ -1777,8 +1763,7 @@
     <string name="logs_copied_to_clipboard">Logs copied to clipboard</string>
     <string name="logs_filter_hrm">HRM</string>
     <string name="logs_count">%1$d logs</string>
-    <string name="logs_logging_on">Logging ON</string>
-    <string name="logs_logging_off">Logging OFF</string>
+    <string name="logs_logging">Logging</string>
     <string name="logs_empty_title">No logs yet</string>
     <string name="logs_empty_subtitle">Connection events will appear here</string>
     <string name="logs_content_preview">Log content preview:</string>
@@ -1796,7 +1781,7 @@
     <string name="recent_sessions_state_collapsed">collapsed</string>
     <string name="recent_sessions_header">RECENT SESSIONS</string>
     <string name="recent_sessions_col_date">Date</string>
-    <string name="recent_sessions_col_weight">Weight</string>
+    <string name="recent_sessions_col_weight">Weight/cable</string>
     <string name="recent_sessions_col_time">Time</string>
     <string name="recent_sessions_duration_suffix">, duration %1$s</string>
     <string name="recent_sessions_row_cd">%1$s, %2$s, %3$s%4$s</string>
@@ -2008,7 +1993,7 @@
     <string name="summary_stat_energy">Energy</string>
     <string name="summary_unit_kcal">(kCal)</string>
     <string name="summary_echo_phase_breakdown">Echo Phase Breakdown</string>
-    <string name="summary_echo_peak_per_cable">Peak: %1$s %2$s/cable</string>
+    <string name="summary_echo_peak_per_cable">Highest single-cable peak: %1$s %2$s</string>
     <string name="summary_unit_per_cable">%1$s/cable</string>
     <string name="summary_burnout_phase">Burnout</string>
     <string name="summary_rpe_label">RPE</string>
@@ -2106,7 +2091,7 @@
     <string name="countdown_start_now">Start Now</string>
     <string name="detail_assess_1rm">Assess 1RM</string>
     <string name="detail_assess_1rm_connect">Assess 1RM (Connect to trainer first)</string>
-    <string name="detail_history_header">HISTORY</string>
+    <string name="detail_history_header">History</string>
     <string name="detail_no_workout_history">No workout history for this exercise.</string>
     <string name="detail_estimated_1rm_header">ESTIMATED 1RM</string>
     <string name="detail_source_velocity">Velocity profile</string>
@@ -2115,10 +2100,10 @@
     <string name="detail_delta_from_last">%1$s from last</string>
     <string name="detail_unable_to_load_1rm">Unable to load 1RM</string>
     <string name="detail_loading_ellipsis">Loading…</string>
-    <string name="detail_chart_1rm_progression">1RM PROGRESSION</string>
-    <string name="detail_chart_weight_trend">WEIGHT TREND</string>
-    <string name="detail_chart_volume">VOLUME</string>
-    <string name="detail_session_data_header">SESSION DATA</string>
+    <string name="detail_chart_1rm_progression">1RM Progression</string>
+    <string name="detail_chart_weight_trend">Weight Trend</string>
+    <string name="detail_chart_volume">Volume</string>
+    <string name="detail_session_data_header">Session Data</string>
     <string name="detail_table_weight_unit">Weight (%1$s)</string>
     <string name="detail_table_volume_unit">Volume (%1$s)</string>
     <string name="detail_table_1rm_unit">1RM (%1$s)</string>
@@ -2144,7 +2129,7 @@
     <string name="just_lift_resting_seconds">Resting: %1$ds</string>
     <string name="just_lift_workout_complete">Workout Complete</string>
     <string name="just_lift_workout_status">Workout Status</string>
-    <string name="just_lift_load_label">Load</string>
+    <string name="just_lift_load_label">Total load</string>
     <string name="just_lift_finish_set">Finish Set</string>
     <string name="just_lift_starting_ellipsis">STARTING...</string>
     <string name="just_lift_release_handles_stop">Release handles to stop</string>
@@ -2230,4 +2215,7 @@
     <string name="assessment_suggested_weight_per_cable">Suggested Weight (Per cable)</string>
     <string name="assessment_load_total">Total</string>
     <string name="assessment_load_per_cable">Per cable</string>
+    <string name="assessment_empty_catalog">No exercises available.</string>
+    <string name="assessment_no_matches">No exercises match your search and filters.</string>
+    <string name="assessment_reset_search_filters">Reset search and filters</string>
 </resources>

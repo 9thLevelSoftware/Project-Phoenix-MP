@@ -28,6 +28,7 @@ import com.devil.phoenixproject.data.repository.UserProfileRepository
 import com.devil.phoenixproject.data.repository.VelocityOneRepMaxRepository
 import com.devil.phoenixproject.data.repository.WorkoutRepository
 import com.devil.phoenixproject.data.sync.SyncTriggerManager
+import com.devil.phoenixproject.domain.model.EccentricLoad
 import com.devil.phoenixproject.domain.model.AppliedRoutineModifier
 import com.devil.phoenixproject.domain.model.Badge
 import com.devil.phoenixproject.domain.model.BleCompatibilitySetting
@@ -902,11 +903,15 @@ class MainViewModel(
     val connectionError: StateFlow<String?> get() = bleConnectionManager.connectionError
     val connectionLostDuringWorkout: StateFlow<Boolean> get() = bleConnectionManager.connectionLostDuringWorkout
     val machineSafetyUiState: StateFlow<MachineSafetyUiState> = machineSafetyCoordinator.uiState
+    val machineSafetyRecoveryInProgress: StateFlow<Boolean> = machineSafetyCoordinator.recoveryInProgress
 
     fun startScanning() = bleConnectionManager.startScanning()
     fun stopScanning() = bleConnectionManager.stopScanning()
-    fun cancelScanOrConnection() = bleConnectionManager.cancelScanOrConnection()
+    fun cancelScanOrConnection() {
+        if (!machineSafetyRecoveryInProgress.value) bleConnectionManager.cancelScanOrConnection()
+    }
     fun connectToDevice(deviceAddress: String) = bleConnectionManager.connectToDevice(deviceAddress)
+    fun connectToDevice(device: ScannedDevice) = bleConnectionManager.connectToDevice(device)
     fun disconnect() = bleConnectionManager.disconnect()
     fun clearConnectionError() = bleConnectionManager.clearConnectionError()
     fun dismissConnectionLostAlert() = bleConnectionManager.dismissConnectionLostAlert()
@@ -1223,7 +1228,21 @@ class MainViewModel(
     fun enterRoutineOverview(routine: Routine, modifier: AppliedRoutineModifier) = workoutSessionManager.enterRoutineOverview(routine, modifier)
     fun selectExerciseInOverview(index: Int) = workoutSessionManager.selectExerciseInOverview(index)
     fun enterSetReady(exerciseIndex: Int, setIndex: Int) = workoutSessionManager.enterSetReady(exerciseIndex, setIndex)
-    fun enterSetReadyWithAdjustments(exerciseIndex: Int, setIndex: Int, adjustedWeight: Float, adjustedReps: Int) = workoutSessionManager.enterSetReadyWithAdjustments(exerciseIndex, setIndex, adjustedWeight, adjustedReps)
+    fun enterSetReadyWithAdjustments(
+        exerciseIndex: Int,
+        setIndex: Int,
+        adjustedWeight: Float,
+        adjustedReps: Int,
+        adjustedEchoLevel: EchoLevel? = null,
+        adjustedEccentricLoad: EccentricLoad? = null,
+    ) = workoutSessionManager.enterSetReadyWithAdjustments(
+        exerciseIndex,
+        setIndex,
+        adjustedWeight,
+        adjustedReps,
+        adjustedEchoLevel,
+        adjustedEccentricLoad,
+    )
     fun updateSetReadyWeight(weight: Float) = workoutSessionManager.updateSetReadyWeight(weight)
     fun updateSetReadyReps(reps: Int) = workoutSessionManager.updateSetReadyReps(reps)
     fun updateSetReadyProgressionKg(valueKg: Float) = workoutSessionManager.updateSetReadyProgressionKg(valueKg)

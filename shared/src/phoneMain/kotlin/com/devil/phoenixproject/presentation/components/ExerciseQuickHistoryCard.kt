@@ -47,6 +47,7 @@ import projectphoenix.shared.generated.resources.cd_expand
 import projectphoenix.shared.generated.resources.external_cd_collapsed
 import projectphoenix.shared.generated.resources.external_cd_expanded
 import projectphoenix.shared.generated.resources.label_reps
+import projectphoenix.shared.generated.resources.label_weight
 import projectphoenix.shared.generated.resources.recent_sessions_cd
 import projectphoenix.shared.generated.resources.recent_sessions_col_date
 import projectphoenix.shared.generated.resources.recent_sessions_col_time
@@ -70,6 +71,7 @@ fun ExerciseQuickHistoryCard(
     weightUnit: WeightUnit,
     formatWeight: (Float, WeightUnit) -> String,
     modifier: Modifier = Modifier,
+    isBodyweight: Boolean = false,
 ) {
     if (sessions.isEmpty()) return
 
@@ -146,7 +148,7 @@ fun ExerciseQuickHistoryCard(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = stringResource(Res.string.recent_sessions_col_weight),
+                    text = stringResource(if (isBodyweight) Res.string.label_weight else Res.string.recent_sessions_col_weight),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),

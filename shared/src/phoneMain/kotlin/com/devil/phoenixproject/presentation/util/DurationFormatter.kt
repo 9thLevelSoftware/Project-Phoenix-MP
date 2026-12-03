@@ -6,7 +6,8 @@ package com.devil.phoenixproject.presentation.util
  * Milliseconds become `M:SS`, so a sub-minute set keeps its seconds
  * (`45_000` -> `"0:45"`, `130_000` -> `"2:10"`). Minutes are not wrapped into hours.
  * Partial milliseconds floor toward zero. The Just Lift rest/idle countdown uses
- * [formatJustLiftRestClock], which keeps a sub-minute countdown as `Ns`.
+ * [formatJustLiftRestClock], which keeps a sub-minute countdown as `Ns`. A whole routine
+ * uses [formatSessionDuration], which does wrap into hours.
  */
 object DurationFormatter {
     fun formatDuration(durationMs: Long): String {
@@ -32,6 +33,19 @@ object DurationFormatter {
             formatDuration(durationMs)
         } else {
             "${seconds}s"
+        }
+    }
+
+    /**
+     * Whole-workout length: `Ns` under a minute, `Mm Ss` under an hour, then `Hh Mm`
+     * (`45_000` -> `"45s"`, `130_000` -> `"2m 10s"`, `7_500_000` -> `"2h 5m"`).
+     */
+    fun formatSessionDuration(durationMs: Long): String {
+        val (minutes, seconds) = splitClock(durationMs)
+        return when {
+            minutes >= 60 -> "${minutes / 60}h ${minutes % 60}m"
+            minutes > 0 -> "${minutes}m ${seconds}s"
+            else -> "${seconds}s"
         }
     }
 

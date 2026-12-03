@@ -15,6 +15,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.domain.model.CycleTemplate
 import com.devil.phoenixproject.domain.model.ExerciseConfig
+import com.devil.phoenixproject.domain.model.ProgramMode
+import com.devil.phoenixproject.domain.model.echoLevelLabel
+import com.devil.phoenixproject.domain.model.percentLabel
 import com.devil.phoenixproject.domain.model.TemplateExercise
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.presentation.components.ExerciseConfigModal
@@ -391,8 +394,32 @@ private fun ConfigurableExerciseCard(
                     )
                 }
 
-                // Weight badge (if configured) — shows per-cable weight in user's unit
-                if (config.weightPerCableKg > 0f) {
+                // Echo adapts its load to the lifter, so it shows its settings instead of a weight.
+                if (config.mode == ProgramMode.Echo) {
+                    Surface(
+                        shape = RoundedCornerShape(Spacing.small),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.hud_adaptive),
+                            modifier = Modifier.padding(horizontal = Spacing.small, vertical = Spacing.extraSmall),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                    Text(
+                        text = stringResource(
+                            Res.string.echo_level_eccentric_summary,
+                            echoLevelLabel(config.echoLevel),
+                            percentLabel(config.eccentricLoadPercent),
+                        ),
+                        modifier = Modifier.padding(vertical = Spacing.extraSmall),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else if (config.weightPerCableKg > 0f) {
+                    // Weight badge (if configured) — shows per-cable weight in user's unit
                     val displayWeight = kgToDisplay(config.weightPerCableKg, weightUnit)
                     val unitLabel = weightUnit.name.lowercase()
                     val weightText = if (displayWeight % 1f == 0f) {

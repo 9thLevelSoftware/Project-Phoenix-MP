@@ -328,7 +328,9 @@ fun WorkoutTab(
                 is WorkoutState.Countdown -> {
                     if (!workoutParameters.isJustLift) {
                         val currentExercise = loadedRoutine?.exercises?.getOrNull(currentExerciseIndex)
-                        val nextWeightPerCable = workoutParameters.weightPerCableKg
+                        // A bodyweight set has no cable load or Echo profile to announce
+                        val isNextBodyweight = currentExercise?.exercise?.isBodyweight == true
+                        val nextWeightPerCable = workoutParameters.weightPerCableKg.takeUnless { isNextBodyweight }
                         CountdownCard(
                             countdownSecondsRemaining = workoutState.secondsRemaining,
                             nextExerciseName = currentExercise?.exercise?.name ?: "Exercise",
@@ -338,7 +340,10 @@ fun WorkoutTab(
                             currentExerciseIndex = if (loadedRoutine != null) currentExerciseIndex else null,
                             totalExercises = loadedRoutine?.exercises?.size,
                             formatWeight = { weight -> formatWeight(weight, weightUnit) },
-                            isEchoMode = workoutParameters.isEchoMode,
+                            isEchoMode = workoutParameters.isEchoMode && !isNextBodyweight,
+                            echoLevel = workoutParameters.echoLevel,
+                            eccentricLoadPercent = workoutParameters.eccentricLoad.percentage,
+                            isAmrap = workoutParameters.isAMRAP,
                             onSkipCountdown = onSkipCountdown,
                             onEndWorkout = onStopWorkout,
                             motionStartHoldProgress = motionStartHoldProgress,
@@ -626,16 +631,10 @@ fun WorkoutTab(
                 }
 
                 is WorkoutState.Resting -> {
-                    // Issue #222: Determine if next exercise is bodyweight to hide config card
-                    // Parse the next exercise name to find the matching exercise in the routine
-                    val nextExerciseName = workoutState.nextExerciseName
-                    val nextExercise = loadedRoutine?.exercises?.find {
-                        it.exercise.name == nextExerciseName ||
-                            it.exercise.displayName == nextExerciseName ||
-                            nextExerciseName.startsWith(it.exercise.name) ||
-                            nextExerciseName.startsWith(it.exercise.displayName)
-                    }
-                    val isNextBodyweight = nextExercise?.exercise?.isBodyweight != false
+                    // Issue #222: a bodyweight next exercise has no config card. An unknown next
+                    // exercise keeps the config card for the parameters the engine published.
+                    val nextExercise = workoutState.nextExerciseIndex?.let { loadedRoutine?.exercises?.getOrNull(it) }
+                    val isNextBodyweight = nextExercise?.exercise?.isBodyweight == true
                     val showNextProgression = !isNextBodyweight && workoutParameters.programMode != ProgramMode.Echo
 
                     RestTimerCard(
@@ -646,6 +645,7 @@ fun WorkoutTab(
                         totalSets = workoutState.totalSets,
                         nextExerciseWeight = workoutParameters.weightPerCableKg,
                         nextExerciseReps = workoutParameters.reps,
+                        isNextExerciseAmrap = workoutParameters.isAMRAP,
                         nextExerciseProgressionKg = if (showNextProgression) workoutParameters.progressionRegressionKg else null,
                         nextExerciseMode = workoutParameters.programMode.displayName,
                         rackItems = rackItems,
