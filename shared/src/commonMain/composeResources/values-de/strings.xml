@@ -1713,7 +1713,7 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="recent_sessions_state_collapsed">eingeklappt</string>
     <string name="recent_sessions_header">LETZTE EINHEITEN</string>
     <string name="recent_sessions_col_date">Datum</string>
-    <string name="recent_sessions_col_weight">Gewicht</string>
+    <string name="recent_sessions_col_weight">Gewicht/Kabel</string>
     <string name="recent_sessions_col_time">Zeit</string>
     <string name="recent_sessions_duration_suffix">, Dauer %1$s</string>
     <string name="recent_sessions_row_cd">%1$s, %2$s, %3$s%4$s</string>
@@ -1925,7 +1925,7 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="summary_stat_energy">Energie</string>
     <string name="summary_unit_kcal">(kcal)</string>
     <string name="summary_echo_phase_breakdown">Echo-Phasenübersicht</string>
-    <string name="summary_echo_peak_per_cable">Spitze: %1$s %2$s/Seil</string>
+    <string name="summary_echo_peak_per_cable">Höchste Einzelkabel-Spitze: %1$s %2$s</string>
     <string name="summary_unit_per_cable">%1$s/Seil</string>
     <string name="summary_burnout_phase">Ausbelastung</string>
     <string name="summary_rpe_label">RPE</string>
@@ -2061,7 +2061,7 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="just_lift_resting_seconds">Pause: %1$ds</string>
     <string name="just_lift_workout_complete">Training abgeschlossen</string>
     <string name="just_lift_workout_status">Trainingsstatus</string>
-    <string name="just_lift_load_label">Last</string>
+    <string name="just_lift_load_label">Gesamtlast</string>
     <string name="just_lift_finish_set">Satz beenden</string>
     <string name="just_lift_starting_ellipsis">STARTET...</string>
     <string name="just_lift_release_handles_stop">Griffe loslassen zum Stoppen</string>

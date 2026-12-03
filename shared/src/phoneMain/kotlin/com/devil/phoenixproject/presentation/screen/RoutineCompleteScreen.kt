@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import com.devil.phoenixproject.presentation.util.DurationFormatter
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
 import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
 import com.devil.phoenixproject.ui.theme.ExpressiveMotion
@@ -106,14 +107,7 @@ fun RoutineCompleteScreen(
         }
     }
 
-    // Format duration
-    val durationMinutes = (completeState.totalDurationMs / 60000).toInt()
-    val durationSeconds = ((completeState.totalDurationMs % 60000) / 1000).toInt()
-    val durationFormatted = if (durationMinutes > 0) {
-        "${durationMinutes}m ${durationSeconds}s"
-    } else {
-        "${durationSeconds}s"
-    }
+    val durationFormatted = DurationFormatter.formatSessionDuration(completeState.totalDurationMs)
 
     // Issue #1164: safe-area padding lives on the root that contains BOTH the footer
     // and the scroll body — the scaffold applies zero window insets on this route.

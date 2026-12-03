@@ -328,7 +328,9 @@ fun WorkoutTab(
                 is WorkoutState.Countdown -> {
                     if (!workoutParameters.isJustLift) {
                         val currentExercise = loadedRoutine?.exercises?.getOrNull(currentExerciseIndex)
-                        val nextWeightPerCable = workoutParameters.weightPerCableKg
+                        // A bodyweight set has no cable load or Echo profile to announce
+                        val isNextBodyweight = currentExercise?.exercise?.isBodyweight == true
+                        val nextWeightPerCable = workoutParameters.weightPerCableKg.takeUnless { isNextBodyweight }
                         CountdownCard(
                             countdownSecondsRemaining = workoutState.secondsRemaining,
                             nextExerciseName = currentExercise?.exercise?.name ?: "Exercise",
@@ -338,7 +340,10 @@ fun WorkoutTab(
                             currentExerciseIndex = if (loadedRoutine != null) currentExerciseIndex else null,
                             totalExercises = loadedRoutine?.exercises?.size,
                             formatWeight = { weight -> formatWeight(weight, weightUnit) },
-                            isEchoMode = workoutParameters.isEchoMode,
+                            isEchoMode = workoutParameters.isEchoMode && !isNextBodyweight,
+                            echoLevel = workoutParameters.echoLevel,
+                            eccentricLoadPercent = workoutParameters.eccentricLoad.percentage,
+                            isAmrap = workoutParameters.isAMRAP,
                             onSkipCountdown = onSkipCountdown,
                             onEndWorkout = onStopWorkout,
                             motionStartHoldProgress = motionStartHoldProgress,
@@ -640,6 +645,7 @@ fun WorkoutTab(
                         totalSets = workoutState.totalSets,
                         nextExerciseWeight = workoutParameters.weightPerCableKg,
                         nextExerciseReps = workoutParameters.reps,
+                        isNextExerciseAmrap = workoutParameters.isAMRAP,
                         nextExerciseProgressionKg = if (showNextProgression) workoutParameters.progressionRegressionKg else null,
                         nextExerciseMode = workoutParameters.programMode.displayName,
                         rackItems = rackItems,

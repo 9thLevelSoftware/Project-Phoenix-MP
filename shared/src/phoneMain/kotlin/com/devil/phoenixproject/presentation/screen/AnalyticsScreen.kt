@@ -219,11 +219,13 @@ private fun ProgressTab(
                     val loadingLabel = stringResource(Res.string.detail_loading_ellipsis)
                     val unknownExerciseLabel = stringResource(Res.string.history_unknown_exercise)
                     var exerciseName by remember(pr.exerciseId) { mutableStateOf(loadingLabel) }
+                    var isBodyweight by remember(pr.exerciseId) { mutableStateOf(false) }
                     val isLastInGroup = index == modePRs.lastIndex
 
                     LaunchedEffect(pr.exerciseId, unknownExerciseLabel) {
                         val exercise = exerciseRepository.getExerciseById(pr.exerciseId)
                         exerciseName = exercise?.name ?: unknownExerciseLabel
+                        isBodyweight = exercise?.isBodyweight == true
                     }
 
                     Card(
@@ -268,8 +270,12 @@ private fun ProgressTab(
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
+                                val unitLabel = stringResource(
+                                    if (weightUnit == WeightUnit.LB) Res.string.label_lbs else Res.string.label_kg,
+                                )
                                 Text(
-                                    text = stringResource(Res.string.analytics_pr_reps, pr.reps),
+                                    text = (if (isBodyweight) unitLabel else stringResource(Res.string.summary_unit_per_cable, unitLabel)) +
+                                        " · " + stringResource(Res.string.analytics_pr_reps, pr.reps),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

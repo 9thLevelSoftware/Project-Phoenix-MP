@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.devil.phoenixproject.domain.model.percentLabel
 import com.devil.phoenixproject.data.repository.ExerciseImageEntity
 import com.devil.phoenixproject.data.repository.ExerciseRepository
 import com.devil.phoenixproject.domain.model.*
@@ -419,13 +420,19 @@ private fun HudBottomBar(
                     )
                 } else {
                     Text(
-                        stringResource(Res.string.hud_weight_per_cable_label),
+                        stringResource(
+                            if (workoutParameters.isEchoMode) Res.string.echo_level else Res.string.hud_weight_per_cable_label,
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
                         if (workoutParameters.isEchoMode) {
-                            stringResource(Res.string.hud_adaptive)
+                            stringResource(
+                                Res.string.echo_level_eccentric_summary,
+                                echoLevelLabel(workoutParameters.echoLevel),
+                                percentLabel(workoutParameters.eccentricLoad.percentage),
+                            )
                         } else {
                             formatWeight(selectedDisplayKg, weightUnit)
                         },

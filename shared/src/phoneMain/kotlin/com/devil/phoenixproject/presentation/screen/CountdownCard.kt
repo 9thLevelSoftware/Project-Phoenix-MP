@@ -31,6 +31,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.devil.phoenixproject.domain.model.EchoLevel
+import com.devil.phoenixproject.domain.model.echoLevelLabel
+import com.devil.phoenixproject.domain.model.percentLabel
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
 import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
 import com.devil.phoenixproject.presentation.util.WindowWidthSizeClass
@@ -57,6 +60,9 @@ fun CountdownCard(
     totalExercises: Int? = null,
     formatWeight: ((Float) -> String)? = null,
     isEchoMode: Boolean = false,
+    echoLevel: EchoLevel = EchoLevel.HARDER,
+    eccentricLoadPercent: Int = 100,
+    isAmrap: Boolean = false,
     onSkipCountdown: () -> Unit,
     onEndWorkout: () -> Unit,
     modifier: Modifier = Modifier,
@@ -254,18 +260,22 @@ fun CountdownCard(
                             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            // Echo mode shows "Adaptive" instead of weight
+                            // Echo adapts its load, so it shows its settings instead of a weight
                             if (isEchoMode) {
                                 CountdownParamChip(
                                     icon = Icons.Default.FitnessCenter,
-                                    label = stringResource(Res.string.label_weight),
-                                    value = stringResource(Res.string.hud_adaptive),
+                                    label = stringResource(Res.string.echo_level),
+                                    value = stringResource(
+                                        Res.string.echo_level_eccentric_summary,
+                                        echoLevelLabel(echoLevel),
+                                        percentLabel(eccentricLoadPercent),
+                                    ),
                                     modifier = Modifier.widthIn(min = 84.dp),
                                 )
                             } else if (nextExerciseWeight != null && formatWeight != null) {
                                 CountdownParamChip(
                                     icon = Icons.Default.FitnessCenter,
-                                    label = stringResource(Res.string.label_weight),
+                                    label = stringResource(Res.string.rest_weight_per_cable),
                                     value = formatWeight(nextExerciseWeight),
                                     modifier = Modifier.widthIn(min = 84.dp),
                                 )
@@ -274,7 +284,7 @@ fun CountdownCard(
                                 CountdownParamChip(
                                     icon = Icons.Default.Repeat,
                                     label = stringResource(Res.string.label_reps),
-                                    value = nextExerciseReps.toString(),
+                                    value = if (isAmrap) stringResource(Res.string.label_amrap) else nextExerciseReps.toString(),
                                     modifier = Modifier.widthIn(min = 84.dp),
                                 )
                             }
@@ -383,7 +393,7 @@ private fun CountdownParamChip(icon: ImageVector, label: String, value: String, 
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
 

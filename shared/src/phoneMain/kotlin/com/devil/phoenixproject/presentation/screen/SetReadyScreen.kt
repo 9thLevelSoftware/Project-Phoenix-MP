@@ -788,6 +788,7 @@ fun SetReadyScreen(navController: NavController, viewModel: MainViewModel, exerc
                 sessions = recentSessions,
                 weightUnit = weightUnit,
                 formatWeight = viewModel::formatWeight,
+                isBodyweight = isBodyweight,
             )
 
             EquipmentRackSelectionCard(

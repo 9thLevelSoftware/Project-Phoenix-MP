@@ -25,6 +25,15 @@ class DurationFormatterTest {
     }
 
     @Test
+    fun formatSessionDuration_wrapsLongRoutinesIntoHours() {
+        assertEquals("45s", DurationFormatter.formatSessionDuration(45_000L))
+        assertEquals("2m 10s", DurationFormatter.formatSessionDuration(130_000L))
+        assertEquals("59m 59s", DurationFormatter.formatSessionDuration(3_599_999L))
+        assertEquals("1h 0m", DurationFormatter.formatSessionDuration(3_600_000L))
+        assertEquals("2h 5m", DurationFormatter.formatSessionDuration(125 * 60_000L))
+    }
+
+    @Test
     fun formatDuration_matchesSetSummaryInlineFormat() {
         val card = requireNotNull(
             readProjectFile(
