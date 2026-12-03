@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -427,6 +428,8 @@ fun SetReadyScreen(navController: NavController, viewModel: MainViewModel, exerc
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f),
                                 modifier = Modifier
                                     .menuAnchor()
+                                    .heightIn(min = 48.dp)
+                                    .wrapContentHeight(Alignment.CenterVertically)
                                     .semantics {
                                         role = Role.DropdownList
                                         contentDescription = setSelectorCd

@@ -327,6 +327,12 @@ enum class EccentricLoad(val percentage: Int, val displayName: String) {
     LOAD_130(130, "130%"),
     LOAD_140(140, "140%"),
     LOAD_150(150, "150%"),
+    ;
+
+    companion object {
+        /** The load the trainer runs for [percent]; a tie goes to the lower load. */
+        fun nearest(percent: Int): EccentricLoad = entries.minBy { kotlin.math.abs(it.percentage - percent) }
+    }
 }
 
 /**

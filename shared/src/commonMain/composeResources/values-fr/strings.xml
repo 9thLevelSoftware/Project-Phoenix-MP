@@ -1191,6 +1191,7 @@
     <!-- Workout HUD -->
     <string name="hud_weight_per_cable_label">Poids/câble</string>
     <string name="hud_adaptive">Adaptatif</string>
+    <string name="echo_level_eccentric_summary">%1$s · %2$s exc.</string>
     <string name="hud_set_of">Série %1$d / %2$d</string>
     <string name="hud_time_label">TEMPS</string>
     <string name="hud_reps_label">RÉPS</string>
