@@ -41,7 +41,7 @@ fun RpgAttributeCard(profile: RpgProfile, modifier: Modifier = Modifier) {
     // M13: Show a friendly empty state for zero-workout users instead of a card
     // with all-zero attribute bars, which is confusing and uninformative.
     if (profile == RpgProfile.EMPTY) {
-        PhoenixSectionCard(modifier = modifier) {
+        PhoenixFlatCard(modifier = modifier) {
             Text(
                 text = stringResource(Res.string.rpg_no_data_yet),
                 style = MaterialTheme.typography.bodyMedium,
@@ -74,7 +74,7 @@ fun RpgAttributeCard(profile: RpgProfile, modifier: Modifier = Modifier) {
     }
     val stackAttributeRows = isCompactAccessibilityLayout() || maxLabelWidth > 140.dp
 
-    PhoenixSectionCard(modifier = modifier) {
+    PhoenixFlatCard(modifier = modifier) {
         // Header: icon + class name + description
         Row(
             verticalAlignment = Alignment.CenterVertically,

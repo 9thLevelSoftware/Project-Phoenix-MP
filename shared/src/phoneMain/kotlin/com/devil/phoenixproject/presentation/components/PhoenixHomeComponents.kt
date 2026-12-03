@@ -27,12 +27,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,14 +73,16 @@ private val SegmentShape: Shape = RoundedCornerShape(14.dp)
 @Composable
 private fun controlBorderColor(): Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = BORDER_ALPHA)
 
-/** Full-screen gradient backdrop. Content is centred horizontally. */
+/** Full-screen gradient backdrop. Content is centred horizontally and inked for the theme. */
 @Composable
 fun PhoenixScreenBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
-    Box(
-        modifier = modifier.fillMaxSize().background(screenBackgroundBrush()),
-        contentAlignment = Alignment.TopCenter,
-        content = content,
-    )
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Box(
+            modifier = modifier.fillMaxSize().background(screenBackgroundBrush()),
+            contentAlignment = Alignment.TopCenter,
+            content = content,
+        )
+    }
 }
 
 @Composable
