@@ -601,7 +601,6 @@
     <string name="cd_select_template">Seleccionar plantilla</string>
 
     <!-- Sets -->
-    <string name="cd_add_set">Añadir serie</string>
     <string name="cd_delete_set">Eliminar serie</string>
     <string name="cd_add_30_seconds">Añadir 30 segundos</string>
     <string name="cd_reset_timer">Reiniciar temporizador</string>
@@ -1811,6 +1810,8 @@
     <string name="exercise_edit_stop_at_top_title">Detener arriba</string>
     <string name="exercise_edit_stop_at_top_desc">La última rep. termina en contracción máxima (arriba)</string>
     <string name="exercise_edit_stop_at_bottom_desc">La última rep. termina en posición extendida (abajo)</string>
+    <string name="exercise_edit_section_options">Opciones</string>
+    <string name="exercise_edit_section_rest">Descanso y progresión</string>
     <string name="exercise_edit_set_mode">Modo de serie</string>
     <string name="exercise_edit_sets_and_target">Series y %1$s</string>
     <string name="exercise_edit_total_sets_expanded">Series totales tras expandir: %1$d</string>

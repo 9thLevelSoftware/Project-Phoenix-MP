@@ -600,7 +600,6 @@
     <string name="cd_select_template">Select template</string>
 
     <!-- Sets -->
-    <string name="cd_add_set">Add set</string>
     <string name="cd_delete_set">Delete set</string>
     <string name="cd_add_30_seconds">Add 30 seconds</string>
     <string name="cd_reset_timer">Reset timer</string>
@@ -1850,6 +1849,8 @@
     <string name="exercise_edit_stop_at_top_title">Stop at Top</string>
     <string name="exercise_edit_stop_at_top_desc">Final rep stops at contracted position (top of lift)</string>
     <string name="exercise_edit_stop_at_bottom_desc">Final rep stops at extended position (bottom)</string>
+    <string name="exercise_edit_section_options">Options</string>
+    <string name="exercise_edit_section_rest">Rest and Progression</string>
     <string name="exercise_edit_set_mode">Set Mode</string>
     <string name="exercise_edit_sets_and_target">Sets &amp; %1$s</string>
     <string name="exercise_edit_total_sets_expanded">Total sets after expansion: %1$d</string>

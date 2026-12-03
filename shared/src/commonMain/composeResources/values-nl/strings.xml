@@ -610,7 +610,6 @@
     <string name="cd_select_template">Sjabloon selecteren</string>
 
     <!-- Sets -->
-    <string name="cd_add_set">Set toevoegen</string>
     <string name="cd_delete_set">Set verwijderen</string>
     <string name="cd_add_30_seconds">30 seconden toevoegen</string>
     <string name="cd_reset_timer">Timer resetten</string>
@@ -1820,6 +1819,8 @@
     <string name="exercise_edit_stop_at_top_title">Bovenaan stoppen</string>
     <string name="exercise_edit_stop_at_top_desc">Laatste herhaling stopt in aangespannen positie (boven)</string>
     <string name="exercise_edit_stop_at_bottom_desc">Laatste herhaling stopt in gestrekte positie (onder)</string>
+    <string name="exercise_edit_section_options">Opties</string>
+    <string name="exercise_edit_section_rest">Rust en progressie</string>
     <string name="exercise_edit_set_mode">Setmodus</string>
     <string name="exercise_edit_sets_and_target">Sets &amp; %1$s</string>
     <string name="exercise_edit_total_sets_expanded">Totaal aantal sets na uitvouwen: %1$d</string>

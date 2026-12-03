@@ -595,7 +595,6 @@
     <string name="progression_eccentric_load_increase_by">Aumenta il carico eccentrico di</string>
     <string name="cd_select_template">Seleziona modello</string>
     <!-- Sets -->
-    <string name="cd_add_set">Aggiungi serie</string>
     <string name="cd_delete_set">Elimina serie</string>
     <string name="cd_add_30_seconds">Aggiungi 30 secondi</string>
     <string name="cd_reset_timer">Azzera timer</string>
@@ -1831,6 +1830,8 @@
     <string name="exercise_edit_stop_at_top_title">Ferma in alto</string>
     <string name="exercise_edit_stop_at_top_desc">L'ultima rip. si ferma in contrazione (in alto)</string>
     <string name="exercise_edit_stop_at_bottom_desc">L'ultima rip. si ferma in estensione (in basso)</string>
+    <string name="exercise_edit_section_options">Opzioni</string>
+    <string name="exercise_edit_section_rest">Recupero e progressione</string>
     <string name="exercise_edit_set_mode">Modalità serie</string>
     <string name="exercise_edit_sets_and_target">Serie e %1$s</string>
     <string name="exercise_edit_total_sets_expanded">Serie totali dopo espansione: %1$d</string>
