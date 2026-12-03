@@ -713,6 +713,7 @@
     <string name="custom_equipment_remove_title">Retirer l'équipement ?</string>
     <string name="custom_equipment_remove_message">Les exercices qui l'utilisent conservent un nom lisible. L'entrée n'est plus un filtre ni une option du menu. Ajouter à nouveau le même nom le réutilise pour ces exercices.</string>
     <string name="custom_equipment_official_title">Équipement officiel</string>
+    <string name="custom_equipment_your_title">Votre équipement</string>
     <string name="custom_equipment_official_body">La liste officielle est fixe. Vos noms personnalisés apparaissent après elle dans le menu des exercices et après les filtres.</string>
     <string name="custom_equipment_error_empty">Saisissez un nom avec des lettres ou des chiffres.</string>
     <string name="custom_equipment_error_too_long">Les noms peuvent contenir jusqu'à 32 caractères.</string>

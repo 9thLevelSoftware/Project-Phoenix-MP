@@ -731,6 +731,7 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
     <string name="custom_equipment_remove_title">Gerät entfernen?</string>
     <string name="custom_equipment_remove_message">Übungen, die es verwenden, behalten einen lesbaren Namen. Der Eintrag steht nicht mehr als Filter und Dropdown-Option zur Verfügung. Wird derselbe Name erneut hinzugefügt, wird er für diese Übungen wiederverwendet.</string>
     <string name="custom_equipment_official_title">Offizielle Geräte</string>
+    <string name="custom_equipment_your_title">Deine Geräte</string>
     <string name="custom_equipment_official_body">Die offizielle Liste ist festgelegt. Deine eigenen Namen erscheinen danach im Übungs-Dropdown und nach den Filter-Chips.</string>
     <string name="custom_equipment_error_empty">Gib einen Namen mit Buchstaben oder Zahlen ein.</string>
     <string name="custom_equipment_error_too_long">Namen können bis zu 32 Zeichen lang sein.</string>

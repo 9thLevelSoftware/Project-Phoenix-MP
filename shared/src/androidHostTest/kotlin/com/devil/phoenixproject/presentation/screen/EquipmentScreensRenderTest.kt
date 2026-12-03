@@ -8,6 +8,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.rules.ActivityScenarioRule
+import com.devil.phoenixproject.data.preferences.CustomEquipmentContract
+import com.devil.phoenixproject.domain.model.CustomEquipmentItem
+import com.devil.phoenixproject.domain.model.CustomEquipmentPreferences
 import com.devil.phoenixproject.domain.model.RackItem
 import com.devil.phoenixproject.domain.model.RackItemBehavior
 import com.devil.phoenixproject.domain.model.RackItemCategory
@@ -19,11 +22,11 @@ import com.devil.phoenixproject.testutil.setScreen
 import com.devil.phoenixproject.ui.theme.ThemeMode
 import kotlin.test.assertEquals
 import org.junit.Rule
-import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.Test
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = RENDER_PHONE)
@@ -67,6 +70,40 @@ class EquipmentScreensRenderTest {
 
     @Test
     fun emptyRack() = rack(ThemeMode.LIGHT, "rack-empty.png", shown = emptyList())
+
+    @Test
+    fun customEquipmentDark() {
+        custom(ThemeMode.DARK, "custom-dark.png", newName = "Trap Bar", labels = listOf("EZ Bar", "Safety Squat Bar"))
+        rule.onNodeWithText("2/24 • ", substring = true).assertExists()
+        rule.onNodeWithText("Add").performClick()
+        assertEquals(listOf("add" to true), toggled)
+    }
+
+    @Test
+    @Config(qualifiers = RENDER_NARROW)
+    fun customEquipmentDuplicateNarrow() =
+        custom(ThemeMode.LIGHT, "custom-narrow.png", newName = "EZ Bar", labels = listOf("EZ Bar"), fontScale = 1.3f)
+
+    @Test
+    fun customEquipmentEmpty() = custom(ThemeMode.LIGHT, "custom-empty.png", newName = "", labels = emptyList())
+
+    private fun custom(themeMode: ThemeMode, name: String, newName: String, labels: List<String>, fontScale: Float = 1f) {
+        val preferences = CustomEquipmentPreferences(
+            items = labels.map { CustomEquipmentItem(requireNotNull(CustomEquipmentContract.tokenFor(it)), it, 0L) },
+        )
+        rule.setScreen(themeMode, fontScale) {
+            CustomEquipmentContent(
+                customEquipment = preferences,
+                newName = newName,
+                onNewNameChange = {},
+                writeFailed = false,
+                onAdd = { _, _ -> toggled += "add" to true },
+                onRename = {},
+                onRemove = {},
+            )
+        }
+        rule.saveScreen(name)
+    }
 
     private fun rack(themeMode: ThemeMode, name: String, fontScale: Float = 1f, shown: List<RackItem> = items) {
         rule.setScreen(themeMode, fontScale) {

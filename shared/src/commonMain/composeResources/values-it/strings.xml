@@ -711,6 +711,7 @@
     <string name="custom_equipment_remove_title">Rimuovere l’attrezzatura?</string>
     <string name="custom_equipment_remove_message">Gli esercizi che la usano mantengono un nome leggibile. La voce non sarà più un’opzione nei filtri o nei menu. Aggiungere di nuovo lo stesso nome la riutilizzerà per quegli esercizi.</string>
     <string name="custom_equipment_official_title">Attrezzatura ufficiale</string>
+    <string name="custom_equipment_your_title">La tua attrezzatura</string>
     <string name="custom_equipment_official_body">L’elenco ufficiale è fisso. I tuoi nomi personalizzati compaiono dopo di esso nel menu dell’esercizio e dopo i chip di filtro.</string>
     <string name="custom_equipment_error_empty">Inserisci un nome usando lettere o numeri.</string>
     <string name="custom_equipment_error_too_long">I nomi possono avere fino a 32 caratteri.</string>

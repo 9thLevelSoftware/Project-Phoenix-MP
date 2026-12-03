@@ -728,6 +728,7 @@
     <string name="custom_equipment_remove_title">Apparatuur verwijderen?</string>
     <string name="custom_equipment_remove_message">Oefeningen die deze gebruiken houden een leesbare naam. Het item is geen filter of keuzeoptie meer. Dezelfde naam opnieuw toevoegen hergebruikt hem voor die oefeningen.</string>
     <string name="custom_equipment_official_title">Officiële apparatuur</string>
+    <string name="custom_equipment_your_title">Jouw apparatuur</string>
     <string name="custom_equipment_official_body">De officiële lijst staat vast. Je aangepaste namen verschijnen daarna in het keuzemenu en na de filterchips van oefeningen.</string>
     <string name="custom_equipment_error_empty">Voer een naam in met letters of cijfers.</string>
     <string name="custom_equipment_error_too_long">Namen kunnen maximaal 32 tekens lang zijn.</string>

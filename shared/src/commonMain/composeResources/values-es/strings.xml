@@ -719,6 +719,7 @@
     <string name="custom_equipment_remove_title">¿Quitar el equipo?</string>
     <string name="custom_equipment_remove_message">Los ejercicios que lo usan conservan un nombre legible. La entrada deja de ser un filtro y una opción del menú. Si vuelves a añadir el mismo nombre, se reutiliza en esos ejercicios.</string>
     <string name="custom_equipment_official_title">Equipo oficial</string>
+    <string name="custom_equipment_your_title">Tu equipo</string>
     <string name="custom_equipment_official_body">La lista oficial es fija. Tus nombres personalizados aparecen después en el menú de ejercicios y después de los chips de filtro.</string>
     <string name="custom_equipment_error_empty">Introduce un nombre con letras o números.</string>
     <string name="custom_equipment_error_too_long">Los nombres pueden tener hasta 32 caracteres.</string>

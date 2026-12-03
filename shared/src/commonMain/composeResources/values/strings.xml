@@ -718,6 +718,7 @@
     <string name="custom_equipment_remove_title">Remove equipment?</string>
     <string name="custom_equipment_remove_message">Exercises that use it keep a readable name. The entry stops being a filter and dropdown option. Adding the same name again reuses it for those exercises.</string>
     <string name="custom_equipment_official_title">Official equipment</string>
+    <string name="custom_equipment_your_title">Your equipment</string>
     <string name="custom_equipment_official_body">The official list is fixed. Your custom names appear after it in the exercise dropdown and after the filter chips.</string>
     <string name="custom_equipment_error_empty">Enter a name using letters or numbers.</string>
     <string name="custom_equipment_error_too_long">Names can be up to 32 characters.</string>
