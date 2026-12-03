@@ -106,6 +106,7 @@ import projectphoenix.shared.generated.resources.drop_set_retry_set
 import projectphoenix.shared.generated.resources.drop_set_skip
 import projectphoenix.shared.generated.resources.drop_set_skip_rest_blocked
 import projectphoenix.shared.generated.resources.drop_set_waiting_timer
+import projectphoenix.shared.generated.resources.label_amrap
 import projectphoenix.shared.generated.resources.rest_complete_announcement
 import projectphoenix.shared.generated.resources.rest_continue
 import projectphoenix.shared.generated.resources.rest_end_workout
@@ -176,6 +177,8 @@ fun RestTimerCard(
     onUpdateEccentricLoad: ((Int) -> Unit)? = null,
     // Issue #222: Flag to indicate next exercise is bodyweight (no config card needed)
     isNextExerciseBodyweight: Boolean = false,
+    // An AMRAP set has no rep target to edit
+    isNextExerciseAmrap: Boolean = false,
     // Issue #266/#410: Configurable weight step from user preferences
     weightStepKg: Float = 0.25f,
     // KD-9: per-cable ceiling of the CONNECTED trainer, supplied by the caller.
@@ -572,7 +575,25 @@ fun RestTimerCard(
                         )
 
                         // Reps adjuster with hybrid slider (shown for all modes)
-                        if (nextExerciseReps != null) {
+                        if (isNextExerciseAmrap) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    stringResource(Res.string.rest_target_reps),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    stringResource(Res.string.label_amrap),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        } else if (nextExerciseReps != null) {
                             SliderWithButtons(
                                 value = editedReps.toFloat(),
                                 onValueChange = { newValue ->

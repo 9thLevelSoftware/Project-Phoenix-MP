@@ -55,6 +55,7 @@ import com.devil.phoenixproject.presentation.manager.GroupedRoutineHistoryItem
 import com.devil.phoenixproject.presentation.manager.HistoryItem
 import com.devil.phoenixproject.presentation.manager.SingleSessionHistoryItem
 import com.devil.phoenixproject.presentation.util.AchievedLoadPresentation
+import com.devil.phoenixproject.presentation.util.rememberBodyweightExerciseIds
 import com.devil.phoenixproject.presentation.components.AnimatedActionButton
 import com.devil.phoenixproject.presentation.components.IconAnimation
 import com.devil.phoenixproject.presentation.navigation.NavigationRoutes
@@ -240,6 +241,12 @@ fun HomeScreen(navController: NavController, viewModel: MainViewModel) {
                     )
                     HomeRecentActivityContent(
                         history = recentActivityHistory,
+                        bodyweightExerciseIds = rememberBodyweightExerciseIds(
+                            viewModel.exerciseRepository,
+                            projectHomeRecentActivities(recentActivityHistory)
+                                .filterIsInstance<SingleSessionHistoryItem>()
+                                .mapNotNull { it.session.exerciseId },
+                        ),
                         weightUnit = weightUnit,
                         onExerciseClick = { exerciseId ->
                             navController.navigate(NavigationRoutes.SingleExerciseForExercise.createRoute(exerciseId))
@@ -600,9 +607,11 @@ internal fun HomeRecentActivityContent(
     history: List<HistoryItem>,
     weightUnit: WeightUnit = WeightUnit.KG,
     onExerciseClick: (String) -> Unit,
+    bodyweightExerciseIds: Set<String> = emptySet(),
 ) {
     RecentActivitySummary(
         history = projectHomeRecentActivities(history),
+        bodyweightExerciseIds = bodyweightExerciseIds,
         weightUnit = weightUnit,
         onExerciseClick = onExerciseClick,
     )
@@ -611,6 +620,7 @@ internal fun HomeRecentActivityContent(
 @Composable
 private fun RecentActivitySummary(
     history: List<HistoryItem>,
+    bodyweightExerciseIds: Set<String>,
     weightUnit: WeightUnit = WeightUnit.KG,
     onExerciseClick: (String) -> Unit,
 ) {
@@ -660,7 +670,11 @@ private fun RecentActivitySummary(
                         ) {
                             RecentActivityRowContent(
                                 title = session.exerciseName ?: stringResource(Res.string.home_workout_session_fallback),
-                                detail = AchievedLoadPresentation.homeRecentActivityLine(session, weightUnit),
+                                detail = AchievedLoadPresentation.homeRecentActivityLine(
+                                    session,
+                                    weightUnit,
+                                    isBodyweight = session.exerciseId in bodyweightExerciseIds,
+                                ),
                                 timestamp = session.timestamp,
                                 showChevron = replayExerciseId != null,
                             )

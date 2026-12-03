@@ -780,4 +780,6 @@ data class PRCelebrationEvent(
     val reps: Int,
     val workoutMode: String,
     val phaseLabel: String = "Combined",
+    // A bodyweight PR's weight is effective body load, not a per-cable load
+    val isBodyweight: Boolean = false,
 )

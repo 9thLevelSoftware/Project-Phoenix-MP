@@ -76,6 +76,7 @@ import com.devil.phoenixproject.domain.model.effectiveHeaviestKgPerCable
 import com.devil.phoenixproject.domain.model.toSetSummary
 import com.devil.phoenixproject.domain.usecase.EchoAchievedLoadResolver
 import com.devil.phoenixproject.presentation.util.AchievedLoadPresentation
+import com.devil.phoenixproject.presentation.util.rememberBodyweightExerciseIds
 import com.devil.phoenixproject.presentation.util.formatRackItemLine
 import com.devil.phoenixproject.presentation.components.BiomechanicsHistorySummary
 import com.devil.phoenixproject.presentation.components.ClearExerciseLabelDialog
@@ -320,6 +321,8 @@ internal fun WorkoutHistoryCard(
         label = "chevron",
     )
 
+    val isBodyweight = rememberBodyweightExerciseIds(exerciseRepository, listOfNotNull(session.exerciseId)).isNotEmpty()
+
     // Get exercise name from session (no DB lookup needed!)
     val exerciseName = session.exerciseName
         ?: stringResource(if (session.isJustLift) Res.string.just_lift else Res.string.history_unknown_exercise)
@@ -465,11 +468,16 @@ internal fun WorkoutHistoryCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                val loadText = if (EchoAchievedLoadResolver.isEcho(session)) {
+                    AchievedLoadPresentation.sessionLoadText(session, weightUnit, formatWeight)
+                } else {
+                    formatWeight(session.effectiveHeaviestKgPerCable(), weightUnit)
+                }
                 Text(
-                    if (EchoAchievedLoadResolver.isEcho(session)) {
-                        AchievedLoadPresentation.sessionLoadText(session, weightUnit, formatWeight)
+                    if (isBodyweight || loadText == AchievedLoadPresentation.LOAD_UNAVAILABLE) {
+                        loadText
                     } else {
-                        formatWeight(session.effectiveHeaviestKgPerCable(), weightUnit)
+                        stringResource(Res.string.summary_unit_per_cable, loadText)
                     },
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Bold,
@@ -582,6 +590,7 @@ internal fun WorkoutHistoryCard(
                         session = session,
                         weightUnit = weightUnit,
                         completedSetRepository = completedSetRepository,
+                        isBodyweight = isBodyweight,
                     )
 
                     // Rep Details Section
@@ -709,6 +718,7 @@ private fun CompletedSetsSection(
     session: WorkoutSession,
     weightUnit: WeightUnit,
     completedSetRepository: CompletedSetRepository?,
+    isBodyweight: Boolean,
 ) {
     if (completedSetRepository == null) return
     var completedSets by remember { mutableStateOf<List<CompletedSet>>(emptyList()) }
@@ -776,7 +786,7 @@ private fun CompletedSetsSection(
                     // cable) resolved via the associated session, never the configured
                     // placeholder. A set with no measurement shows "Load unavailable".
                     // The exact rendered row lives in AchievedLoadPresentation.
-                    val setRowText = AchievedLoadPresentation.historySetText(set, session, weightUnit)
+                    val setRowText = AchievedLoadPresentation.historySetText(set, session, weightUnit, isBodyweight)
                     Text(
                         setRowText,
                         style = MaterialTheme.typography.bodyMedium,
@@ -900,6 +910,8 @@ internal fun GroupedRoutineCard(
         animationSpec = if (reduceMotion) snap() else ExpressiveMotion.SpringSnappy,
         label = "chevron",
     )
+
+    val bodyweightExerciseIds = rememberBodyweightExerciseIds(exerciseRepository, groupedItem.sessions.mapNotNull { it.exerciseId })
 
     // Group sessions by exerciseId and use exerciseName directly (no DB lookup needed!)
     val justLiftLabel = stringResource(Res.string.just_lift)
@@ -1053,7 +1065,15 @@ internal fun GroupedRoutineCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        exerciseGroup.highestWeightPerCableKg?.let { formatWeight(it, weightUnit) }
+                        exerciseGroup.highestWeightPerCableKg
+                            ?.let {
+                                val load = formatWeight(it, weightUnit)
+                                if (exerciseGroup.exerciseId in bodyweightExerciseIds) {
+                                    load
+                                } else {
+                                    stringResource(Res.string.summary_unit_per_cable, load)
+                                }
+                            }
                             ?: AchievedLoadPresentation.LOAD_UNAVAILABLE,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
@@ -1221,6 +1241,7 @@ internal fun GroupedRoutineCard(
                             session = session,
                             weightUnit = weightUnit,
                             completedSetRepository = completedSetRepository,
+                            isBodyweight = session.exerciseId in bodyweightExerciseIds,
                         )
 
                         // Rep Details Section per session

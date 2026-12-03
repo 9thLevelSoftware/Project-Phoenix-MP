@@ -1717,7 +1717,7 @@
     <string name="recent_sessions_state_collapsed">compresso</string>
     <string name="recent_sessions_header">SESSIONI RECENTI</string>
     <string name="recent_sessions_col_date">Data</string>
-    <string name="recent_sessions_col_weight">Peso</string>
+    <string name="recent_sessions_col_weight">Peso/cavo</string>
     <string name="recent_sessions_col_time">Tempo</string>
     <string name="recent_sessions_duration_suffix">, durata %1$s</string>
     <string name="recent_sessions_row_cd">%1$s, %2$s, %3$s%4$s</string>
@@ -1929,7 +1929,7 @@
     <string name="summary_stat_energy">Energia</string>
     <string name="summary_unit_kcal">(kcal)</string>
     <string name="summary_echo_phase_breakdown">Dettaglio fasi Echo</string>
-    <string name="summary_echo_peak_per_cable">Picco: %1$s %2$s/cavo</string>
+    <string name="summary_echo_peak_per_cable">Picco massimo su un cavo: %1$s %2$s</string>
     <string name="summary_unit_per_cable">%1$s/cavo</string>
     <string name="summary_burnout_phase">Cedimento</string>
     <string name="summary_rpe_label">RPE</string>
@@ -2065,7 +2065,7 @@
     <string name="just_lift_resting_seconds">Recupero: %1$ds</string>
     <string name="just_lift_workout_complete">Allenamento completato</string>
     <string name="just_lift_workout_status">Stato allenamento</string>
-    <string name="just_lift_load_label">Carico</string>
+    <string name="just_lift_load_label">Carico totale</string>
     <string name="just_lift_finish_set">Termina serie</string>
     <string name="just_lift_starting_ellipsis">AVVIO...</string>
     <string name="just_lift_release_handles_stop">Rilascia le maniglie per fermare</string>

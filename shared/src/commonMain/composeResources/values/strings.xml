@@ -1736,7 +1736,7 @@
     <string name="recent_sessions_state_collapsed">collapsed</string>
     <string name="recent_sessions_header">RECENT SESSIONS</string>
     <string name="recent_sessions_col_date">Date</string>
-    <string name="recent_sessions_col_weight">Weight</string>
+    <string name="recent_sessions_col_weight">Weight/cable</string>
     <string name="recent_sessions_col_time">Time</string>
     <string name="recent_sessions_duration_suffix">, duration %1$s</string>
     <string name="recent_sessions_row_cd">%1$s, %2$s, %3$s%4$s</string>
@@ -1948,7 +1948,7 @@
     <string name="summary_stat_energy">Energy</string>
     <string name="summary_unit_kcal">(kCal)</string>
     <string name="summary_echo_phase_breakdown">Echo Phase Breakdown</string>
-    <string name="summary_echo_peak_per_cable">Peak: %1$s %2$s/cable</string>
+    <string name="summary_echo_peak_per_cable">Highest single-cable peak: %1$s %2$s</string>
     <string name="summary_unit_per_cable">%1$s/cable</string>
     <string name="summary_burnout_phase">Burnout</string>
     <string name="summary_rpe_label">RPE</string>
@@ -2084,7 +2084,7 @@
     <string name="just_lift_resting_seconds">Resting: %1$ds</string>
     <string name="just_lift_workout_complete">Workout Complete</string>
     <string name="just_lift_workout_status">Workout Status</string>
-    <string name="just_lift_load_label">Load</string>
+    <string name="just_lift_load_label">Total load</string>
     <string name="just_lift_finish_set">Finish Set</string>
     <string name="just_lift_starting_ellipsis">STARTING...</string>
     <string name="just_lift_release_handles_stop">Release handles to stop</string>

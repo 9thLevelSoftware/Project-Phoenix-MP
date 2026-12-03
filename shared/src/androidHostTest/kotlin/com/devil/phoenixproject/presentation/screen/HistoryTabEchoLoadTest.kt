@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import com.devil.phoenixproject.domain.model.Exercise
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutSession
 import com.devil.phoenixproject.presentation.manager.GroupedRoutineHistoryItem
@@ -63,8 +64,41 @@ class HistoryTabEchoLoadTest {
             }
         }
 
-        rule.onNodeWithText("42 kg").assertIsDisplayed()
+        rule.onNodeWithText("42 kg/cable").assertIsDisplayed()
         rule.onNodeWithText("Adaptive").assertDoesNotExist()
+    }
+
+    @Test
+    fun singleSessionCard_bodyweightLoadIsNotLabelledPerCable() {
+        val repository = FakeExerciseRepository().apply {
+            addExercise(Exercise(name = "Push Up", muscleGroup = "Chest", id = "push-up", isBodyweightOverride = true))
+        }
+        val session = WorkoutSession(
+            id = "bodyweight-1",
+            timestamp = 1_700_000_000_000L,
+            exerciseId = "push-up",
+            exerciseName = "Push Up",
+            heaviestLiftKg = 52f,
+            totalReps = 10,
+            workingReps = 10,
+        )
+
+        rule.setContent {
+            MaterialTheme {
+                WorkoutHistoryCard(
+                    session = session,
+                    weightUnit = WeightUnit.KG,
+                    formatWeight = formatWeight,
+                    kgToDisplay = kgToDisplay,
+                    exerciseRepository = repository,
+                    repMetricRepository = FakeRepMetricRepository(),
+                    onDelete = {},
+                )
+            }
+        }
+
+        rule.onNodeWithText("52 kg").assertIsDisplayed()
+        rule.onNodeWithText("52 kg/cable").assertDoesNotExist()
     }
 
     @Test
@@ -96,8 +130,8 @@ class HistoryTabEchoLoadTest {
 
         rule.onNodeWithText(AchievedLoadPresentation.LOAD_UNAVAILABLE).assertIsDisplayed()
         rule.onNodeWithText("Adaptive").assertDoesNotExist()
-        rule.onNodeWithText("10 kg").assertDoesNotExist()
-        rule.onNodeWithText("0 kg").assertDoesNotExist()
+        rule.onNodeWithText("10 kg/cable").assertDoesNotExist()
+        rule.onNodeWithText("0 kg/cable").assertDoesNotExist()
     }
 
     @Test
@@ -151,7 +185,7 @@ class HistoryTabEchoLoadTest {
             }
         }
 
-        rule.onNodeWithText("42 kg").assertIsDisplayed()
+        rule.onNodeWithText("42 kg/cable").assertIsDisplayed()
         rule.onNodeWithText(AchievedLoadPresentation.LOAD_UNAVAILABLE).assertIsDisplayed()
         rule.onNodeWithText("Adaptive").assertDoesNotExist()
     }
