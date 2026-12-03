@@ -154,15 +154,22 @@ private fun ReadyContent(result: ReadinessResult.Ready, weightUnit: WeightUnit) 
             figures.forEach { (label, value) -> Figure(label, value, Modifier.fillMaxWidth()) }
         }
     } else {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            figures.forEach { (label, value) -> Figure(label, value, Modifier.weight(1f)) }
+        // A label that wraps (German on a narrow phone) must not push its value off the shared line.
+        Row(
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            figures.forEach { (label, value) -> Figure(label, value, Modifier.weight(1f).fillMaxHeight()) }
         }
     }
 }
 
 @Composable
 private fun Figure(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.semantics(mergeDescendants = true) {}) {
+    Column(
+        modifier = modifier.semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,

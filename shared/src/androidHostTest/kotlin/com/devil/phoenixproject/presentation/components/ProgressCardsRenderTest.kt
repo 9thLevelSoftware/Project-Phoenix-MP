@@ -61,6 +61,20 @@ class ProgressCardsRenderTest {
     }
 
     @Test
+    @Config(qualifiers = "de-$RENDER_NARROW")
+    fun germanPoundsOnNarrowPhone() {
+        rule.setScreen(ThemeMode.LIGHT, 1f) {
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ReadinessBriefingCard(ReadinessResult.Ready(62, ReadinessStatus.YELLOW, 1.42f, 18200f, 12800f), WeightUnit.LB)
+                    ReadinessBriefingCard(ReadinessResult.Ready(34, ReadinessStatus.RED, 1.80f, 24800f, 13700f), WeightUnit.LB)
+                }
+            }
+        }
+        rule.saveScreen("progress-cards-de-narrow.png")
+    }
+
+    @Test
     fun dark() = check(ThemeMode.DARK, 1f, "progress-cards-dark.png")
 
     @Test

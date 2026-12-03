@@ -126,7 +126,7 @@ private fun AttributeBar(name: String, value: Int, modifier: Modifier = Modifier
                 .height(8.dp)
                 .clip(CircleShape),
             color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceContainer,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant,
             gapSize = 0.dp,
             drawStopIndicator = {},
         )
