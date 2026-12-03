@@ -164,7 +164,7 @@ fun ProfileDeleteDialog(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        // Clear hierarchy: the safe reassign option first, destructive permanent delete below.
+        // The reassign option is the only filled block, so permanent delete cannot be mistaken for it.
         PhoenixDialogButton(
             label = stringResource(Res.string.profile_delete_merge_action),
             onClick = onConfirm,
@@ -176,7 +176,7 @@ fun ProfileDeleteDialog(
             onClick = onDeletePermanently,
             enabled = !isSubmitting,
             modifier = Modifier.fillMaxWidth(),
-            style = PhoenixDialogButtonStyle.Destructive,
+            style = PhoenixDialogButtonStyle.Secondary,
         )
     }
 }

@@ -202,7 +202,7 @@ class ProfileDialogsRenderTest {
             discoveredAt = 0L,
         )
         rule.setScreen(theme, fontScale) {
-            Surface(color = MaterialTheme.colorScheme.background) {
+            PhoenixScreenBackground {
                 ProfileRecoveryCard(
                     pending = listOf(group),
                     profiles = others,
