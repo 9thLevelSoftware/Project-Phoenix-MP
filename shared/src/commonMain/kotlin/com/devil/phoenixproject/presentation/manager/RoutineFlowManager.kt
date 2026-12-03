@@ -1293,9 +1293,16 @@ class RoutineFlowManager(
     }
 
     /**
-     * Enter SetReady state with pre-adjusted weight and reps from the overview screen.
+     * Enter SetReady state with the overview screen's edits. A null Echo setting keeps the routine's value.
      */
-    fun enterSetReadyWithAdjustments(exerciseIndex: Int, setIndex: Int, adjustedWeight: Float, adjustedReps: Int) {
+    fun enterSetReadyWithAdjustments(
+        exerciseIndex: Int,
+        setIndex: Int,
+        adjustedWeight: Float,
+        adjustedReps: Int,
+        adjustedEchoLevel: EchoLevel? = null,
+        adjustedEccentricLoad: EccentricLoad? = null,
+    ) {
         supersedeConfigurationInputIntent()
         val routine = coordinator._loadedRoutine.value ?: return
         val exercise = routine.exercises.getOrNull(exerciseIndex) ?: return
@@ -1308,6 +1315,8 @@ class RoutineFlowManager(
             reps = adjustedReps,
             initializeWarmups = isNewExercise && setIndex == 0,
             callerLabel = "enterSetReadyWithAdjustments",
+            adjustedEchoLevel = adjustedEchoLevel,
+            adjustedEccentricLoad = adjustedEccentricLoad,
         )
     }
 
@@ -1319,6 +1328,8 @@ class RoutineFlowManager(
         reps: Int,
         initializeWarmups: Boolean,
         callerLabel: String,
+        adjustedEchoLevel: EchoLevel? = null,
+        adjustedEccentricLoad: EccentricLoad? = null,
     ) {
         val rackSelection = resolveDefaultRackSelection(exercise)
         val preserveRestEditedProgression = shouldPreserveRestEditedProgression()
@@ -1327,7 +1338,8 @@ class RoutineFlowManager(
         } else {
             exercise.progressionKg
         }
-        val setEchoLevel = exercise.getEchoLevelForSet(setIndex)
+        val setEchoLevel = adjustedEchoLevel ?: exercise.getEchoLevelForSet(setIndex)
+        val eccentricLoad = adjustedEccentricLoad ?: exercise.eccentricLoad
         val readyState = RoutineFlowState.SetReady(
             exerciseIndex = exerciseIndex,
             setIndex = setIndex,
@@ -1335,7 +1347,7 @@ class RoutineFlowManager(
             adjustedReps = reps,
             adjustedProgressionKg = progressionKg,
             echoLevel = if (exercise.programMode is ProgramMode.Echo) setEchoLevel else null,
-            eccentricLoadPercent = if (exercise.programMode is ProgramMode.Echo) exercise.eccentricLoad.percentage else null,
+            eccentricLoadPercent = if (exercise.programMode is ProgramMode.Echo) eccentricLoad.percentage else null,
         )
         val isSetAmrap = exercise.isAmrapSet(setIndex)
         val hasVariableWarmups = initializeWarmups && exercise.warmupSets.isNotEmpty() && !exercise.exercise.isBodyweight
@@ -1347,7 +1359,7 @@ class RoutineFlowManager(
             weightPerCableKg = weight,
             reps = reps,
             echoLevel = setEchoLevel,
-            eccentricLoad = exercise.eccentricLoad,
+            eccentricLoad = eccentricLoad,
             selectedExerciseId = exercise.exercise.id,
             stallDetectionEnabled = exercise.stallDetectionEnabled,
             repCountTiming = exercise.repCountTiming,
