@@ -4,14 +4,18 @@ import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -22,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import com.devil.phoenixproject.data.repository.BadgeWithProgress
@@ -32,40 +37,48 @@ import com.devil.phoenixproject.domain.model.BadgeCategory
 import com.devil.phoenixproject.domain.model.BadgeRequirement
 import com.devil.phoenixproject.domain.model.BadgeTier
 import com.devil.phoenixproject.domain.model.CharacterClass
+import com.devil.phoenixproject.domain.model.currentTimeMillis
 import com.devil.phoenixproject.domain.model.RpgProfile
 import com.devil.phoenixproject.domain.model.SessionSummary
 import com.devil.phoenixproject.domain.model.StreakInfo
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutSession
-import com.devil.phoenixproject.domain.model.currentTimeMillis
 import com.devil.phoenixproject.domain.usecase.CurrentOneRepMax
 import com.devil.phoenixproject.domain.usecase.CurrentOneRepMaxSource
 import com.devil.phoenixproject.presentation.components.PhoenixScreenBackground
 import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
 import com.devil.phoenixproject.presentation.components.PhoenixSectionTitle
+import com.devil.phoenixproject.presentation.util.calculateWindowSizeClass
+import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
 import com.devil.phoenixproject.testutil.FakeUserProfileRepository
 import com.devil.phoenixproject.ui.theme.PhoenixTheme
 import com.devil.phoenixproject.ui.theme.ThemeMode
 import java.io.File
 import org.junit.After
 import org.junit.Rule
-import org.junit.Test
 import org.junit.runner.RunWith
+import org.junit.Test
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w412dp-h1500dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LibraryScreensRenderTest {
 
+    private companion object {
+        const val NARROW = "w360dp-h2600dp-xhdpi"
+    }
+
     @get:Rule
     val rule: AndroidComposeTestRule<ActivityScenarioRule<ComponentActivity>, ComponentActivity> =
         createAndroidComposeRule()
+
+    private var fontScale = 1f
 
     @After
     fun tearDown() {
@@ -196,9 +209,7 @@ class LibraryScreensRenderTest {
                 },
             )
         }
-        rule.setContent {
-            PhoenixTheme(themeMode = themeMode) { SmartInsightsTab(weightUnit = WeightUnit.KG) }
-        }
+        setScreen(themeMode) { SmartInsightsTab(weightUnit = WeightUnit.KG) }
         rule.waitUntil(timeoutMillis = 5_000) {
             rule.onAllNodesWithText("This Week's Volume").fetchSemanticsNodes().isNotEmpty()
         }
@@ -225,6 +236,87 @@ class LibraryScreensRenderTest {
     @Test
     fun achievementsScreenLight() = achievementsScreen(ThemeMode.LIGHT, "achievements-screen-light.png")
 
+    @Test
+    @Config(qualifiers = NARROW)
+    fun exerciseDetailScreenNarrowLargeText() {
+        fontScale = 1.3f
+        exerciseDetailScreen(ThemeMode.DARK, "charts", "exercise-screen-narrow.png")
+    }
+
+    @Test
+    @Config(qualifiers = NARROW)
+    fun achievementsScreenNarrowLargeText() {
+        fontScale = 1.3f
+        achievementsScreen(ThemeMode.DARK, "achievements-screen-narrow.png")
+    }
+
+    @Test
+    @Config(qualifiers = NARROW)
+    fun smartInsightsNarrowLargeText() {
+        fontScale = 1.3f
+        smartInsights(ThemeMode.DARK, "insights-narrow.png")
+    }
+
+    @Test
+    fun exerciseDetailWithoutDataShowsFailureAndEmptyHistory() {
+        setScreen(ThemeMode.DARK) {
+            ExerciseDetailContent(
+                exerciseName = "Bench Press",
+                oneRepMaxState = ExerciseDetailOneRepMaxState.Failed,
+                previousSessionOneRepMax = null,
+                oneRepMaxData = emptyList(),
+                weightTrendData = emptyList(),
+                chronologicalSessions = emptyList(),
+                exerciseSessions = emptyList(),
+                exerciseIsBodyweight = false,
+                weightUnit = WeightUnit.KG,
+                formatWeight = { value, _ -> "$value kg" },
+                isConnected = true,
+                assessmentProfileId = "profile-1",
+                onNavigateToStrengthAssessment = {},
+                viewMode = "charts",
+                onViewModeChange = {},
+            )
+        }
+        save("exercise-screen-empty.png")
+    }
+
+    @Test
+    fun achievementsWithoutDataShowsEmptyProfile() {
+        setScreen(ThemeMode.LIGHT) {
+            BadgesContent(
+                isLoading = false,
+                streakInfo = StreakInfo(0, 0, null, null),
+                totalWorkouts = 0,
+                earnedCount = 0,
+                totalCount = 36,
+                rpgProfile = RpgProfile.EMPTY,
+                selectedCategory = BadgeCategory.STRENGTH,
+                onCategorySelected = {},
+                badges = emptyList(),
+                onBadgeClick = {},
+            )
+        }
+        save("achievements-screen-empty.png")
+    }
+
+    /** Hosts a screen with the window size class and font scale the app shell would supply. */
+    private fun setScreen(themeMode: ThemeMode, content: @Composable () -> Unit) {
+        rule.setContent {
+            val configuration = LocalConfiguration.current
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(
+                LocalDensity provides Density(density, fontScale),
+                LocalWindowSizeClass provides calculateWindowSizeClass(
+                    configuration.screenWidthDp.dp,
+                    configuration.screenHeightDp.dp,
+                ),
+            ) {
+                PhoenixTheme(themeMode = themeMode, content = content)
+            }
+        }
+    }
+
     private fun exerciseDetailScreen(themeMode: ThemeMode, viewMode: String, fileName: String) {
         val now = currentTimeMillis()
         val day = 24L * 60 * 60 * 1000
@@ -241,54 +333,51 @@ class LibraryScreensRenderTest {
         }
         val trend = sessions.reversed().map { it.timestamp to it.weightPerCableKg }
         val name = "Single Arm Bent Over Row With Neutral Grip"
-        rule.setContent {
-            PhoenixTheme(themeMode = themeMode) {
-                ExerciseDetailContent(
-                    exerciseName = name,
-                    oneRepMaxState = ExerciseDetailOneRepMaxState.Ready(
-                        CurrentOneRepMax(42.5f, CurrentOneRepMaxSource.VELOCITY, 0L),
-                    ),
-                    previousSessionOneRepMax = 40f,
-                    oneRepMaxData = trend,
-                    weightTrendData = trend,
-                    chronologicalSessions = sessions.reversed(),
-                    exerciseSessions = sessions,
-                    exerciseIsBodyweight = false,
-                    weightUnit = WeightUnit.KG,
-                    formatWeight = { value, _ -> "$value kg" },
-                    isConnected = false,
-                    assessmentProfileId = "profile-1",
-                    onNavigateToStrengthAssessment = {},
-                    viewMode = viewMode,
-                    onViewModeChange = {},
-                )
-            }
+        setScreen(themeMode) {
+            ExerciseDetailContent(
+                exerciseName = name,
+                oneRepMaxState = ExerciseDetailOneRepMaxState.Ready(
+                    CurrentOneRepMax(42.5f, CurrentOneRepMaxSource.SESSION, 0L),
+                ),
+                previousSessionOneRepMax = 40f,
+                oneRepMaxData = trend,
+                weightTrendData = trend,
+                chronologicalSessions = sessions.reversed(),
+                exerciseSessions = sessions,
+                exerciseIsBodyweight = false,
+                weightUnit = WeightUnit.KG,
+                formatWeight = { value, _ -> "$value kg" },
+                isConnected = false,
+                assessmentProfileId = "profile-1",
+                onNavigateToStrengthAssessment = {},
+                viewMode = viewMode,
+                onViewModeChange = {},
+            )
         }
         rule.onNodeWithText(name).assertExists()
+        rule.onNodeWithText("+2.5 kg from last").assertExists()
         save(fileName)
     }
 
     private fun achievementsScreen(themeMode: ThemeMode, fileName: String) {
-        rule.setContent {
-            PhoenixTheme(themeMode = themeMode) {
-                BadgesContent(
-                    isLoading = false,
-                    streakInfo = StreakInfo(4, 20, null, null),
-                    totalWorkouts = 48,
-                    earnedCount = 9,
-                    totalCount = 36,
-                    rpgProfile = RpgProfile(70, 55, 40, 80, 35, CharacterClass.MONK),
-                    selectedCategory = null,
-                    onCategorySelected = {},
-                    badges = listOf(
-                        badge("First Workout", earned = true, progress = 30),
-                        badge("30 Day Streak", earned = false, progress = 12),
-                        badge("Hidden", earned = false, progress = 5, secret = true),
-                        badge("A Much Longer Badge Name Here", earned = false, progress = 3),
-                    ),
-                    onBadgeClick = {},
-                )
-            }
+        setScreen(themeMode) {
+            BadgesContent(
+                isLoading = false,
+                streakInfo = StreakInfo(4, 20, null, null),
+                totalWorkouts = 48,
+                earnedCount = 9,
+                totalCount = 36,
+                rpgProfile = RpgProfile(70, 55, 40, 80, 35, CharacterClass.MONK),
+                selectedCategory = null,
+                onCategorySelected = {},
+                badges = listOf(
+                    badge("First Workout", earned = true, progress = 30),
+                    badge("30 Day Streak", earned = false, progress = 12),
+                    badge("Hidden", earned = false, progress = 5, secret = true),
+                    badge("A Much Longer Badge Name Here", earned = false, progress = 3),
+                ),
+                onBadgeClick = {},
+            )
         }
         rule.onNodeWithText("Badge Progress").assertExists()
         save(fileName)
