@@ -451,7 +451,6 @@
 
     <!-- ==================== Issue 2: SmartInsightsTab ==================== -->
     <string name="insights_title">Perspectivas inteligentes</string>
-    <string name="insights_subtitle">Recomendaciones de entrenamiento personalizadas</string>
     <string name="insights_weekly_volume">Volumen de esta semana</string>
     <string name="insights_training_balance">Balance de entrenamiento</string>
     <string name="insights_exercise_variety">Variedad de ejercicios</string>
@@ -1307,30 +1306,16 @@
     <string name="insights_mode_dist_so_what">Usa la distribución de modos para comprobar la variedad entre Echo, Old School y los modos especiales.</string>
     <string name="insights_no_insights_title">Sin perspectivas todavía</string>
     <string name="insights_no_insights_message">Completa entrenamientos para desbloquear perspectivas</string>
-    <string name="smart_insights_weekly_volume_title">Volumen semanal</string>
-    <string name="smart_insights_weekly_volume_subtitle">Carga por grupo muscular en los últimos 7 días</string>
-    <string name="smart_insights_training_balance_title">Balance de entrenamiento</string>
-    <string name="smart_insights_training_balance_subtitle">Distribución de empuje, tracción y tren inferior</string>
-    <string name="smart_insights_recovery_plateaus_title">Recuperación y mesetas</string>
-    <string name="smart_insights_recovery_plateaus_subtitle">Movimientos poco entrenados y pesos estancados</string>
-    <string name="smart_insights_readiness_schedule_title">Preparación y horario</string>
-    <string name="smart_insights_readiness_schedule_subtitle">Cuándo rindes mejor y guía de carga para hoy</string>
     <string name="smart_insights_readiness_title">Preparación para entrenar</string>
-    <string name="smart_insights_readiness_def">Compara tus últimos 7 días de entrenamiento frente a tu base de 28 días.</string>
     <string name="smart_insights_readiness_time">Aguda 7d vs. Crónica 28d</string>
     <string name="smart_insights_readiness_so_what">Ajusta la intensidad o prioriza la recuperación cuando baje tu preparación.</string>
-    <string name="smart_insights_weekly_volume_def">Desglose semanal de carga por grupo muscular.</string>
     <string name="smart_insights_last_7_days">Últimos 7 días</string>
     <string name="smart_insights_weekly_volume_so_what">Asegúrate de que los grupos musculares principales reciban un volumen semanal constante.</string>
-    <string name="smart_insights_balance_def">Reparto de empuje/tracción/piernas en tu volumen reciente.</string>
     <string name="smart_insights_last_28_days">Últimos 28 días</string>
     <string name="smart_insights_balance_so_what">Orienta las próximas sesiones hacia el bloque menos representado.</string>
-    <string name="smart_insights_variety_def">Ejercicios que no has entrenado recientemente.</string>
     <string name="smart_insights_variety_so_what">Reintroduce esta semana un movimiento olvidado para mantener tu capacidad.</string>
-    <string name="smart_insights_plateau_def">Movimientos con progresión de carga máxima estancada.</string>
     <string name="smart_insights_recent_sessions">Sesiones comparables recientes</string>
     <string name="smart_insights_plateau_so_what">Cambia repeticiones, tempo o variante del ejercicio para reactivar la sobrecarga.</string>
-    <string name="smart_insights_best_window_def">Franjas horarias asociadas a tus sesiones más fuertes.</string>
     <string name="smart_insights_best_window_so_what">Programa tus sesiones clave en tu franja de mejor rendimiento.</string>
     <string name="smart_insights_sets_reps">%1$d series · %2$d reps</string>
     <string name="smart_insights_plateau_at">%1$s con %2$s</string>
@@ -2007,7 +1992,7 @@
     <string name="countdown_start_now">Empezar ahora</string>
     <string name="detail_assess_1rm">Evaluar 1RM</string>
     <string name="detail_assess_1rm_connect">Evaluar 1RM (Conecta al entrenador primero)</string>
-    <string name="detail_history_header">HISTORIAL</string>
+    <string name="detail_history_header">Historial</string>
     <string name="detail_no_workout_history">No hay historial para este ejercicio.</string>
     <string name="detail_estimated_1rm_header">1RM ESTIMADO</string>
     <string name="detail_source_velocity">Perfil de velocidad</string>
@@ -2016,10 +2001,10 @@
     <string name="detail_delta_from_last">%1$s respecto al anterior</string>
     <string name="detail_unable_to_load_1rm">No se pudo cargar el 1RM</string>
     <string name="detail_loading_ellipsis">Cargando…</string>
-    <string name="detail_chart_1rm_progression">PROGRESIÓN 1RM</string>
-    <string name="detail_chart_weight_trend">TENDENCIA DE PESO</string>
-    <string name="detail_chart_volume">VOLUMEN</string>
-    <string name="detail_session_data_header">DATOS DE SESIÓN</string>
+    <string name="detail_chart_1rm_progression">Progresión 1RM</string>
+    <string name="detail_chart_weight_trend">Tendencia de peso</string>
+    <string name="detail_chart_volume">Volumen</string>
+    <string name="detail_session_data_header">Datos de sesión</string>
     <string name="detail_table_weight_unit">Peso (%1$s)</string>
     <string name="detail_table_volume_unit">Volumen (%1$s)</string>
     <string name="detail_table_1rm_unit">1RM (%1$s)</string>

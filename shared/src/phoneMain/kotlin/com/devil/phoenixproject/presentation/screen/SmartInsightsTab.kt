@@ -5,65 +5,66 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import com.devil.phoenixproject.presentation.components.LoadingIndicator
-import com.devil.phoenixproject.presentation.components.LoadingIndicatorSize
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.data.repository.SmartSuggestionsRepository
 import com.devil.phoenixproject.data.repository.UserProfileRepository
 import com.devil.phoenixproject.domain.model.BalanceAnalysis
+import com.devil.phoenixproject.domain.model.currentTimeMillis
 import com.devil.phoenixproject.domain.model.NeglectedExercise
 import com.devil.phoenixproject.domain.model.PlateauDetection
 import com.devil.phoenixproject.domain.model.SessionSummary
 import com.devil.phoenixproject.domain.model.TimeOfDayAnalysis
 import com.devil.phoenixproject.domain.model.TimeWindow
-import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WeeklyVolumeReport
-import com.devil.phoenixproject.domain.model.currentTimeMillis
+import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.premium.ReadinessEngine
 import com.devil.phoenixproject.domain.premium.SmartSuggestionsEngine
 import com.devil.phoenixproject.presentation.components.EmptyState
-import com.devil.phoenixproject.presentation.components.InsightContextBlock
-import com.devil.phoenixproject.presentation.components.InsightSectionHeader
+import com.devil.phoenixproject.presentation.components.LoadingIndicator
+import com.devil.phoenixproject.presentation.components.LoadingIndicatorSize
+import com.devil.phoenixproject.presentation.components.PhoenixActivityRow
+import com.devil.phoenixproject.presentation.components.PhoenixFlatCard
+import com.devil.phoenixproject.presentation.components.PhoenixMutedText
+import com.devil.phoenixproject.presentation.components.PhoenixRowSurface
+import com.devil.phoenixproject.presentation.components.PhoenixScreenBackground
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.PhoenixSectionTitle
+import com.devil.phoenixproject.presentation.components.PhoenixStatusDot
 import com.devil.phoenixproject.presentation.components.ReadinessBriefingCard
-import com.devil.phoenixproject.presentation.components.TimeframeBadge
-import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
-import com.devil.phoenixproject.presentation.util.SmartInsightsWeightText
 import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
+import com.devil.phoenixproject.presentation.util.SmartInsightsWeightText
 import com.devil.phoenixproject.ui.theme.AccessibilityTheme
+import com.devil.phoenixproject.ui.theme.DataColors
 import com.devil.phoenixproject.ui.theme.Spacing
 import com.devil.phoenixproject.util.rethrowIfCancellation
 import kotlin.math.roundToInt
@@ -71,18 +72,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.StringResource
 import org.koin.compose.koinInject
-import projectphoenix.shared.generated.resources.Res
 import projectphoenix.shared.generated.resources.action_retry
 import projectphoenix.shared.generated.resources.great_variety
-import projectphoenix.shared.generated.resources.insights_error_message
-import projectphoenix.shared.generated.resources.insights_error_title
 import projectphoenix.shared.generated.resources.insights_best_window
 import projectphoenix.shared.generated.resources.insights_col_muscle_group
 import projectphoenix.shared.generated.resources.insights_col_reps
 import projectphoenix.shared.generated.resources.insights_col_sets
 import projectphoenix.shared.generated.resources.insights_col_total
 import projectphoenix.shared.generated.resources.insights_days_ago
+import projectphoenix.shared.generated.resources.insights_error_message
+import projectphoenix.shared.generated.resources.insights_error_title
 import projectphoenix.shared.generated.resources.insights_exercise_variety
 import projectphoenix.shared.generated.resources.insights_legs
 import projectphoenix.shared.generated.resources.insights_need_more_sessions
@@ -90,41 +91,26 @@ import projectphoenix.shared.generated.resources.insights_perform_best_in
 import projectphoenix.shared.generated.resources.insights_plateau_alert
 import projectphoenix.shared.generated.resources.insights_pull
 import projectphoenix.shared.generated.resources.insights_push
-import projectphoenix.shared.generated.resources.insights_subtitle
-import projectphoenix.shared.generated.resources.insights_title
 import projectphoenix.shared.generated.resources.insights_training_balance
 import projectphoenix.shared.generated.resources.insights_weekly_volume
 import projectphoenix.shared.generated.resources.insights_well_balanced
 import projectphoenix.shared.generated.resources.no_balance_data
 import projectphoenix.shared.generated.resources.no_plateaus
 import projectphoenix.shared.generated.resources.no_workouts_this_week
-import projectphoenix.shared.generated.resources.smart_insights_balance_def
+import projectphoenix.shared.generated.resources.Res
 import projectphoenix.shared.generated.resources.smart_insights_balance_so_what
-import projectphoenix.shared.generated.resources.smart_insights_best_window_def
 import projectphoenix.shared.generated.resources.smart_insights_best_window_so_what
 import projectphoenix.shared.generated.resources.smart_insights_last_28_days
 import projectphoenix.shared.generated.resources.smart_insights_last_7_days
 import projectphoenix.shared.generated.resources.smart_insights_plateau_at
-import projectphoenix.shared.generated.resources.smart_insights_plateau_def
 import projectphoenix.shared.generated.resources.smart_insights_plateau_so_what
-import projectphoenix.shared.generated.resources.smart_insights_readiness_def
-import projectphoenix.shared.generated.resources.smart_insights_readiness_schedule_subtitle
-import projectphoenix.shared.generated.resources.smart_insights_readiness_schedule_title
 import projectphoenix.shared.generated.resources.smart_insights_readiness_so_what
 import projectphoenix.shared.generated.resources.smart_insights_readiness_time
 import projectphoenix.shared.generated.resources.smart_insights_readiness_title
 import projectphoenix.shared.generated.resources.smart_insights_recent_sessions
-import projectphoenix.shared.generated.resources.smart_insights_recovery_plateaus_subtitle
-import projectphoenix.shared.generated.resources.smart_insights_recovery_plateaus_title
 import projectphoenix.shared.generated.resources.smart_insights_sets_reps
-import projectphoenix.shared.generated.resources.smart_insights_training_balance_subtitle
-import projectphoenix.shared.generated.resources.smart_insights_training_balance_title
-import projectphoenix.shared.generated.resources.smart_insights_variety_def
 import projectphoenix.shared.generated.resources.smart_insights_variety_so_what
-import projectphoenix.shared.generated.resources.smart_insights_weekly_volume_def
 import projectphoenix.shared.generated.resources.smart_insights_weekly_volume_so_what
-import projectphoenix.shared.generated.resources.smart_insights_weekly_volume_subtitle
-import projectphoenix.shared.generated.resources.smart_insights_weekly_volume_title
 import projectphoenix.shared.generated.resources.smart_insights_window_afternoon
 import projectphoenix.shared.generated.resources.smart_insights_window_early_morning
 import projectphoenix.shared.generated.resources.smart_insights_window_evening
@@ -213,23 +199,22 @@ private fun SmartInsightsContent(
     val anchorNowMs = insightsAnchorNowMs
 
     if (hasError) {
-        EmptyState(
-            icon = Icons.Default.Warning,
-            title = stringResource(Res.string.insights_error_title),
-            message = stringResource(Res.string.insights_error_message),
-            actionText = stringResource(Res.string.action_retry),
-            onAction = { retryKey++ },
-            modifier = modifier,
-        )
+        PhoenixScreenBackground(modifier) {
+            EmptyState(
+                icon = Icons.Default.Warning,
+                title = stringResource(Res.string.insights_error_title),
+                message = stringResource(Res.string.insights_error_message),
+                actionText = stringResource(Res.string.action_retry),
+                onAction = { retryKey++ },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         return
     }
 
     if (isLoading || anchorNowMs == null) {
-        Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            LoadingIndicator(LoadingIndicatorSize.Large)
+        PhoenixScreenBackground(modifier) {
+            LoadingIndicator(LoadingIndicatorSize.Large, modifier = Modifier.align(Alignment.Center))
         }
         return
     }
@@ -251,261 +236,167 @@ private fun SmartInsightsContent(
         SmartSuggestionsEngine.analyzeTimeOfDay(sessionSummaries)
     }
 
-    val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
-    val widthModifier = if (contentMaxWidth != null) {
-        Modifier.widthIn(max = contentMaxWidth).fillMaxWidth()
-    } else {
-        Modifier.fillMaxWidth()
+    val readiness = remember(sessionSummaries, anchorNowMs) {
+        ReadinessEngine.computeReadiness(sessionSummaries, anchorNowMs)
     }
+    val blockModifier = Modifier.widthIn(max = PhoenixScreenDefaults.MaxContentWidth).fillMaxWidth()
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        verticalArrangement = Arrangement.spacedBy(Spacing.small),
-        contentPadding = PaddingValues(
-            start = Spacing.medium,
-            end = Spacing.medium,
-            top = Spacing.medium,
-            bottom = 96.dp,
-        ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        item {
-            Column(modifier = widthModifier) {
-                Text(
-                    text = stringResource(Res.string.insights_title),
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Spacer(modifier = Modifier.height(Spacing.extraSmall))
-                Text(
-                    text = stringResource(Res.string.insights_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        item {
-            InsightSectionHeader(
-                title = stringResource(Res.string.smart_insights_weekly_volume_title),
-                subtitle = stringResource(Res.string.smart_insights_weekly_volume_subtitle),
-                modifier = widthModifier,
-            )
-        }
-
-        // Section A: Weekly Volume (SUGG-01)
-        item {
-            Box(modifier = widthModifier) {
-                WeeklyVolumeCard(weeklyVolume, weightUnit)
-            }
-        }
-
-        item {
-            InsightSectionHeader(
-                title = stringResource(Res.string.smart_insights_training_balance_title),
-                subtitle = stringResource(Res.string.smart_insights_training_balance_subtitle),
-                modifier = widthModifier,
-            )
-        }
-
-        // Section B: Balance Analysis (SUGG-02)
-        item {
-            Box(modifier = widthModifier) {
-                BalanceAnalysisCard(balanceAnalysis)
-            }
-        }
-
-        item {
-            InsightSectionHeader(
-                title = stringResource(Res.string.smart_insights_recovery_plateaus_title),
-                subtitle = stringResource(Res.string.smart_insights_recovery_plateaus_subtitle),
-                modifier = widthModifier,
-            )
-        }
-
-        // Section C: Neglected Exercises (SUGG-03)
-        item {
-            Box(modifier = widthModifier) {
-                NeglectedExercisesCard(neglectedExercises)
-            }
-        }
-
-        // Section D: Plateau Detection (SUGG-04)
-        item {
-            Box(modifier = widthModifier) {
-                PlateauDetectionCard(plateaus, weightUnit)
-            }
-        }
-
-        item {
-            InsightSectionHeader(
-                title = stringResource(Res.string.smart_insights_readiness_schedule_title),
-                subtitle = stringResource(Res.string.smart_insights_readiness_schedule_subtitle),
-                modifier = widthModifier,
-            )
-        }
-
-        // Section E: Optimal Training Time (SUGG-05)
-        item {
-            Box(modifier = widthModifier) {
-                TimeOfDayCard(timeOfDay)
-            }
-        }
-
-        // Section F: Training Readiness / ACWR (ACWR-01)
-        item {
-            Column(
-                modifier = widthModifier,
-                verticalArrangement = Arrangement.spacedBy(Spacing.small),
-            ) {
-                val readiness = remember(sessionSummaries, anchorNowMs) {
-                    ReadinessEngine.computeReadiness(sessionSummaries, anchorNowMs)
-                }
-                InsightContextBlock(
+    PhoenixScreenBackground(modifier) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.SectionSpacing),
+            contentPadding = PhoenixScreenDefaults.ContentPadding,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // Section A: Weekly Volume (SUGG-01)
+            item { WeeklyVolumeSection(weeklyVolume, weightUnit, blockModifier) }
+            // Section B: Balance Analysis (SUGG-02)
+            item { BalanceSection(balanceAnalysis, blockModifier) }
+            // Section C: Neglected Exercises (SUGG-03)
+            item { NeglectedExercisesSection(neglectedExercises, blockModifier) }
+            // Section D: Plateau Detection (SUGG-04)
+            item { PlateauSection(plateaus, weightUnit, blockModifier) }
+            // Section E: Optimal Training Time (SUGG-05)
+            item { TimeOfDaySection(timeOfDay, blockModifier) }
+            // Section F: Training Readiness / ACWR (ACWR-01)
+            item {
+                InsightSection(
                     title = stringResource(Res.string.smart_insights_readiness_title),
-                    definition = stringResource(Res.string.smart_insights_readiness_def),
-                    timeframe = stringResource(Res.string.smart_insights_readiness_time),
-                    soWhat = stringResource(Res.string.smart_insights_readiness_so_what),
-                )
-                ReadinessBriefingCard(
-                    readinessResult = readiness,
-                    weightUnit = weightUnit,
-                )
+                    caption = insightCaption(
+                        Res.string.smart_insights_readiness_time,
+                        Res.string.smart_insights_readiness_so_what,
+                    ),
+                    modifier = blockModifier,
+                ) {
+                    ReadinessBriefingCard(readinessResult = readiness, weightUnit = weightUnit)
+                }
             }
         }
     }
 }
 
+/** One insight: a section title, its content and one muted "timeframe • advice" line. */
+@Composable
+private fun InsightSection(
+    title: String,
+    modifier: Modifier = Modifier,
+    caption: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier = modifier) {
+        PhoenixSectionTitle(title)
+        content()
+        if (caption != null) {
+            PhoenixMutedText(caption, modifier = Modifier.padding(start = 2.dp, top = 8.dp, end = 2.dp))
+        }
+    }
+}
+
+@Composable
+private fun insightCaption(timeframe: StringResource, advice: StringResource): String =
+    "${stringResource(timeframe)} • ${stringResource(advice)}"
+
 // ---- Section A: Weekly Volume ----
 
 @Composable
-private fun WeeklyVolumeCard(report: WeeklyVolumeReport, weightUnit: WeightUnit) {
-    InsightCard(
+private fun WeeklyVolumeSection(report: WeeklyVolumeReport, weightUnit: WeightUnit, modifier: Modifier) {
+    val empty = report.volumes.isEmpty()
+    InsightSection(
         title = stringResource(Res.string.insights_weekly_volume),
-        definition = stringResource(Res.string.smart_insights_weekly_volume_def),
-        timeframe = stringResource(Res.string.smart_insights_last_7_days),
-        soWhat = stringResource(Res.string.smart_insights_weekly_volume_so_what),
+        caption = if (empty) {
+            null
+        } else {
+            insightCaption(Res.string.smart_insights_last_7_days, Res.string.smart_insights_weekly_volume_so_what)
+        },
+        modifier = modifier,
     ) {
-        if (report.volumes.isEmpty()) {
-            PlaceholderText(stringResource(Res.string.no_workouts_this_week))
-        } else if (isCompactAccessibilityLayout()) {
-            val unitLabel = SmartInsightsWeightText.unitLabel(weightUnit)
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
-                report.volumes.forEach { vol ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            vol.muscleGroup,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f).padding(end = Spacing.small),
-                        )
-                        Text(
-                            "${SmartInsightsWeightText.volumeAmount(vol.totalKg, weightUnit)} $unitLabel",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    Text(
-                        stringResource(Res.string.smart_insights_sets_reps, vol.sets, vol.reps),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        if (empty) {
+            PhoenixMutedText(stringResource(Res.string.no_workouts_this_week))
+        } else {
+            PhoenixFlatCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (isCompactAccessibilityLayout()) {
+                    StackedVolumeRows(report, weightUnit)
+                } else {
+                    VolumeTable(report, weightUnit)
                 }
             }
-        } else {
-            // Header row
+        }
+    }
+}
+
+@Composable
+private fun StackedVolumeRows(report: WeeklyVolumeReport, weightUnit: WeightUnit) {
+    val unitLabel = SmartInsightsWeightText.unitLabel(weightUnit)
+    report.volumes.forEach { vol ->
+        Column {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = Spacing.extraSmall),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    stringResource(Res.string.insights_col_muscle_group),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1.4f),
+                    vol.muscleGroup,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f).padding(end = Spacing.small),
                 )
                 Text(
-                    stringResource(Res.string.insights_col_sets),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(0.6f),
-                    textAlign = TextAlign.End,
-                )
-                Text(
-                    stringResource(Res.string.insights_col_reps),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(0.6f),
-                    textAlign = TextAlign.End,
-                )
-                Text(
-                    stringResource(Res.string.insights_col_total, SmartInsightsWeightText.unitLabel(weightUnit)),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(0.8f),
-                    textAlign = TextAlign.End,
+                    "${SmartInsightsWeightText.volumeAmount(vol.totalKg, weightUnit)} $unitLabel",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
-            HorizontalDivider(
-                thickness = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
-            Spacer(modifier = Modifier.height(Spacing.extraSmall))
+            PhoenixMutedText(stringResource(Res.string.smart_insights_sets_reps, vol.sets, vol.reps))
+        }
+    }
+}
 
-            report.volumes.forEach { vol ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        vol.muscleGroup,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1.4f),
-                    )
-                    Text(
-                        "${vol.sets}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(0.6f),
-                        textAlign = TextAlign.End,
-                    )
-                    Text(
-                        "${vol.reps}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(0.6f),
-                        textAlign = TextAlign.End,
-                    )
-                    Text(
-                        SmartInsightsWeightText.volumeAmount(vol.totalKg, weightUnit),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(0.8f),
-                        textAlign = TextAlign.End,
-                    )
-                }
-            }
+@Composable
+private fun VolumeTable(report: WeeklyVolumeReport, weightUnit: WeightUnit) {
+    VolumeTableRow(
+        cells = listOf(
+            stringResource(Res.string.insights_col_muscle_group),
+            stringResource(Res.string.insights_col_sets),
+            stringResource(Res.string.insights_col_reps),
+            stringResource(Res.string.insights_col_total, SmartInsightsWeightText.unitLabel(weightUnit)),
+        ),
+        header = true,
+    )
+    report.volumes.forEach { vol ->
+        VolumeTableRow(
+            cells = listOf(
+                vol.muscleGroup,
+                "${vol.sets}",
+                "${vol.reps}",
+                SmartInsightsWeightText.volumeAmount(vol.totalKg, weightUnit),
+            ),
+        )
+    }
+}
+
+@Composable
+private fun VolumeTableRow(cells: List<String>, header: Boolean = false) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        cells.forEachIndexed { column, text ->
+            val name = column == 0
+            Text(
+                text,
+                style = when {
+                    header -> MaterialTheme.typography.labelSmall
+                    name -> MaterialTheme.typography.bodyMedium
+                    else -> MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+                },
+                fontWeight = if (!header && !name) FontWeight.SemiBold else null,
+                color = if (header) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                textAlign = if (name) TextAlign.Start else TextAlign.End,
+                modifier = Modifier.weight(if (name) 1.6f else 1f),
+            )
         }
     }
 }
@@ -543,67 +434,38 @@ internal data class BalanceSharePercents(
 )
 
 @Composable
-private fun BalanceAnalysisCard(analysis: BalanceAnalysis) {
-    InsightCard(
+private fun BalanceSection(analysis: BalanceAnalysis, modifier: Modifier) {
+    val total = analysis.pushVolume + analysis.pullVolume + analysis.legsVolume
+    val shares = balanceSharePercents(analysis.pushVolume, analysis.pullVolume, analysis.legsVolume)
+    InsightSection(
         title = stringResource(Res.string.insights_training_balance),
-        definition = stringResource(Res.string.smart_insights_balance_def),
-        timeframe = stringResource(Res.string.smart_insights_last_28_days),
-        soWhat = stringResource(Res.string.smart_insights_balance_so_what),
+        caption = shares?.let {
+            insightCaption(Res.string.smart_insights_last_28_days, Res.string.smart_insights_balance_so_what)
+        },
+        modifier = modifier,
     ) {
-        val total = analysis.pushVolume + analysis.pullVolume + analysis.legsVolume
-        val shares = balanceSharePercents(analysis.pushVolume, analysis.pullVolume, analysis.legsVolume)
-
         if (shares == null) {
-            PlaceholderText(stringResource(Res.string.no_balance_data))
+            PhoenixMutedText(stringResource(Res.string.no_balance_data))
         } else {
-            BalanceBar(
-                label = stringResource(Res.string.insights_push),
-                percentage = shares.push,
-                fraction =
-                    analysis.pushVolume / total,
-            )
-            Spacer(modifier = Modifier.height(Spacing.small))
-            BalanceBar(
-                label = stringResource(Res.string.insights_pull),
-                percentage = shares.pull,
-                fraction =
-                    analysis.pullVolume / total,
-            )
-            Spacer(modifier = Modifier.height(Spacing.small))
-            BalanceBar(
-                label = stringResource(Res.string.insights_legs),
-                percentage = shares.legs,
-                fraction =
-                    analysis.legsVolume / total,
-            )
+            PhoenixFlatCard(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ShareBar(stringResource(Res.string.insights_push), "${shares.push}%", analysis.pushVolume / total)
+                ShareBar(stringResource(Res.string.insights_pull), "${shares.pull}%", analysis.pullVolume / total)
+                ShareBar(stringResource(Res.string.insights_legs), "${shares.legs}%", analysis.legsVolume / total)
 
-            Spacer(modifier = Modifier.height(Spacing.small))
-
-            if (analysis.imbalances.isEmpty()) {
-                Text(
-                    stringResource(Res.string.insights_well_balanced),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AccessibilityTheme.colors.success,
-                    fontWeight = FontWeight.Medium,
-                )
-            } else {
-                analysis.imbalances.forEach { imbalance ->
-                    Row(
-                        modifier = Modifier.padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Icon(
-                            Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = AccessibilityTheme.colors.warning,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(Spacing.small))
-                        Text(
-                            imbalance.suggestion,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                if (analysis.imbalances.isEmpty()) {
+                    PhoenixMutedText(stringResource(Res.string.insights_well_balanced))
+                } else {
+                    analysis.imbalances.forEach { imbalance ->
+                        Row(verticalAlignment = Alignment.Top) {
+                            Icon(
+                                Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = AccessibilityTheme.colors.warning,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(Spacing.small))
+                            PhoenixMutedText(imbalance.suggestion)
+                        }
                     }
                 }
             }
@@ -611,8 +473,9 @@ private fun BalanceAnalysisCard(analysis: BalanceAnalysis) {
     }
 }
 
+/** A labelled value over an 8dp proportional bar. */
 @Composable
-private fun BalanceBar(label: String, percentage: Int, fraction: Float) {
+private fun ShareBar(label: String, value: String, fraction: Float, barColor: Color = DataColors.Volume) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -625,29 +488,23 @@ private fun BalanceBar(label: String, percentage: Int, fraction: Float) {
             Text(
                 label,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(
-                "$percentage%",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Text(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(16.dp)
-                .clip(MaterialTheme.shapes.small)
+                .height(8.dp)
+                .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                    .clip(MaterialTheme.shapes.small)
-                    .background(MaterialTheme.colorScheme.primary),
+                    .clip(CircleShape)
+                    .background(barColor),
             )
         }
     }
@@ -656,50 +513,35 @@ private fun BalanceBar(label: String, percentage: Int, fraction: Float) {
 // ---- Section C: Neglected Exercises ----
 
 @Composable
-private fun NeglectedExercisesCard(neglected: List<NeglectedExercise>) {
-    InsightCard(
+private fun NeglectedExercisesSection(neglected: List<NeglectedExercise>, modifier: Modifier) {
+    InsightSection(
         title = stringResource(Res.string.insights_exercise_variety),
-        definition = stringResource(Res.string.smart_insights_variety_def),
-        timeframe = stringResource(Res.string.smart_insights_last_28_days),
-        soWhat = stringResource(Res.string.smart_insights_variety_so_what),
+        caption = if (neglected.isEmpty()) {
+            null
+        } else {
+            insightCaption(Res.string.smart_insights_last_28_days, Res.string.smart_insights_variety_so_what)
+        },
+        modifier = modifier,
     ) {
         if (neglected.isEmpty()) {
-            PlaceholderText(stringResource(Res.string.great_variety))
+            PhoenixMutedText(stringResource(Res.string.great_variety))
         } else {
-            neglected.take(5).forEach { exercise ->
-                val neglectColors = AccessibilityTheme.colors
-                val color = when {
-                    exercise.daysSinceLastPerformed > 30 -> neglectColors.warning
-                    else -> MaterialTheme.colorScheme.secondary
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = Spacing.extraSmall),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            exercise.exerciseName,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            exercise.muscleGroup.replaceFirstChar { it.uppercase() },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Text(
-                        stringResource(
-                            Res.string.insights_days_ago,
-                            exercise.daysSinceLastPerformed,
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = color,
+            Column(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+                neglected.take(5).forEach { exercise ->
+                    val overdue = exercise.daysSinceLastPerformed > 30
+                    PhoenixActivityRow(
+                        title = exercise.exerciseName,
+                        details = listOf(exercise.muscleGroup.replaceFirstChar { it.uppercase() }),
+                        dotColor = if (overdue) {
+                            AccessibilityTheme.colors.warning
+                        } else {
+                            MaterialTheme.colorScheme.secondary
+                        },
+                        trailing = {
+                            PhoenixMutedText(
+                                stringResource(Res.string.insights_days_ago, exercise.daysSinceLastPerformed),
+                            )
+                        },
                     )
                 }
             }
@@ -710,50 +552,42 @@ private fun NeglectedExercisesCard(neglected: List<NeglectedExercise>) {
 // ---- Section D: Plateau Detection ----
 
 @Composable
-private fun PlateauDetectionCard(plateaus: List<PlateauDetection>, weightUnit: WeightUnit) {
-    InsightCard(
+private fun PlateauSection(plateaus: List<PlateauDetection>, weightUnit: WeightUnit, modifier: Modifier) {
+    InsightSection(
         title = stringResource(Res.string.insights_plateau_alert),
-        definition = stringResource(Res.string.smart_insights_plateau_def),
-        timeframe = stringResource(Res.string.smart_insights_recent_sessions),
-        soWhat = stringResource(Res.string.smart_insights_plateau_so_what),
+        caption = if (plateaus.isEmpty()) {
+            null
+        } else {
+            insightCaption(Res.string.smart_insights_recent_sessions, Res.string.smart_insights_plateau_so_what)
+        },
+        modifier = modifier,
     ) {
         if (plateaus.isEmpty()) {
-            PlaceholderText(stringResource(Res.string.no_plateaus))
+            PhoenixMutedText(stringResource(Res.string.no_plateaus))
         } else {
-            plateaus.forEach { plateau ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = Spacing.extraSmall),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Icon(
-                        Icons.Default.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(Spacing.small))
-                    Column {
-                        Text(
-                            stringResource(
-                                Res.string.smart_insights_plateau_at,
-                                plateau.exerciseName,
-                                SmartInsightsWeightText.plateauLoad(
-                                    plateau.currentWeightKg,
-                                    weightUnit,
-                                    SmartInsightsWeightText.unitLabel(weightUnit),
-                                ),
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            plateau.suggestion,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            Column(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+                plateaus.forEach { plateau ->
+                    PhoenixRowSurface {
+                        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
+                            PhoenixStatusDot(MaterialTheme.colorScheme.primary, Modifier.padding(top = 6.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    stringResource(
+                                        Res.string.smart_insights_plateau_at,
+                                        plateau.exerciseName,
+                                        SmartInsightsWeightText.plateauLoad(
+                                            plateau.currentWeightKg,
+                                            weightUnit,
+                                            SmartInsightsWeightText.unitLabel(weightUnit),
+                                        ),
+                                    ),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                PhoenixMutedText(plateau.suggestion)
+                            }
+                        }
                     }
                 }
             }
@@ -764,15 +598,17 @@ private fun PlateauDetectionCard(plateaus: List<PlateauDetection>, weightUnit: W
 // ---- Section E: Time of Day ----
 
 @Composable
-private fun TimeOfDayCard(analysis: TimeOfDayAnalysis) {
-    InsightCard(
+private fun TimeOfDaySection(analysis: TimeOfDayAnalysis, modifier: Modifier) {
+    val optimal = analysis.optimalWindow
+    InsightSection(
         title = stringResource(Res.string.insights_best_window),
-        definition = stringResource(Res.string.smart_insights_best_window_def),
-        timeframe = stringResource(Res.string.smart_insights_last_28_days),
-        soWhat = stringResource(Res.string.smart_insights_best_window_so_what),
+        caption = optimal?.let {
+            insightCaption(Res.string.smart_insights_last_28_days, Res.string.smart_insights_best_window_so_what)
+        },
+        modifier = modifier,
     ) {
-        if (analysis.optimalWindow == null) {
-            PlaceholderText(
+        if (optimal == null) {
+            PhoenixMutedText(
                 if (analysis.windowCounts.isEmpty()) {
                     stringResource(Res.string.insights_need_more_sessions)
                 } else {
@@ -780,126 +616,38 @@ private fun TimeOfDayCard(analysis: TimeOfDayAnalysis) {
                 },
             )
         } else {
-            val windowLabel = formatWindowName(analysis.optimalWindow)
+            PhoenixFlatCard {
+                PhoenixMutedText(stringResource(Res.string.insights_perform_best_in))
+                Text(
+                    formatWindowName(optimal),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                PhoenixMutedText(formatWindowShort(optimal))
 
-            Text(
-                stringResource(Res.string.insights_perform_best_in),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                windowLabel.uppercase(),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-
-            Spacer(modifier = Modifier.height(Spacing.small))
-
-            // Session count bars per window
-            val maxCount = analysis.windowCounts.values.maxOrNull()?.toFloat() ?: 1f
-            val allWindows = TimeWindow.entries
-
-            allWindows.forEach { window ->
-                val count = analysis.windowCounts[window] ?: 0
-                val barFraction = if (maxCount > 0f) count / maxCount else 0f
-
+                // Session count bars per window
+                val maxCount = analysis.windowCounts.values.maxOrNull()?.toFloat() ?: 1f
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(top = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            formatWindowShort(window),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            "$count",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(14.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(barFraction.coerceIn(0f, 1f))
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(
-                                    if (window == analysis.optimalWindow) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-                                    },
-                                ),
+                    TimeWindow.entries.forEach { window ->
+                        val count = analysis.windowCounts[window] ?: 0
+                        ShareBar(
+                            label = formatWindowShort(window),
+                            value = "$count",
+                            fraction = if (maxCount > 0f) count / maxCount else 0f,
+                            barColor = if (window == optimal) {
+                                DataColors.Volume
+                            } else {
+                                DataColors.Volume.copy(alpha = 0.4f)
+                            },
                         )
                     }
                 }
             }
         }
     }
-}
-
-
-@Composable
-private fun InsightCard(
-    title: String,
-    definition: String,
-    timeframe: String,
-    soWhat: String,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        ),
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Spacing.medium),
-        ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(modifier = Modifier.height(Spacing.extraSmall))
-            Text(definition, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(modifier = Modifier.height(Spacing.extraSmall))
-            TimeframeBadge(timeframe)
-            Spacer(modifier = Modifier.height(Spacing.extraSmall))
-            Text(soWhat, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
-            Spacer(modifier = Modifier.height(Spacing.small))
-            content()
-        }
-    }
-}
-
-@Composable
-private fun PlaceholderText(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }
 
 @Composable

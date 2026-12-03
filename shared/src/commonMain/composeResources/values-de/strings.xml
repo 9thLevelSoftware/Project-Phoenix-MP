@@ -463,7 +463,6 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
 
     <!-- ==================== Issue 2: SmartInsightsTab ==================== -->
     <string name="insights_title">Smarte Einblicke</string>
-    <string name="insights_subtitle">Personalisierte Trainingsempfehlungen</string>
     <string name="insights_weekly_volume">Volumen diese Woche</string>
     <string name="insights_training_balance">Trainingsbalance</string>
     <string name="insights_exercise_variety">Übungsvielfalt</string>
@@ -1322,30 +1321,16 @@ WIR GEWÄHRLEISTEN NICHT, DASS DIE FUNKTIONEN DER ANWENDUNG DEINEN ANFORDERUNGEN
     <string name="insights_mode_dist_so_what">Nutze die Modusverteilung, um Abwechslung zwischen Echo, Old School und Spezialmodi sicherzustellen.</string>
     <string name="insights_no_insights_title">Noch keine Einblicke</string>
     <string name="insights_no_insights_message">Schließe Trainings ab, um Einblicke freizuschalten</string>
-    <string name="smart_insights_weekly_volume_title">Wochenvolumen</string>
-    <string name="smart_insights_weekly_volume_subtitle">Belastung nach Muskelgruppe in den letzten 7 Tagen</string>
-    <string name="smart_insights_training_balance_title">Trainingsbalance</string>
-    <string name="smart_insights_training_balance_subtitle">Verteilung von Druck-, Zug- und Unterkörperübungen</string>
-    <string name="smart_insights_recovery_plateaus_title">Erholung &amp; Plateaus</string>
-    <string name="smart_insights_recovery_plateaus_subtitle">Wenig trainierte Bewegungen und Gewichtsstagnation</string>
-    <string name="smart_insights_readiness_schedule_title">Bereitschaft &amp; Zeitplan</string>
-    <string name="smart_insights_readiness_schedule_subtitle">Wann du am stärksten bist und heutige Belastungsempfehlung</string>
     <string name="smart_insights_readiness_title">Trainingsbereitschaft</string>
-    <string name="smart_insights_readiness_def">Vergleicht deine letzten 7 Trainingstage mit deinem 28-Tage-Basiswert.</string>
     <string name="smart_insights_readiness_time">Akut 7 T. vs. Chronisch 28 T.</string>
     <string name="smart_insights_readiness_so_what">Passe die Intensität an oder priorisiere Erholung, wenn die Bereitschaft sinkt.</string>
-    <string name="smart_insights_weekly_volume_def">Wöchentliche Belastungsverteilung nach Muskelgruppen.</string>
     <string name="smart_insights_last_7_days">Letzte 7 Tage</string>
     <string name="smart_insights_weekly_volume_so_what">Stelle sicher, dass deine Hauptmuskelgruppen wöchentlich konstant Volumen erhalten.</string>
-    <string name="smart_insights_balance_def">Anteil von Drücken, Ziehen und Beinen an deinem aktuellen Volumen.</string>
     <string name="smart_insights_last_28_days">Letzte 28 Tage</string>
     <string name="smart_insights_balance_so_what">Verlagere kommende Einheiten stärker auf den unterrepräsentierten Bereich.</string>
-    <string name="smart_insights_variety_def">Übungen, die kürzlich nicht trainiert wurden.</string>
     <string name="smart_insights_variety_so_what">Nimm diese Woche eine vernachlässigte Bewegung wieder auf, um deine Leistungsfähigkeit zu erhalten.</string>
-    <string name="smart_insights_plateau_def">Übungen mit stagnierender Spitzenlast-Steigerung.</string>
     <string name="smart_insights_recent_sessions">Aktuelle vergleichbare Einheiten</string>
     <string name="smart_insights_plateau_so_what">Variiere Wiederholungen, Tempo oder Übungsvariante, um neue Reize zu setzen.</string>
-    <string name="smart_insights_best_window_def">Zeitfenster, in denen deine stärksten Einheiten stattfinden.</string>
     <string name="smart_insights_best_window_so_what">Plane Schlüsseleinheiten in deinem leistungsstärksten Zeitfenster.</string>
     <string name="smart_insights_sets_reps">%1$d Sätze · %2$d Wdh.</string>
     <string name="smart_insights_plateau_at">%1$s bei %2$s</string>
@@ -2023,7 +2008,7 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="countdown_start_now">Jetzt starten</string>
     <string name="detail_assess_1rm">1RM testen</string>
     <string name="detail_assess_1rm_connect">1RM testen (Zuerst mit Trainer verbinden)</string>
-    <string name="detail_history_header">VERLAUF</string>
+    <string name="detail_history_header">Verlauf</string>
     <string name="detail_no_workout_history">Kein Trainingsverlauf für diese Übung.</string>
     <string name="detail_estimated_1rm_header">GESCHÄTZTES 1RM</string>
     <string name="detail_source_velocity">Geschwindigkeitsprofil</string>
@@ -2032,10 +2017,10 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="detail_delta_from_last">%1$s zum letzten</string>
     <string name="detail_unable_to_load_1rm">1RM konnte nicht geladen werden</string>
     <string name="detail_loading_ellipsis">Wird geladen…</string>
-    <string name="detail_chart_1rm_progression">1RM-FORTSCHRITT</string>
-    <string name="detail_chart_weight_trend">GEWICHTSTREND</string>
-    <string name="detail_chart_volume">VOLUMEN</string>
-    <string name="detail_session_data_header">EINHEITSDATEN</string>
+    <string name="detail_chart_1rm_progression">1RM-Fortschritt</string>
+    <string name="detail_chart_weight_trend">Gewichtstrend</string>
+    <string name="detail_chart_volume">Volumen</string>
+    <string name="detail_session_data_header">Einheitsdaten</string>
     <string name="detail_table_weight_unit">Gewicht (%1$s)</string>
     <string name="detail_table_volume_unit">Volumen (%1$s)</string>
     <string name="detail_table_1rm_unit">1RM (%1$s)</string>

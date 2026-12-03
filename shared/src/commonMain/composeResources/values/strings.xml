@@ -450,7 +450,6 @@
 
     <!-- ==================== Issue 2: SmartInsightsTab ==================== -->
     <string name="insights_title">Smart Insights</string>
-    <string name="insights_subtitle">Personalized training recommendations</string>
     <string name="insights_weekly_volume">This Week's Volume</string>
     <string name="insights_training_balance">Training Balance</string>
     <string name="insights_exercise_variety">Exercise Variety</string>
@@ -1306,30 +1305,16 @@
     <string name="insights_mode_dist_so_what">Use mode distribution to verify variety across Echo, Old School, and specialty modes.</string>
     <string name="insights_no_insights_title">No Insights Yet</string>
     <string name="insights_no_insights_message">Complete workouts to unlock insights</string>
-    <string name="smart_insights_weekly_volume_title">Weekly Volume</string>
-    <string name="smart_insights_weekly_volume_subtitle">Muscle-group workload over the last 7 days</string>
-    <string name="smart_insights_training_balance_title">Training Balance</string>
-    <string name="smart_insights_training_balance_subtitle">Push, pull, and lower-body distribution</string>
-    <string name="smart_insights_recovery_plateaus_title">Recovery &amp; Plateaus</string>
-    <string name="smart_insights_recovery_plateaus_subtitle">Undertrained movements and weight plateaus</string>
-    <string name="smart_insights_readiness_schedule_title">Readiness &amp; Schedule</string>
-    <string name="smart_insights_readiness_schedule_subtitle">When you perform best and today's load guidance</string>
     <string name="smart_insights_readiness_title">Training Readiness</string>
-    <string name="smart_insights_readiness_def">Compares your last 7 days of training against your 28-day baseline.</string>
     <string name="smart_insights_readiness_time">Acute 7d vs Chronic 28d</string>
     <string name="smart_insights_readiness_so_what">Adjust intensity or prioritize recovery when readiness dips.</string>
-    <string name="smart_insights_weekly_volume_def">Weekly muscle-group workload breakdown.</string>
     <string name="smart_insights_last_7_days">Last 7 days</string>
     <string name="smart_insights_weekly_volume_so_what">Ensure primary target muscle groups receive consistent weekly volume.</string>
-    <string name="smart_insights_balance_def">Push/pull/legs share of your recent volume.</string>
     <string name="smart_insights_last_28_days">Last 28 days</string>
     <string name="smart_insights_balance_so_what">Shift upcoming sessions toward the underrepresented bucket.</string>
-    <string name="smart_insights_variety_def">Exercises not trained recently.</string>
     <string name="smart_insights_variety_so_what">Reintroduce one neglected movement this week to maintain capacity.</string>
-    <string name="smart_insights_plateau_def">Movements with stalled peak load progression.</string>
     <string name="smart_insights_recent_sessions">Recent comparable sessions</string>
     <string name="smart_insights_plateau_so_what">Change reps, tempo, or exercise variant to restart overload.</string>
-    <string name="smart_insights_best_window_def">Time windows associated with your strongest sessions.</string>
     <string name="smart_insights_best_window_so_what">Schedule key sessions in your best-performing window.</string>
     <string name="smart_insights_sets_reps">%1$d sets · %2$d reps</string>
     <string name="smart_insights_plateau_at">%1$s at %2$s</string>
@@ -2046,7 +2031,7 @@
     <string name="countdown_start_now">Start Now</string>
     <string name="detail_assess_1rm">Assess 1RM</string>
     <string name="detail_assess_1rm_connect">Assess 1RM (Connect to trainer first)</string>
-    <string name="detail_history_header">HISTORY</string>
+    <string name="detail_history_header">History</string>
     <string name="detail_no_workout_history">No workout history for this exercise.</string>
     <string name="detail_estimated_1rm_header">ESTIMATED 1RM</string>
     <string name="detail_source_velocity">Velocity profile</string>
@@ -2055,10 +2040,10 @@
     <string name="detail_delta_from_last">%1$s from last</string>
     <string name="detail_unable_to_load_1rm">Unable to load 1RM</string>
     <string name="detail_loading_ellipsis">Loading…</string>
-    <string name="detail_chart_1rm_progression">1RM PROGRESSION</string>
-    <string name="detail_chart_weight_trend">WEIGHT TREND</string>
-    <string name="detail_chart_volume">VOLUME</string>
-    <string name="detail_session_data_header">SESSION DATA</string>
+    <string name="detail_chart_1rm_progression">1RM Progression</string>
+    <string name="detail_chart_weight_trend">Weight Trend</string>
+    <string name="detail_chart_volume">Volume</string>
+    <string name="detail_session_data_header">Session Data</string>
     <string name="detail_table_weight_unit">Weight (%1$s)</string>
     <string name="detail_table_volume_unit">Volume (%1$s)</string>
     <string name="detail_table_1rm_unit">1RM (%1$s)</string>

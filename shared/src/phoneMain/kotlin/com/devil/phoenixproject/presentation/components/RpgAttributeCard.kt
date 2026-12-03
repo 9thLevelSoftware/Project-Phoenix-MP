@@ -2,27 +2,27 @@ package com.devil.phoenixproject.presentation.components
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.Icons
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import com.devil.phoenixproject.domain.model.CharacterClass
 import com.devil.phoenixproject.domain.model.RpgAttribute
 import com.devil.phoenixproject.domain.model.RpgProfile
@@ -41,7 +41,7 @@ fun RpgAttributeCard(profile: RpgProfile, modifier: Modifier = Modifier) {
     // M13: Show a friendly empty state for zero-workout users instead of a card
     // with all-zero attribute bars, which is confusing and uninformative.
     if (profile == RpgProfile.EMPTY) {
-        PhoenixSectionCard(modifier = modifier) {
+        PhoenixFlatCard(modifier = modifier) {
             Text(
                 text = stringResource(Res.string.rpg_no_data_yet),
                 style = MaterialTheme.typography.bodyMedium,
@@ -74,7 +74,7 @@ fun RpgAttributeCard(profile: RpgProfile, modifier: Modifier = Modifier) {
     }
     val stackAttributeRows = isCompactAccessibilityLayout() || maxLabelWidth > 140.dp
 
-    PhoenixSectionCard(modifier = modifier) {
+    PhoenixFlatCard(modifier = modifier) {
         // Header: icon + class name + description
         Row(
             verticalAlignment = Alignment.CenterVertically,

@@ -460,7 +460,6 @@
 
     <!-- ==================== Issue 2: SmartInsightsTab ==================== -->
     <string name="insights_title">Slimme inzichten</string>
-    <string name="insights_subtitle">Gepersonaliseerde trainingsaanbevelingen</string>
     <string name="insights_weekly_volume">Volume deze week</string>
     <string name="insights_training_balance">Trainingsbalans</string>
     <string name="insights_exercise_variety">Oefeningsvariatie</string>
@@ -1316,30 +1315,16 @@
     <string name="insights_mode_dist_so_what">Gebruik de modusverdeling om afwisseling tussen Echo, Old School en speciale modi te controleren.</string>
     <string name="insights_no_insights_title">Nog geen inzichten</string>
     <string name="insights_no_insights_message">Voltooi trainingen om inzichten te ontgrendelen</string>
-    <string name="smart_insights_weekly_volume_title">Wekelijks volume</string>
-    <string name="smart_insights_weekly_volume_subtitle">Belasting per spiergroep in de afgelopen 7 dagen</string>
-    <string name="smart_insights_training_balance_title">Trainingsbalans</string>
-    <string name="smart_insights_training_balance_subtitle">Verdeling tussen duw-, trek- en onderlichaamsoefeningen</string>
-    <string name="smart_insights_recovery_plateaus_title">Herstel &amp; plateaus</string>
-    <string name="smart_insights_recovery_plateaus_subtitle">Onderbelichte bewegingen en gewichtsplateaus</string>
-    <string name="smart_insights_readiness_schedule_title">Paraatheid &amp; planning</string>
-    <string name="smart_insights_readiness_schedule_subtitle">Wanneer je het best presteert en belastingadvies voor vandaag</string>
     <string name="smart_insights_readiness_title">Trainingsparaatheid</string>
-    <string name="smart_insights_readiness_def">Vergelijkt je laatste 7 dagen training met je 28-daagse basislijn.</string>
     <string name="smart_insights_readiness_time">Acuut 7d vs. Chronisch 28d</string>
     <string name="smart_insights_readiness_so_what">Pas intensiteit aan of kies voor herstel wanneer je paraatheid daalt.</string>
-    <string name="smart_insights_weekly_volume_def">Wekelijkse belasting per spiergroep.</string>
     <string name="smart_insights_last_7_days">Afgelopen 7 dagen</string>
     <string name="smart_insights_weekly_volume_so_what">Zorg dat je belangrijkste doelspiergroepen wekelijks consistent volume krijgen.</string>
-    <string name="smart_insights_balance_def">Aandeel duwen/trekken/benen in je recente volume.</string>
     <string name="smart_insights_last_28_days">Afgelopen 28 dagen</string>
     <string name="smart_insights_balance_so_what">Verschuif komende sessies naar de ondervertegenwoordigde categorie.</string>
-    <string name="smart_insights_variety_def">Oefeningen die recent niet zijn getraind.</string>
     <string name="smart_insights_variety_so_what">Neem deze week een verwaarloosde beweging weer op om je capaciteit te behouden.</string>
-    <string name="smart_insights_plateau_def">Bewegingen met stagnerende piekbelasting.</string>
     <string name="smart_insights_recent_sessions">Recente vergelijkbare sessies</string>
     <string name="smart_insights_plateau_so_what">Varieer in herhalingen, tempo of oefeningsvariant om progressie te hervatten.</string>
-    <string name="smart_insights_best_window_def">Tijdvensters die samenvallen met je sterkste sessies.</string>
     <string name="smart_insights_best_window_so_what">Plan belangrijke sessies in je best presterende tijdvenster.</string>
     <string name="smart_insights_sets_reps">%1$d sets · %2$d herhalingen</string>
     <string name="smart_insights_plateau_at">%1$s op %2$s</string>
@@ -2016,7 +2001,7 @@
     <string name="countdown_start_now">Nu starten</string>
     <string name="detail_assess_1rm">1RM testen</string>
     <string name="detail_assess_1rm_connect">1RM testen (Verbind eerst met trainer)</string>
-    <string name="detail_history_header">GESCHIEDENIS</string>
+    <string name="detail_history_header">Geschiedenis</string>
     <string name="detail_no_workout_history">Geen trainingsgeschiedenis voor deze oefening.</string>
     <string name="detail_estimated_1rm_header">GESCHATTE 1RM</string>
     <string name="detail_source_velocity">Snelheidsprofiel</string>
@@ -2025,10 +2010,10 @@
     <string name="detail_delta_from_last">%1$s t.o.v. vorige</string>
     <string name="detail_unable_to_load_1rm">Kan 1RM niet laden</string>
     <string name="detail_loading_ellipsis">Laden…</string>
-    <string name="detail_chart_1rm_progression">1RM-PROGRESSIE</string>
-    <string name="detail_chart_weight_trend">GEWICHTSTREND</string>
-    <string name="detail_chart_volume">VOLUME</string>
-    <string name="detail_session_data_header">SESSIEGEGEVENS</string>
+    <string name="detail_chart_1rm_progression">1RM-progressie</string>
+    <string name="detail_chart_weight_trend">Gewichtstrend</string>
+    <string name="detail_chart_volume">Volume</string>
+    <string name="detail_session_data_header">Sessiegegevens</string>
     <string name="detail_table_weight_unit">Gewicht (%1$s)</string>
     <string name="detail_table_volume_unit">Volume (%1$s)</string>
     <string name="detail_table_1rm_unit">1RM (%1$s)</string>

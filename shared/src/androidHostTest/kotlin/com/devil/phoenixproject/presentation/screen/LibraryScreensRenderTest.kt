@@ -1,0 +1,232 @@
+package com.devil.phoenixproject.presentation.screen
+
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.rules.ActivityScenarioRule
+import com.devil.phoenixproject.data.repository.BadgeWithProgress
+import com.devil.phoenixproject.data.repository.SmartSuggestionsRepository
+import com.devil.phoenixproject.data.repository.UserProfileRepository
+import com.devil.phoenixproject.domain.model.Badge
+import com.devil.phoenixproject.domain.model.BadgeCategory
+import com.devil.phoenixproject.domain.model.BadgeRequirement
+import com.devil.phoenixproject.domain.model.BadgeTier
+import com.devil.phoenixproject.domain.model.SessionSummary
+import com.devil.phoenixproject.domain.model.StreakInfo
+import com.devil.phoenixproject.domain.model.WeightUnit
+import com.devil.phoenixproject.domain.model.WorkoutSession
+import com.devil.phoenixproject.domain.model.currentTimeMillis
+import com.devil.phoenixproject.domain.usecase.CurrentOneRepMax
+import com.devil.phoenixproject.domain.usecase.CurrentOneRepMaxSource
+import com.devil.phoenixproject.presentation.components.PhoenixScreenBackground
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.PhoenixSectionTitle
+import com.devil.phoenixproject.testutil.FakeUserProfileRepository
+import com.devil.phoenixproject.ui.theme.PhoenixTheme
+import com.devil.phoenixproject.ui.theme.ThemeMode
+import java.io.File
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+import org.koin.dsl.module
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w412dp-h1500dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class LibraryScreensRenderTest {
+
+    @get:Rule
+    val rule: AndroidComposeTestRule<ActivityScenarioRule<ComponentActivity>, ComponentActivity> =
+        createAndroidComposeRule()
+
+    @After
+    fun tearDown() {
+        stopKoin()
+    }
+
+    @Test
+    fun smartInsightsShowsEachBlockWithItsOwnTimeframeDark() = smartInsights(ThemeMode.DARK, "insights-dark.png")
+
+    @Test
+    fun smartInsightsShowsEachBlockWithItsOwnTimeframeLight() = smartInsights(ThemeMode.LIGHT, "insights-light.png")
+
+    @Test
+    fun achievementsPiecesRender() {
+        rule.setContent {
+            PhoenixTheme(themeMode = ThemeMode.DARK) {
+                PhoenixScreenBackground {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(PhoenixScreenDefaults.ContentPadding),
+                        verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.SectionSpacing),
+                    ) {
+                        SummaryCard(StreakInfo(12, 20, null, null, isAtRisk = true), totalWorkouts = 48, totalBadges = 9)
+                        BadgeProgress(earnedCount = 9, totalCount = 36)
+                        CategoryFilterRow(selectedCategory = null, onCategorySelected = {})
+                        Row(horizontalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+                            listOf(
+                                badge("First Workout", earned = true, progress = 1),
+                                badge("30 Day Streak", earned = false, progress = 12),
+                                badge("Hidden", earned = false, progress = 5, secret = true),
+                            ).forEach { item ->
+                                Column(modifier = Modifier.weight(1f)) { BadgeCard(item, onClick = {}) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        rule.onNodeWithText("At Risk!").assertExists()
+        rule.onNodeWithText("Hidden").assertDoesNotExist()
+        rule.onNodeWithText("40%").assertExists()
+        save("achievements-dark.png")
+    }
+
+    @Test
+    fun exerciseDetailPiecesRender() {
+        val session = WorkoutSession(
+            id = "s1",
+            timestamp = 1_764_500_000_000L,
+            exerciseId = "bench",
+            totalReps = 8,
+            workingReps = 8,
+            weightPerCableKg = 40f,
+        )
+        rule.setContent {
+            PhoenixTheme(themeMode = ThemeMode.DARK) {
+                PhoenixScreenBackground {
+                    Column(
+                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                            .padding(PhoenixScreenDefaults.ContentPadding),
+                        verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.SectionSpacing),
+                    ) {
+                        OneRepMaxCard(
+                            state = ExerciseDetailOneRepMaxState.Ready(
+                                CurrentOneRepMax(42.5f, CurrentOneRepMaxSource.SESSION, 0L),
+                            ),
+                            previousSessionOneRepMax = 40f,
+                            weightUnit = WeightUnit.KG,
+                            formatWeight = { value, _ -> "$value kg" },
+                        )
+                        ViewModeToggle(viewMode = "charts", onViewModeChange = {})
+                        ProgressionChartCard(
+                            data = listOf(currentTimeMillis() - 1_000_000L to 40f, currentTimeMillis() to 42.5f),
+                            weightUnit = WeightUnit.KG,
+                            formatWeight = { value, _ -> "$value kg" },
+                        )
+                        Column {
+                            PhoenixSectionTitle("History")
+                            SessionHistoryRow(session = session, weightUnit = WeightUnit.KG, isBodyweight = false)
+                        }
+                    }
+                }
+            }
+        }
+
+        rule.onNodeWithText("+2.5 kg from last").assertExists()
+        rule.onNodeWithText("1RM Progression").assertExists()
+        save("exercise-detail-dark.png")
+        rule.onNodeWithText("× 8 reps", substring = true).performClick()
+        rule.onNodeWithText("Total Reps").assertExists()
+    }
+
+    private fun smartInsights(themeMode: ThemeMode, fileName: String) {
+        val now = currentTimeMillis()
+        val day = 24L * 60 * 60 * 1000
+        fun summary(id: String, name: String, group: String, ageDays: Long, kg: Float) = SessionSummary(
+            exerciseId = id,
+            exerciseName = name,
+            muscleGroup = group,
+            timestamp = now - ageDays * day,
+            weightPerCableKg = kg,
+            totalReps = 10,
+            workingReps = 8,
+        )
+        val sessions = listOf(
+            summary("bench", "Bench Press", "Chest", 1, 40f),
+            summary("row", "Row", "Back", 2, 35f),
+            summary("squat", "Squat", "Legs", 3, 50f),
+            summary("bench", "Bench Press", "Chest", 5, 40f),
+        )
+        val repository = object : SmartSuggestionsRepository {
+            override suspend fun getSessionSummariesSince(sinceTimestamp: Long, profileId: String) = sessions
+            override suspend fun getExerciseLastPerformed(profileId: String) =
+                listOf(summary("pull", "Lat Pulldown", "Back", 21, 30f), summary("face", "Face Pull", "Shoulders", 40, 10f))
+            override suspend fun getExerciseWeightHistory(profileId: String) = emptyList<SessionSummary>()
+        }
+        val profiles = FakeUserProfileRepository().apply {
+            seedReadyProfileForTest("profile-1", name = "First")
+            emitReadyForTest("profile-1")
+        }
+        stopKoin()
+        startKoin {
+            modules(
+                module {
+                    single<SmartSuggestionsRepository> { repository }
+                    single<UserProfileRepository> { profiles }
+                },
+            )
+        }
+        rule.setContent {
+            PhoenixTheme(themeMode = themeMode) { SmartInsightsTab(weightUnit = WeightUnit.KG) }
+        }
+        rule.waitUntil(timeoutMillis = 5_000) {
+            rule.onAllNodesWithText("This Week's Volume").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        rule.onNodeWithText("Last 7 days • ", substring = true).assertExists()
+        rule.onNodeWithText("Lat Pulldown").assertExists()
+        rule.onNodeWithText("No plateaus detected", substring = true).assertExists()
+        save(fileName)
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Acute 7d vs Chronic 28d • ", substring = true))
+    }
+
+    private fun badge(name: String, earned: Boolean, progress: Int, secret: Boolean = false) = BadgeWithProgress(
+        badge = Badge(
+            id = name,
+            name = name,
+            description = name,
+            category = BadgeCategory.CONSISTENCY,
+            iconResource = "fire",
+            tier = BadgeTier.GOLD,
+            requirement = BadgeRequirement.StreakDays(30),
+            isSecret = secret,
+        ),
+        isEarned = earned,
+        currentProgress = progress,
+        targetProgress = 30,
+    )
+
+    private fun save(name: String) {
+        val dir = File("build/reports/design-realignment").apply { mkdirs() }
+        File(dir, name).outputStream().use {
+            rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+}

@@ -29,7 +29,6 @@ import projectphoenix.shared.generated.resources.readiness_rec_yellow
 import projectphoenix.shared.generated.resources.readiness_status_green
 import projectphoenix.shared.generated.resources.readiness_status_red
 import projectphoenix.shared.generated.resources.readiness_status_yellow
-import projectphoenix.shared.generated.resources.smart_insights_readiness_title
 
 /**
  * Traffic-light readiness card showing ACWR-based training readiness.
@@ -47,30 +46,10 @@ fun ReadinessBriefingCard(
     weightUnit: WeightUnit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        ),
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-        ) {
-            Text(
-                stringResource(Res.string.smart_insights_readiness_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            when (readinessResult) {
-                is ReadinessResult.InsufficientData -> InsufficientDataContent()
-                is ReadinessResult.Ready -> ReadyContent(readinessResult, weightUnit)
-            }
+    PhoenixFlatCard(modifier = modifier) {
+        when (readinessResult) {
+            is ReadinessResult.InsufficientData -> InsufficientDataContent()
+            is ReadinessResult.Ready -> ReadyContent(readinessResult, weightUnit)
         }
     }
 }
