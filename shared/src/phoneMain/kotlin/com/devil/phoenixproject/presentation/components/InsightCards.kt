@@ -1,5 +1,7 @@
 package com.devil.phoenixproject.presentation.components
 
+import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Arrangement
@@ -873,34 +875,46 @@ fun LifetimeStatsCard(
  */
 @Composable
 private fun LifetimeStatRow(label: String, value: String, subtext: String?, isFunStat: Boolean = false, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val labelText: @Composable (Modifier) -> Unit = { textModifier ->
         Text(
             text = label,
-            modifier = Modifier.weight(1f).padding(end = 12.dp),
+            modifier = textModifier,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-
-        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+    }
+    val valueColumn: @Composable (Modifier, Alignment.Horizontal, TextAlign) -> Unit = { columnModifier, alignment, textAlign ->
+        Column(modifier = columnModifier, horizontalAlignment = alignment) {
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = if (isFunStat) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.End,
+                textAlign = textAlign,
             )
             subtext?.let {
                 Text(
                     text = it,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
+                    textAlign = textAlign,
                 )
             }
+        }
+    }
+    if (isCompactAccessibilityLayout()) {
+        // Side by side, long labels and values break mid-word at large text sizes.
+        Column(modifier = modifier.fillMaxWidth()) {
+            labelText(Modifier)
+            valueColumn(Modifier, Alignment.Start, TextAlign.Start)
+        }
+    } else {
+        Row(
+            modifier = modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            labelText(Modifier.weight(1f).padding(end = 12.dp))
+            valueColumn(Modifier.widthIn(max = 200.dp), Alignment.End, TextAlign.End)
         }
     }
 }

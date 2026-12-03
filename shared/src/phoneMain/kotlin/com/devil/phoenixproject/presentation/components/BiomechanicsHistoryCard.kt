@@ -1,5 +1,7 @@
 package com.devil.phoenixproject.presentation.components
 
+import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
+import androidx.compose.foundation.layout.FlowRow
 import projectphoenix.shared.generated.resources.biomech_strength_profile_value
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.layout.ColumnScope
@@ -284,17 +286,15 @@ private fun RepBiomechanicsRow(rep: BiomechanicsRepResult) {
     val zone = rep.velocity.zone
 
     BiomechanicsCard(shape = MaterialTheme.shapes.small, onClick = { isExpanded = !isExpanded }) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-        ) {
+        val title: @Composable (Modifier) -> Unit = { titleModifier ->
             Text(
                 stringResource(Res.string.biomech_rep_number, rep.repNumber),
-                modifier = Modifier.weight(1f),
+                modifier = titleModifier,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
+        }
+        val metrics: @Composable () -> Unit = {
             rep.velocity.velocityLossPercent?.let { loss ->
                 Text(
                     "-${KmpUtils.formatFloat(loss, 1)}%",
@@ -315,12 +315,34 @@ private fun RepBiomechanicsRow(rep: BiomechanicsRepResult) {
                 fontWeight = FontWeight.SemiBold,
             )
             VelocityZoneChip(zone)
+        }
+        val chevron: @Composable () -> Unit = {
             Icon(
                 imageVector = Icons.Default.KeyboardArrowDown,
                 contentDescription = stringResource(if (isExpanded) Res.string.cd_collapse else Res.string.cd_expand),
                 modifier = Modifier.size(22.dp).rotate(if (isExpanded) 180f else 0f),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        val compact = isCompactAccessibilityLayout()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+        ) {
+            title(Modifier.weight(1f))
+            if (!compact) metrics()
+            chevron()
+        }
+        // One line cannot hold the rep number and all its figures at large text sizes.
+        if (compact) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+                verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                metrics()
+            }
         }
 
         AnimatedVisibility(

@@ -162,22 +162,20 @@ private fun ProgressTab(
 
                     PhoenixActivityRow(
                         title = exerciseName,
-                        details = listOf(formatTimestamp(pr.timestamp)),
+                        // The load sits under the date so the exercise name keeps the width.
+                        details = listOf(formatTimestamp(pr.timestamp), loadLabel),
                         dotColor = null,
                         onClick = { onNavigateToExerciseDetail(pr.exerciseId) },
                         modifier = widthModifier,
                         trailing = {
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = WeightDisplayFormatter.formatDisplayWeight(
-                                        pr.weightPerCableKg,
-                                        weightUnit,
-                                    ),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                PhoenixMutedText(loadLabel)
-                            }
+                            Text(
+                                text = WeightDisplayFormatter.formatDisplayWeight(
+                                    pr.weightPerCableKg,
+                                    weightUnit,
+                                ),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
                             IconButton(
                                 onClick = { pendingDelete = pr },
                                 enabled = !deletingRecord,

@@ -40,6 +40,16 @@ internal class TopBarActionsEntry(val keepsSyncStatus: Boolean, val content: @Co
 val LocalTopBarActions = staticCompositionLocalOf<TopBarActionsState?> { null }
 
 /**
+ * The shell's screen-dependent actions: the current screen's own, plus [syncStatus] when the screen
+ * has none or leaves room for it.
+ */
+@Composable
+fun RowScope.ShellScreenActions(state: TopBarActionsState, syncStatus: @Composable () -> Unit) {
+    state.current?.invoke(this)
+    if (state.current == null || state.keepsSyncStatus) syncStatus()
+}
+
+/**
  * Shows [content] in the shell's top bar while the caller stays in composition. The actions take the
  * sync status icon's room unless [keepsSyncStatus] says there is room for both.
  */

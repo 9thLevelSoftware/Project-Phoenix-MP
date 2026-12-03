@@ -1,5 +1,6 @@
 package com.devil.phoenixproject.presentation.screen
 
+import com.devil.phoenixproject.presentation.components.ShellScreenActions
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -575,8 +576,7 @@ fun EnhancedMainScreen(
                             actions = {
                                 val screenActions = topBarActions.current
                                 // A screen's own actions take the sync icon's room unless they ask to share it.
-                                screenActions?.invoke(this)
-                                if (screenActions == null || topBarActions.keepsSyncStatus) {
+                                ShellScreenActions(topBarActions) {
                                     // Cloud sync status icon
                                     SyncStatusIcon(
                                         syncState = syncState,
