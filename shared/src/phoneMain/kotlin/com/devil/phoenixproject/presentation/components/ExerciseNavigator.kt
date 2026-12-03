@@ -1,5 +1,7 @@
 package com.devil.phoenixproject.presentation.components
 
+import com.devil.phoenixproject.ui.theme.AccessibilityTheme
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -43,90 +45,83 @@ fun ExerciseNavigator(
 ) {
     if (exerciseNames.isEmpty()) return
 
-    Card(
+    Column(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-        shape = MaterialTheme.shapes.medium,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Current exercise name
-            Text(
-                text = exerciseNames.getOrNull(currentIndex)
-                    ?: stringResource(Res.string.exercise_numbered, currentIndex + 1),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
+            // Previous button — 48dp touch target (lens-accessibility-2)
+            NavigatorArrow(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                description = stringResource(Res.string.cd_previous_exercise),
+                enabled = canGoBack,
+                onClick = { onNavigateToExercise(currentIndex - 1) },
             )
 
-            // Progress indicator with dots
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                exerciseNames.forEachIndexed { index, _ ->
-                    ExerciseDot(
-                        index = index,
-                        isCurrent = index == currentIndex,
-                        isCompleted = index in completedIndices,
-                        isSkipped = index in skippedIndices,
-                        onClick = { onNavigateToExercise(index) },
-                    )
-                    if (index < exerciseNames.size - 1) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                    }
-                }
-            }
-
-            // Navigation controls
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Previous button — 48dp touch target (lens-accessibility-2)
-                FilledTonalIconButton(
-                    onClick = { onNavigateToExercise(currentIndex - 1) },
-                    enabled = canGoBack,
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(Res.string.cd_previous_exercise),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-
-                // Progress text
+                // Current exercise name
+                Text(
+                    text = exerciseNames.getOrNull(currentIndex)
+                        ?: stringResource(Res.string.exercise_numbered, currentIndex + 1),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Text(
                     text = "${currentIndex + 1} / ${exerciseNames.size}",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
 
-                // Skip/Next button — 48dp touch target (lens-accessibility-2)
-                FilledTonalIconButton(
-                    onClick = { onNavigateToExercise(currentIndex + 1) },
-                    enabled = canSkipForward,
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = stringResource(Res.string.cd_next_exercise),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+            // Skip/Next button — 48dp touch target (lens-accessibility-2)
+            NavigatorArrow(
+                icon = Icons.AutoMirrored.Filled.ArrowForward,
+                description = stringResource(Res.string.cd_next_exercise),
+                enabled = canSkipForward,
+                onClick = { onNavigateToExercise(currentIndex + 1) },
+            )
+        }
+
+        // Progress dots get the full width and wrap, so long routines stay tappable.
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        ) {
+            exerciseNames.forEachIndexed { index, _ ->
+                ExerciseDot(
+                    index = index,
+                    isCurrent = index == currentIndex,
+                    isCompleted = index in completedIndices,
+                    isSkipped = index in skippedIndices,
+                    onClick = { onNavigateToExercise(index) },
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun NavigatorArrow(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
+    FilledTonalIconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(48.dp),
+        shape = PhoenixActionShape,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Icon(icon, contentDescription = description, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -138,15 +133,15 @@ private fun ExerciseDot(index: Int, isCurrent: Boolean, isCompleted: Boolean, is
     val backgroundColor by animateColorAsState(
         targetValue = when {
             isCurrent -> MaterialTheme.colorScheme.primary
-            isCompleted -> MaterialTheme.colorScheme.tertiary
-            isSkipped -> MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-            else -> MaterialTheme.colorScheme.surfaceVariant
+            isCompleted -> AccessibilityTheme.colors.success
+            isSkipped -> AccessibilityTheme.colors.warning
+            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
         },
         label = "dotColor",
     )
 
-    val size by animateDpAsState(
-        targetValue = if (isCurrent) 16.dp else 12.dp,
+    val width by animateDpAsState(
+        targetValue = if (isCurrent) 18.dp else 10.dp,
         label = "dotSize",
     )
 
@@ -164,7 +159,7 @@ private fun ExerciseDot(index: Int, isCurrent: Boolean, isCompleted: Boolean, is
     Box(
         modifier = Modifier
             .height(48.dp)
-            .width(size)
+            .width(width.coerceAtLeast(12.dp))
             .clickable(onClick = onClick)
             .semantics {
                 role = Role.Button
@@ -174,7 +169,7 @@ private fun ExerciseDot(index: Int, isCurrent: Boolean, isCompleted: Boolean, is
     ) {
         Box(
             modifier = Modifier
-                .size(size)
+                .size(width = width, height = 10.dp)
                 .clip(CircleShape)
                 .background(backgroundColor),
             contentAlignment = Alignment.Center,
@@ -183,7 +178,7 @@ private fun ExerciseDot(index: Int, isCurrent: Boolean, isCompleted: Boolean, is
                 Icon(
                     Icons.Default.Check,
                     contentDescription = stringResource(Res.string.cd_completed),
-                    tint = MaterialTheme.colorScheme.onTertiary,
+                    tint = AccessibilityTheme.colors.onSuccess,
                     modifier = Modifier.size(8.dp),
                 )
             }
