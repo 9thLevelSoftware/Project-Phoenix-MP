@@ -56,12 +56,12 @@ class RoutineDialogsRenderTest {
                 onConfirm = { events += "start:${it.percent}" },
             )
         }
-        rule.onNodeWithText("50%").performClick()
-        rule.onNodeWithText("50%").assertIsSelected()
+        rule.onNodeWithText("60%").performClick()
+        rule.onNodeWithText("60%").assertIsSelected()
         rule.saveDialog("routine-modifier-dark.png")
         rule.onNodeWithText("Start").performClick()
         rule.onNodeWithText("Cancel").performClick()
-        assertEquals(listOf("start:50", "dismiss"), events)
+        assertEquals(listOf("start:60", "dismiss"), events)
     }
 
     @Test
