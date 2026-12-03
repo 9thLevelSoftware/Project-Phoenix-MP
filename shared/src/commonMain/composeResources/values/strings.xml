@@ -1594,7 +1594,6 @@
     <string name="cycles_activate">Activate</string>
     <string name="cycles_deactivate">Deactivate</string>
     <string name="cycle_editor_save_failed">Failed to save: %1$s</string>
-    <string name="cycle_editor_add_day">Add Day</string>
     <string name="cycle_editor_length">CYCLE LENGTH: %1$s</string>
     <string name="cycle_editor_empty_title">No days added yet.</string>
     <string name="cycle_editor_empty_subtitle">Build your cycle by adding workout or rest days.</string>

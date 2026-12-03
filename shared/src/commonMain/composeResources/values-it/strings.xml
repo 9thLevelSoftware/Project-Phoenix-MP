@@ -1575,7 +1575,6 @@
     <string name="cycles_activate">Attiva</string>
     <string name="cycles_deactivate">Disattiva</string>
     <string name="cycle_editor_save_failed">Salvataggio non riuscito: %1$s</string>
-    <string name="cycle_editor_add_day">Aggiungi giorno</string>
     <string name="cycle_editor_length">DURATA CICLO: %1$s</string>
     <string name="cycle_editor_empty_title">Nessun giorno aggiunto ancora.</string>
     <string name="cycle_editor_empty_subtitle">Costruisci il ciclo aggiungendo giorni di allenamento o di riposo.</string>

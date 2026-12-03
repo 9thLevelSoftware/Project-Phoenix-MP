@@ -1604,7 +1604,6 @@
     <string name="cycles_activate">Activeren</string>
     <string name="cycles_deactivate">Deactiveren</string>
     <string name="cycle_editor_save_failed">Opslaan mislukt: %1$s</string>
-    <string name="cycle_editor_add_day">Dag toevoegen</string>
     <string name="cycle_editor_length">CYCLUSDUUR: %1$s</string>
     <string name="cycle_editor_empty_title">Nog geen dagen toegevoegd.</string>
     <string name="cycle_editor_empty_subtitle">Bouw je cyclus op door trainings- of rustdagen toe te voegen.</string>

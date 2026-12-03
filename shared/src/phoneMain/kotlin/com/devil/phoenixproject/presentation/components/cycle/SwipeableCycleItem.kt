@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.domain.model.CycleItem
@@ -60,11 +61,11 @@ fun SwipeableCycleItem(
         gesturesEnabled = gesturesEnabled,
         backgroundContent = {
             val direction = dismissState.dismissDirection
-            val colors = AccessibilityTheme.colors
+            val colors = MaterialTheme.colorScheme
             val color by animateColorAsState(
                 when (direction) {
-                    SwipeToDismissBoxValue.EndToStart -> colors.error
-                    SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.tertiary
+                    SwipeToDismissBoxValue.EndToStart -> AccessibilityTheme.colors.error
+                    SwipeToDismissBoxValue.StartToEnd -> colors.surfaceContainerHigh
                     else -> Color.Transparent
                 },
                 label = "swipe_color",
@@ -88,6 +89,7 @@ fun SwipeableCycleItem(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .clip(MaterialTheme.shapes.small)
                     .background(color)
                     .padding(horizontal = 20.dp),
                 contentAlignment = alignment,
@@ -98,11 +100,11 @@ fun SwipeableCycleItem(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (direction == SwipeToDismissBoxValue.StartToEnd) {
-                            Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.onTertiary)
-                            Text(label, color = MaterialTheme.colorScheme.onTertiary)
+                            Icon(icon, contentDescription = label, tint = colors.onSurface)
+                            Text(label, color = colors.onSurface, style = MaterialTheme.typography.labelLarge)
                         } else {
-                            Text(label, color = MaterialTheme.colorScheme.onError)
-                            Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.onError)
+                            Text(label, color = colors.onError, style = MaterialTheme.typography.labelLarge)
+                            Icon(icon, contentDescription = label, tint = colors.onError)
                         }
                     }
                 }
