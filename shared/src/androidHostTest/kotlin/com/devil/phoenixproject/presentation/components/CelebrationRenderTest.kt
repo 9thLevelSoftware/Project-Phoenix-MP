@@ -23,7 +23,9 @@ import com.devil.phoenixproject.domain.model.BadgeRequirement
 import com.devil.phoenixproject.domain.model.BadgeTier
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
 import com.devil.phoenixproject.presentation.util.PlatformAccessibilitySettings
+import com.devil.phoenixproject.testutil.RENDER_NARROW
 import com.devil.phoenixproject.testutil.RENDER_PHONE
+import com.devil.phoenixproject.testutil.saveDialog
 import com.devil.phoenixproject.testutil.saveScreen
 import com.devil.phoenixproject.testutil.setScreen
 import com.devil.phoenixproject.ui.theme.ThemeMode
@@ -61,13 +63,13 @@ class CelebrationRenderTest {
 
     /** Reduced motion keeps the Lottie loops and the pulse out, so the frame is stable. */
     @Composable
-    private fun Still(content: @Composable () -> Unit) = CompositionLocalProvider(
-        LocalPlatformAccessibilitySettings provides PlatformAccessibilitySettings(reduceMotion = true),
+    private fun Still(reduceMotion: Boolean = true, content: @Composable () -> Unit) = CompositionLocalProvider(
+        LocalPlatformAccessibilitySettings provides PlatformAccessibilitySettings(reduceMotion = reduceMotion),
         content = content,
     )
 
     @Composable
-    private fun Badges(height: Int, fontScale: Float) = Still {
+    private fun Badges(height: Int, fontScale: Float, reduceMotion: Boolean = true) = Still(reduceMotion) {
         var selected by remember { mutableStateOf<String?>("b0") }
         BatchedBadgeCelebrationDialogContent(
             badges = badges,
@@ -120,6 +122,32 @@ class CelebrationRenderTest {
         rule.onNodeWithText("Tap to dismiss").assertIsDisplayed()
         rule.onNodeWithText("42.5 kg/cable", useUnmergedTree = true).performClick()
         assertEquals(listOf("dismiss"), events)
+    }
+
+    @Test
+    fun badgesInMotion() {
+        rule.mainClock.autoAdvance = false
+        rule.setScreen(ThemeMode.DARK) { Badges(900, 1f, reduceMotion = false) }
+        rule.mainClock.advanceTimeBy(1_800)
+        rule.saveScreen("celebration-badges-motion.png")
+    }
+
+    @Test
+    @Config(qualifiers = "de-$RENDER_NARROW")
+    fun recordInTheRealDialogOnANarrowPhone() {
+        rule.setScreen(ThemeMode.LIGHT, 1.3f) {
+            Still {
+                PRCelebrationDialog(
+                    show = true,
+                    exerciseName = "Einarmiges Bankdrücken mit Kabelzug",
+                    weight = "42.5 kg/cable",
+                    workoutMode = "Eccentric Only",
+                    phaseLabel = "Concentric",
+                    onDismiss = {},
+                )
+            }
+        }
+        rule.saveDialog("celebration-pr-dialog-de.png")
     }
 
     @Test

@@ -667,7 +667,6 @@ private fun BadgeGridItem(badge: Badge, isSelected: Boolean, onClick: () -> Unit
         modifier = Modifier
             .fillMaxWidth()
             .alpha(itemAlpha)
-            .scale(displayScale)
             .clip(MaterialTheme.shapes.small)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .border(
@@ -686,6 +685,8 @@ private fun BadgeGridItem(badge: Badge, isSelected: Boolean, onClick: () -> Unit
         Box(
             modifier = Modifier
                 .size(56.dp)
+                // Only the ring moves: a scaled tile would be cut off at the grid's edges.
+                .scale(displayScale)
                 .border(
                     width = if (isSelected) 3.dp else 2.dp,
                     color = if (isSelected) tierColor else tierColor.copy(alpha = 0.7f),
