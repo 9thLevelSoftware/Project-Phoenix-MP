@@ -1,7 +1,6 @@
 package com.devil.phoenixproject.presentation.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -13,7 +12,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.presentation.util.LocalWeightTextScale
 import com.devil.phoenixproject.presentation.util.WeightDisplayFormatter
@@ -77,9 +75,9 @@ fun WeightStepper(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = label.uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
 
@@ -125,6 +123,10 @@ fun WeightStepper(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        val stepperColors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.primary,
+        )
         val minusButton: @Composable () -> Unit = {
             FilledTonalIconButton(
                 onClick = {
@@ -133,6 +135,7 @@ fun WeightStepper(
                     onWeightChange(if (newWeight <= minWeight + 0.01f) minWeight else newWeight)
                 },
                 enabled = weight > minWeight,
+                colors = stepperColors,
                 modifier = Modifier.size(stepperButtonSize),
             ) {
                 Icon(
@@ -149,6 +152,7 @@ fun WeightStepper(
                     onWeightChange(if (newWeight >= maxWeight - 0.01f) maxWeight else newWeight)
                 },
                 enabled = weight < maxWeight,
+                colors = stepperColors,
                 modifier = Modifier.size(stepperButtonSize),
             ) {
                 Icon(
@@ -160,13 +164,8 @@ fun WeightStepper(
         val containerModifier = Modifier
             .fillMaxWidth()
             .background(
-                MaterialTheme.colorScheme.surfaceContainerLow,
-                MaterialTheme.shapes.medium,
-            )
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                MaterialTheme.shapes.medium,
+                MaterialTheme.colorScheme.surfaceContainerHigh,
+                PhoenixActionShape,
             )
             .padding(Spacing.extraSmall)
 
@@ -213,13 +212,12 @@ fun WeightStepper(
 
         // Total weight for 2 cables indicator
         Spacer(modifier = Modifier.height(Spacing.small))
-        Surface(
+        Box(
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraSmall,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentAlignment = Alignment.Center,
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = Spacing.medium, vertical = Spacing.small),
+                modifier = Modifier.padding(horizontal = Spacing.small),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {

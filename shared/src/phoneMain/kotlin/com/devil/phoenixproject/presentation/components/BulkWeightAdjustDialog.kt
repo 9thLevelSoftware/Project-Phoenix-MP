@@ -1,8 +1,6 @@
 package com.devil.phoenixproject.presentation.components
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,11 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -215,22 +209,16 @@ fun BulkWeightAdjustDialog(
         confirmEnabled = changeCount > 0,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Tab row: Percentage | Absolute
-            PrimaryTabRow(
-                selectedTabIndex = selectedTab,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text(stringResource(Res.string.bulk_adjust_percentage)) },
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text(stringResource(Res.string.bulk_adjust_absolute)) },
-                )
-            }
+            val tabLabels = listOf(
+                stringResource(Res.string.bulk_adjust_percentage),
+                stringResource(Res.string.bulk_adjust_absolute),
+            )
+            PhoenixSegmentedControl(
+                options = listOf(0, 1),
+                selected = selectedTab,
+                onSelect = { selectedTab = it },
+                label = { tabLabels[it] },
+            )
 
             Spacer(Modifier.height(12.dp))
 
@@ -271,18 +259,9 @@ fun BulkWeightAdjustDialog(
                 )
             }
 
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider()
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(16.dp))
 
-            // Preview header
-            Text(
-                text = stringResource(Res.string.bulk_adjust_preview),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-            )
-
-            Spacer(Modifier.height(4.dp))
+            PhoenixSectionTitle(stringResource(Res.string.bulk_adjust_preview))
 
             // Preview list
             LazyColumn(
@@ -326,35 +305,11 @@ private fun PercentageModeContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             presets.forEach { preset ->
-                val isSelected = selectedPreset == preset
-                val label = if (preset > 0) "+${preset.toInt()}%" else "${preset.toInt()}%"
-                Surface(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clickable { onPresetSelected(preset) },
-                    shape = MaterialTheme.shapes.medium,
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    },
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
-                }
+                DialogChoicePill(
+                    label = if (preset > 0) "+${preset.toInt()}%" else "${preset.toInt()}%",
+                    selected = selectedPreset == preset,
+                    onClick = { onPresetSelected(preset) },
+                )
             }
         }
 
