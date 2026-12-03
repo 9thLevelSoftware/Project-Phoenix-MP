@@ -37,7 +37,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -61,6 +60,8 @@ import com.devil.phoenixproject.data.auth.OAuthProvider
 import com.devil.phoenixproject.data.sync.AccountSwitchChoice
 import com.devil.phoenixproject.data.sync.AuthEvent
 import com.devil.phoenixproject.data.sync.SyncState
+import com.devil.phoenixproject.presentation.components.PhoenixDialogButton
+import com.devil.phoenixproject.presentation.components.PhoenixDialogActions
 import com.devil.phoenixproject.presentation.components.AppleIcon
 import com.devil.phoenixproject.presentation.components.DestructiveConfirmDialog
 import com.devil.phoenixproject.presentation.components.GoogleIcon
@@ -119,7 +120,7 @@ import projectphoenix.shared.generated.resources.unlink_account
 internal const val PORTAL_ACCOUNT_DELETION_URL = "https://phoenix-portal.com/profile"
 
 @Composable
-private fun AccountSwitchDialog(
+internal fun AccountSwitchDialog(
     previousUserLabel: String,
     newUserLabel: String,
     onUploadNeverSynced: () -> Unit,
@@ -139,26 +140,21 @@ private fun AccountSwitchDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = onUploadNeverSynced,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(Res.string.account_switch_upload_never_synced))
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onExcludeAllExisting,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(Res.string.account_switch_exclude_all))
-            }
+            // Both choices are consequential, so each gets a full-width block.
+            PhoenixDialogActions(
+                confirmLabel = stringResource(Res.string.account_switch_upload_never_synced),
+                onConfirm = onUploadNeverSynced,
+                modifier = Modifier.fillMaxWidth(),
+                dismissLabel = stringResource(Res.string.account_switch_exclude_all),
+                onDismiss = onExcludeAllExisting,
+                stacked = true,
+            )
         },
     )
 }
 
 @Composable
-private fun OwnershipConflictDialog(
+internal fun OwnershipConflictDialog(
     message: String,
     onStopUploading: () -> Unit,
 ) {
@@ -176,12 +172,11 @@ private fun OwnershipConflictDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            PhoenixDialogButton(
+                label = stringResource(Res.string.ownership_conflict_action),
                 onClick = onStopUploading,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(Res.string.ownership_conflict_action))
-            }
+                modifier = Modifier.fillMaxWidth(),
+            )
         },
     )
 }

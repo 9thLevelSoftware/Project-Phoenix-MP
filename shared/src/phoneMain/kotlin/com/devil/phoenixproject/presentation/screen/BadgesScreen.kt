@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -21,9 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -35,6 +32,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.data.repository.BadgeWithProgress
 import com.devil.phoenixproject.domain.model.*
+import com.devil.phoenixproject.presentation.components.PhoenixMutedText
+import com.devil.phoenixproject.presentation.components.PhoenixDialogButtonStyle
+import com.devil.phoenixproject.presentation.components.PhoenixDialogButton
 import com.devil.phoenixproject.presentation.components.LoadingIndicator
 import com.devil.phoenixproject.presentation.components.LoadingIndicatorSize
 import com.devil.phoenixproject.presentation.components.PhoenixFilterPill
@@ -43,7 +43,6 @@ import com.devil.phoenixproject.presentation.components.PhoenixScreenBackground
 import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
 import com.devil.phoenixproject.presentation.components.RpgAttributeCard
 import com.devil.phoenixproject.presentation.components.getBadgeIcon
-import com.devil.phoenixproject.presentation.components.getCategoryIcon
 import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
 import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
 import com.devil.phoenixproject.presentation.util.WindowWidthSizeClass
@@ -51,9 +50,6 @@ import com.devil.phoenixproject.presentation.viewmodel.GamificationViewModel
 import com.devil.phoenixproject.ui.theme.AccessibilityTheme
 import com.devil.phoenixproject.ui.theme.FlameOrange
 import com.devil.phoenixproject.ui.theme.FlameRed
-import com.devil.phoenixproject.ui.theme.Slate50
-import com.devil.phoenixproject.ui.theme.Slate900
-import com.devil.phoenixproject.ui.theme.Spacing
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import projectphoenix.shared.generated.resources.*
@@ -443,7 +439,7 @@ internal fun BadgeCard(badgeWithProgress: BadgeWithProgress, onClick: (() -> Uni
 }
 
 @Composable
-private fun BadgeDetailDialog(
+internal fun BadgeDetailDialog(
     badgeWithProgress: BadgeWithProgress,
     weightUnit: WeightUnit = WeightUnit.KG,
     onDismiss: () -> Unit,
@@ -451,148 +447,95 @@ private fun BadgeDetailDialog(
     val badge = badgeWithProgress.badge
     val isEarned = badgeWithProgress.isEarned
     val isSecretLocked = badge.isSecret && !isEarned
-    val tierColor = Color(badge.tier.colorHex.toInt())
-    // analytics-history-18: luminance-based tint for dialog icon (same logic as BadgeCard).
-    val dialogIconTint = if (tierColor.luminance() > 0.4f) Slate900 else Slate50
+    val colors = MaterialTheme.colorScheme
+    val tier = if (isSecretLocked) stringResource(Res.string.badges_locked) else badge.tier.displayName
+    val category = if (isSecretLocked) stringResource(Res.string.badges_secret_category) else badge.category.displayName
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        icon = {
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isEarned) {
-                            Brush.radialGradient(listOf(tierColor, tierColor.copy(alpha = 0.5f)))
-                        } else {
-                            Brush.radialGradient(listOf(Color.Gray, Color.Gray.copy(alpha = 0.3f)))
-                        },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = if (isSecretLocked) Icons.Default.Lock else getBadgeIcon(badge.iconResource),
-                    contentDescription = null,
-                    tint = if (isEarned) dialogIconTint else Slate50,
-                    modifier = Modifier.size(40.dp),
-                )
-            }
-        },
-        title = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = if (isSecretLocked) stringResource(Res.string.badges_secret_title) else badge.name,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    text = if (isSecretLocked) stringResource(Res.string.badges_locked) else badge.tier.displayName,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (isSecretLocked) MaterialTheme.colorScheme.onSurfaceVariant else tierColor,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        },
+        containerColor = colors.surfaceContainerHigh,
         text = {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                Text(
-                    text = if (isSecretLocked) {
-                        stringResource(Res.string.badges_secret_keep_training)
-                    } else {
-                        badge.description
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                Spacer(modifier = Modifier.height(Spacing.medium))
-
-                // Progress (hidden for unearned secret badges to prevent leaking requirements)
-                if (!isEarned && !isSecretLocked) {
-                    Text(
-                        text = stringResource(Res.string.badges_progress_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    LinearProgressIndicator(
-                        progress = { badgeWithProgress.progressPercent },
+            PhoenixFlatCard(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp)),
-                        color = tierColor,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = badge.getProgressDescription(badgeWithProgress.currentProgress, weightUnit),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(Spacing.small))
-                } else if (isEarned) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(if (isEarned) colors.primary.copy(alpha = 0.22f) else colors.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Default.CheckCircle,
+                            imageVector = if (isSecretLocked) Icons.Default.Lock else getBadgeIcon(badge.iconResource),
                             contentDescription = null,
-                            tint = AccessibilityTheme.colors.success,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = stringResource(Res.string.badges_earned_badge),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = AccessibilityTheme.colors.success,
-                            fontWeight = FontWeight.Bold,
+                            tint = if (isEarned) colors.primary else colors.onSurfaceVariant,
+                            modifier = Modifier.size(28.dp),
                         )
                     }
-                    Spacer(modifier = Modifier.height(Spacing.small))
-                }
+                    Text(
+                        text = if (isSecretLocked) stringResource(Res.string.badges_secret_title) else badge.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    )
+                    PhoenixMutedText("$tier • $category", textAlign = TextAlign.Center)
+                    Text(
+                        text = if (isSecretLocked) {
+                            stringResource(Res.string.badges_secret_keep_training)
+                        } else {
+                            badge.description
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                        color = colors.onSurfaceVariant,
+                    )
 
-                // Non-clickable category/secret pill
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (isSecretLocked) Icons.Default.Lock else getCategoryIcon(badge.category),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
+                    // Progress (hidden for unearned secret badges to prevent leaking requirements)
+                    if (!isEarned && !isSecretLocked) {
                         Text(
-                            text = if (isSecretLocked) stringResource(Res.string.badges_secret_category) else badge.category.displayName,
-                            style = MaterialTheme.typography.labelMedium,
+                            text = stringResource(Res.string.badges_progress_label),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.onSurfaceVariant,
                         )
+                        ProgressBar(badgeWithProgress.progressPercent, colors.primary, 8.dp)
+                        Text(
+                            text = badge.getProgressDescription(badgeWithProgress.currentProgress, weightUnit),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                        )
+                    } else if (isEarned) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = AccessibilityTheme.colors.success,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = stringResource(Res.string.badges_earned_badge),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = AccessibilityTheme.colors.success,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(
+            PhoenixDialogButton(
+                label = stringResource(Res.string.action_close),
                 onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(Res.string.action_close))
-            }
+                modifier = Modifier.fillMaxWidth(),
+                style = PhoenixDialogButtonStyle.Secondary,
+            )
         },
     )
 }
