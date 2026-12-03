@@ -47,7 +47,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w412dp-h892dp-xhdpi")
+@Config(sdk = [34], qualifiers = "w412dp-h1100dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PhoenixHomeComponentsTest {
 
@@ -165,6 +165,8 @@ class PhoenixHomeComponentsTest {
                             modifier = Modifier.fillMaxWidth(),
                         )
                         PhoenixButton("Sync Now", {}, Modifier.fillMaxWidth(), PhoenixButtonStyle.Primary, Icons.Default.Sync)
+                        AnimatedActionButton("Sync Now", Icons.Default.Sync, onClick = {}, isPrimary = true)
+                        AnimatedActionButton("Add Rack Item", Icons.Default.Add, onClick = {}, isPrimary = false)
                         PhoenixButton("Add Rack Item", {}, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
                         PhoenixButton("Unlink", {}, Modifier.fillMaxWidth(), PhoenixButtonStyle.Destructive)
                     }

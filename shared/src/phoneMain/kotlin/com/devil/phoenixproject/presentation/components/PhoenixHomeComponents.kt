@@ -43,8 +43,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 
 /*
@@ -299,7 +299,7 @@ enum class PhoenixButtonStyle { Primary, Secondary, Destructive }
 /**
  * Button in the Home action shapes for the cases [AnimatedActionButton] does not cover:
  * a progress state, a destructive action, or sharing a line with another control.
- * It takes only the width its modifier gives it.
+ * It takes only the width its modifier gives it. [height] overrides the standard minimum height.
  */
 @Composable
 fun PhoenixButton(
@@ -310,6 +310,7 @@ fun PhoenixButton(
     icon: ImageVector? = null,
     enabled: Boolean = true,
     loading: Boolean = false,
+    height: Dp? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val primary = style == PhoenixButtonStyle.Primary
@@ -325,13 +326,18 @@ fun PhoenixButton(
         style == PhoenixButtonStyle.Destructive -> BorderStroke(1.dp, colors.error)
         else -> BorderStroke(1.dp, controlBorderColor())
     }
-    val minHeight = if (primary || isCompactAccessibilityLayout()) 72.dp else 56.dp
+    val minHeight = height ?: phoenixActionHeight(primary)
+    val iconGap = if (primary) 10.dp else 8.dp
     Button(
         onClick = onClick,
         modifier = modifier.heightIn(min = minHeight),
         enabled = active,
         shape = if (primary) PhoenixPrimaryActionShape else PhoenixActionShape,
         border = border,
+        elevation = ButtonDefaults.buttonElevation(
+            defaultElevation = if (primary) 3.dp else 0.dp,
+            disabledElevation = 0.dp,
+        ),
         contentPadding = PaddingValues(horizontal = if (primary) 18.dp else 12.dp, vertical = 8.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (primary) colors.primary else colors.surfaceContainerHigh,
@@ -347,10 +353,10 @@ fun PhoenixButton(
                 strokeWidth = 2.dp,
                 color = colors.onSurfaceVariant,
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(iconGap))
         } else if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(iconSize))
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(iconGap))
         }
         Text(
             label,
