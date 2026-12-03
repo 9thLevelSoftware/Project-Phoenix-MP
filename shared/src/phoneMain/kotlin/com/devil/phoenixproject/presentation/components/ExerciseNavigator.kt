@@ -1,5 +1,6 @@
 package com.devil.phoenixproject.presentation.components
 
+import androidx.compose.ui.text.style.TextAlign
 import com.devil.phoenixproject.ui.theme.AccessibilityTheme
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.animation.animateColorAsState
@@ -72,8 +73,9 @@ fun ExerciseNavigator(
                         ?: stringResource(Res.string.exercise_numbered, currentIndex + 1),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
                 )
                 Text(
                     text = "${currentIndex + 1} / ${exerciseNames.size}",
