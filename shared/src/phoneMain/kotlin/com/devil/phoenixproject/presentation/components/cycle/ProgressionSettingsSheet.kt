@@ -38,7 +38,8 @@ fun ProgressionSettingsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        // The page colour, darker or lighter than every control so they stay visible in both themes.
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         ProgressionSettingsContent(progression, currentRotation, onSave, onDismiss)

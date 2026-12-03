@@ -50,7 +50,7 @@ class CycleSheetsRenderTest {
     private fun show(theme: ThemeMode = ThemeMode.DARK, fontScale: Float = 1f, content: @Composable () -> Unit) {
         rule.setScreen(theme, fontScale) {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ) { content() }
         }
@@ -113,6 +113,25 @@ class CycleSheetsRenderTest {
         rule.onNodeWithText("Rest Day", substring = true, ignoreCase = true).performClick()
         assertEquals(listOf("rest", "dismiss"), events)
         rule.saveScreen("cycle-add-day-empty-light.png")
+    }
+
+    @Test
+    fun addDayLight() {
+        show(theme = ThemeMode.LIGHT, content = addDay(editing = true))
+        rule.saveScreen("cycle-add-day-light.png")
+    }
+
+    @Test
+    fun creationLight() {
+        show(theme = ThemeMode.LIGHT) { CycleCreationContent({}, {}, {}) }
+        rule.saveScreen("cycle-create-light.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h900dp-xhdpi")
+    fun previewLight() {
+        show(theme = ThemeMode.LIGHT, content = preview(CycleTemplates.all().first()))
+        rule.saveScreen("cycle-preview-light.png")
     }
 
     private fun progression(): @Composable () -> Unit = {

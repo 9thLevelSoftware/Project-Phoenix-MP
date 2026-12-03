@@ -16,7 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-/** A tappable row on the cycle sheets: one step lighter than the sheet, with a chevron. */
+/** A tappable row on the cycle sheets, with a chevron. */
 @Composable
 internal fun CycleSheetRow(
     onClick: () -> Unit,
@@ -27,7 +27,7 @@ internal fun CycleSheetRow(
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = MaterialTheme.shapes.small,
     ) {

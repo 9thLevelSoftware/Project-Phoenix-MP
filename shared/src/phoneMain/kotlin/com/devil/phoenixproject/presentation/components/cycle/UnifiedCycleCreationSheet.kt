@@ -43,7 +43,8 @@ fun UnifiedCycleCreationSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        // The page colour, darker or lighter than every control so they stay visible in both themes.
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         CycleCreationContent(onSelectTemplate, onCreateCustom, onDismiss)
