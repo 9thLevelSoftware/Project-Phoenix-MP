@@ -1,5 +1,8 @@
 package com.devil.phoenixproject.presentation.screen
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.devil.phoenixproject.presentation.components.PhoenixDialogButtonStyle
+import com.devil.phoenixproject.presentation.components.PhoenixDialogButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -8,7 +11,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.domain.model.RoutineGroup
 import com.devil.phoenixproject.presentation.components.ConfirmEditTextField
@@ -38,122 +40,70 @@ fun MoveToGroupDialog(
         subtitle = subtitle,
         onDismiss = onDismiss,
         actions = {
-            TextButton(
+            PhoenixDialogButton(
+                label = stringResource(Res.string.action_cancel),
                 onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(Res.string.action_cancel))
-            }
+                modifier = Modifier.fillMaxWidth(),
+                style = PhoenixDialogButtonStyle.Secondary,
+            )
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // Existing groups
             groups.forEach { group ->
-                val isCurrentGroup = group.id == currentGroupId
-                Surface(
-                    onClick = {
-                        if (!isCurrentGroup) {
-                            onGroupSelected(group.id)
-                        }
-                    },
-                    shape = MaterialTheme.shapes.small,
-                    color = if (isCurrentGroup) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    enabled = !isCurrentGroup,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = group.name,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (isCurrentGroup) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isCurrentGroup) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (isCurrentGroup) {
-                            Text(
-                                text = stringResource(Res.string.external_status_current),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                }
+                GroupChoiceRow(
+                    label = group.name,
+                    onClick = { onGroupSelected(group.id) },
+                    current = group.id == currentGroupId,
+                )
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // stringResource(Res.string.group_move_new_group) option
-            Surface(
+            GroupChoiceRow(
+                label = stringResource(Res.string.group_move_new_group),
                 onClick = onCreateNewGroup,
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Default.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = stringResource(Res.string.group_move_new_group),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
+                icon = Icons.Default.Add,
+            )
 
-            // stringResource(Res.string.group_move_remove_from_group) option (only if currently in a group)
+            // Only when the routine is in a group
             if (currentGroupId != null) {
-                Surface(
+                GroupChoiceRow(
+                    label = stringResource(Res.string.group_move_remove_from_group),
                     onClick = onRemoveFromGroup,
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Default.FolderOff,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                        Text(
-                            text = stringResource(Res.string.group_move_remove_from_group),
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
+                    icon = Icons.Default.FolderOff,
+                )
+            }
+        }
+    }
+}
+
+/** One destination; the group the routine is already in is marked and cannot be chosen. */
+@Composable
+private fun GroupChoiceRow(label: String, onClick: () -> Unit, icon: ImageVector? = null, current: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    val ink = if (current) colors.primary else colors.onSurface
+    Surface(
+        onClick = onClick,
+        enabled = !current,
+        shape = MaterialTheme.shapes.small,
+        color = if (current) colors.primary.copy(alpha = 0.16f) else colors.surfaceContainerHighest,
+        contentColor = ink,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = colors.onSurfaceVariant)
+            }
+            Text(text = label, style = MaterialTheme.typography.titleSmall, color = ink, modifier = Modifier.weight(1f))
+            if (current) {
+                Text(
+                    text = stringResource(Res.string.external_status_current),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ink,
+                )
             }
         }
     }

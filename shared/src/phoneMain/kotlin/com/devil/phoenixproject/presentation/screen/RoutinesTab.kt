@@ -1,10 +1,30 @@
 package com.devil.phoenixproject.presentation.screen
 
+import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
+import com.devil.phoenixproject.presentation.components.PhoenixSectionTitle
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.PhoenixDialogButtonStyle
+import com.devil.phoenixproject.presentation.components.PhoenixDialogButton
+import com.devil.phoenixproject.presentation.components.PhoenixButtonStyle
+import com.devil.phoenixproject.presentation.components.PhoenixButton
+import com.devil.phoenixproject.presentation.components.CardOutlinedButton
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -24,14 +44,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -44,24 +62,16 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -109,8 +119,6 @@ import projectphoenix.shared.generated.resources.action_copy
 import projectphoenix.shared.generated.resources.action_delete
 import projectphoenix.shared.generated.resources.action_edit
 import projectphoenix.shared.generated.resources.cannot_be_undone
-import projectphoenix.shared.generated.resources.cd_add_routine
-import projectphoenix.shared.generated.resources.cd_cancel_selection
 import projectphoenix.shared.generated.resources.cd_collapse
 import projectphoenix.shared.generated.resources.cd_copy_selected
 import projectphoenix.shared.generated.resources.cd_delete_selected
@@ -263,45 +271,45 @@ fun RoutinesTab(
     }
 
     // Transparent root so DailyRoutinesScreen's single screenBackgroundBrush() renders without seam
-    Box(
+    Column(
         modifier = modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp),
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(horizontal = PhoenixScreenDefaults.HorizontalPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (selectionMode) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = widthModifier.padding(top = 12.dp, bottom = 8.dp),
+                Row(
+                    modifier = widthModifier.padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                    Text(
+                        text = stringResource(Res.string.routines_selected_count, selectedIds.size),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = { clearSelection() },
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
-                        Text(
-                            text = stringResource(Res.string.routines_selected_count, selectedIds.size),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                        TextButton(
-                            onClick = { clearSelection() },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(Res.string.action_cancel))
-                        }
+                        Text(stringResource(Res.string.action_cancel))
                     }
                 }
             }
             if (routines.isEmpty()) {
-                Box(modifier = widthModifier.padding(top = 20.dp)) {
+                Column(
+                    modifier = widthModifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     EmptyState(
                         icon = Icons.Default.FitnessCenter,
                         title = stringResource(Res.string.empty_no_routines_title),
@@ -311,46 +319,28 @@ fun RoutinesTab(
                             onCreateRoutine()
                         },
                     )
+                    if (onImportRoutinesCsv != null) {
+                        PhoenixButton(
+                            label = stringResource(Res.string.routine_csv_import),
+                            onClick = onImportRoutinesCsv,
+                            modifier = Modifier.fillMaxWidth(),
+                            icon = Icons.Default.FileUpload,
+                        )
+                    }
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(Spacing.small),
-                    contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp), // Space for FAB
+                    contentPadding = PaddingValues(top = 14.dp, bottom = 24.dp),
                 ) {
-                    // --- Ungrouped routines first ---
-                    items(ungroupedRoutines, key = { it.id }) { routine ->
-                        Box(modifier = widthModifier) {
-                            RoutineCardWithActions(
-                                routine = routine,
-                                routines = routines,
-                                selectionMode = selectionMode,
-                                selectedIds = selectedIds,
-                                targetProfiles = targetProfiles,
-                                onSelectionModeActivate = { selectionMode = true },
-                                onSelectionModeDeactivate = { selectionMode = false },
-                                onStartWorkout = onStartWorkout,
-                                onStartActiveRecovery = { routine ->
-                                    modifierDialogRoutine = routine
-                                    modifierDialogType = RoutineModifierType.ACTIVE_RECOVERY
-                                },
-                                onStartHeavyDeload = { routine ->
-                                    modifierDialogRoutine = routine
-                                    modifierDialogType = RoutineModifierType.HEAVY_DELOAD
-                                },
-                                onEditRoutine = onEditRoutine,
-                                onDeleteRoutine = onDeleteRoutine,
-                                onSaveRoutine = onSaveRoutine,
-                                profilePickerRoutineId = { profilePickerRoutineId = it },
-                                profilePickerIsMoveAction = { profilePickerIsMoveAction = it },
-                                hasGroups = routineGroups.isNotEmpty(),
-                                onMoveToGroup = {
-                                    moveToGroupRoutineId = routine.id
-                                    showMoveToGroupDialog = true
-                                },
-                                historicalTimeEstimate = timeEstimates[routine.id],
-                                onExportCsv = onExportRoutineCsv?.let { export -> { export(routine) } },
+                    if (!selectionMode) {
+                        item(key = "routine_actions") {
+                            RoutineListActions(
+                                onCreateRoutine = onCreateRoutine,
+                                onImportRoutinesCsv = onImportRoutinesCsv,
+                                modifier = widthModifier,
                             )
                         }
                     }
@@ -412,133 +402,65 @@ fun RoutinesTab(
                             }
                         }
                     }
+
+                    // --- Ungrouped routines, under their own heading once groups exist ---
+                    if (routineGroups.isNotEmpty() && ungroupedRoutines.isNotEmpty()) {
+                        item(key = "ungrouped_heading") {
+                            PhoenixSectionTitle(stringResource(Res.string.routines_ungrouped), widthModifier.padding(top = 4.dp))
+                        }
+                    }                    // --- Ungrouped routines first ---
+                    items(ungroupedRoutines, key = { it.id }) { routine ->
+                        Box(modifier = widthModifier) {
+                            RoutineCardWithActions(
+                                routine = routine,
+                                routines = routines,
+                                selectionMode = selectionMode,
+                                selectedIds = selectedIds,
+                                targetProfiles = targetProfiles,
+                                onSelectionModeActivate = { selectionMode = true },
+                                onSelectionModeDeactivate = { selectionMode = false },
+                                onStartWorkout = onStartWorkout,
+                                onStartActiveRecovery = { routine ->
+                                    modifierDialogRoutine = routine
+                                    modifierDialogType = RoutineModifierType.ACTIVE_RECOVERY
+                                },
+                                onStartHeavyDeload = { routine ->
+                                    modifierDialogRoutine = routine
+                                    modifierDialogType = RoutineModifierType.HEAVY_DELOAD
+                                },
+                                onEditRoutine = onEditRoutine,
+                                onDeleteRoutine = onDeleteRoutine,
+                                onSaveRoutine = onSaveRoutine,
+                                profilePickerRoutineId = { profilePickerRoutineId = it },
+                                profilePickerIsMoveAction = { profilePickerIsMoveAction = it },
+                                hasGroups = routineGroups.isNotEmpty(),
+                                onMoveToGroup = {
+                                    moveToGroupRoutineId = routine.id
+                                    showMoveToGroupDialog = true
+                                },
+                                historicalTimeEstimate = timeEstimates[routine.id],
+                                onExportCsv = onExportRoutineCsv?.let { export -> { export(routine) } },
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        // FAB Area - transforms based on selection mode
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(Spacing.medium),
+        AnimatedVisibility(
+            visible = selectionMode,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
         ) {
-            // Normal mode: Single + FAB
-            AnimatedVisibility(
-                visible = !selectionMode,
-                enter = fadeIn() + scaleIn(),
-                exit = fadeOut() + scaleOut(),
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.End,
-                ) {
-                    if (onImportRoutinesCsv != null) {
-                        SmallFloatingActionButton(
-                            onClick = onImportRoutinesCsv,
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        ) {
-                            Icon(Icons.Default.FileUpload, contentDescription = stringResource(Res.string.routine_csv_import))
-                        }
-                    }
-                    FloatingActionButton(
-                        onClick = onCreateRoutine,
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        shape = MaterialTheme.shapes.extraLarge,
-                    ) {
-                        Icon(
-                            Icons.Default.Add,
-                            contentDescription = stringResource(Res.string.cd_add_routine),
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-                }
-            }
-
-            // Selection mode: Vertical stack of action buttons
-            AnimatedVisibility(
-                visible = selectionMode,
-                enter = fadeIn() + scaleIn(),
-                exit = fadeOut() + scaleOut(),
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.End,
-                ) {
-                    // Cancel button (small)
-                    SmallFloatingActionButton(
-                        onClick = { clearSelection() },
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.cd_cancel_selection))
-                    }
-
-                    // Move to Group button
-                    SmallFloatingActionButton(
-                        onClick = { showBatchMoveToGroupDialog = true },
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = stringResource(Res.string.routines_move_to_group))
-                    }
-
-                    // Move to Profile button (only if other profiles exist)
-                    if (targetProfiles.isNotEmpty()) {
-                        SmallFloatingActionButton(
-                            onClick = { showBatchMoveProfilePicker = true },
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        ) {
-                            Icon(Icons.AutoMirrored.Default.DriveFileMove, contentDescription = stringResource(Res.string.move_to_profile))
-                        }
-
-                        // Copy to Profile button
-                        SmallFloatingActionButton(
-                            onClick = { showBatchCopyProfilePicker = true },
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        ) {
-                            Icon(Icons.Default.FileCopy, contentDescription = stringResource(Res.string.copy_to_profile))
-                        }
-                    }
-
-                    // Copy (duplicate) button
-                    FloatingActionButton(
-                        onClick = { showBatchCopyDialog = true },
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ) {
-                        BadgedBox(
-                            badge = {
-                                Badge(containerColor = MaterialTheme.colorScheme.primary) {
-                                    Text("${selectedIds.size}")
-                                }
-                            },
-                        ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = stringResource(Res.string.cd_copy_selected))
-                        }
-                    }
-
-                    // Delete button (red)
-                    FloatingActionButton(
-                        onClick = { showBatchDeleteDialog = true },
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ) {
-                        BadgedBox(
-                            badge = {
-                                Badge(containerColor = MaterialTheme.colorScheme.error) {
-                                    Text("${selectedIds.size}")
-                                }
-                            },
-                        ) {
-                            Icon(Icons.Default.Delete, contentDescription = stringResource(Res.string.cd_delete_selected))
-                        }
-                    }
-                }
-            }
+            RoutineBatchActions(
+                count = selectedIds.size,
+                showProfileActions = targetProfiles.isNotEmpty(),
+                onMoveToGroup = { showBatchMoveToGroupDialog = true },
+                onMoveToProfile = { showBatchMoveProfilePicker = true },
+                onCopyToProfile = { showBatchCopyProfilePicker = true },
+                onDuplicate = { showBatchCopyDialog = true },
+                onDelete = { showBatchDeleteDialog = true },
+            )
         }
     }
 
@@ -559,13 +481,12 @@ fun RoutinesTab(
 
     // Batch Copy Confirmation Dialog
     if (showBatchCopyDialog) {
-        AlertDialog(
-            onDismissRequest = { showBatchCopyDialog = false },
-            title = { Text(stringResource(Res.string.duplicate_selected_routines, selectedIds.size)) },
-            text = { Text(stringResource(Res.string.duplicate_routines_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
+        PhoenixModalDialogFrame(
+            title = stringResource(Res.string.duplicate_selected_routines, selectedIds.size),
+            onDismiss = { showBatchCopyDialog = false },
+            confirmLabel = stringResource(Res.string.action_copy),
+            dismissLabel = stringResource(Res.string.action_cancel),
+            onConfirm = {
                         // Copy each selected routine using existing duplicate logic
                         selectedIds.forEach { routineId ->
                             routines.find { it.id == routineId }?.let { routine ->
@@ -605,17 +526,10 @@ fun RoutinesTab(
                         }
                         showBatchCopyDialog = false
                         clearSelection()
-                    },
-                ) {
-                    Text(stringResource(Res.string.action_copy))
-                }
             },
-            dismissButton = {
-                TextButton(onClick = { showBatchCopyDialog = false }) {
-                    Text(stringResource(Res.string.action_cancel))
-                }
-            },
-        )
+        ) {
+            Text(stringResource(Res.string.duplicate_routines_message))
+        }
     }
 
     // Individual routine profile picker (Move or Copy)
@@ -830,6 +744,124 @@ fun RoutinesTab(
     }
 }
 
+/** The two ways to add a routine, above the list. */
+@Composable
+private fun RoutineListActions(
+    onCreateRoutine: () -> Unit,
+    onImportRoutinesCsv: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val create: @Composable (Modifier) -> Unit = { buttonModifier ->
+        PhoenixButton(
+            label = stringResource(Res.string.create_new_routine),
+            onClick = onCreateRoutine,
+            modifier = buttonModifier,
+            icon = Icons.Default.Add,
+            height = 60.dp,
+        )
+    }
+    if (onImportRoutinesCsv == null) {
+        create(modifier)
+        return
+    }
+    val importLabel = stringResource(Res.string.routine_import_button)
+    val importDescription = stringResource(Res.string.routine_csv_import)
+    val import: @Composable (Modifier) -> Unit = { buttonModifier ->
+        PhoenixButton(
+            label = importLabel,
+            onClick = onImportRoutinesCsv,
+            modifier = buttonModifier.semantics { contentDescription = importDescription },
+            icon = Icons.Default.FileUpload,
+            height = 60.dp,
+        )
+    }
+    if (isCompactAccessibilityLayout()) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            create(Modifier.fillMaxWidth())
+            import(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            create(Modifier.weight(1f).fillMaxHeight())
+            // As wide as its label, so a long translation of "Import" is never broken mid-word.
+            import(Modifier.fillMaxHeight())
+        }
+    }
+}
+
+/** What can be done with the selected routines, along the bottom of the list. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RoutineBatchActions(
+    count: Int,
+    showProfileActions: Boolean,
+    onMoveToGroup: () -> Unit,
+    onMoveToProfile: () -> Unit,
+    onCopyToProfile: () -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            // Five columns break words on narrow phones.
+            maxItemsInEachRow = if (isCompactAccessibilityLayout() || LocalWindowSizeClass.current.widthDp < 400.dp) 3 else 5,
+        ) {
+            val item = Modifier.weight(1f)
+            BatchAction(Icons.Default.FolderOpen, stringResource(Res.string.routines_move_to_group), onMoveToGroup, item)
+            if (showProfileActions) {
+                BatchAction(Icons.AutoMirrored.Default.DriveFileMove, stringResource(Res.string.move_to_profile), onMoveToProfile, item)
+                BatchAction(Icons.Default.FileCopy, stringResource(Res.string.copy_to_profile), onCopyToProfile, item)
+            }
+            val copyDescription = stringResource(Res.string.cd_copy_selected)
+            val deleteDescription = stringResource(Res.string.cd_delete_selected)
+            BatchAction(
+                Icons.Default.ContentCopy,
+                stringResource(Res.string.action_copy),
+                onDuplicate,
+                item.semantics { contentDescription = copyDescription },
+                enabled = count > 0,
+            )
+            BatchAction(
+                Icons.Default.Delete,
+                stringResource(Res.string.action_delete),
+                onDelete,
+                item.semantics { contentDescription = deleteDescription },
+                color = MaterialTheme.colorScheme.error,
+                enabled = count > 0,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BatchAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    enabled: Boolean = true,
+) {
+    Column(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.small)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 2.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = color, textAlign = TextAlign.Center)
+    }
+}
+
 /**
  * Wrapper composable that attaches all action callbacks to a RoutineCard.
  * Extracted to avoid duplicating the long callback chain in both ungrouped and grouped sections.
@@ -976,12 +1008,12 @@ private fun ProfilePickerDialog(
         subtitle = if (profiles.isNotEmpty()) subtitle else null,
         onDismiss = onDismiss,
         actions = {
-            TextButton(
+            PhoenixDialogButton(
+                label = stringResource(Res.string.action_cancel),
                 onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(Res.string.action_cancel))
-            }
+                modifier = Modifier.fillMaxWidth(),
+                style = PhoenixDialogButtonStyle.Secondary,
+            )
         },
     ) {
         if (profiles.isEmpty()) {
@@ -993,8 +1025,9 @@ private fun ProfilePickerDialog(
                     Surface(
                         onClick = { onProfileSelected(profile) },
                         shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.heightIn(min = 48.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.heightIn(min = 56.dp),
                     ) {
                         Row(
                             modifier = Modifier
@@ -1060,7 +1093,8 @@ private fun RoutineCard(
     var showDeleteDialog by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
     val useCompactAccessibility = isCompactAccessibilityLayout()
-    val cardPadding = if (useCompactAccessibility) 16.dp else 20.dp
+    val showDetails = expanded && !isSelectionMode
+    val cardPadding = if (showDetails) 16.dp else 14.dp
 
     @OptIn(ExperimentalFoundationApi::class)
     Card(
@@ -1094,14 +1128,7 @@ private fun RoutineCard(
         elevation = CardDefaults.cardElevation(
             defaultElevation = routineCardDefaultElevation(expanded),
         ),
-        border = BorderStroke(
-            2.dp,
-            if (isSelected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-            },
-        ),
+        border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
     ) {
         Column(
             modifier = Modifier
@@ -1131,10 +1158,10 @@ private fun RoutineCard(
                 ) {
                     Text(
                         text = routine.name,
-                        style = if (useCompactAccessibility) {
+                        style = if (showDetails) {
                             MaterialTheme.typography.titleMedium
                         } else {
-                            MaterialTheme.typography.titleLarge
+                            MaterialTheme.typography.titleSmall
                         },
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -1152,9 +1179,9 @@ private fun RoutineCard(
                             exerciseCountLabel,
                             historicalTimeEstimate ?: formatEstimatedDuration(routine),
                         ),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -1170,15 +1197,12 @@ private fun RoutineCard(
             }
 
             // Expanded Content
-            AnimatedVisibility(visible = expanded) {
+            AnimatedVisibility(visible = showDetails) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 16.dp),
+                        .padding(top = 12.dp),
                 ) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Spacer(modifier = Modifier.height(16.dp))
-
                     // Exercise List
                     routine.exercises.forEachIndexed { index, exercise ->
                         Row(
@@ -1198,7 +1222,8 @@ private fun RoutineCard(
                             )
                             Text(
                                 text = formatSetRepsForCard(exercise.setReps),
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1206,74 +1231,41 @@ private fun RoutineCard(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     // Action Buttons
-                    Button(
+                    PhoenixButton(
+                        label = stringResource(Res.string.start_workout),
                         onClick = onStartWorkout,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp),
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            stringResource(Res.string.start_workout),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                        modifier = Modifier.fillMaxWidth(),
+                        style = PhoenixButtonStyle.Primary,
+                        icon = Icons.Default.PlayArrow,
+                    )
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    OutlinedButton(
-                        onClick = onStartActiveRecovery,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        shape = MaterialTheme.shapes.small,
-                    ) {
-                        Icon(
-                            Icons.Default.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            stringResource(Res.string.routine_modifier_active_recovery),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    val modifierStarts = listOf(
+                        Res.string.routine_modifier_active_recovery to onStartActiveRecovery,
+                        Res.string.routine_modifier_heavy_deload to onStartHeavyDeload,
+                    )
+                    if (useCompactAccessibility) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            modifierStarts.forEach { (label, onClick) ->
+                                CardOutlinedButton(stringResource(label), onClick, Modifier.fillMaxWidth())
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            modifierStarts.forEach { (label, onClick) ->
+                                CardOutlinedButton(stringResource(label), onClick, Modifier.weight(1f).fillMaxHeight())
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
-
-                    OutlinedButton(
-                        onClick = onStartHeavyDeload,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        shape = MaterialTheme.shapes.small,
-                    ) {
-                        Icon(
-                            Icons.Default.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            stringResource(Res.string.routine_modifier_heavy_deload),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
 
                     val overflowMenu: @Composable () -> Unit = {
                         if (hasGroups || hasOtherProfiles || onExportCsv != null) {
@@ -1361,114 +1353,25 @@ private fun RoutineCard(
                         }
                     }
 
-                    if (useCompactAccessibility) {
-                        @OptIn(ExperimentalLayoutApi::class)
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            OutlinedButton(
-                                onClick = onEdit,
-                                modifier = Modifier.heightIn(min = 48.dp),
-                                shape = MaterialTheme.shapes.small,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                            ) {
-                                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(stringResource(Res.string.action_edit), style = MaterialTheme.typography.labelMedium)
-                            }
-                            OutlinedButton(
-                                onClick = onDuplicate,
-                                modifier = Modifier.heightIn(min = 48.dp),
-                                shape = MaterialTheme.shapes.small,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                            ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(stringResource(Res.string.action_copy), style = MaterialTheme.typography.labelMedium)
-                            }
-                            OutlinedButton(
-                                onClick = { showDeleteDialog = true },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                                shape = MaterialTheme.shapes.small,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            ) {
-                                Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(stringResource(Res.string.action_delete), style = MaterialTheme.typography.labelMedium)
-                            }
-                            overflowMenu()
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            OutlinedButton(
-                                onClick = onEdit,
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                shape = MaterialTheme.shapes.small,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            ) {
-                                Icon(
-                                    Icons.Default.Edit,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    stringResource(Res.string.action_edit),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Spacer(Modifier.width(6.dp))
-                            OutlinedButton(
-                                onClick = onDuplicate,
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                shape = MaterialTheme.shapes.small,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            ) {
-                                Icon(
-                                    Icons.Default.ContentCopy,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    stringResource(Res.string.action_copy),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Spacer(Modifier.width(6.dp))
-                            OutlinedButton(
-                                onClick = { showDeleteDialog = true },
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                shape = MaterialTheme.shapes.small,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            ) {
-                                Icon(
-                                    Icons.Default.Delete,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    stringResource(Res.string.action_delete),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            overflowMenu()
-                        }
+                    val editLabel = stringResource(Res.string.action_edit)
+                    val copyLabel = stringResource(Res.string.action_copy)
+                    val deleteLabel = stringResource(Res.string.action_delete)
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        CardOutlinedButton(editLabel, onEdit, Modifier.weight(1f), icon = Icons.Default.Edit)
+                        CardOutlinedButton(copyLabel, onDuplicate, Modifier.weight(1f), icon = Icons.Default.ContentCopy)
+                        CardOutlinedButton(
+                            deleteLabel,
+                            { showDeleteDialog = true },
+                            Modifier.weight(1f),
+                            icon = Icons.Default.Delete,
+                            destructive = true,
+                        )
+                        overflowMenu()
                     }
                 }
             }

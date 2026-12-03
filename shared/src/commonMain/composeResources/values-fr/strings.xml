@@ -218,6 +218,8 @@
     <string name="delete_routine_message">Êtes-vous sûr de vouloir supprimer « %1$s » ?</string>
     <!-- #772: routine CSV import and export -->
     <string name="routine_csv_import">Importer des routines depuis un CSV</string>
+    <string name="routine_import_button">Importer</string>
+    <string name="routines_ungrouped">Sans groupe</string>
     <string name="routine_csv_export">Exporter en CSV</string>
     <string name="routine_csv_import_title">Importer des routines</string>
     <string name="routine_csv_unreadable_title">Impossible d'importer ce fichier</string>
@@ -585,7 +587,6 @@
     <string name="cd_delete_workouts">Effacer l'historique d'entraînement</string>
 
     <!-- Routines / Cycles -->
-    <string name="cd_add_routine">Ajouter une nouvelle routine</string>
     <string name="cd_delete_routine">Supprimer la séance de routine</string>
     <string name="cd_cancel_selection">Annuler la sélection</string>
     <string name="cd_copy_selected">Copier la sélection</string>

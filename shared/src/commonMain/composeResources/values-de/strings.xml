@@ -231,6 +231,8 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
     <string name="delete_routine_message">Möchtest du „%1$s“ wirklich löschen?</string>
     <!-- #772: routine CSV import and export -->
     <string name="routine_csv_import">Routinen aus CSV importieren</string>
+    <string name="routine_import_button">Importieren</string>
+    <string name="routines_ungrouped">Ohne Gruppe</string>
     <string name="routine_csv_export">Als CSV exportieren</string>
     <string name="routine_csv_import_title">Routinen importieren</string>
     <string name="routine_csv_unreadable_title">Diese Datei kann nicht importiert werden</string>
@@ -599,7 +601,6 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
     <string name="cd_delete_workouts">Trainingsverlauf löschen</string>
 
     <!-- Routines / Cycles -->
-    <string name="cd_add_routine">Neue Routine hinzufügen</string>
     <string name="cd_delete_routine">Routinen-Einheit löschen</string>
     <string name="cd_cancel_selection">Auswahl aufheben</string>
     <string name="cd_copy_selected">Auswahl kopieren</string>
