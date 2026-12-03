@@ -536,7 +536,6 @@
     <string name="cd_menu">Menu</string>
     <string name="cd_expand">Uitvouwen</string>
     <string name="cd_collapse">Samenvouwen</string>
-    <string name="cd_selected">Geselecteerd</string>
     <string name="cd_decrease">Verlagen</string>
     <string name="cd_increase">Verhogen</string>
     <string name="cd_drag">Slepen</string>

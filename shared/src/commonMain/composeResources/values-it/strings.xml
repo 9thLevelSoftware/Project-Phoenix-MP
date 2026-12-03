@@ -530,7 +530,6 @@
     <string name="cd_menu">Menu</string>
     <string name="cd_expand">Espandi</string>
     <string name="cd_collapse">Comprimi</string>
-    <string name="cd_selected">Selezionato</string>
     <string name="cd_decrease">Diminuisci</string>
     <string name="cd_increase">Aumenta</string>
     <string name="cd_drag">Trascina</string>

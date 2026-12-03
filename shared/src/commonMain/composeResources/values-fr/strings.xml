@@ -525,7 +525,6 @@
     <string name="cd_menu">Menu</string>
     <string name="cd_expand">Développer</string>
     <string name="cd_collapse">Réduire</string>
-    <string name="cd_selected">Sélectionné</string>
     <string name="cd_decrease">Diminuer</string>
     <string name="cd_increase">Augmenter</string>
     <string name="cd_drag">Glisser</string>

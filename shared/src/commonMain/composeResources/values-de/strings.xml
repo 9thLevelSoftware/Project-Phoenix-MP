@@ -539,7 +539,6 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
     <string name="cd_menu">Menü</string>
     <string name="cd_expand">Erweitern</string>
     <string name="cd_collapse">Einklappen</string>
-    <string name="cd_selected">Ausgewählt</string>
     <string name="cd_decrease">Verringern</string>
     <string name="cd_increase">Erhöhen</string>
     <string name="cd_drag">Ziehen</string>
