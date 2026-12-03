@@ -47,6 +47,7 @@ import com.devil.phoenixproject.domain.model.Badge
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
 import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
 import com.devil.phoenixproject.ui.theme.ExpressiveMotion
+import com.devil.phoenixproject.ui.theme.FlameYellow
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.*
@@ -410,7 +411,8 @@ internal fun BatchedBadgeCelebrationDialogContent(
             .alpha(alpha),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            contentColor = MaterialTheme.colorScheme.onSurface,
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
     ) {
@@ -421,6 +423,7 @@ internal fun BatchedBadgeCelebrationDialogContent(
                 // grid + details + dismiss button can never exceed the visible
                 // budget; the budget split has no floors that could push past it.
                 .heightIn(max = budget.maxContentHeight)
+                .background(celebrationBrush())
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -436,7 +439,7 @@ internal fun BatchedBadgeCelebrationDialogContent(
                     Icon(
                         imageVector = Icons.Default.EmojiEvents,
                         contentDescription = stringResource(Res.string.cd_trophy),
-                        tint = MaterialTheme.colorScheme.secondary,
+                        tint = FlameYellow,
                         modifier = Modifier.size(budget.trophySize * 0.8f),
                     )
                 } else {
@@ -461,7 +464,7 @@ internal fun BatchedBadgeCelebrationDialogContent(
                 },
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.secondary,
+                color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
                 // Hard line cap: chrome's header allowance is bounded at any font
                 // scale or wrap, so the dismiss button can never be pushed out.
@@ -521,10 +524,8 @@ internal fun BatchedBadgeCelebrationDialogContent(
                             // when capped (the grid is never nested in a scroller).
                             .heightIn(max = budget.maxDetailsHeight)
                             .verticalScroll(rememberScrollState())
-                            .clip(MaterialTheme.shapes.small)
-                            .background(
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            )
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                             .padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -586,11 +587,9 @@ internal fun BatchedBadgeCelebrationDialogContent(
                     // R2-F1 observation point "dismissButton": rendered bounds.
                     .badgeDialogProbePoint("dismissButton")
                     .fillMaxWidth()
+                    // 48dp is part of the budgeted chrome; a taller block would leave short windows.
                     .height(48.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ),
+                shape = PhoenixPrimaryActionShape,
             ) {
                 Icon(
                     imageVector = Icons.Default.Celebration,
@@ -666,9 +665,16 @@ private fun BadgeGridItem(badge: Badge, isSelected: Boolean, onClick: () -> Unit
     )
     Column(
         modifier = Modifier
+            .fillMaxWidth()
             .alpha(itemAlpha)
             .scale(displayScale)
             .clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .border(
+                width = 2.dp,
+                color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                shape = MaterialTheme.shapes.small,
+            )
             .clickable(onClick = onClick)
             .padding(4.dp)
             .semantics {
@@ -711,7 +717,8 @@ private fun BadgeGridItem(badge: Badge, isSelected: Boolean, onClick: () -> Unit
             text = badge.tier.displayName,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
-            color = tierColor,
+            // The ring and icon carry the tier colour; silver and platinum text vanishes in light theme.
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
