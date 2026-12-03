@@ -1,7 +1,11 @@
 package com.devil.phoenixproject.presentation.screen
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -11,12 +15,23 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.domain.model.Exercise
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.oneRepMaxInputUnitLabel
+import com.devil.phoenixproject.presentation.components.PhoenixActionShape
+import com.devil.phoenixproject.presentation.components.PhoenixButton
+import com.devil.phoenixproject.presentation.components.PhoenixButtonStyle
+import com.devil.phoenixproject.presentation.components.PhoenixMutedText
+import com.devil.phoenixproject.presentation.components.PhoenixRowSurface
+import com.devil.phoenixproject.presentation.components.PhoenixScreenBackground
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.PhoenixSectionTitle
+import com.devil.phoenixproject.presentation.components.phoenixTextFieldColors
 import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
 import com.devil.phoenixproject.ui.theme.Spacing
 import com.devil.phoenixproject.util.KmpUtils
@@ -93,128 +108,78 @@ fun OneRepMaxInputScreen(
         Modifier.fillMaxWidth()
     }
 
-    // Use Column with weight(1f) scroll area + docked bottom bar (zero overlap at large font scales)
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-    ) {
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Column(
-                modifier = widthModifier
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Spacing.medium),
-            ) {
-            // Title
-            Text(
-                text = stringResource(Res.string.orm_input_title),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier
-                    .padding(horizontal = Spacing.medium)
-                    .padding(top = Spacing.medium),
-            )
-            // Header with instructions
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Spacing.medium)
-                    .padding(top = Spacing.medium),
-                verticalArrangement = Arrangement.spacedBy(Spacing.small),
-            ) {
-                Text(
-                    text = stringResource(Res.string.orm_input_subtitle_1),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                Text(
-                    text = stringResource(Res.string.orm_input_subtitle_2),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    val submit = {
+        // Parse valid inputs and convert back to kg, use 0 for empty
+        val oneRepMaxValues = inputValues.mapNotNull { (name, value) ->
+            val displayValue = value.toFloatOrNull()
+            if (displayValue != null && displayValue > 0) {
+                // Convert display value back to kg for storage
+                val kgValue = displayToKg(displayValue, weightUnit)
+                name to kgValue
+            } else if (value.isBlank()) {
+                name to 0f
+            } else {
+                null
             }
+        }.toMap()
+        onConfirm(oneRepMaxValues)
+    }
 
-            // Card containing all input fields
-            Card(
+    // Use Column with weight(1f) scroll area + docked bottom bar (zero overlap at large font scales)
+    PhoenixScreenBackground {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Spacing.medium),
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter,
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(Spacing.medium),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.medium),
+                    modifier = widthModifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = PhoenixScreenDefaults.HorizontalPadding, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    mainLiftNames.forEach { exerciseName ->
-                        OneRepMaxInputField(
-                            exerciseName = exerciseName,
-                            value = inputValues[exerciseName] ?: "",
-                            onValueChange = { newValue ->
-                                inputValues[exerciseName] = newValue
-                                // Validate input
-                                val isValid = newValue.isBlank() || newValue.toFloatOrNull() != null
-                                validationErrors[exerciseName] = !isValid
-                            },
-                            isError = validationErrors[exerciseName] == true,
-                            unitLabel = exerciseByName[exerciseName].oneRepMaxInputUnitLabel(unitLabel),
-                        )
+                    // Title
+                    Text(
+                        text = stringResource(Res.string.orm_input_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    // Header with instructions
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall)) {
+                        PhoenixMutedText(stringResource(Res.string.orm_input_subtitle_1))
+                        PhoenixMutedText(stringResource(Res.string.orm_input_subtitle_2))
+                    }
+
+                    // One row per lift
+                    Column(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+                        mainLiftNames.forEach { exerciseName ->
+                            OneRepMaxInputField(
+                                exerciseName = exerciseName,
+                                value = inputValues[exerciseName] ?: "",
+                                onValueChange = { newValue ->
+                                    inputValues[exerciseName] = newValue
+                                    // Validate input
+                                    val isValid = newValue.isBlank() || newValue.toFloatOrNull() != null
+                                    validationErrors[exerciseName] = !isValid
+                                },
+                                isError = validationErrors[exerciseName] == true,
+                                unitLabel = exerciseByName[exerciseName].oneRepMaxInputUnitLabel(unitLabel),
+                            )
+                        }
+                    }
+
+                    // Help text
+                    Column {
+                        PhoenixSectionTitle(stringResource(Res.string.orm_input_what_is_title))
+                        PhoenixMutedText(stringResource(Res.string.orm_input_what_is_body))
                     }
                 }
             }
 
-            // Help text
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Spacing.medium),
-                shape = MaterialTheme.shapes.small,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                ),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(Spacing.medium),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
-                ) {
-                    Text(
-                        text = stringResource(Res.string.orm_input_what_is_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    Text(
-                        text = stringResource(Res.string.orm_input_what_is_body),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-            }
-
-            // Bottom spacer for better scroll experience
-            Spacer(modifier = Modifier.height(Spacing.small))
-            }
-        }
-
-        // Bottom action bar
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 3.dp,
-        ) {
+            // Bottom action bar
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
@@ -222,97 +187,61 @@ fun OneRepMaxInputScreen(
                 Column(
                     modifier = widthModifier
                         .navigationBarsPadding()
-                        .padding(Spacing.medium),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.small),
+                        .padding(horizontal = PhoenixScreenDefaults.HorizontalPadding, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
                 ) {
-                    // Skip button - styled as a distinct outlined button
-                    OutlinedButton(
-                        onClick = {
-                            // Continue with zeros for all lifts
-                            val emptyMap = mainLiftNames.associateWith { 0f }
-                            onConfirm(emptyMap)
-                        },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.tertiary,
-                        ),
-                        border = ButtonDefaults.outlinedButtonBorder(enabled = true).copy(
-                            brush = androidx.compose.ui.graphics.SolidColor(
-                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f),
-                            ),
-                        ),
-                    ) {
-                        Icon(
-                            Icons.Default.SkipNext,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            stringResource(Res.string.orm_input_skip_for_now),
-                            style = MaterialTheme.typography.labelLarge,
+                    PhoenixButton(
+                        label = stringResource(Res.string.rest_continue),
+                        onClick = submit,
+                        modifier = Modifier.fillMaxWidth(),
+                        style = PhoenixButtonStyle.Primary,
+                        enabled = canContinue,
+                        height = 60.dp,
+                    )
+                    val cancel: @Composable (Modifier) -> Unit = { modifier ->
+                        PhoenixButton(
+                            label = stringResource(Res.string.action_cancel),
+                            onClick = onCancel,
+                            modifier = modifier,
+                            height = 60.dp,
                         )
                     }
-
-                    // Bottom action buttons
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-                    ) {
-                        OutlinedButton(
-                            onClick = onCancel,
-                            modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                        ) {
-                            Text(
-                                text = stringResource(Res.string.action_cancel),
-                                maxLines = 2,
-                            )
-                        }
-
-                        Button(
-                            onClick = {
-                                // Parse valid inputs and convert back to kg, use 0 for empty
-                                val oneRepMaxValues = inputValues.mapNotNull { (name, value) ->
-                                    val displayValue = value.toFloatOrNull()
-                                    if (displayValue != null && displayValue > 0) {
-                                        // Convert display value back to kg for storage
-                                        val kgValue = displayToKg(displayValue, weightUnit)
-                                        name to kgValue
-                                    } else if (value.isBlank()) {
-                                        name to 0f
-                                    } else {
-                                        null
-                                    }
-                                }.toMap()
-                                onConfirm(oneRepMaxValues)
-                            },
-                            modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                            enabled = canContinue,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            ),
-                            shape = MaterialTheme.shapes.medium,
-                        ) {
-                            Text(
-                                stringResource(Res.string.rest_continue),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 2,
-                            )
+                    val skip: @Composable (Modifier) -> Unit = { modifier ->
+                        PhoenixButton(
+                            label = stringResource(Res.string.orm_input_skip_for_now),
+                            // Continue with zeros for all lifts
+                            onClick = { onConfirm(mainLiftNames.associateWith { 0f }) },
+                            modifier = modifier,
+                            icon = Icons.Default.SkipNext,
+                            height = 60.dp,
+                        )
+                    }
+                    // Side by side as drawn; stacked where half a line would break a label apart.
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val stacked = maxWidth < 340.dp || LocalDensity.current.fontScale > 1.15f
+                        Column(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+                            if (stacked) {
+                                skip(Modifier.fillMaxWidth())
+                                cancel(Modifier.fillMaxWidth())
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                                    horizontalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
+                                ) {
+                                    cancel(Modifier.weight(1f).fillMaxHeight())
+                                    skip(Modifier.weight(1f).fillMaxHeight())
+                                }
+                            }
                         }
                     }
                 }
             }
         }
-    } // End root Column
+    }
 }
 
 /**
- * Input field for a single exercise's 1RM
+ * One lift: its name, a compact weight field with the unit inside, and any error below.
  */
 @Composable
 private fun OneRepMaxInputField(
@@ -322,53 +251,57 @@ private fun OneRepMaxInputField(
     isError: Boolean,
     unitLabel: String = "kg",
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
-    ) {
-        // Exercise name label
-        Text(
-            text = exerciseName,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-
-        // Weight input field with the current-unit or total-load indicator
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+    // The field takes its own line when the name would be squeezed, or the unit is a phrase.
+    val stacked = LocalDensity.current.fontScale > 1.15f || unitLabel.length > 4
+    PhoenixRowSurface(shape = MaterialTheme.shapes.medium) {
+        Column(
+            modifier = Modifier.padding(start = 14.dp, top = 10.dp, end = 10.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
         ) {
-            OutlinedTextField(
-                value = value,
-                onValueChange = onValueChange,
-                placeholder = { Text(stringResource(Res.string.orm_placeholder)) },
-                modifier = Modifier.weight(1f),
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Decimal,
-                ),
-                singleLine = true,
-                isError = isError,
-                supportingText = if (isError) {
-                    { Text(stringResource(Res.string.enter_valid_number)) }
-                } else {
-                    null
-                },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                    errorBorderColor = MaterialTheme.colorScheme.error,
-                ),
-            )
-
-            // Units indicator (dynamic based on user preference)
-            Text(
-                text = unitLabel,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(end = Spacing.small),
-            )
+            val name: @Composable (Modifier) -> Unit = { modifier ->
+                Text(
+                    text = exerciseName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = modifier,
+                )
+            }
+            val field: @Composable (Modifier) -> Unit = { modifier ->
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    placeholder = { Text(stringResource(Res.string.orm_placeholder), maxLines = 1) },
+                    suffix = { Text(unitLabel, style = MaterialTheme.typography.labelLarge) },
+                    modifier = modifier,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    isError = isError,
+                    textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    shape = PhoenixActionShape,
+                    colors = phoenixTextFieldColors(),
+                )
+            }
+            if (stacked) {
+                name(Modifier)
+                field(Modifier.fillMaxWidth())
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    name(Modifier.weight(1f))
+                    field(Modifier.width(150.dp))
+                }
+            }
+            if (isError) {
+                Text(
+                    text = stringResource(Res.string.enter_valid_number),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }
