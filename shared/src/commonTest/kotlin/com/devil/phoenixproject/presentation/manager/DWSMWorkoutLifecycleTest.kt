@@ -186,11 +186,13 @@ class DWSMWorkoutLifecycleTest {
 
     @Test
     fun `accepted retry waits for durable persistence and completed teardown then starts once`() = runTest {
+        var requests = 0
         val persistenceRelease = CompletableDeferred<Unit>()
         val teardownRelease = CompletableDeferred<Result<Unit>>()
         val executionIds = mutableListOf<Long>()
         val harness = DWSMTestHarness(
             this,
+            onRoutineBoundary = { requests++ },
             afterExecutionBegin = { _, executionId -> executionIds += executionId },
             dropSetEligibilityPolicy = DropSetEligibilityPolicy(
                 DropSetFeatureGate { true },
@@ -241,6 +243,7 @@ class DWSMWorkoutLifecycleTest {
             assertEquals(listOf(sourceLease.executionId), executionIds)
 
             persistenceRelease.complete(Unit)
+            assertEquals(1, requests)
             runCurrent()
             assertEquals(PersistenceClaimStatus.PERSISTED, harness.activeSessionEngine.executionGuard.persistenceClaimStatus(sourceLease.sessionId))
             assertEquals(sourceCommandCount, harness.fakeBleRepo.commandsReceived.size)
@@ -252,6 +255,7 @@ class DWSMWorkoutLifecycleTest {
             assertTrue(retryLease.executionId > sourceLease.executionId)
             assertEquals(sourceCommandCount + 1, harness.fakeBleRepo.commandsReceived.size)
             assertEquals(2, executionIds.size)
+            assertEquals(2, requests)
             assertEquals(
                 1,
                 harness.fakeBleRepo.events.count { it is FakeBleRepository.Event.StopWorkoutCompleted },
@@ -3614,11 +3618,13 @@ class DWSMWorkoutLifecycleTest {
 
     @Test
     fun `queued reset start rejects a changed exercise before bodyweight countdown and stop`() = runTest {
+        var requests = 0
         val teardownRelease = CompletableDeferred<Result<Unit>>()
         lateinit var harness: DWSMTestHarness
         var queueStartAfterInvalidation = false
         harness = DWSMTestHarness(
             testScope = this,
+            onRoutineBoundary = { requests++ },
             afterResetInvalidation = { _, _ ->
                 if (queueStartAfterInvalidation) {
                     queueStartAfterInvalidation = false
@@ -3650,10 +3656,12 @@ class DWSMWorkoutLifecycleTest {
             assertEquals(commandCountBeforeReset, harness.fakeBleRepo.commandsReceived.size)
             assertEquals(null, harness.activeSessionEngine.currentExecutionLeaseOrNull())
 
+            assertEquals(0, requests)
             harness.dwsm.startWorkout(skipCountdown = false)
             runCurrent()
             assertIs<WorkoutState.Countdown>(harness.coordinator.workoutState.value)
             val countdownLease = harness.activeSessionEngine.currentExecutionLeaseForTest()
+            assertEquals(1, requests)
             harness.dwsm.stopWorkout()
             advanceUntilIdle()
 
@@ -3662,6 +3670,7 @@ class DWSMWorkoutLifecycleTest {
             val laterLease = harness.activeSessionEngine.currentExecutionLeaseForTest()
             assertTrue(laterLease.executionId != countdownLease.executionId)
             assertIs<WorkoutState.Active>(harness.coordinator.workoutState.value)
+            assertEquals(2, requests)
         } finally {
             teardownRelease.complete(Result.success(Unit))
             harness.cleanup()
@@ -3722,7 +3731,8 @@ class DWSMWorkoutLifecycleTest {
     @Test
     fun `queued reset start cannot persist a newly loaded cable routine under the prior routine session`() = runTest {
         val teardownRelease = CompletableDeferred<Result<Unit>>()
-        val harness = DWSMTestHarness(this)
+        var requests = 0
+        val harness = DWSMTestHarness(this, onRoutineBoundary = { requests++ })
         try {
             harness.fakeBleRepo.simulateConnect("Vee_Test")
             val routineA = createTestRoutine(exerciseCount = 1, setsPerExercise = 1, weightKg = 25f)
@@ -3762,10 +3772,12 @@ class DWSMWorkoutLifecycleTest {
             assertTrue(harness.activeSessionEngine.hasPendingTeardownReadyContinuationForTest(sourceLease))
             assertEquals(routineB.id, harness.coordinator.currentRoutineId)
             teardownRelease.complete(Result.success(Unit))
+            assertEquals(1, requests)
             advanceUntilIdle()
 
             assertEquals(routineB.id, harness.coordinator.currentRoutineId)
             assertEquals(routineB.name, harness.coordinator.currentRoutineName)
+            assertEquals(2, requests)
             val routineBSessionId = requireNotNull(harness.coordinator.currentRoutineSessionId)
             assertTrue(routineBSessionId != sourceRoutineSessionId)
             assertEquals(
@@ -3847,7 +3859,8 @@ class DWSMWorkoutLifecycleTest {
     @Test
     fun `queued reset start permits a temporary exercise routine for the active custom profile`() = runTest {
         val teardownRelease = CompletableDeferred<Result<Unit>>()
-        val harness = DWSMTestHarness(this)
+        var requests = 0
+        val harness = DWSMTestHarness(this, onRoutineBoundary = { requests++ })
         try {
             harness.fakeUserProfileRepo.seedReadyProfileForTest(
                 "queued-temp-profile",
@@ -3886,6 +3899,7 @@ class DWSMWorkoutLifecycleTest {
             assertEquals(commandCountBeforeReset + 1, harness.fakeBleRepo.commandsReceived.size)
             val successor = harness.activeSessionEngine.currentExecutionLeaseForTest()
             assertEquals("queued-temp-profile", successor.profileId)
+            assertEquals(0, requests)
             assertEquals(null, harness.coordinator.currentRoutineId)
             assertEquals(null, harness.coordinator.currentRoutineSessionId)
         } finally {

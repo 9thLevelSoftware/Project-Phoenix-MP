@@ -1178,6 +1178,17 @@ class MainViewModel(
     fun enterRoutineOverview(routine: Routine) = workoutSessionManager.enterRoutineOverview(routine)
     fun enterRoutineOverview(routine: Routine, modifier: AppliedRoutineModifier) = workoutSessionManager.enterRoutineOverview(routine, modifier)
     fun selectExerciseInOverview(index: Int) = workoutSessionManager.selectExerciseInOverview(index)
+    fun launchOverviewExercise(
+        expectedRoutine: Routine,
+        exerciseIndex: Int,
+        adjustedWeight: Float,
+        adjustedReps: Int,
+        adjustedEchoLevel: EchoLevel? = null,
+        adjustedEccentricLoad: EccentricLoad? = null,
+        autoStart: Boolean = false,
+    ) = workoutSessionManager.launchOverviewExercise(
+        expectedRoutine, exerciseIndex, adjustedWeight, adjustedReps, adjustedEchoLevel, adjustedEccentricLoad, autoStart,
+    )
     fun enterSetReady(exerciseIndex: Int, setIndex: Int) = workoutSessionManager.enterSetReady(exerciseIndex, setIndex)
     fun enterSetReadyWithAdjustments(
         exerciseIndex: Int,

@@ -137,7 +137,7 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
     // Issue #190: Auto-start routine — skip overview and enter SetReady for exercise 0
     // Uses a one-shot flag to prevent re-triggering on recomposition or back-navigation.
     // Guard conditions: pref enabled, routine non-empty, BLE connected, no resumable progress.
-    var autoStartFired by remember { mutableStateOf(false) }
+    var autoStartFired by remember(routine.id) { mutableStateOf(false) }
 
     // 1. Attempt auto-connection once when entering the screen if auto-start is enabled.
     // We exclude connectionState from the keys to avoid infinite loops on connection failure/cancellation.
@@ -157,7 +157,7 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
     }
 
     // 2. Handle the actual auto-start navigation when connected.
-    LaunchedEffect(routine.id, userPreferences.autoStartRoutine, connectionState) {
+    LaunchedEffect(routine, userPreferences.autoStartRoutine, connectionState) {
         if (
             !autoStartFired &&
             userPreferences.autoStartRoutine &&
@@ -165,13 +165,14 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
             !viewModel.hasResumableProgress(routine.id) &&
             connectionState is ConnectionState.Connected
         ) {
-            autoStartFired = true
-            Logger.d("AutoStart") { "AutoStart: skipping overview, entering SetReady for exercise 0" }
             val firstExercise = routine.exercises[0]
             val initialWeight = firstExercise.setWeightsPerCableKg.firstOrNull() ?: firstExercise.weightPerCableKg
             val initialReps = firstExercise.setReps.firstOrNull() ?: 10
-            viewModel.enterSetReadyWithAdjustments(0, 0, initialWeight, initialReps)
-            navController.navigate(NavigationRoutes.SetReady.route)
+            if (viewModel.launchOverviewExercise(routine, 0, initialWeight, initialReps, autoStart = true)) {
+                autoStartFired = true
+                Logger.d("AutoStart") { "AutoStart: skipping overview, entering SetReady for exercise 0" }
+                navController.navigate(NavigationRoutes.SetReady.route)
+            }
         }
     }
 
@@ -234,15 +235,15 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
         viewModel.ensureConnection(
             onConnected = {
                 // Pass adjusted values to SetReady
-                viewModel.enterSetReadyWithAdjustments(
+                val accepted = viewModel.launchOverviewExercise(
+                    expectedRoutine = routine,
                     exerciseIndex = exerciseIndex,
-                    setIndex = 0,
                     adjustedWeight = adjustments.weight,
                     adjustedReps = adjustments.reps,
                     adjustedEchoLevel = adjustments.echoLevel,
                     adjustedEccentricLoad = EccentricLoad.nearest(adjustments.eccentricLoadPercent),
                 )
-                navController.navigate(NavigationRoutes.SetReady.route)
+                if (accepted) navController.navigate(NavigationRoutes.SetReady.route)
             },
             onFailed = {},
         )
