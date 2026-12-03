@@ -3,15 +3,15 @@ package com.devil.phoenixproject.presentation.screen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,17 +25,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.devil.phoenixproject.domain.model.ConnectionState
-import com.devil.phoenixproject.domain.model.displayHeaviestKgPerCable
-import com.devil.phoenixproject.domain.model.effectiveTotalVolumeKg
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutSession
+import com.devil.phoenixproject.domain.model.displayHeaviestKgPerCable
+import com.devil.phoenixproject.domain.model.effectiveTotalVolumeKg
 import com.devil.phoenixproject.domain.usecase.CurrentOneRepMax
 import com.devil.phoenixproject.domain.usecase.CurrentOneRepMaxSource
-import com.devil.phoenixproject.domain.usecase.estimatedOneRepMaxPerCableOrNull
 import com.devil.phoenixproject.domain.usecase.ResolveCurrentOneRepMaxUseCase
+import com.devil.phoenixproject.domain.usecase.estimatedOneRepMaxPerCableOrNull
 import com.devil.phoenixproject.presentation.components.AnimatedActionButton
-import com.devil.phoenixproject.presentation.components.charts.ProgressionLineChart
-import com.devil.phoenixproject.presentation.components.charts.VolumeTrendChart
 import com.devil.phoenixproject.presentation.components.PhoenixFilterPill
 import com.devil.phoenixproject.presentation.components.PhoenixFlatCard
 import com.devil.phoenixproject.presentation.components.PhoenixGroupCard
@@ -46,9 +44,11 @@ import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
 import com.devil.phoenixproject.presentation.components.PhoenixSectionTitle
 import com.devil.phoenixproject.presentation.components.PhoenixSegmentedControl
 import com.devil.phoenixproject.presentation.components.PhoenixStatusDot
+import com.devil.phoenixproject.presentation.components.charts.ProgressionLineChart
+import com.devil.phoenixproject.presentation.components.charts.VolumeTrendChart
 import com.devil.phoenixproject.presentation.util.DurationFormatter
-import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.presentation.util.WeightDisplayFormatter
+import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.presentation.viewmodel.MainViewModel
 import com.devil.phoenixproject.ui.theme.AccessibilityTheme
 import com.devil.phoenixproject.util.KmpUtils
@@ -56,7 +56,6 @@ import kotlin.coroutines.cancellation.CancellationException
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import projectphoenix.shared.generated.resources.*
-import projectphoenix.shared.generated.resources.Res
 
 internal data class ExerciseDetailOneRepMaxRequest(
     val exerciseId: String,

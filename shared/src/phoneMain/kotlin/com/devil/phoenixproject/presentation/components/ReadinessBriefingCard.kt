@@ -19,8 +19,8 @@ import com.devil.phoenixproject.ui.theme.AccessibilityTheme
 import com.devil.phoenixproject.util.KmpUtils
 import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.Res
-import projectphoenix.shared.generated.resources.readiness_acwr_value
 import projectphoenix.shared.generated.resources.readiness_acute_7d
+import projectphoenix.shared.generated.resources.readiness_acwr_value
 import projectphoenix.shared.generated.resources.readiness_chronic_avg
 import projectphoenix.shared.generated.resources.readiness_insufficient_data
 import projectphoenix.shared.generated.resources.readiness_rec_green
