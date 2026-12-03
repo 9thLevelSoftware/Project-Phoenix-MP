@@ -527,9 +527,6 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
     <string name="cd_bluetooth_lost">Bluetooth-Verbindung unterbrochen</string>
     <string name="cd_connection_error">Verbindungsfehler</string>
     <string name="cd_connection_lost">Verbindung verloren</string>
-    <string name="cd_connection_logs">Verbindungsprotokolle</string>
-    <string name="cd_sync_error">Synchronisierungsfehler</string>
-    <string name="cd_link_portal">Portal-Konto verknüpfen</string>
 
     <!-- Navigation / Actions -->
     <string name="cd_back">Zurück</string>
@@ -574,12 +571,7 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
 
     <!-- Settings / Preferences -->
     <string name="cd_settings">Einstellungen</string>
-    <string name="cd_appearance">Darstellungseinstellungen</string>
-    <string name="cd_developer_tools">Entwicklertools</string>
-    <string name="cd_app_info">App-Informationen</string>
-    <string name="cd_support_developer">Entwickler unterstützen</string>
     <string name="cd_led_scheme">LED-Farbschema</string>
-    <string name="cd_test_sounds">Töne testen</string>
 
     <!-- Weight -->
     <string name="cd_decrease_weight">Gewicht verringern</string>
@@ -590,13 +582,9 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
     <string name="weight_total_two_cables">Gesamt: %1$s kg (beide Kabel)</string>
 
     <!-- Data / Export -->
-    <string name="cd_backup_data">Daten sichern</string>
-    <string name="cd_restore_data">Daten wiederherstellen</string>
     <string name="cd_export_data">Daten exportieren</string>
     <string name="cd_export_logs">Protokolle exportieren</string>
     <string name="cd_clear_logs">Protokolle löschen</string>
-    <string name="cd_open_backup_folder">Backup-Ordner öffnen</string>
-    <string name="cd_delete_workouts">Trainingsverlauf löschen</string>
 
     <!-- Routines / Cycles -->
     <string name="cd_add_routine">Neue Routine hinzufügen</string>
@@ -721,7 +709,6 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
     <string name="custom_equipment_title">Eigene Geräte</string>
     <string name="custom_equipment_description">Füge eigene Gerätenamen (z. B. SZ-Stange) zum Geräte-Dropdown und zu den Filter-Chips der Übungen hinzu.</string>
     <string name="custom_equipment_manage">Verwalten</string>
-    <string name="cd_custom_equipment">Eigene Geräte</string>
     <string name="custom_equipment_add_hint">Gerätename</string>
     <string name="custom_equipment_empty">Noch keine eigenen Geräte. Füge einen Namen hinzu, damit er in der Geräteliste der Übungen verfügbar ist.</string>
     <string name="custom_equipment_rename">Umbenennen</string>
@@ -763,7 +750,6 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
     <string name="equipment_rack_save_override_message">Diese Verhaltenskonfiguration als Standard für %1$s in dieser Routine speichern?</string>
     <string name="equipment_rack_save_override_confirm">Speichern</string>
     <string name="equipment_rack_save_override_dismiss">Nur dieses Mal</string>
-    <string name="cd_equipment_rack">Equipment-Rack</string>
 
     <!-- ==================== Accessibility: profile color picker (task-1.2) ==================== -->
     <string name="color_blue">Blau</string>
@@ -841,7 +827,6 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
     <string name="profile_pr_max_volume">Maximalvolumen</string>
     <string name="profile_recent_history">Letzter Verlauf</string>
     <string name="profile_view_full_history">Gesamten Verlauf anzeigen</string>
-    <string name="profile_preferences_title">Einstellungen</string>
     <string name="profile_measurements">Messwerte</string>
     <string name="profile_workout_behavior">Trainingsverhalten</string>
     <string name="profile_led">LED</string>
@@ -1029,7 +1014,6 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
     <string name="settings_connection_logs_description">Bluetooth-Debugprotokolle zur Diagnose von Verbindungsproblemen anzeigen</string>
     <string name="settings_test_sounds">Töne testen</string>
     <string name="settings_test_sounds_description">Testet aktuelle Trainingstöne; für gezählte Wiederholungen aktiviere Profil &gt; Training &gt; Gesprochener Wiederholungszähler.</string>
-    <string name="settings_app_info">App-Info</string>
     <string name="settings_app_info_description">Open-Source-Community-Projekt zur lokalen Steuerung von Phoenix-Trainern.</string>
     <string name="settings_unknown_error">Unbekannter Fehler</string>
     <string name="settings_unknown_database_error">Unbekannter Datenbankfehler</string>

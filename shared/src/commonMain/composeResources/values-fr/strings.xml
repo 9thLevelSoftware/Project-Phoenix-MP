@@ -513,9 +513,6 @@
     <string name="cd_bluetooth_lost">Connexion Bluetooth perdue</string>
     <string name="cd_connection_error">Erreur de connexion</string>
     <string name="cd_connection_lost">Connexion perdue</string>
-    <string name="cd_connection_logs">Journaux de connexion</string>
-    <string name="cd_sync_error">Erreur de synchronisation</string>
-    <string name="cd_link_portal">Lier un compte portail</string>
 
     <!-- Navigation / Actions -->
     <string name="cd_back">Retour</string>
@@ -560,12 +557,7 @@
 
     <!-- Settings / Preferences -->
     <string name="cd_settings">Paramètres</string>
-    <string name="cd_appearance">Paramètres d'apparence</string>
-    <string name="cd_developer_tools">Outils de développement</string>
-    <string name="cd_app_info">Informations sur l'application</string>
-    <string name="cd_support_developer">Soutenir le développeur</string>
     <string name="cd_led_scheme">Palette de couleurs LED</string>
-    <string name="cd_test_sounds">Tester les sons</string>
 
     <!-- Weight -->
     <string name="cd_decrease_weight">Diminuer le poids</string>
@@ -576,13 +568,9 @@
     <string name="weight_total_two_cables">Total : %1$s kg (les deux câbles)</string>
 
     <!-- Data / Export -->
-    <string name="cd_backup_data">Sauvegarder les données</string>
-    <string name="cd_restore_data">Restaurer les données</string>
     <string name="cd_export_data">Exporter les données</string>
     <string name="cd_export_logs">Exporter les journaux</string>
     <string name="cd_clear_logs">Effacer les journaux</string>
-    <string name="cd_open_backup_folder">Ouvrir le dossier de sauvegarde</string>
-    <string name="cd_delete_workouts">Effacer l'historique d'entraînement</string>
 
     <!-- Routines / Cycles -->
     <string name="cd_add_routine">Ajouter une nouvelle routine</string>
@@ -703,7 +691,6 @@
     <string name="custom_equipment_title">Équipement personnalisé</string>
     <string name="custom_equipment_description">Ajoutez vos propres noms d'équipement (par exemple Barre EZ) au menu déroulant Équipement et aux filtres de l'exercice.</string>
     <string name="custom_equipment_manage">Gérer</string>
-    <string name="cd_custom_equipment">Équipement personnalisé</string>
     <string name="custom_equipment_add_hint">Nom de l'équipement</string>
     <string name="custom_equipment_empty">Aucun équipement personnalisé pour le moment. Ajoutez un nom pour le rendre disponible dans la liste d'équipement des exercices.</string>
     <string name="custom_equipment_rename">Renommer</string>
@@ -744,7 +731,6 @@
     <string name="equipment_rack_save_override_message">Enregistrer cette configuration de comportement comme valeur par défaut pour %1$s dans cette routine ?</string>
     <string name="equipment_rack_save_override_confirm">Enregistrer</string>
     <string name="equipment_rack_save_override_dismiss">Seulement cette fois</string>
-    <string name="cd_equipment_rack">Rack d'équipement</string>
 
     <!-- ==================== Accessibility: profile color picker (task-1.2) ==================== -->
     <string name="color_blue">Bleu</string>
@@ -822,7 +808,6 @@
     <string name="profile_pr_max_volume">Volume maximal</string>
     <string name="profile_recent_history">Historique récent</string>
     <string name="profile_view_full_history">Voir tout l'historique</string>
-    <string name="profile_preferences_title">Préférences</string>
     <string name="profile_measurements">Mesures</string>
     <string name="profile_workout_behavior">Comportement d'entraînement</string>
     <string name="profile_led">LED</string>
@@ -1006,7 +991,6 @@
     <string name="settings_connection_logs_description">Afficher les journaux de débogage Bluetooth pour diagnostiquer les problèmes de connexion</string>
     <string name="settings_test_sounds">Tester les sons</string>
     <string name="settings_test_sounds_description">Teste les sons d'entraînement actuels ; le décompte vocal chiffré nécessite Profil &gt; Comportement d'entraînement &gt; Compteur vocal de répétitions.</string>
-    <string name="settings_app_info">Infos sur l'application</string>
     <string name="settings_app_info_description">Projet communautaire open source pour contrôler localement les machines Phoenix Trainer.</string>
     <string name="settings_unknown_error">Erreur inconnue</string>
     <string name="settings_unknown_database_error">Erreur de base de données inconnue</string>

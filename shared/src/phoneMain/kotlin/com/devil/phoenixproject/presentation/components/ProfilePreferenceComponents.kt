@@ -1,5 +1,10 @@
 package com.devil.phoenixproject.presentation.components
 
+import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,7 +23,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -28,19 +32,14 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -118,7 +117,7 @@ fun ProfilePreferenceSections(
     key(profileId) {
         Column(
             modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.SectionSpacing),
         ) {
         MeasurementsPreferenceCard(
             profileId = profileId,
@@ -127,55 +126,27 @@ fun ProfilePreferenceSections(
             enabled = ProfilePreferenceSection.CORE !in busySections,
             onCoreChange = onCoreChange,
         )
-        PreferenceCard(title = stringResource(Res.string.equipment_rack_title)) {
-            val enabledItems = rack.items.count { it.enabled }
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .clickable(onClick = onManageEquipmentRack)
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Default.FitnessCenter,
-                    contentDescription = stringResource(Res.string.cd_equipment_rack),
-                    tint = MaterialTheme.colorScheme.primary,
+        // Issue #1227: custom equipment stays its own entry immediately after the Equipment
+        // rack (signoff B11).
+        Column {
+            PhoenixSectionTitle(stringResource(Res.string.label_equipment))
+            Column(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+                val rackManageLabel = stringResource(Res.string.equipment_rack_manage)
+                PhoenixNavRow(
+                    title = stringResource(Res.string.equipment_rack_title),
+                    detail = "${rack.items.count { it.enabled }}/${rack.items.size}",
+                    leadingIcon = Icons.Default.FitnessCenter,
+                    onClick = onManageEquipmentRack,
+                    modifier = Modifier.semantics { onClick(label = rackManageLabel, action = null) },
                 )
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(Res.string.equipment_rack_manage))
-                    Text(
-                        text = "$enabledItems/${rack.items.size}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Icon(Icons.Default.ChevronRight, contentDescription = null)
-            }
-        }
-        // Issue #1227: Custom equipment is its own card immediately after the Equipment rack
-        // card (prototype image 1). The rack card copy and contents are untouched (signoff B11).
-        PreferenceCard(title = stringResource(Res.string.custom_equipment_title)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .clickable(onClick = onManageCustomEquipment)
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Default.FitnessCenter,
-                    contentDescription = stringResource(Res.string.cd_custom_equipment),
-                    tint = MaterialTheme.colorScheme.primary,
+                val customManageLabel = stringResource(Res.string.custom_equipment_manage)
+                PhoenixNavRow(
+                    title = stringResource(Res.string.custom_equipment_title),
+                    detail = "${customEquipment.items.size}/24",
+                    leadingIcon = Icons.Default.FitnessCenter,
+                    onClick = onManageCustomEquipment,
+                    modifier = Modifier.semantics { onClick(label = customManageLabel, action = null) },
                 )
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(Res.string.custom_equipment_manage))
-                    Text(
-                        text = "${customEquipment.items.size}/24",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Icon(Icons.Default.ChevronRight, contentDescription = null)
             }
         }
         WorkoutPreferenceCard(
@@ -245,99 +216,109 @@ private fun MeasurementsPreferenceCard(
     )
     val bodyWeightInvalid = bodyWeightKgToSave == null
 
-    PreferenceCard(title = stringResource(Res.string.profile_measurements)) {
-        Text(
-            text = stringResource(Res.string.settings_weight_unit),
-            style = MaterialTheme.typography.labelLarge,
-        )
-        ChoiceChips(
-            options = listOf(
+    PreferenceSection(
+        title = stringResource(Res.string.profile_measurements),
+        verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.SectionSpacing),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PreferenceLabel(stringResource(Res.string.settings_weight_unit))
+            val unitLabels = mapOf(
                 WeightUnit.KG to stringResource(Res.string.label_kg),
                 WeightUnit.LB to stringResource(Res.string.label_lbs),
-            ),
-            selected = core.weightUnit,
-            enabled = enabled,
-            onSelected = { onCoreChange(coreAfterWeightUnitSelection(core, it)) },
-        )
+            )
+            PhoenixSegmentedControl(
+                options = listOf(WeightUnit.KG, WeightUnit.LB),
+                selected = core.weightUnit,
+                enabled = enabled,
+                onSelect = { onCoreChange(coreAfterWeightUnitSelection(core, it)) },
+                label = { unitLabels.getValue(it) },
+            )
+        }
 
-        HorizontalDivider()
-        Text(
-            text = stringResource(Res.string.profile_weight_increment),
-            style = MaterialTheme.typography.labelLarge,
-        )
         val unitLabel = if (core.weightUnit == WeightUnit.KG) {
             stringResource(Res.string.label_kg)
         } else {
             stringResource(Res.string.label_lbs)
         }
-        val incrementOptions = weightIncrementOptionsFor(core.weightUnit)
         val selectedIncrement = displayedWeightIncrement(core)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            incrementOptions.forEach { increment ->
-                FilterChip(
-                    selected = abs(selectedIncrement - increment) < 0.001f,
-                    onClick = { onCoreChange(core.copy(weightIncrement = increment)) },
-                    enabled = enabled,
-                    label = {
-                        Text("${UnitConverter.formatDecimal(increment)} $unitLabel")
+        ChoiceChips(
+            label = stringResource(Res.string.profile_weight_increment),
+            options = weightIncrementOptionsFor(core.weightUnit).map {
+                it to "${UnitConverter.formatDecimal(it)} $unitLabel"
+            },
+            selected = weightIncrementOptionsFor(core.weightUnit)
+                .firstOrNull { abs(selectedIncrement - it) < 0.001f },
+            enabled = enabled,
+            onSelected = { increment -> increment?.let { onCoreChange(core.copy(weightIncrement = it)) } },
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PreferenceLabel(stringResource(Res.string.profile_body_weight))
+            val saveBodyWeight = {
+                if (bodyWeightKgToSave != null) {
+                    onCoreChange(core.copy(bodyWeightKg = bodyWeightKgToSave))
+                }
+            }
+            val field: @Composable (Modifier) -> Unit = { fieldModifier ->
+                OutlinedTextField(
+                    bodyWeightDraft,
+                    { candidate ->
+                        bodyWeightDraftOrNull(candidate)?.let { draft ->
+                            bodyWeightDraft = draft
+                            bodyWeightDraftEdited = true
+                        }
                     },
+                    modifier = fieldModifier,
+                    enabled = enabled,
+                    singleLine = true,
+                    shape = PhoenixActionShape,
+                    colors = phoenixTextFieldColors(),
+                    label = {
+                        Text(
+                            if (authoritativeBodyWeight > 0f) {
+                                unitLabel
+                            } else {
+                                stringResource(Res.string.profile_body_weight_unset)
+                            },
+                        )
+                    },
+                    isError = bodyWeightDraft.isNotBlank() && bodyWeightInvalid,
+                    supportingText = when {
+                        bodyWeightDraft.isNotBlank() && bodyWeightInvalid -> {
+                            { Text(stringResource(Res.string.profile_body_weight_invalid)) }
+                        }
+                        importedBodyWeightMeasuredAt != null -> {
+                            { Text(stringResource(Res.string.profile_body_weight_imported)) }
+                        }
+                        else -> null
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { saveBodyWeight() }),
                 )
             }
-        }
-
-        HorizontalDivider()
-        Text(
-            text = stringResource(Res.string.profile_body_weight),
-            style = MaterialTheme.typography.labelLarge,
-        )
-        OutlinedTextField(
-            bodyWeightDraft,
-            { candidate ->
-                bodyWeightDraftOrNull(candidate)?.let { draft ->
-                    bodyWeightDraft = draft
-                    bodyWeightDraftEdited = true
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled,
-            singleLine = true,
-            label = {
-                Text(
-                    if (authoritativeBodyWeight > 0f) {
-                        unitLabel
-                    } else {
-                        stringResource(Res.string.profile_body_weight_unset)
-                    },
+            val save: @Composable (Modifier) -> Unit = { buttonModifier ->
+                PhoenixButton(
+                    label = stringResource(Res.string.action_save),
+                    onClick = { saveBodyWeight() },
+                    enabled = enabled && !bodyWeightInvalid,
+                    style = PhoenixButtonStyle.Primary,
+                    height = 56.dp,
+                    modifier = buttonModifier,
                 )
-            },
-            isError = bodyWeightDraft.isNotBlank() && bodyWeightInvalid,
-            supportingText = {
-                when {
-                    bodyWeightDraft.isNotBlank() && bodyWeightInvalid -> {
-                        Text(stringResource(Res.string.profile_body_weight_invalid))
-                    }
-                    importedBodyWeightMeasuredAt != null -> {
-                        Text(stringResource(Res.string.profile_body_weight_imported))
-                    }
+            }
+            if (isCompactAccessibilityLayout()) {
+                field(Modifier.fillMaxWidth())
+                save(Modifier.fillMaxWidth())
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    field(Modifier.weight(1f))
+                    // Lines the button up with the outlined field, which reserves room above for its label.
+                    save(Modifier.padding(top = 8.dp))
                 }
-            },
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Decimal,
-                imeAction = ImeAction.Done,
-            ),
-            keyboardActions = KeyboardActions(
-                onDone = {
-                    if (bodyWeightKgToSave != null) {
-                        onCoreChange(core.copy(bodyWeightKg = bodyWeightKgToSave))
-                    }
-                },
-            ),
-        )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+            }
             TextButton(
                 onClick = {
                     bodyWeightDraft = ""
@@ -345,20 +326,9 @@ private fun MeasurementsPreferenceCard(
                     onCoreChange(core.copy(bodyWeightKg = 0f))
                 },
                 enabled = enabled && authoritativeBodyWeight > 0f,
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp),
             ) {
                 Text(stringResource(Res.string.action_clear))
-            }
-            Button(
-                onClick = {
-                    if (bodyWeightKgToSave != null) {
-                        onCoreChange(core.copy(bodyWeightKg = bodyWeightKgToSave))
-                    }
-                },
-                enabled = enabled && !bodyWeightInvalid,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(Res.string.action_save))
             }
         }
     }
@@ -384,7 +354,11 @@ private fun WorkoutPreferenceCard(
 ) {
     val enabled = ProfilePreferenceSection.WORKOUT !in busySections
 
-    PreferenceCard(title = stringResource(Res.string.profile_workout_behavior)) {
+    PreferenceSection(
+        title = stringResource(Res.string.profile_workout_behavior),
+        contentPadding = SwitchGroupPadding,
+        verticalArrangement = Arrangement.Top,
+    ) {
         IntegerChoiceRow(
             label = stringResource(Res.string.profile_set_summary),
             value = workout.summaryCountdownSeconds,
@@ -466,6 +440,7 @@ private fun WorkoutPreferenceCard(
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun LedPreferenceCard(
     profileId: String,
     led: LedPreferences,
@@ -496,7 +471,7 @@ private fun LedPreferenceCard(
     val selectedScheme = normalizedLedSchemeIndex(led.colorScheme, schemes.size)
     val selectedSchemeName = stringResource(schemes[selectedScheme].second)
 
-    PreferenceCard(
+    PreferenceSection(
         title = stringResource(Res.string.profile_led),
         titleModifier = Modifier
             .clickable(enabled = enabled && !led.discoModeUnlocked) {
@@ -516,15 +491,13 @@ private fun LedPreferenceCard(
             .heightIn(min = 48.dp)
             .padding(vertical = 8.dp),
     ) {
-        Text(
-            text = stringResource(Res.string.profile_led_selected_scheme, selectedSchemeName),
-            style = MaterialTheme.typography.labelLarge,
-        )
-        LazyRow(
+        // Four to a row keeps every scheme in sight with full-size touch targets.
+        FlowRow(
             modifier = Modifier.fillMaxWidth().selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            maxItemsInEachRow = 4,
         ) {
-            items(schemes, key = { it.first }) { (index, labelResource) ->
+            schemes.forEach { (index, labelResource) ->
                 val label = stringResource(labelResource)
                 val selected = selectedScheme == index
                 val schemeDescription = stringResource(Res.string.cd_select_led_scheme, label)
@@ -547,24 +520,20 @@ private fun LedPreferenceCard(
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
+                    if (selected) {
+                        Box(Modifier.size(46.dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape))
+                    }
                     Box(
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(36.dp)
                             .clip(CircleShape)
                             .then(
                                 if (isNone) {
-                                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    Modifier
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
                                 } else {
                                     Modifier.background(gradient)
                                 },
-                            )
-                            .border(
-                                width = if (selected) 3.dp else 1.dp,
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.outline
-                                },
-                                shape = CircleShape,
                             ),
                     )
                     if (isNone) {
@@ -588,6 +557,7 @@ private fun LedPreferenceCard(
                 }
             }
         }
+        PhoenixMutedText(stringResource(Res.string.profile_led_selected_scheme, selectedSchemeName))
         if (led.discoModeUnlocked) {
             PreferenceSwitchRow(
                 label = stringResource(Res.string.profile_disco_mode),
@@ -635,7 +605,8 @@ private fun VbtPreferenceCard(
         vbt.dominatrixModeUnlocked,
     ) { mutableLongStateOf(0L) }
 
-    PreferenceCard(
+    PreferenceSection(
+        contentPadding = SwitchGroupPadding,
         title = stringResource(Res.string.profile_vbt),
         titleModifier = Modifier.clickable(
             enabled = sectionEnabled && dominatrixUnlockEligible,
@@ -660,21 +631,20 @@ private fun VbtPreferenceCard(
             enabled = sectionEnabled,
             onCheckedChange = { onVbtChange(vbtAfterEnabledSelection(vbt, it)) },
         )
-        Text(
-            stringResource(Res.string.profile_vbt_history_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = stringResource(Res.string.profile_velocity_loss_threshold),
-            style = MaterialTheme.typography.labelLarge,
-        )
-        Text(
-            text = "${velocityThresholdDraft.roundToInt()}%",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Slider(
+        PhoenixMutedText(stringResource(Res.string.profile_vbt_history_note))
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PreferenceLabel(
+                stringResource(Res.string.profile_velocity_loss_threshold),
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "${velocityThresholdDraft.roundToInt()}%",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        ExpressiveSlider(
             value = velocityThresholdDraft,
             onValueChange = { velocityThresholdDraft = it.roundToInt().toFloat() },
             onValueChangeFinished = {
@@ -772,29 +742,30 @@ private fun SafetyPreferenceCard(
     var showCalibrationDialog by rememberSaveable(profileId) { mutableStateOf(false) }
     LaunchedEffect(profileId, authoritativeSafeWord) { safeWordDraft = authoritativeSafeWord }
 
-    PreferenceCard(title = stringResource(Res.string.profile_safety)) {
+    PreferenceSection(title = stringResource(Res.string.profile_safety)) {
         OutlinedTextField(
             safeWordDraft,
             { safeWordDraft = it.take(40) },
             modifier = Modifier.fillMaxWidth(),
             enabled = enabled,
             singleLine = true,
+            shape = PhoenixActionShape,
+            colors = phoenixTextFieldColors(),
             label = { Text(stringResource(Res.string.settings_safe_word_label)) },
             placeholder = { Text(stringResource(Res.string.settings_safe_word_hint)) },
         )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedButton(
+        val calibrate: @Composable (Modifier) -> Unit = { buttonModifier ->
+            PhoenixButton(
+                label = stringResource(Res.string.settings_calibrate_button),
                 onClick = { showCalibrationDialog = true },
                 enabled = enabled && safeWordDraft.isNotBlank(),
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(Res.string.settings_calibrate_button))
-            }
-            Button(
+                height = 56.dp,
+                modifier = buttonModifier,
+            )
+        }
+        val save: @Composable (Modifier) -> Unit = { buttonModifier ->
+            PhoenixButton(
+                label = stringResource(Res.string.action_save),
                 onClick = {
                     val normalized = safeWordDraft.trim().takeIf { it.isNotEmpty() }
                     onLocalSafetyChange(
@@ -806,9 +777,18 @@ private fun SafetyPreferenceCard(
                     )
                 },
                 enabled = enabled,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(Res.string.action_save))
+                style = PhoenixButtonStyle.Primary,
+                height = 56.dp,
+                modifier = buttonModifier,
+            )
+        }
+        if (isCompactAccessibilityLayout()) {
+            calibrate(Modifier.fillMaxWidth())
+            save(Modifier.fillMaxWidth())
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+                calibrate(Modifier.weight(1f))
+                save(Modifier.weight(1f))
             }
         }
         if (localSafety.safeWordCalibrated) {
@@ -818,11 +798,7 @@ private fun SafetyPreferenceCard(
                 color = MaterialTheme.colorScheme.primary,
             )
         } else {
-            Text(
-                stringResource(Res.string.settings_calibrate_first),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            PhoenixMutedText(stringResource(Res.string.settings_calibrate_first))
         }
     }
 
@@ -843,21 +819,37 @@ private fun SafetyPreferenceCard(
     }
 }
 
+private val SwitchGroupPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+
+/** A titled block of preferences: a Home section title over one settings group. */
 @Composable
-private fun PreferenceCard(
+private fun PreferenceSection(
     title: String,
     titleModifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(14.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    PhoenixSectionCard(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = titleModifier.fillMaxWidth(),
+    Column(modifier = Modifier.fillMaxWidth()) {
+        PhoenixSectionTitle(title, titleModifier.fillMaxWidth())
+        PhoenixGroupCard(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = contentPadding,
+            verticalArrangement = verticalArrangement,
+            content = content,
         )
-        content()
     }
+}
+
+@Composable
+private fun PreferenceLabel(text: String, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -871,25 +863,19 @@ private fun PreferenceSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = 52.dp)
             .toggleable(
                 value = checked,
                 enabled = enabled,
                 role = Role.Switch,
             ) { onCheckedChange(it) }
-            .padding(vertical = 4.dp),
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
-            supporting?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            PreferenceLabel(label, enabled = enabled)
+            supporting?.let { PhoenixMutedText(it) }
         }
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
@@ -904,15 +890,20 @@ private fun <T> ChoiceChips(
     onSelected: (T) -> Unit,
     label: String? = null,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        label?.let { Text(it, style = MaterialTheme.typography.labelLarge) }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        label?.let { PreferenceLabel(it, enabled = enabled) }
+        FlowRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             options.forEach { (value, text) ->
-                FilterChip(
+                PhoenixFilterPill(
+                    label = text,
                     selected = value == selected,
                     onClick = { onSelected(value) },
                     enabled = enabled,
-                    label = { Text(text) },
+                    role = Role.RadioButton,
+                    maxLines = 2,
                 )
             }
         }
@@ -934,12 +925,19 @@ private fun IntegerChoiceRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(label, modifier = Modifier.weight(1f))
+        PreferenceLabel(label, modifier = Modifier.weight(1f), enabled = enabled)
         Box {
-            TextButton(
+            OutlinedButton(
                 onClick = { expanded = true },
                 enabled = enabled,
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier.heightIn(min = 40.dp),
+                shape = CircleShape,
+                border = BorderStroke(1.dp, controlBorderColor()),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+                contentPadding = PaddingValues(start = 14.dp, end = 8.dp),
             ) {
                 Text(valueLabel(value))
                 Spacer(Modifier.width(4.dp))

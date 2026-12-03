@@ -514,9 +514,6 @@
     <string name="cd_bluetooth_lost">Bluetooth connection lost</string>
     <string name="cd_connection_error">Connection error</string>
     <string name="cd_connection_lost">Connection lost</string>
-    <string name="cd_connection_logs">Connection logs</string>
-    <string name="cd_sync_error">Sync Error</string>
-    <string name="cd_link_portal">Link Portal Account</string>
 
     <!-- Navigation / Actions -->
     <string name="cd_back">Back</string>
@@ -561,12 +558,7 @@
 
     <!-- Settings / Preferences -->
     <string name="cd_settings">Settings</string>
-    <string name="cd_appearance">Appearance settings</string>
-    <string name="cd_developer_tools">Developer Tools</string>
-    <string name="cd_app_info">App information</string>
-    <string name="cd_support_developer">Support the developer</string>
     <string name="cd_led_scheme">LED color scheme</string>
-    <string name="cd_test_sounds">Test sounds</string>
 
     <!-- Weight -->
     <string name="cd_decrease_weight">Decrease weight</string>
@@ -577,13 +569,9 @@
     <string name="weight_total_two_cables">Total: %1$s kg (both cables)</string>
 
     <!-- Data / Export -->
-    <string name="cd_backup_data">Backup data</string>
-    <string name="cd_restore_data">Restore data</string>
     <string name="cd_export_data">Export data</string>
     <string name="cd_export_logs">Export logs</string>
     <string name="cd_clear_logs">Clear logs</string>
-    <string name="cd_open_backup_folder">Open backup folder</string>
-    <string name="cd_delete_workouts">Clear workout history</string>
 
     <!-- Routines / Cycles -->
     <string name="cd_add_routine">Add new routine</string>
@@ -708,7 +696,6 @@
     <string name="custom_equipment_title">Custom Equipment</string>
     <string name="custom_equipment_description">Add your own equipment names (for example EZ Bar) to the exercise Equipment dropdown and the filter chips.</string>
     <string name="custom_equipment_manage">Manage</string>
-    <string name="cd_custom_equipment">Custom equipment</string>
     <string name="custom_equipment_add_hint">Equipment name</string>
     <string name="custom_equipment_empty">No custom equipment yet. Add a name to make it available on the exercise equipment list.</string>
     <string name="custom_equipment_rename">Rename</string>
@@ -750,7 +737,6 @@
     <string name="equipment_rack_save_override_message">Save this behavior configuration as the default for %1$s in this routine?</string>
     <string name="equipment_rack_save_override_confirm">Save</string>
     <string name="equipment_rack_save_override_dismiss">Just this time</string>
-    <string name="cd_equipment_rack">Equipment rack</string>
 
     <!-- ==================== Accessibility: profile color picker (task-1.2) ==================== -->
     <string name="color_blue">Blue</string>
@@ -828,7 +814,6 @@
     <string name="profile_pr_max_volume">Max volume</string>
     <string name="profile_recent_history">Recent History</string>
     <string name="profile_view_full_history">View Full History</string>
-    <string name="profile_preferences_title">Preferences</string>
     <string name="profile_measurements">Measurements</string>
     <string name="profile_workout_behavior">Workout Behavior</string>
     <string name="profile_led">LED</string>
@@ -1016,7 +1001,6 @@
     <string name="settings_connection_logs_description">View Bluetooth connection debug logs to diagnose connectivity issues</string>
     <string name="settings_test_sounds">Test Sounds</string>
     <string name="settings_test_sounds_description">Tests current workout sounds; numbered rep count requires Profile &gt; Workout &gt; Audio rep counter.</string>
-    <string name="settings_app_info">App Info</string>
     <string name="settings_app_info_description">Open source community project to control Phoenix Trainer machines locally.</string>
     <string name="settings_unknown_error">Unknown error</string>
     <string name="settings_unknown_database_error">Unknown database error</string>

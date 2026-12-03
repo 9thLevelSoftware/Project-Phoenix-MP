@@ -524,9 +524,6 @@
     <string name="cd_bluetooth_lost">Bluetooth-verbinding verloren</string>
     <string name="cd_connection_error">Verbindingsfout</string>
     <string name="cd_connection_lost">Verbinding verloren</string>
-    <string name="cd_connection_logs">Verbindingslogs</string>
-    <string name="cd_sync_error">Synchronisatiefout</string>
-    <string name="cd_link_portal">Portal-account koppelen</string>
 
     <!-- Navigation / Actions -->
     <string name="cd_back">Terug</string>
@@ -571,12 +568,7 @@
 
     <!-- Settings / Preferences -->
     <string name="cd_settings">Instellingen</string>
-    <string name="cd_appearance">Uiterlijk-instellingen</string>
-    <string name="cd_developer_tools">Ontwikkelaarshulpmiddelen</string>
-    <string name="cd_app_info">App-informatie</string>
-    <string name="cd_support_developer">Steun de ontwikkelaar</string>
     <string name="cd_led_scheme">LED-kleurenschema</string>
-    <string name="cd_test_sounds">Geluiden testen</string>
 
     <!-- Weight -->
     <string name="cd_decrease_weight">Gewicht verlagen</string>
@@ -587,13 +579,9 @@
     <string name="weight_total_two_cables">Totaal: %1$s kg (beide kabels)</string>
 
     <!-- Data / Export -->
-    <string name="cd_backup_data">Gegevens back-uppen</string>
-    <string name="cd_restore_data">Gegevens herstellen</string>
     <string name="cd_export_data">Gegevens exporteren</string>
     <string name="cd_export_logs">Logs exporteren</string>
     <string name="cd_clear_logs">Logs wissen</string>
-    <string name="cd_open_backup_folder">Back-upmap openen</string>
-    <string name="cd_delete_workouts">Trainingsgeschiedenis wissen</string>
 
     <!-- Routines / Cycles -->
     <string name="cd_add_routine">Nieuwe routine toevoegen</string>
@@ -718,7 +706,6 @@
     <string name="custom_equipment_title">Aangepaste apparatuur</string>
     <string name="custom_equipment_description">Voeg je eigen apparatuurnamen (bijvoorbeeld EZ-bar) toe aan het keuzemenu en de filterchips van oefeningen.</string>
     <string name="custom_equipment_manage">Beheren</string>
-    <string name="cd_custom_equipment">Aangepaste apparatuur</string>
     <string name="custom_equipment_add_hint">Naam apparatuur</string>
     <string name="custom_equipment_empty">Nog geen aangepaste apparatuur. Voeg een naam toe om deze beschikbaar te maken in de apparatuurlijst van oefeningen.</string>
     <string name="custom_equipment_rename">Hernoemen</string>
@@ -760,7 +747,6 @@
     <string name="equipment_rack_save_override_message">Deze gedragsconfiguratie als standaard opslaan voor %1$s in deze routine?</string>
     <string name="equipment_rack_save_override_confirm">Opslaan</string>
     <string name="equipment_rack_save_override_dismiss">Alleen deze keer</string>
-    <string name="cd_equipment_rack">Uitrustingsrek</string>
 
     <!-- ==================== Accessibility: profile color picker (task-1.2) ==================== -->
     <string name="color_blue">Blauw</string>
@@ -838,7 +824,6 @@
     <string name="profile_pr_max_volume">Maximaal volume</string>
     <string name="profile_recent_history">Recente geschiedenis</string>
     <string name="profile_view_full_history">Volledige geschiedenis bekijken</string>
-    <string name="profile_preferences_title">Voorkeuren</string>
     <string name="profile_measurements">Metingen</string>
     <string name="profile_workout_behavior">Trainingsgedrag</string>
     <string name="profile_led">LED</string>
@@ -1026,7 +1011,6 @@
     <string name="settings_connection_logs_description">Bekijk Bluetooth-debuglogs om verbindingsproblemen op te sporen</string>
     <string name="settings_test_sounds">Geluiden testen</string>
     <string name="settings_test_sounds_description">Test de huidige trainingsgeluiden; voor de gesproken teller is Profiel &gt; Trainingsgedrag &gt; Gesproken herhalingsteller vereist.</string>
-    <string name="settings_app_info">App-info</string>
     <string name="settings_app_info_description">Open-source communityproject om Phoenix Trainer-machines lokaal aan te sturen.</string>
     <string name="settings_unknown_error">Onbekende fout</string>
     <string name="settings_unknown_database_error">Onbekende databasefout</string>

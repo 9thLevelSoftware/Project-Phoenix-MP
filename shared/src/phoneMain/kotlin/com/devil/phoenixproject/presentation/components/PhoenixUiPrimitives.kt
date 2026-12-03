@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -25,15 +24,12 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,7 +39,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -146,99 +141,6 @@ fun SectionHeaderIconBadge(
                 contentDescription = contentDescription,
                 tint = contentColor,
                 modifier = Modifier.size(24.dp),
-            )
-        }
-    }
-}
-
-/**
- * Settings action block that places optional [title] and [description] above a custom [cta]
- * slot so explanatory context always precedes the action control.
- */
-@Composable
-fun SettingsActionRow(
-    description: String,
-    modifier: Modifier = Modifier,
-    title: String? = null,
-    cta: @Composable () -> Unit,
-) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Spacing.small),
-    ) {
-        if (!title.isNullOrBlank()) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        if (description.isNotBlank()) {
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        cta()
-    }
-}
-
-/**
- * Settings action row with a standard full-width outlined action button (`heightIn(min = 48.dp)`)
- * rendered below its [description].
- */
-@Composable
-fun SettingsActionRow(
-    description: String,
-    actionLabel: String,
-    onAction: () -> Unit,
-    modifier: Modifier = Modifier,
-    title: String? = null,
-    icon: ImageVector? = null,
-    iconContentDescription: String? = null,
-    enabled: Boolean = true,
-    isDestructive: Boolean = false,
-) {
-    val contentColor = if (isDestructive) {
-        MaterialTheme.colorScheme.error
-    } else {
-        MaterialTheme.colorScheme.primary
-    }
-    val borderColor = if (enabled) {
-        contentColor
-    } else {
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)
-    }
-    SettingsActionRow(
-        description = description,
-        modifier = modifier,
-        title = title,
-    ) {
-        OutlinedButton(
-            onClick = onAction,
-            enabled = enabled,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = ButtonDefaults.outlinedButtonColors(
-                contentColor = contentColor,
-            ),
-            border = BorderStroke(1.5.dp, borderColor),
-        ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = iconContentDescription,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(modifier = Modifier.width(Spacing.small))
-            }
-            Text(
-                text = actionLabel,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
             )
         }
     }

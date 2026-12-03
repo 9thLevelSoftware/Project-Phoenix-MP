@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -65,6 +66,7 @@ object PhoenixScreenDefaults {
 }
 
 internal const val SELECTED_FILL_ALPHA = 0.22f
+private const val DISABLED_ALPHA = 0.38f
 private const val BORDER_ALPHA = 0.65f
 
 val PhoenixActionShape: Shape = RoundedCornerShape(18.dp)
@@ -189,6 +191,7 @@ fun PhoenixNavRow(
     endIcon: ImageVector? = Icons.Default.ChevronRight,
     enabled: Boolean = true,
     destructive: Boolean = false,
+    leadingTint: Color? = null,
 ) {
     val ink = when {
         !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f)
@@ -206,7 +209,7 @@ fun PhoenixNavRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (leadingIcon != null) {
-                Icon(leadingIcon, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
+                Icon(leadingIcon, contentDescription = null, tint = leadingTint ?: ink, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(12.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -402,9 +405,10 @@ fun <T> PhoenixSegmentedControl(
     onSelect: (T) -> Unit,
     label: @Composable (T) -> String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().alpha(if (enabled) 1f else DISABLED_ALPHA),
         shape = PhoenixActionShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, controlBorderColor()),
@@ -415,7 +419,12 @@ fun <T> PhoenixSegmentedControl(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(option) })
+                        .selectable(
+                            selected = isSelected,
+                            enabled = enabled,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(option) },
+                        )
                         .padding(vertical = 4.dp),
                 ) {
                     Box(
@@ -461,12 +470,14 @@ fun PhoenixFilterPill(
     dotColor: Color? = null,
     role: Role = Role.Checkbox,
     maxLines: Int = 1,
+    enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
     Box(
         modifier = modifier
+            .alpha(if (enabled) 1f else DISABLED_ALPHA)
             .clip(CircleShape)
-            .selectable(selected = selected, role = role, onClick = onClick)
+            .selectable(selected = selected, enabled = enabled, role = role, onClick = onClick)
             .padding(vertical = 4.dp),
     ) {
         Surface(
