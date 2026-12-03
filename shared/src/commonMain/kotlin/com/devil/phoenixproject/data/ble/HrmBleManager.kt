@@ -750,6 +750,9 @@ class HrmBleManager(
     private val _hrMeasurement = MutableStateFlow<HrMeasurement?>(null)
     val hrMeasurement: StateFlow<HrMeasurement?> = _hrMeasurement.asStateFlow()
 
+    private val _isExternalHeartRateActive = MutableStateFlow(false)
+    val isExternalHeartRateActive: StateFlow<Boolean> = _isExternalHeartRateActive.asStateFlow()
+
     private val _ecgStream = MutableSharedFlow<PolarPmdMeasurement.Ecg>(
         replay = 0,
         extraBufferCapacity = 128,
@@ -1430,6 +1433,22 @@ class HrmBleManager(
             delay(CONTACT_LOSS_DEBOUNCE_MS)
             if (!_isContactDetected.value) cancelCooldown()
         }
+    }
+
+    /** Heart rate from an Apple Watch workout session; ignored while a strap is connected. */
+    fun onExternalHeartRate(bpm: Int): Unit = sessionLock.withLock {
+        if (_isConnected.value || bpm <= 0) return
+        _isExternalHeartRateActive.value = true
+        _isContactDetected.value = true
+        lastHeartRateMonotonicMs = monotonicClock()
+        _hrMeasurement.value = HrMeasurement(hr = bpm, contactDetected = true)
+        if (activeSessionId != null && frozenSessionSummary == null) sessionHrs.add(bpm)
+    }
+
+    fun clearExternalHeartRate(): Unit = sessionLock.withLock {
+        if (!_isExternalHeartRateActive.value) return
+        _isExternalHeartRateActive.value = false
+        if (!_isConnected.value) clearCachedTelemetry()
     }
 
     /**

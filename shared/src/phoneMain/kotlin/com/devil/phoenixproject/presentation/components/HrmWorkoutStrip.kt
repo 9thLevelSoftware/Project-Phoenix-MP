@@ -78,9 +78,10 @@ fun HrmWorkoutStrip(
     if (hrmBleManager == null) return
     val connectionState by hrmBleManager.connectionState.collectAsState()
     val isConnected = connectionState is ConnectionState.Connected
+    val isExternalHeartRateActive by hrmBleManager.isExternalHeartRateActive.collectAsState()
 
     AnimatedVisibility(
-        visible = isConnected,
+        visible = isConnected || isExternalHeartRateActive,
         enter = fadeIn() + expandVertically(),
         exit = fadeOut() + shrinkVertically(),
     ) {

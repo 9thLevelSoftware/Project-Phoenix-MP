@@ -6035,7 +6035,7 @@ class ActiveSessionEngine(
      */
     private fun collectMetricForHistory(metric: WorkoutMetric) {
         val stampedMetric = hrmBleManager?.let { polar ->
-            if (!polar.isConnected.value) return@let null
+            if (!polar.isConnected.value && !polar.isExternalHeartRateActive.value) return@let null
             val hr = polar.hrMeasurement.value
             val lastAcc = polar.latestAcc.value?.samples?.lastOrNull()
             metric.copy(

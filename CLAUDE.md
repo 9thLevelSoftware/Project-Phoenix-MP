@@ -82,6 +82,12 @@ Android uses `fitness.hub.host` and `fitness.hub.token` in `local.properties` (e
 Both must be non-blank or the feature is inert; tvOS always disables it. Use the import-only hub token, never the full-access one.
 Integrations → Fitness hub shows the last send, a failure line after two consecutive failures, and Resend 7 days / Resend all buttons.
 
+### Apple Watch workout (iOS)
+`iosApp/PhoenixApp/PhoenixWatch` is a watchOS app embedded in the iOS app, bundle ID `$(PHOENIX_APP_BUNDLE_ID).watchkitapp`.
+When `WorkoutCoordinator.isInWorkoutSession` turns on, `AppleWatchWorkout` (iosMain) launches it with `startWatchApp`. The watch runs a mirrored strength `HKWorkoutSession` and streams HR into `HrmBleManager.onExternalHeartRate`; a connected strap takes precedence. The watch session ends 5 s after the Phoenix session ends.
+If the watch saved a workout covering a Phoenix workout, iOS skips Phoenix's own HealthKit workout.
+Override the bundle ID with `PHOENIX_APP_BUNDLE_ID`, never `PRODUCT_BUNDLE_IDENTIFIER`, which would also rename the watch app. Mirroring needs real devices: paired simulators launch the watch session but cannot exchange data.
+
 ### BLE Architecture
 - Library: **Kable** (Kotlin Multiplatform), used from `commonMain` (`data/ble/KableBleConnectionManager.kt`). Android uses a vendored, patched Kable core in `third_party/kable-core-android-patched`.
 - UUIDs and timeouts live in `util/BleConstants.kt`:

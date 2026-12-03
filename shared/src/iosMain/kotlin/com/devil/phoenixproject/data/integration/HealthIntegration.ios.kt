@@ -291,6 +291,11 @@ actual class HealthIntegration : HealthWorkoutWriter {
             )
         }
 
+        if (AppleWatchWorkout.savedWorkoutCovers(data.startTimeMs, data.endTimeMs)) {
+            log.i { "Apple Watch saved this workout; skipping HealthKit save for ${data.externalId}" }
+            return Result.success(Unit)
+        }
+
         return try {
             val epochSeconds = data.startTimeMs / 1000.0
             val startDate = NSDate.dateWithTimeIntervalSince1970(epochSeconds)
