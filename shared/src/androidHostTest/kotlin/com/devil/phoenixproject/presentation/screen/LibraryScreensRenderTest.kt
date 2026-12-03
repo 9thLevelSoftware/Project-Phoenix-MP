@@ -31,6 +31,8 @@ import com.devil.phoenixproject.domain.model.Badge
 import com.devil.phoenixproject.domain.model.BadgeCategory
 import com.devil.phoenixproject.domain.model.BadgeRequirement
 import com.devil.phoenixproject.domain.model.BadgeTier
+import com.devil.phoenixproject.domain.model.CharacterClass
+import com.devil.phoenixproject.domain.model.RpgProfile
 import com.devil.phoenixproject.domain.model.SessionSummary
 import com.devil.phoenixproject.domain.model.StreakInfo
 import com.devil.phoenixproject.domain.model.WeightUnit
@@ -178,7 +180,8 @@ class LibraryScreensRenderTest {
             override suspend fun getSessionSummariesSince(sinceTimestamp: Long, profileId: String) = sessions
             override suspend fun getExerciseLastPerformed(profileId: String) =
                 listOf(summary("pull", "Lat Pulldown", "Back", 21, 30f), summary("face", "Face Pull", "Shoulders", 40, 10f))
-            override suspend fun getExerciseWeightHistory(profileId: String) = emptyList<SessionSummary>()
+            override suspend fun getExerciseWeightHistory(profileId: String) =
+                (1L..6L).map { summary("curl", "Curl", "Arms", it * 3, 15f) }
         }
         val profiles = FakeUserProfileRepository().apply {
             seedReadyProfileForTest("profile-1", name = "First")
@@ -202,9 +205,93 @@ class LibraryScreensRenderTest {
 
         rule.onNodeWithText("Last 7 days • ", substring = true).assertExists()
         rule.onNodeWithText("Lat Pulldown").assertExists()
-        rule.onNodeWithText("No plateaus detected", substring = true).assertExists()
+        rule.onNodeWithText("Curl", substring = true).assertExists()
         save(fileName)
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Acute 7d vs Chronic 28d • ", substring = true))
+    }
+
+    @Test
+    fun exerciseDetailScreenDark() = exerciseDetailScreen(ThemeMode.DARK, "charts", "exercise-screen-dark.png")
+
+    @Test
+    fun exerciseDetailScreenLight() = exerciseDetailScreen(ThemeMode.LIGHT, "charts", "exercise-screen-light.png")
+
+    @Test
+    fun exerciseDetailScreenTable() = exerciseDetailScreen(ThemeMode.DARK, "table", "exercise-screen-table.png")
+
+    @Test
+    fun achievementsScreenDark() = achievementsScreen(ThemeMode.DARK, "achievements-screen-dark.png")
+
+    @Test
+    fun achievementsScreenLight() = achievementsScreen(ThemeMode.LIGHT, "achievements-screen-light.png")
+
+    private fun exerciseDetailScreen(themeMode: ThemeMode, viewMode: String, fileName: String) {
+        val now = currentTimeMillis()
+        val day = 24L * 60 * 60 * 1000
+        val sessions = listOf(40f, 40f, 37.5f).mapIndexed { index, kg ->
+            WorkoutSession(
+                id = "s$index",
+                timestamp = now - (index + 1) * 4 * day,
+                mode = "Old School",
+                exerciseId = "bench",
+                totalReps = 8,
+                workingReps = 8,
+                weightPerCableKg = kg,
+            )
+        }
+        val trend = sessions.reversed().map { it.timestamp to it.weightPerCableKg }
+        val name = "Single Arm Bent Over Row With Neutral Grip"
+        rule.setContent {
+            PhoenixTheme(themeMode = themeMode) {
+                ExerciseDetailContent(
+                    exerciseName = name,
+                    oneRepMaxState = ExerciseDetailOneRepMaxState.Ready(
+                        CurrentOneRepMax(42.5f, CurrentOneRepMaxSource.VELOCITY, 0L),
+                    ),
+                    previousSessionOneRepMax = 40f,
+                    oneRepMaxData = trend,
+                    weightTrendData = trend,
+                    chronologicalSessions = sessions.reversed(),
+                    exerciseSessions = sessions,
+                    exerciseIsBodyweight = false,
+                    weightUnit = WeightUnit.KG,
+                    formatWeight = { value, _ -> "$value kg" },
+                    isConnected = false,
+                    assessmentProfileId = "profile-1",
+                    onNavigateToStrengthAssessment = {},
+                    viewMode = viewMode,
+                    onViewModeChange = {},
+                )
+            }
+        }
+        rule.onNodeWithText(name).assertExists()
+        save(fileName)
+    }
+
+    private fun achievementsScreen(themeMode: ThemeMode, fileName: String) {
+        rule.setContent {
+            PhoenixTheme(themeMode = themeMode) {
+                BadgesContent(
+                    isLoading = false,
+                    streakInfo = StreakInfo(4, 20, null, null),
+                    totalWorkouts = 48,
+                    earnedCount = 9,
+                    totalCount = 36,
+                    rpgProfile = RpgProfile(70, 55, 40, 80, 35, CharacterClass.MONK),
+                    selectedCategory = null,
+                    onCategorySelected = {},
+                    badges = listOf(
+                        badge("First Workout", earned = true, progress = 30),
+                        badge("30 Day Streak", earned = false, progress = 12),
+                        badge("Hidden", earned = false, progress = 5, secret = true),
+                        badge("A Much Longer Badge Name Here", earned = false, progress = 3),
+                    ),
+                    onBadgeClick = {},
+                )
+            }
+        }
+        rule.onNodeWithText("Badge Progress").assertExists()
+        save(fileName)
     }
 
     private fun badge(name: String, earned: Boolean, progress: Int, secret: Boolean = false) = BadgeWithProgress(

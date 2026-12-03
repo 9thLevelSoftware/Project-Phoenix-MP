@@ -51,7 +51,6 @@ import com.devil.phoenixproject.presentation.viewmodel.GamificationViewModel
 import com.devil.phoenixproject.ui.theme.AccessibilityTheme
 import com.devil.phoenixproject.ui.theme.FlameOrange
 import com.devil.phoenixproject.ui.theme.FlameRed
-import com.devil.phoenixproject.ui.theme.FlameYellow
 import com.devil.phoenixproject.ui.theme.Slate50
 import com.devil.phoenixproject.ui.theme.Slate900
 import com.devil.phoenixproject.ui.theme.Spacing
@@ -81,6 +80,42 @@ fun BadgesScreen(
         viewModel.loadRpgProfile()
     }
 
+    BadgesContent(
+        isLoading = isLoading,
+        streakInfo = streakInfo,
+        totalWorkouts = gamificationStats.totalWorkouts,
+        earnedCount = viewModel.earnedBadgeCount,
+        totalCount = viewModel.totalBadgeCount,
+        rpgProfile = rpgProfile,
+        selectedCategory = selectedCategory,
+        onCategorySelected = viewModel::selectCategory,
+        badges = badges,
+        onBadgeClick = { selectedBadge = it },
+    )
+
+    // Badge Detail Dialog
+    selectedBadge?.let { badge ->
+        BadgeDetailDialog(
+            badgeWithProgress = badge,
+            weightUnit = weightUnit,
+            onDismiss = { selectedBadge = null },
+        )
+    }
+}
+
+@Composable
+internal fun BadgesContent(
+    isLoading: Boolean,
+    streakInfo: StreakInfo,
+    totalWorkouts: Int,
+    earnedCount: Int,
+    totalCount: Int,
+    rpgProfile: RpgProfile?,
+    selectedCategory: BadgeCategory?,
+    onCategorySelected: (BadgeCategory?) -> Unit,
+    badges: List<BadgeWithProgress>,
+    onBadgeClick: (BadgeWithProgress) -> Unit,
+) {
     val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
 
     PhoenixScreenBackground {
@@ -119,8 +154,8 @@ fun BadgesScreen(
                 item(span = { GridItemSpan(maxLineSpan) }, key = "summary") {
                     SummaryCard(
                         streakInfo = streakInfo,
-                        totalWorkouts = gamificationStats.totalWorkouts,
-                        totalBadges = viewModel.earnedBadgeCount,
+                        totalWorkouts = totalWorkouts,
+                        totalBadges = earnedCount,
                         modifier = blockGap,
                     )
                 }
@@ -133,8 +168,8 @@ fun BadgesScreen(
 
                 item(span = { GridItemSpan(maxLineSpan) }, key = "badge_progress") {
                     BadgeProgress(
-                        earnedCount = viewModel.earnedBadgeCount,
-                        totalCount = viewModel.totalBadgeCount,
+                        earnedCount = earnedCount,
+                        totalCount = totalCount,
                         modifier = blockGap,
                     )
                 }
@@ -142,7 +177,7 @@ fun BadgesScreen(
                 item(span = { GridItemSpan(maxLineSpan) }, key = "category_filter_row") {
                     CategoryFilterRow(
                         selectedCategory = selectedCategory,
-                        onCategorySelected = viewModel::selectCategory,
+                        onCategorySelected = onCategorySelected,
                         modifier = blockGap,
                     )
                 }
@@ -154,21 +189,12 @@ fun BadgesScreen(
                         onClick = if (isSecretLocked) {
                             null
                         } else {
-                            { selectedBadge = badgeWithProgress }
+                            { onBadgeClick(badgeWithProgress) }
                         },
                     )
                 }
             }
         }
-    }
-
-    // Badge Detail Dialog
-    selectedBadge?.let { badge ->
-        BadgeDetailDialog(
-            badgeWithProgress = badge,
-            weightUnit = weightUnit,
-            onDismiss = { selectedBadge = null },
-        )
     }
 }
 
@@ -179,7 +205,7 @@ internal fun SummaryCard(streakInfo: StreakInfo, totalWorkouts: Int, totalBadges
     val fireColor = when {
         streakInfo.currentStreak >= 30 -> FlameRed        // most intense — outer flame
         streakInfo.currentStreak >= 7 -> FlameOrange      // sustained — core flame
-        streakInfo.currentStreak >= 3 -> FlameYellow      // warming up — inner flame
+        streakInfo.currentStreak >= 3 -> MaterialTheme.colorScheme.secondary // warming up, legible on both themes
         streakInfo.currentStreak > 0 -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }

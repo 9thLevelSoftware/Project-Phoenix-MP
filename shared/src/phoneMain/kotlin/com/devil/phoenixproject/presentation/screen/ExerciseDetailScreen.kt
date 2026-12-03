@@ -222,6 +222,43 @@ fun ExerciseDetailScreen(
     // View mode toggle: "charts" or "table"
     var viewMode by remember { mutableStateOf("charts") }
 
+    ExerciseDetailContent(
+        exerciseName = exerciseName,
+        oneRepMaxState = oneRepMaxState,
+        previousSessionOneRepMax = previousSessionOneRepMax,
+        oneRepMaxData = oneRepMaxData,
+        weightTrendData = weightTrendData,
+        chronologicalSessions = chronologicalSessions,
+        exerciseSessions = exerciseSessions,
+        exerciseIsBodyweight = exerciseIsBodyweight,
+        weightUnit = weightUnit,
+        formatWeight = viewModel::formatWeight,
+        isConnected = isConnected,
+        assessmentProfileId = assessmentProfileId,
+        onNavigateToStrengthAssessment = onNavigateToStrengthAssessment,
+        viewMode = viewMode,
+        onViewModeChange = { viewMode = it },
+    )
+}
+
+@Composable
+internal fun ExerciseDetailContent(
+    exerciseName: String?,
+    oneRepMaxState: ExerciseDetailOneRepMaxState,
+    previousSessionOneRepMax: Float?,
+    oneRepMaxData: List<Pair<Long, Float>>,
+    weightTrendData: List<Pair<Long, Float>>,
+    chronologicalSessions: List<WorkoutSession>,
+    exerciseSessions: List<WorkoutSession>,
+    exerciseIsBodyweight: Boolean,
+    weightUnit: WeightUnit,
+    formatWeight: (Float, WeightUnit) -> String,
+    isConnected: Boolean,
+    assessmentProfileId: String?,
+    onNavigateToStrengthAssessment: (String) -> Unit,
+    viewMode: String,
+    onViewModeChange: (String) -> Unit,
+) {
     val blockModifier = Modifier.widthIn(max = PhoenixScreenDefaults.MaxContentWidth).fillMaxWidth()
     val sectionModifier = Modifier.padding(top = PhoenixScreenDefaults.SectionSpacing).then(blockModifier)
 
@@ -231,14 +268,26 @@ fun ExerciseDetailScreen(
             contentPadding = PhoenixScreenDefaults.ContentPadding,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // The top bar truncates long names, so the full name also wraps here.
+            if (exerciseName != null) {
+                item {
+                    Text(
+                        exerciseName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = blockModifier,
+                    )
+                }
+            }
+
             // 1RM Hero Card
             item {
                 OneRepMaxCard(
                     state = oneRepMaxState,
                     previousSessionOneRepMax = previousSessionOneRepMax,
                     weightUnit = weightUnit,
-                    formatWeight = viewModel::formatWeight,
-                    modifier = blockModifier,
+                    formatWeight = formatWeight,
+                    modifier = sectionModifier,
                 )
             }
 
@@ -262,7 +311,7 @@ fun ExerciseDetailScreen(
             item {
                 ViewModeToggle(
                     viewMode = viewMode,
-                    onViewModeChange = { viewMode = it },
+                    onViewModeChange = onViewModeChange,
                     modifier = sectionModifier,
                 )
             }
@@ -274,7 +323,7 @@ fun ExerciseDetailScreen(
                         ProgressionChartCard(
                             data = oneRepMaxData,
                             weightUnit = weightUnit,
-                            formatWeight = viewModel::formatWeight,
+                            formatWeight = formatWeight,
                             modifier = sectionModifier,
                         )
                     }
@@ -286,7 +335,7 @@ fun ExerciseDetailScreen(
                         WeightTrendChartCard(
                             data = weightTrendData,
                             weightUnit = weightUnit,
-                            formatWeight = viewModel::formatWeight,
+                            formatWeight = formatWeight,
                             modifier = sectionModifier,
                         )
                     }
@@ -332,7 +381,7 @@ fun ExerciseDetailScreen(
                     ExerciseHistoryTable(
                         sessions = exerciseSessions,
                         weightUnit = weightUnit,
-                        formatWeight = viewModel::formatWeight,
+                        formatWeight = formatWeight,
                         isBodyweight = exerciseIsBodyweight,
                         modifier = sectionModifier,
                     )
