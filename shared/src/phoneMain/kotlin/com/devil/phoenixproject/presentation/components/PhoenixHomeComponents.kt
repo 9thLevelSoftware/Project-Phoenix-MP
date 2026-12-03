@@ -151,6 +151,7 @@ fun PhoenixActivityRow(
     leadingIcon: ImageVector? = null,
     showChevron: Boolean = false,
     onClick: (() -> Unit)? = null,
+    titleMaxLines: Int = 1,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     PhoenixRowSurface(modifier = modifier, onClick = onClick) {
@@ -166,7 +167,7 @@ fun PhoenixActivityRow(
                 Spacer(Modifier.width(12.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
-                RowTitle(title)
+                RowTitle(title, titleMaxLines)
                 details.forEach { RowDetail(it) }
             }
             trailing?.invoke(this)
@@ -222,12 +223,12 @@ fun PhoenixNavRow(
 }
 
 @Composable
-private fun RowTitle(text: String) {
+private fun RowTitle(text: String, maxLines: Int = 1) {
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.SemiBold,
-        maxLines = 1,
+        maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
     )
 }

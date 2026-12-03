@@ -1,50 +1,48 @@
 package com.devil.phoenixproject.presentation.screen
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.progressSemantics
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material.icons.filled.Science
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -52,11 +50,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.data.integration.EXTERNAL_NON_ACTIVITY_INTEGRATIONS_ENABLED
 import com.devil.phoenixproject.data.integration.EXTERNAL_PLAYGROUND_ENABLED
@@ -64,19 +64,34 @@ import com.devil.phoenixproject.data.preferences.PreferencesManager
 import com.devil.phoenixproject.data.repository.ActiveProfileContext
 import com.devil.phoenixproject.data.repository.UserProfileRepository
 import com.devil.phoenixproject.domain.model.ExternalBodyMeasurement
+import com.devil.phoenixproject.domain.model.ExternalPlaygroundPreview
 import com.devil.phoenixproject.domain.model.ExternalProgram
+import com.devil.phoenixproject.domain.model.ExternalProgramStats
 import com.devil.phoenixproject.domain.model.ExternalRoutine
 import com.devil.phoenixproject.domain.model.IntegrationProvider
 import com.devil.phoenixproject.domain.model.WeightUnit
-import com.devil.phoenixproject.presentation.components.ExpressiveCard
-import com.devil.phoenixproject.presentation.components.SectionHeaderIconBadge
-import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
+import com.devil.phoenixproject.presentation.components.PhoenixActivityRow
+import com.devil.phoenixproject.presentation.components.PhoenixButton
+import com.devil.phoenixproject.presentation.components.PhoenixButtonStyle
+import com.devil.phoenixproject.presentation.components.PhoenixDialogActions
+import com.devil.phoenixproject.presentation.components.PhoenixFilterPill
+import com.devil.phoenixproject.presentation.components.PhoenixFlatCard
+import com.devil.phoenixproject.presentation.components.PhoenixMutedText
+import com.devil.phoenixproject.presentation.components.PhoenixNavRow
+import com.devil.phoenixproject.presentation.components.PhoenixRowSurface
+import com.devil.phoenixproject.presentation.components.PhoenixScreenBackground
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.PhoenixSectionTitle
+import com.devil.phoenixproject.presentation.components.SELECTED_FILL_ALPHA
+import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
+import com.devil.phoenixproject.presentation.viewmodel.ExternalMeasurementsUiState
 import com.devil.phoenixproject.presentation.viewmodel.ExternalMeasurementsViewModel
 import com.devil.phoenixproject.presentation.viewmodel.ExternalProgramsViewModel
 import com.devil.phoenixproject.presentation.viewmodel.ExternalRoutinesViewModel
 import com.devil.phoenixproject.presentation.viewmodel.IntegrationUiEvent
+import com.devil.phoenixproject.presentation.viewmodel.IntegrationsUiState
 import com.devil.phoenixproject.presentation.viewmodel.IntegrationsViewModel
-import com.devil.phoenixproject.ui.theme.Spacing
+import com.devil.phoenixproject.ui.theme.DataColors
 import com.devil.phoenixproject.util.KmpUtils
 import com.devil.phoenixproject.util.UnitConverter
 import kotlinx.serialization.json.Json
@@ -91,6 +106,9 @@ import org.koin.compose.viewmodel.koinViewModel
 import projectphoenix.shared.generated.resources.*
 import projectphoenix.shared.generated.resources.Res
 
+/** Imported names can be long and share a prefix, so list rows let them wrap. */
+private const val IMPORTED_NAME_LINES = 3
+
 @Composable
 fun ExternalIntegrationHubScreen(
     onNavigateToActivities: () -> Unit,
@@ -102,79 +120,79 @@ fun ExternalIntegrationHubScreen(
 ) {
     val viewModel: IntegrationsViewModel = koinViewModel()
     val uiState by viewModel.uiState.collectAsState()
-    val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val screenTitle = stringResource(Res.string.integrations_data_title)
     LaunchedEffect(screenTitle) {
         onSetTitle(screenTitle)
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .then(if (contentMaxWidth != null) Modifier.widthIn(max = contentMaxWidth) else Modifier)
-                .fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = Spacing.medium,
-                end = Spacing.medium,
-                top = Spacing.medium,
-                bottom = Spacing.medium + navBottom,
-            ),
-            verticalArrangement = Arrangement.spacedBy(Spacing.small),
-        ) {
+    ExternalIntegrationHubContent(
+        state = uiState,
+        onNavigateToActivities = onNavigateToActivities,
+        onNavigateToRoutines = onNavigateToRoutines,
+        onNavigateToPrograms = onNavigateToPrograms,
+        onNavigateToMeasurements = onNavigateToMeasurements,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun ExternalIntegrationHubContent(
+    state: IntegrationsUiState,
+    onNavigateToActivities: () -> Unit,
+    onNavigateToRoutines: () -> Unit,
+    onNavigateToPrograms: () -> Unit,
+    onNavigateToMeasurements: () -> Unit,
+    modifier: Modifier = Modifier,
+    showNonActivity: Boolean = EXTERNAL_NON_ACTIVITY_INTEGRATIONS_ENABLED,
+) {
+    IntegrationList(modifier) {
+        item {
+            PhoenixNavRow(
+                title = stringResource(Res.string.external_workouts),
+                detail = stringResource(Res.string.external_imported_activities_count, state.externalActivities.size),
+                leadingIcon = Icons.AutoMirrored.Filled.List,
+                onClick = onNavigateToActivities,
+            )
+        }
+        if (showNonActivity) {
             item {
-                HubCard(
-                    title = stringResource(Res.string.external_workouts),
-                    subtitle = stringResource(Res.string.external_imported_activities_count, uiState.externalActivities.size),
-                    icon = Icons.AutoMirrored.Filled.List,
-                    onClick = onNavigateToActivities,
+                val routinesLabel = if (state.externalRoutines.size == 1) {
+                    stringResource(Res.string.routine_count_one)
+                } else {
+                    stringResource(Res.string.routine_count_other, state.externalRoutines.size)
+                }
+                val foldersLabel = if (state.externalRoutineFolders.size == 1) {
+                    stringResource(Res.string.folder_count_one)
+                } else {
+                    stringResource(Res.string.folder_count_other, state.externalRoutineFolders.size)
+                }
+                PhoenixNavRow(
+                    title = stringResource(Res.string.external_hevy_routines),
+                    detail = stringResource(Res.string.external_routines_folders_summary, routinesLabel, foldersLabel),
+                    leadingIcon = Icons.Default.FitnessCenter,
+                    onClick = onNavigateToRoutines,
                 )
             }
-            if (EXTERNAL_NON_ACTIVITY_INTEGRATIONS_ENABLED) {
-                item {
-                    val routinesLabel = if (uiState.externalRoutines.size == 1) {
-                        stringResource(Res.string.routine_count_one)
-                    } else {
-                        stringResource(Res.string.routine_count_other, uiState.externalRoutines.size)
-                    }
-                    val foldersLabel = if (uiState.externalRoutineFolders.size == 1) {
-                        stringResource(Res.string.folder_count_one)
-                    } else {
-                        stringResource(Res.string.folder_count_other, uiState.externalRoutineFolders.size)
-                    }
-                    HubCard(
-                        title = stringResource(Res.string.external_hevy_routines),
-                        subtitle = stringResource(Res.string.external_routines_folders_summary, routinesLabel, foldersLabel),
-                        icon = Icons.Default.FitnessCenter,
-                        onClick = onNavigateToRoutines,
-                    )
-                }
-                item {
-                    HubCard(
-                        title = stringResource(Res.string.external_liftosaur_programs),
-                        subtitle = stringResource(
-                            Res.string.external_programs_stats_summary,
-                            uiState.externalPrograms.size,
-                            uiState.externalProgramStatsByProgramId.size,
-                        ),
-                        icon = Icons.Default.Code,
-                        onClick = onNavigateToPrograms,
-                    )
-                }
-                item {
-                    HubCard(
-                        title = stringResource(Res.string.external_measurements),
-                        subtitle = stringResource(Res.string.external_hevy_measurements_summary, uiState.externalMeasurements.size),
-                        icon = Icons.Default.Scale,
-                        onClick = onNavigateToMeasurements,
-                    )
-                }
+            item {
+                PhoenixNavRow(
+                    title = stringResource(Res.string.external_liftosaur_programs),
+                    detail = stringResource(
+                        Res.string.external_programs_stats_summary,
+                        state.externalPrograms.size,
+                        state.externalProgramStatsByProgramId.size,
+                    ),
+                    leadingIcon = Icons.Default.Code,
+                    onClick = onNavigateToPrograms,
+                )
+            }
+            item {
+                PhoenixNavRow(
+                    title = stringResource(Res.string.external_measurements),
+                    detail = stringResource(Res.string.external_hevy_measurements_summary, state.externalMeasurements.size),
+                    leadingIcon = Icons.Default.Scale,
+                    onClick = onNavigateToMeasurements,
+                )
             }
         }
     }
@@ -188,15 +206,22 @@ fun ExternalRoutinesScreen(
 ) {
     val viewModel: ExternalRoutinesViewModel = koinViewModel()
     val state by viewModel.uiState.collectAsState()
-    val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val screenTitle = stringResource(Res.string.external_routines_title)
     LaunchedEffect(screenTitle) {
         onSetTitle(screenTitle)
     }
 
-    if (state.routines.isEmpty()) {
+    ExternalRoutinesContent(state.routines, onRoutineClick, modifier)
+}
+
+@Composable
+internal fun ExternalRoutinesContent(
+    routines: List<ExternalRoutine>,
+    onRoutineClick: (IntegrationProvider, String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (routines.isEmpty()) {
         EmptyIntegrationState(
             message = stringResource(Res.string.external_routines_empty),
             icon = Icons.Default.FitnessCenter,
@@ -206,40 +231,22 @@ fun ExternalRoutinesScreen(
     }
 
     val unfiledLabel = stringResource(Res.string.external_unfiled)
-    val grouped = remember(state.routines, unfiledLabel) { state.routines.groupBy { it.folderName ?: unfiledLabel } }
+    val grouped = remember(routines, unfiledLabel) { routines.groupBy { it.folderName ?: unfiledLabel } }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .then(if (contentMaxWidth != null) Modifier.widthIn(max = contentMaxWidth) else Modifier)
-                .fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = Spacing.medium,
-                end = Spacing.medium,
-                top = Spacing.medium,
-                bottom = Spacing.medium + navBottom,
-            ),
-            verticalArrangement = Arrangement.spacedBy(Spacing.small),
-        ) {
-            grouped.forEach { (folder, routines) ->
-                item {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(top = 4.dp),
-                    ) {
-                        Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(folder, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    }
+    IntegrationList(modifier) {
+        grouped.forEach { (folder, folderRoutines) ->
+            item {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 6.dp),
+                ) {
+                    Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(folder, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 }
-                items(routines, key = { it.id }) { routine ->
-                    RoutineCard(routine = routine, onClick = { onRoutineClick(routine.provider, routine.externalId) })
-                }
+            }
+            items(folderRoutines, key = { it.id }) { routine ->
+                RoutineRow(routine = routine, onClick = { onRoutineClick(routine.provider, routine.externalId) })
             }
         }
     }
@@ -256,8 +263,6 @@ fun ExternalRoutineDetailScreen(
     val viewModel: ExternalRoutinesViewModel = koinViewModel()
     val state by viewModel.uiState.collectAsState()
     val resolvedWeightUnit = rememberPreferredWeightUnit(weightUnit)
-    val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val routine = remember(state.routines, providerKey, externalRoutineId) {
         state.routines.firstOrNull { it.provider.key == providerKey && it.externalId == externalRoutineId }
     }
@@ -267,6 +272,15 @@ fun ExternalRoutineDetailScreen(
         onSetTitle(routine?.title ?: fallbackTitle)
     }
 
+    ExternalRoutineDetailContent(routine, resolvedWeightUnit, modifier)
+}
+
+@Composable
+internal fun ExternalRoutineDetailContent(
+    routine: ExternalRoutine?,
+    weightUnit: WeightUnit,
+    modifier: Modifier = Modifier,
+) {
     if (routine == null) {
         EmptyIntegrationState(
             message = stringResource(Res.string.external_routine_not_found),
@@ -276,61 +290,34 @@ fun ExternalRoutineDetailScreen(
         return
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .then(if (contentMaxWidth != null) Modifier.widthIn(max = contentMaxWidth) else Modifier)
-                .fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = Spacing.medium,
-                end = Spacing.medium,
-                top = Spacing.medium,
-                bottom = Spacing.medium + navBottom,
-            ),
-            verticalArrangement = Arrangement.spacedBy(Spacing.small),
-        ) {
-            item {
-                Text(routine.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(
-                    routine.folderName ?: routine.provider.displayName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = MaterialTheme.shapes.small,
-                ) {
-                    Text(
-                        stringResource(Res.string.external_mapping_disclaimer),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(Spacing.small),
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                }
+    IntegrationList(modifier) {
+        item {
+            Column(modifier = Modifier.padding(bottom = 6.dp)) {
+                Text(routine.title, style = MaterialTheme.typography.titleLarge)
+                PhoenixMutedText(routine.folderName ?: routine.provider.displayName)
             }
-            items(routine.exercises, key = { it.id }) { exercise ->
-                EntityCard {
-                    Text(exercise.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        }
+        item {
+            IntegrationNote(
+                text = stringResource(Res.string.external_mapping_disclaimer),
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+        }
+        items(routine.exercises, key = { it.id }) { exercise ->
+            PhoenixRowSurface(shape = MaterialTheme.shapes.medium) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(exercise.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     val meta = listOfNotNull(
                         exercise.exerciseType,
                         exercise.primaryMuscleGroups.joinToString(", ").ifBlank { null },
                     ).joinToString(" / ")
-                    if (meta.isNotBlank()) {
-                        Text(
-                            meta,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    if (meta.isNotBlank()) PhoenixMutedText(meta)
                     exercise.sets.forEach { set ->
                         val weightPart = set.weightKg?.let { kg ->
-                            " @ ${formatExternalWeightKg(kg, resolvedWeightUnit)}"
+                            " @ ${formatExternalWeightKg(kg, weightUnit)}"
                         }.orEmpty()
                         Text(
                             stringResource(
@@ -340,7 +327,7 @@ fun ExternalRoutineDetailScreen(
                                 set.reps?.toString() ?: "-",
                                 weightPart,
                             ),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                 }
@@ -357,15 +344,22 @@ fun ExternalProgramsScreen(
 ) {
     val viewModel: ExternalProgramsViewModel = koinViewModel()
     val state by viewModel.uiState.collectAsState()
-    val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val screenTitle = stringResource(Res.string.external_programs_title)
     LaunchedEffect(screenTitle) {
         onSetTitle(screenTitle)
     }
 
-    if (state.programs.isEmpty()) {
+    ExternalProgramsContent(state.programs, onProgramClick, modifier)
+}
+
+@Composable
+internal fun ExternalProgramsContent(
+    programs: List<ExternalProgram>,
+    onProgramClick: (IntegrationProvider, String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (programs.isEmpty()) {
         EmptyIntegrationState(
             message = stringResource(Res.string.external_programs_empty),
             icon = Icons.Default.FitnessCenter,
@@ -374,27 +368,9 @@ fun ExternalProgramsScreen(
         return
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .then(if (contentMaxWidth != null) Modifier.widthIn(max = contentMaxWidth) else Modifier)
-                .fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = Spacing.medium,
-                end = Spacing.medium,
-                top = Spacing.medium,
-                bottom = Spacing.medium + navBottom,
-            ),
-            verticalArrangement = Arrangement.spacedBy(Spacing.small),
-        ) {
-            items(state.programs, key = { it.id }) { program ->
-                ProgramCard(program = program, onClick = { onProgramClick(program.provider, program.externalId) })
-            }
+    IntegrationList(modifier) {
+        items(programs, key = { it.id }) { program ->
+            ProgramRow(program = program, onClick = { onProgramClick(program.provider, program.externalId) })
         }
     }
 }
@@ -409,8 +385,6 @@ fun ExternalProgramDetailScreen(
 ) {
     val viewModel: ExternalProgramsViewModel = koinViewModel()
     val state by viewModel.uiState.collectAsState()
-    val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val program = remember(state.programs, providerKey, externalProgramId) {
         state.programs.firstOrNull { it.provider.key == providerKey && it.externalId == externalProgramId }
     }
@@ -420,6 +394,23 @@ fun ExternalProgramDetailScreen(
         onSetTitle(program?.name ?: fallbackTitle)
     }
 
+    ExternalProgramDetailContent(
+        program = program,
+        stats = program?.let { state.statsByProgramId[it.id] },
+        onNavigateToPlayground = onNavigateToPlayground,
+        modifier = modifier,
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ExternalProgramDetailContent(
+    program: ExternalProgram?,
+    stats: ExternalProgramStats?,
+    onNavigateToPlayground: (IntegrationProvider, String) -> Unit,
+    modifier: Modifier = Modifier,
+    playgroundEnabled: Boolean = EXTERNAL_PLAYGROUND_ENABLED,
+) {
     if (program == null) {
         EmptyIntegrationState(
             message = stringResource(Res.string.external_program_not_found),
@@ -429,151 +420,127 @@ fun ExternalProgramDetailScreen(
         return
     }
 
-    val stats = state.statsByProgramId[program.id]
     val muscleBreakdown = remember(stats?.muscleGroupBreakdownJson) {
         parseMuscleGroupBreakdown(stats?.muscleGroupBreakdownJson)
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .then(if (contentMaxWidth != null) Modifier.widthIn(max = contentMaxWidth) else Modifier)
-                .fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = Spacing.medium,
-                end = Spacing.medium,
-                top = Spacing.medium,
-                bottom = Spacing.medium + navBottom,
-            ),
-            verticalArrangement = Arrangement.spacedBy(Spacing.small),
-        ) {
-            item {
-                Text(program.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                if (program.isCurrent) {
-                    Spacer(Modifier.height(4.dp))
-                    StatusChip(stringResource(Res.string.external_current_program))
-                }
-                Spacer(Modifier.height(8.dp))
-                EntityCard {
-                    Text(stringResource(Res.string.external_stats_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    val programDays = stats?.days ?: 0
-                    Text(
-                        if (programDays == 1) {
-                            stringResource(Res.string.day_count_one)
-                        } else {
-                            stringResource(Res.string.day_count_other, programDays)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(stringResource(Res.string.external_stats_approx_minutes, stats?.approximateMinutes ?: 0), style = MaterialTheme.typography.bodyMedium)
-                    Text(stringResource(Res.string.external_stats_sets, stats?.setCount ?: 0), style = MaterialTheme.typography.bodyMedium)
+    IntegrationList(modifier, spacing = PhoenixScreenDefaults.SectionSpacing) {
+        item {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(program.name, style = MaterialTheme.typography.titleLarge)
+                if (program.isCurrent) CurrentPill(stringResource(Res.string.external_current_program))
+            }
+        }
+        item {
+            Column {
+                PhoenixSectionTitle(stringResource(Res.string.external_stats_title))
+                PhoenixFlatCard(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column {
+                        val programDays = stats?.days ?: 0
+                        Text(
+                            if (programDays == 1) {
+                                stringResource(Res.string.day_count_one)
+                            } else {
+                                stringResource(Res.string.day_count_other, programDays)
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            stringResource(Res.string.external_stats_approx_minutes, stats?.approximateMinutes ?: 0),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            stringResource(Res.string.external_stats_sets, stats?.setCount ?: 0),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
                     if (muscleBreakdown.isNotEmpty()) {
-                        Spacer(Modifier.height(Spacing.small))
                         Text(
-                            stringResource(Res.string.external_muscle_breakdown),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            stringResource(Res.string.external_muscle_breakdown).uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
                         )
-                        val maxValue = muscleBreakdown.maxOf { it.value }.coerceAtLeast(1.0)
-                        val totalValue = muscleBreakdown.sumOf { it.value }
-                        val looksLikePercentages = totalValue in 95.0..105.0
-                        val looksLikeRatios = totalValue in 0.95..1.05 && muscleBreakdown.all { it.value <= 1.0 }
-                        muscleBreakdown.forEach { entry ->
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        text = entry.label,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.weight(1f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    val formattedValue = if (entry.direct != null && entry.indirect != null) {
-                                        stringResource(
-                                            Res.string.external_direct_indirect,
-                                            UnitConverter.formatDecimal(entry.direct.toFloat()),
-                                            UnitConverter.formatDecimal(entry.indirect.toFloat()),
-                                        )
-                                    } else {
-                                        when {
-                                            looksLikeRatios -> "${UnitConverter.formatDecimal((entry.value * 100.0).toFloat())}%"
-                                            looksLikePercentages -> "${UnitConverter.formatDecimal(entry.value.toFloat())}%"
-                                            else -> UnitConverter.formatDecimal(entry.value.toFloat())
-                                        }
-                                    }
-                                    Text(
-                                        text = formattedValue,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                                LinearProgressIndicator(
-                                    progress = { (entry.value / maxValue).toFloat().coerceIn(0f, 1f) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(3.dp)),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                )
-                            }
-                        }
+                        MuscleBreakdownBars(muscleBreakdown)
                     } else if (!stats?.muscleGroupBreakdownJson.isNullOrBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            stringResource(Res.string.external_muscle_breakdown_unavailable),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                if (EXTERNAL_PLAYGROUND_ENABLED) {
-                    Spacer(Modifier.height(Spacing.small))
-                    OutlinedButton(
-                        onClick = { onNavigateToPlayground(program.provider, program.externalId) },
-                        enabled = !program.scriptText.isNullOrBlank(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                    ) {
-                        Icon(Icons.Default.Science, contentDescription = null)
-                        Spacer(Modifier.size(Spacing.small))
-                        Text(stringResource(Res.string.external_preview_playground))
-                    }
-                    Spacer(Modifier.height(Spacing.small))
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = MaterialTheme.shapes.small,
-                    ) {
-                        Text(
-                            stringResource(Res.string.external_playground_disclaimer),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(Spacing.small),
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
+                        PhoenixMutedText(stringResource(Res.string.external_muscle_breakdown_unavailable))
                     }
                 }
             }
+        }
+        if (playgroundEnabled) {
             item {
-                EntityCard {
-                    Text(
-                        program.scriptText ?: stringResource(Res.string.external_no_script_text),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                PhoenixButton(
+                    label = stringResource(Res.string.external_preview_playground),
+                    onClick = { onNavigateToPlayground(program.provider, program.externalId) },
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = Icons.Default.Science,
+                    enabled = !program.scriptText.isNullOrBlank(),
+                    height = 60.dp,
+                )
+            }
+            item { IntegrationNote(stringResource(Res.string.external_playground_disclaimer)) }
+        }
+        item {
+            PhoenixRowSurface(shape = MaterialTheme.shapes.medium) {
+                Text(
+                    program.scriptText ?: stringResource(Res.string.external_no_script_text),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(14.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MuscleBreakdownBars(muscleBreakdown: List<MuscleGroupBreakdownEntry>) {
+    val maxValue = muscleBreakdown.maxOf { it.value }.coerceAtLeast(1.0)
+    val totalValue = muscleBreakdown.sumOf { it.value }
+    val looksLikePercentages = totalValue in 95.0..105.0
+    val looksLikeRatios = totalValue in 0.95..1.05 && muscleBreakdown.all { it.value <= 1.0 }
+    muscleBreakdown.forEach { entry ->
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val formattedValue = if (entry.direct != null && entry.indirect != null) {
+                stringResource(
+                    Res.string.external_direct_indirect,
+                    UnitConverter.formatDecimal(entry.direct.toFloat()),
+                    UnitConverter.formatDecimal(entry.indirect.toFloat()),
+                )
+            } else {
+                when {
+                    looksLikeRatios -> "${UnitConverter.formatDecimal((entry.value * 100.0).toFloat())}%"
+                    looksLikePercentages -> "${UnitConverter.formatDecimal(entry.value.toFloat())}%"
+                    else -> UnitConverter.formatDecimal(entry.value.toFloat())
                 }
+            }
+            // A long value moves below its label instead of squeezing it into single letters.
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    entry.label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+                Text(formattedValue, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            }
+            val fraction = (entry.value / maxValue).toFloat().coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .progressSemantics(fraction)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
+            ) {
+                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(DataColors.Volume, CircleShape))
             }
         }
     }
@@ -589,12 +556,9 @@ fun ExternalProgramPlaygroundScreen(
     val viewModel: ExternalProgramsViewModel = koinViewModel()
     val state by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
-    val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val program = remember(state.programs, providerKey, externalProgramId) {
         state.programs.firstOrNull { it.provider.key == providerKey && it.externalId == externalProgramId }
     }
-    val preview = state.playgroundPreview?.takeIf { it.programExternalId == externalProgramId }
 
     val screenTitle = stringResource(Res.string.external_playground_title)
     LaunchedEffect(screenTitle) {
@@ -614,6 +578,29 @@ fun ExternalProgramPlaygroundScreen(
         }
     }
 
+    ExternalProgramPlaygroundContent(
+        program = program,
+        preview = state.playgroundPreview?.takeIf { it.programExternalId == externalProgramId },
+        isSimulating = state.isSimulating,
+        onRun = { viewModel.simulateProgram(it) },
+        onCommit = { viewModel.commitPreview(it) },
+        onDiscard = { viewModel.clearPreview() },
+        snackbarHostState = snackbarHostState,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun ExternalProgramPlaygroundContent(
+    program: ExternalProgram?,
+    preview: ExternalPlaygroundPreview?,
+    isSimulating: Boolean,
+    onRun: (ExternalProgram) -> Unit,
+    onCommit: (ExternalProgram) -> Unit,
+    onDiscard: () -> Unit,
+    modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+) {
     if (program == null) {
         EmptyIntegrationState(
             message = stringResource(Res.string.external_program_not_found),
@@ -623,82 +610,50 @@ fun ExternalProgramPlaygroundScreen(
         return
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .then(if (contentMaxWidth != null) Modifier.widthIn(max = contentMaxWidth) else Modifier)
-                .fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = Spacing.medium,
-                end = Spacing.medium,
-                top = Spacing.medium,
-                bottom = Spacing.medium + navBottom,
-            ),
-            verticalArrangement = Arrangement.spacedBy(Spacing.small),
-        ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        IntegrationList(spacing = PhoenixScreenDefaults.SectionSpacing) {
+            item { Text(program.name, style = MaterialTheme.typography.titleLarge) }
             item {
-                Text(program.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(Spacing.small))
-                Button(
-                    onClick = { viewModel.simulateProgram(program) },
-                    enabled = !state.isSimulating,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                ) {
-                    Text(
-                        stringResource(
-                            if (state.isSimulating) Res.string.external_simulating else Res.string.external_run_preview,
-                        ),
-                    )
-                }
+                PhoenixButton(
+                    label = stringResource(
+                        if (isSimulating) Res.string.external_simulating else Res.string.external_run_preview,
+                    ),
+                    onClick = { onRun(program) },
+                    modifier = Modifier.fillMaxWidth(),
+                    style = PhoenixButtonStyle.Primary,
+                    icon = Icons.Default.PlayArrow,
+                    enabled = !isSimulating,
+                )
             }
             item {
-                EntityCard {
-                    Text(stringResource(Res.string.external_current_workout), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(preview?.currentWorkoutText ?: stringResource(Res.string.external_current_workout_empty))
-                }
+                PreviewSection(
+                    title = stringResource(Res.string.external_current_workout),
+                    text = preview?.currentWorkoutText,
+                    placeholder = stringResource(Res.string.external_current_workout_empty),
+                )
             }
             item {
-                EntityCard {
-                    Text(stringResource(Res.string.external_next_workout), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(preview?.nextWorkoutText ?: stringResource(Res.string.external_next_workout_empty))
-                }
+                PreviewSection(
+                    title = stringResource(Res.string.external_next_workout),
+                    text = preview?.nextWorkoutText,
+                    placeholder = stringResource(Res.string.external_next_workout_empty),
+                )
             }
             item {
-                EntityCard {
-                    Text(stringResource(Res.string.external_updated_program), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(preview?.updatedProgramText ?: stringResource(Res.string.external_updated_program_empty))
-                }
+                PreviewSection(
+                    title = stringResource(Res.string.external_updated_program),
+                    text = preview?.updatedProgramText,
+                    placeholder = stringResource(Res.string.external_updated_program_empty),
+                )
             }
             if (preview?.updatedProgramText != null) {
                 item {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Button(
-                            onClick = { viewModel.commitPreview(program) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(Res.string.external_action_commit))
-                        }
-                        TextButton(
-                            onClick = { viewModel.clearPreview() },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(Res.string.action_discard))
-                        }
-                    }
+                    PhoenixDialogActions(
+                        confirmLabel = stringResource(Res.string.external_action_commit),
+                        onConfirm = { onCommit(program) },
+                        dismissLabel = stringResource(Res.string.action_discard),
+                        onDismiss = onDiscard,
+                    )
                 }
             }
         }
@@ -713,6 +668,25 @@ fun ExternalProgramPlaygroundScreen(
 }
 
 @Composable
+private fun PreviewSection(title: String, text: String?, placeholder: String) {
+    Column {
+        PhoenixSectionTitle(title)
+        PhoenixRowSurface(shape = MaterialTheme.shapes.medium) {
+            Text(
+                text ?: placeholder,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (text == null) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                modifier = Modifier.padding(14.dp),
+            )
+        }
+    }
+}
+
+@Composable
 fun ExternalMeasurementTrendsScreen(
     onSetTitle: (String) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -721,50 +695,56 @@ fun ExternalMeasurementTrendsScreen(
     val viewModel: ExternalMeasurementsViewModel = koinViewModel()
     val state by viewModel.uiState.collectAsState()
     val resolvedWeightUnit = rememberPreferredWeightUnit(weightUnit)
-    val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val screenTitle = stringResource(Res.string.external_measurements)
     LaunchedEffect(screenTitle) {
         onSetTitle(screenTitle)
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentAlignment = Alignment.TopCenter,
-    ) {
+    ExternalMeasurementsContent(state, { viewModel.selectType(it) }, resolvedWeightUnit, modifier)
+}
+
+@Composable
+internal fun ExternalMeasurementsContent(
+    state: ExternalMeasurementsUiState,
+    onSelectType: (String?) -> Unit,
+    weightUnit: WeightUnit,
+    modifier: Modifier = Modifier,
+) {
+    val sides = PhoenixScreenDefaults.HorizontalPadding
+    PhoenixScreenBackground(modifier) {
         Column(
             modifier = Modifier
-                .then(if (contentMaxWidth != null) Modifier.widthIn(max = contentMaxWidth) else Modifier)
-                .fillMaxSize(),
+                .widthIn(max = PhoenixScreenDefaults.MaxContentWidth)
+                .fillMaxSize()
+                .padding(top = PhoenixScreenDefaults.SectionSpacing),
+            verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
         ) {
             if (state.measurementTypes.isNotEmpty()) {
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = Spacing.medium, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = sides),
+                    horizontalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
                 ) {
                     item {
-                        FilterChip(
+                        PhoenixFilterPill(
+                            label = stringResource(Res.string.label_all),
                             selected = state.selectedType == null,
-                            onClick = { viewModel.selectType(null) },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                            label = { Text(stringResource(Res.string.label_all)) },
+                            onClick = { onSelectType(null) },
+                            role = Role.RadioButton,
                         )
                     }
                     items(state.measurementTypes) { type ->
-                        FilterChip(
+                        PhoenixFilterPill(
+                            label = type,
                             selected = state.selectedType == type,
-                            onClick = { viewModel.selectType(type) },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                            label = { Text(type) },
+                            onClick = { onSelectType(type) },
+                            role = Role.RadioButton,
                         )
                     }
                 }
             }
             if (state.measurements.isEmpty()) {
-                EmptyIntegrationState(
+                EmptyIntegrationCard(
                     message = stringResource(
                         if (state.measurementTypes.isEmpty()) {
                             Res.string.external_measurements_empty
@@ -773,19 +753,16 @@ fun ExternalMeasurementTrendsScreen(
                         },
                     ),
                     icon = Icons.Default.Scale,
+                    modifier = Modifier.padding(horizontal = sides),
                 )
             } else {
+                val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 LazyColumn(
-                    contentPadding = PaddingValues(
-                        start = Spacing.medium,
-                        end = Spacing.medium,
-                        top = Spacing.small,
-                        bottom = Spacing.medium + navBottom,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.small),
+                    contentPadding = PaddingValues(start = sides, end = sides, top = 6.dp, bottom = 24.dp + navBottom),
+                    verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
                 ) {
                     items(state.measurements, key = { it.id }) { measurement ->
-                        MeasurementCard(measurement, resolvedWeightUnit)
+                        MeasurementRow(measurement, weightUnit)
                     }
                 }
             }
@@ -793,153 +770,153 @@ fun ExternalMeasurementTrendsScreen(
     }
 }
 
+/** The scrolling page shared by the integration screens. */
 @Composable
-private fun HubCard(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
-    ExpressiveCard(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(Spacing.medium),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-        ) {
-            SectionHeaderIconBadge(imageVector = icon, contentDescription = null)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-@Composable
-private fun RoutineCard(routine: ExternalRoutine, onClick: () -> Unit) {
-    EntityCard(onClick = onClick) {
-        Text(routine.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        Text(
-            if (routine.exercises.size == 1) {
-                stringResource(Res.string.exercise_count_one)
-            } else {
-                stringResource(Res.string.exercise_count_other, routine.exercises.size)
-            },
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Text(routine.provider.displayName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun ProgramCard(program: ExternalProgram, onClick: () -> Unit) {
-    EntityCard(onClick = onClick) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                program.name,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (program.isCurrent) StatusChip(stringResource(Res.string.external_status_current))
-        }
-        Text(program.provider.displayName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun MeasurementCard(measurement: ExternalBodyMeasurement, preferredWeightUnit: WeightUnit) {
-    EntityCard {
-        Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                measurement.measurementType,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                formatMeasurementValue(measurement.value, measurement.unit, preferredWeightUnit),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        Text(KmpUtils.formatTimestamp(measurement.measuredAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun StatusChip(text: String) {
-    Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-        )
-    }
-}
-
-@Composable
-private fun EntityCard(onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    val cardContent: @Composable ColumnScope.() -> Unit = {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(Spacing.medium),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+private fun IntegrationList(
+    modifier: Modifier = Modifier,
+    spacing: Dp = PhoenixScreenDefaults.RowSpacing,
+    content: LazyListScope.() -> Unit,
+) {
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val sides = PhoenixScreenDefaults.HorizontalPadding
+    PhoenixScreenBackground(modifier) {
+        LazyColumn(
+            modifier = Modifier.widthIn(max = PhoenixScreenDefaults.MaxContentWidth).fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = sides,
+                end = sides,
+                top = PhoenixScreenDefaults.SectionSpacing,
+                bottom = 24.dp + navBottom,
+            ),
+            verticalArrangement = Arrangement.spacedBy(spacing),
             content = content,
         )
     }
-    if (onClick == null) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-            shape = MaterialTheme.shapes.medium,
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-            content = cardContent,
-        )
+}
+
+@Composable
+private fun RoutineRow(routine: ExternalRoutine, onClick: () -> Unit) {
+    val count = if (routine.exercises.size == 1) {
+        stringResource(Res.string.exercise_count_one)
     } else {
-        ExpressiveCard(
-            onClick = onClick,
-            shape = MaterialTheme.shapes.medium,
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-            content = cardContent,
+        stringResource(Res.string.exercise_count_other, routine.exercises.size)
+    }
+    PhoenixActivityRow(
+        title = routine.title,
+        details = listOf("$count • ${routine.provider.displayName}"),
+        dotColor = null,
+        showChevron = true,
+        onClick = onClick,
+        titleMaxLines = IMPORTED_NAME_LINES,
+    )
+}
+
+@Composable
+private fun ProgramRow(program: ExternalProgram, onClick: () -> Unit) {
+    val current = stringResource(Res.string.external_status_current)
+    PhoenixActivityRow(
+        title = program.name,
+        details = listOf(program.provider.displayName),
+        dotColor = null,
+        showChevron = true,
+        onClick = onClick,
+        titleMaxLines = IMPORTED_NAME_LINES,
+        trailing = if (program.isCurrent) {
+            {
+                Spacer(Modifier.width(8.dp))
+                CurrentPill(current)
+            }
+        } else {
+            null
+        },
+    )
+}
+
+@Composable
+private fun MeasurementRow(measurement: ExternalBodyMeasurement, preferredWeightUnit: WeightUnit) {
+    val value = formatMeasurementValue(measurement.value, measurement.unit, preferredWeightUnit)
+    val date = KmpUtils.formatTimestamp(measurement.measuredAt, "MMM dd, yyyy")
+    val time = KmpUtils.formatTimestamp(measurement.measuredAt, "h:mm a")
+    PhoenixActivityRow(
+        title = measurement.measurementType,
+        // At large text the date and time no longer fit on one line.
+        details = if (isCompactAccessibilityLayout()) listOf(date, time) else listOf("$date • $time"),
+        dotColor = DataColors.Volume,
+        titleMaxLines = IMPORTED_NAME_LINES,
+        trailing = {
+            Spacer(Modifier.width(8.dp))
+            Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        },
+    )
+}
+
+@Composable
+private fun CurrentPill(text: String) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = SELECTED_FILL_ALPHA),
+        contentColor = MaterialTheme.colorScheme.primary,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
         )
+    }
+}
+
+/** A note the reader must not miss, wrapped in full. */
+@Composable
+private fun IntegrationNote(text: String, modifier: Modifier = Modifier) {
+    PhoenixRowSurface(modifier = modifier) {
+        Row(modifier = Modifier.padding(12.dp)) {
+            Icon(
+                Icons.Default.Info,
+                contentDescription = null,
+                tint = DataColors.Volume,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(text, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 
 @Composable
 private fun EmptyIntegrationState(
     message: String,
-    icon: ImageVector = Icons.Default.Inbox,
+    icon: ImageVector,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier = modifier.fillMaxSize().padding(Spacing.large),
-        contentAlignment = Alignment.Center,
+    PhoenixScreenBackground(modifier) {
+        EmptyIntegrationCard(
+            message = message,
+            icon = icon,
+            modifier = Modifier
+                .widthIn(max = PhoenixScreenDefaults.MaxContentWidth)
+                .padding(PhoenixScreenDefaults.HorizontalPadding),
+        )
+    }
+}
+
+@Composable
+private fun EmptyIntegrationCard(message: String, icon: ImageVector, modifier: Modifier = Modifier) {
+    PhoenixRowSurface(
+        modifier = modifier.semantics(mergeDescendants = true) {},
+        shape = MaterialTheme.shapes.medium,
     ) {
         Column(
+            modifier = Modifier.padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Spacing.small),
-            modifier = Modifier.semantics(mergeDescendants = true) {},
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-                modifier = Modifier.size(48.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(36.dp),
             )
-            Text(
-                text = message,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            PhoenixMutedText(message, textAlign = TextAlign.Center)
         }
     }
 }
