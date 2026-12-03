@@ -69,6 +69,44 @@ class DiagnosticsRenderTest {
         rule.onNodeWithText("Copy", substring = true).assertIsNotEnabled()
     }
 
+    @Test
+    fun connectedButWaiting() {
+        render(
+            ThemeMode.DARK,
+            "diagnostics-waiting.png",
+            DiagnosticsUiState(connectionLabel = "Connected to Vee_1234", isConnected = true),
+        )
+        rule.onNodeWithText("Copy", substring = true).assertIsNotEnabled()
+    }
+
+    @Test
+    fun healthySnapshotWithNothingReported() {
+        render(
+            ThemeMode.LIGHT,
+            "diagnostics-healthy.png",
+            faulty.copy(
+                packet = DiagnosticPacket(
+                    runtimeSeconds = 60,
+                    faultWords = listOf(0, 0, 0, 0),
+                    temperatures = emptyList(),
+                    hasFaults = false,
+                ),
+                faults = emptyList(),
+            ),
+        )
+        rule.onNodeWithText("No active faults").assertExists()
+    }
+
+    @Test
+    fun severalFaults() {
+        val first = faulty.faults.single()
+        render(
+            ThemeMode.DARK,
+            "diagnostics-faults.png",
+            faulty.copy(faults = listOf(first, DiagnosticFault(first.category, 0, "No fault"))),
+        )
+    }
+
     private fun render(themeMode: ThemeMode, name: String, state: DiagnosticsUiState, fontScale: Float = 1f) {
         rule.setScreen(themeMode, fontScale) { DiagnosticsContent(state, onCopy = { copies++ }) }
         rule.saveScreen(name)

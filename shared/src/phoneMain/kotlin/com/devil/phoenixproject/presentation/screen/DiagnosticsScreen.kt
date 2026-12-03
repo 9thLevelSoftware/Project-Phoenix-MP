@@ -288,7 +288,7 @@ private fun FaultsSection(faults: List<DiagnosticFault>, modifier: Modifier = Mo
             PhoenixMutedText(stringResource(Res.string.diagnostics_none_reported), modifier = Modifier.padding(vertical = 10.dp))
         } else {
             faults.forEachIndexed { index, fault ->
-                if (index > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                if (index > 0) HorizontalDivider()
                 Box(modifier = Modifier.padding(vertical = 8.dp)) { FaultRow(fault) }
             }
         }
