@@ -713,6 +713,7 @@
     <string name="custom_equipment_remove_title">Retirer l'équipement ?</string>
     <string name="custom_equipment_remove_message">Les exercices qui l'utilisent conservent un nom lisible. L'entrée n'est plus un filtre ni une option du menu. Ajouter à nouveau le même nom le réutilise pour ces exercices.</string>
     <string name="custom_equipment_official_title">Équipement officiel</string>
+    <string name="custom_equipment_your_title">Votre équipement</string>
     <string name="custom_equipment_official_body">La liste officielle est fixe. Vos noms personnalisés apparaissent après elle dans le menu des exercices et après les filtres.</string>
     <string name="custom_equipment_error_empty">Saisissez un nom avec des lettres ou des chiffres.</string>
     <string name="custom_equipment_error_too_long">Les noms peuvent contenir jusqu'à 32 caractères.</string>
@@ -1372,7 +1373,6 @@
     <string name="integrations_data_empty_subtitle">Parcourir les données importées des fournisseurs</string>
     <string name="integrations_data_count_subtitle_one">1 entraînement et données fournisseur</string>
     <string name="integrations_data_count_subtitle_other">%1$d entraînements et données fournisseur</string>
-    <string name="integrations_cd_view_data">Voir les données d'intégration</string>
     <string name="integrations_cd_hide_api_key">Masquer la clé API</string>
     <string name="integrations_cd_show_api_key">Afficher la clé API</string>
     <string name="external_workouts">Entraînements</string>
@@ -1510,10 +1510,10 @@
     <string name="link_session_expired">Session expirée : %1$s</string>
     <string name="link_connection_issue">Problème de connexion. Veuillez réessayer.</string>
     <string name="link_sign_in_again">Veuillez vous reconnecter.</string>
-    <string name="link_sync_workouts_subtitle">Synchronisez vos entraînements sur tous vos appareils</string>
     <string name="link_this_portal_account">ce compte Phoenix Portal</string>
     <string name="link_unlink_confirm_message">Délier %1$s de cet appareil ? Votre historique d'entraînement local restera sur cet appareil.</string>
     <string name="link_linked_account">Compte lié</string>
+    <string name="link_account_section">Compte</string>
     <string name="link_syncing_progress">Synchronisation… (%1$d pages, %2$d éléments)</string>
     <string name="link_sync_error">Erreur de synchronisation : %1$s</string>
     <string name="link_auth_failed">Échec de l'authentification — veuillez vous déconnecter puis vous reconnecter</string>
@@ -1652,8 +1652,7 @@
     <string name="logs_copied_to_clipboard">Journaux copiés dans le presse-papiers</string>
     <string name="logs_filter_hrm">HRM</string>
     <string name="logs_count">%1$d journaux</string>
-    <string name="logs_logging_on">Journalisation ACTIVÉE</string>
-    <string name="logs_logging_off">Journalisation DÉSACTIVÉE</string>
+    <string name="logs_logging">Journalisation</string>
     <string name="logs_empty_title">Aucun journal pour le moment</string>
     <string name="logs_empty_subtitle">Les événements de connexion apparaîtront ici</string>
     <string name="logs_content_preview">Aperçu du contenu du journal :</string>

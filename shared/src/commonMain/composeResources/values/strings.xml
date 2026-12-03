@@ -718,6 +718,7 @@
     <string name="custom_equipment_remove_title">Remove equipment?</string>
     <string name="custom_equipment_remove_message">Exercises that use it keep a readable name. The entry stops being a filter and dropdown option. Adding the same name again reuses it for those exercises.</string>
     <string name="custom_equipment_official_title">Official equipment</string>
+    <string name="custom_equipment_your_title">Your equipment</string>
     <string name="custom_equipment_official_body">The official list is fixed. Your custom names appear after it in the exercise dropdown and after the filter chips.</string>
     <string name="custom_equipment_error_empty">Enter a name using letters or numbers.</string>
     <string name="custom_equipment_error_too_long">Names can be up to 32 characters.</string>
@@ -1382,7 +1383,6 @@
     <string name="integrations_data_empty_subtitle">Browse imported provider data</string>
     <string name="integrations_data_count_subtitle_one">1 workout plus provider records</string>
     <string name="integrations_data_count_subtitle_other">%1$d workouts plus provider records</string>
-    <string name="integrations_cd_view_data">View integration data</string>
     <string name="integrations_cd_hide_api_key">Hide API key</string>
     <string name="integrations_cd_show_api_key">Show API key</string>
     <string name="external_workouts">Workouts</string>
@@ -1520,10 +1520,10 @@
     <string name="link_session_expired">Session expired: %1$s</string>
     <string name="link_connection_issue">Connection issue. Please try again.</string>
     <string name="link_sign_in_again">Please sign in again.</string>
-    <string name="link_sync_workouts_subtitle">Sync your workouts across devices</string>
     <string name="link_this_portal_account">this Phoenix Portal account</string>
     <string name="link_unlink_confirm_message">Unlink %1$s from this device? Your local workout history will stay on this device.</string>
     <string name="link_linked_account">Linked Account</string>
+    <string name="link_account_section">Account</string>
     <string name="link_syncing_progress">Syncing... (%1$d pages, %2$d items)</string>
     <string name="link_sync_error">Sync error: %1$s</string>
     <string name="link_auth_failed">Authentication failed — please sign out and sign back in</string>
@@ -1702,8 +1702,7 @@
     <string name="logs_copied_to_clipboard">Logs copied to clipboard</string>
     <string name="logs_filter_hrm">HRM</string>
     <string name="logs_count">%1$d logs</string>
-    <string name="logs_logging_on">Logging ON</string>
-    <string name="logs_logging_off">Logging OFF</string>
+    <string name="logs_logging">Logging</string>
     <string name="logs_empty_title">No logs yet</string>
     <string name="logs_empty_subtitle">Connection events will appear here</string>
     <string name="logs_content_preview">Log content preview:</string>

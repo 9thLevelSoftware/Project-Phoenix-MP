@@ -731,6 +731,7 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
     <string name="custom_equipment_remove_title">Gerät entfernen?</string>
     <string name="custom_equipment_remove_message">Übungen, die es verwenden, behalten einen lesbaren Namen. Der Eintrag steht nicht mehr als Filter und Dropdown-Option zur Verfügung. Wird derselbe Name erneut hinzugefügt, wird er für diese Übungen wiederverwendet.</string>
     <string name="custom_equipment_official_title">Offizielle Geräte</string>
+    <string name="custom_equipment_your_title">Deine Geräte</string>
     <string name="custom_equipment_official_body">Die offizielle Liste ist festgelegt. Deine eigenen Namen erscheinen danach im Übungs-Dropdown und nach den Filter-Chips.</string>
     <string name="custom_equipment_error_empty">Gib einen Namen mit Buchstaben oder Zahlen ein.</string>
     <string name="custom_equipment_error_too_long">Namen können bis zu 32 Zeichen lang sein.</string>
@@ -1398,7 +1399,6 @@ WIR GEWÄHRLEISTEN NICHT, DASS DIE FUNKTIONEN DER ANWENDUNG DEINEN ANFORDERUNGEN
     <string name="integrations_data_empty_subtitle">Importierte Anbieterdaten durchsuchen</string>
     <string name="integrations_data_count_subtitle_one">1 Training plus Anbieterdaten</string>
     <string name="integrations_data_count_subtitle_other">%1$d Trainings plus Anbieterdaten</string>
-    <string name="integrations_cd_view_data">Integrationsdaten anzeigen</string>
     <string name="integrations_cd_hide_api_key">API-Schlüssel ausblenden</string>
     <string name="integrations_cd_show_api_key">API-Schlüssel anzeigen</string>
     <string name="external_workouts">Trainings</string>
@@ -1536,10 +1536,10 @@ WIR GEWÄHRLEISTEN NICHT, DASS DIE FUNKTIONEN DER ANWENDUNG DEINEN ANFORDERUNGEN
     <string name="link_session_expired">Sitzung abgelaufen: %1$s</string>
     <string name="link_connection_issue">Verbindungsproblem. Bitte versuche es erneut.</string>
     <string name="link_sign_in_again">Bitte melde dich erneut an.</string>
-    <string name="link_sync_workouts_subtitle">Trainings geräteübergreifend synchronisieren</string>
     <string name="link_this_portal_account">dieses Phoenix-Portal-Konto</string>
     <string name="link_unlink_confirm_message">%1$s von diesem Gerät trennen? Dein lokaler Trainingsverlauf bleibt auf diesem Gerät.</string>
     <string name="link_linked_account">Verknüpftes Konto</string>
+    <string name="link_account_section">Konto</string>
     <string name="link_syncing_progress">Synchronisiere… (%1$d Seiten, %2$d Einträge)</string>
     <string name="link_sync_error">Sync-Fehler: %1$s</string>
     <string name="link_auth_failed">Authentifizierung fehlgeschlagen — bitte abmelden und erneut anmelden</string>
@@ -1679,8 +1679,7 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="logs_copied_to_clipboard">Protokolle in die Zwischenablage kopiert</string>
     <string name="logs_filter_hrm">HRM</string>
     <string name="logs_count">%1$d Protokolle</string>
-    <string name="logs_logging_on">Protokollierung EIN</string>
-    <string name="logs_logging_off">Protokollierung AUS</string>
+    <string name="logs_logging">Protokollierung</string>
     <string name="logs_empty_title">Noch keine Protokolle</string>
     <string name="logs_empty_subtitle">Verbindungsereignisse werden hier angezeigt</string>
     <string name="logs_content_preview">Vorschau des Protokollinhalts:</string>

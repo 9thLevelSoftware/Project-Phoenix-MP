@@ -728,6 +728,7 @@
     <string name="custom_equipment_remove_title">Apparatuur verwijderen?</string>
     <string name="custom_equipment_remove_message">Oefeningen die deze gebruiken houden een leesbare naam. Het item is geen filter of keuzeoptie meer. Dezelfde naam opnieuw toevoegen hergebruikt hem voor die oefeningen.</string>
     <string name="custom_equipment_official_title">Officiële apparatuur</string>
+    <string name="custom_equipment_your_title">Jouw apparatuur</string>
     <string name="custom_equipment_official_body">De officiële lijst staat vast. Je aangepaste namen verschijnen daarna in het keuzemenu en na de filterchips van oefeningen.</string>
     <string name="custom_equipment_error_empty">Voer een naam in met letters of cijfers.</string>
     <string name="custom_equipment_error_too_long">Namen kunnen maximaal 32 tekens lang zijn.</string>
@@ -1392,7 +1393,6 @@
     <string name="integrations_data_empty_subtitle">Blader door geïmporteerde providergegevens</string>
     <string name="integrations_data_count_subtitle_one">1 training plus providergegevens</string>
     <string name="integrations_data_count_subtitle_other">%1$d trainingen plus providergegevens</string>
-    <string name="integrations_cd_view_data">Integratiegegevens bekijken</string>
     <string name="integrations_cd_hide_api_key">API-sleutel verbergen</string>
     <string name="integrations_cd_show_api_key">API-sleutel tonen</string>
     <string name="external_workouts">Trainingen</string>
@@ -1530,10 +1530,10 @@
     <string name="link_session_expired">Sessie verlopen: %1$s</string>
     <string name="link_connection_issue">Verbindingsprobleem. Probeer het opnieuw.</string>
     <string name="link_sign_in_again">Log opnieuw in.</string>
-    <string name="link_sync_workouts_subtitle">Synchroniseer je trainingen op al je apparaten</string>
     <string name="link_this_portal_account">dit Phoenix Portal-account</string>
     <string name="link_unlink_confirm_message">%1$s ontkoppelen van dit apparaat? Je lokale trainingsgeschiedenis blijft op dit apparaat bewaard.</string>
     <string name="link_linked_account">Gekoppeld account</string>
+    <string name="link_account_section">Account</string>
     <string name="link_syncing_progress">Synchroniseren… (%1$d pagina's, %2$d items)</string>
     <string name="link_sync_error">Synchronisatiefout: %1$s</string>
     <string name="link_auth_failed">Authenticatie mislukt — log uit en opnieuw in</string>
@@ -1672,8 +1672,7 @@
     <string name="logs_copied_to_clipboard">Logboeken gekopieerd naar klembord</string>
     <string name="logs_filter_hrm">HRM</string>
     <string name="logs_count">%1$d logboeken</string>
-    <string name="logs_logging_on">Loggen AAN</string>
-    <string name="logs_logging_off">Loggen UIT</string>
+    <string name="logs_logging">Loggen</string>
     <string name="logs_empty_title">Nog geen logboeken</string>
     <string name="logs_empty_subtitle">Verbindingsgebeurtenissen verschijnen hier</string>
     <string name="logs_content_preview">Voorbeeld van loginhoud:</string>
