@@ -6,9 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -18,12 +16,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,7 +34,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.devil.phoenixproject.data.repository.UserProfile
@@ -147,21 +140,13 @@ fun ProfileDeleteDialog(
         },
         dismissOnClickOutside = !isSubmitting,
         actions = {
-            OutlinedButton(
+            PhoenixDialogButton(
+                label = stringResource(Res.string.action_cancel),
                 onClick = onDismiss,
                 enabled = !isSubmitting,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .heightIn(min = 56.dp),
-                shape = MaterialTheme.shapes.extraLarge,
-            ) {
-                Text(
-                    text = stringResource(Res.string.action_cancel),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+                modifier = Modifier.weight(1f),
+                style = PhoenixDialogButtonStyle.Secondary,
+            )
         },
     ) {
         Text(
@@ -179,37 +164,20 @@ fun ProfileDeleteDialog(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        // Clear hierarchy: primary/tonal safe reassign option first, destructive permanent delete below.
-        FilledTonalButton(
+        // Clear hierarchy: the safe reassign option first, destructive permanent delete below.
+        PhoenixDialogButton(
+            label = stringResource(Res.string.profile_delete_merge_action),
             onClick = onConfirm,
             enabled = !isSubmitting,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp),
-            shape = MaterialTheme.shapes.extraLarge,
-        ) {
-            Text(
-                text = stringResource(Res.string.profile_delete_merge_action),
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        Button(
+            modifier = Modifier.fillMaxWidth(),
+        )
+        PhoenixDialogButton(
+            label = stringResource(Res.string.profile_delete_permanent_action),
             onClick = onDeletePermanently,
             enabled = !isSubmitting,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.error,
-                contentColor = MaterialTheme.colorScheme.onError,
-            ),
-        ) {
-            Text(
-                text = stringResource(Res.string.profile_delete_permanent_action),
-                fontWeight = FontWeight.Bold,
-            )
-        }
+            modifier = Modifier.fillMaxWidth(),
+            style = PhoenixDialogButtonStyle.Destructive,
+        )
     }
 }
 
@@ -244,14 +212,15 @@ fun ProfileRecoveryDialog(
             }
         },
         confirmButton = {
-            Button(
+            PhoenixDialogButton(
+                label = stringResource(Res.string.action_retry),
                 onClick = onRetry,
                 enabled = !isRetrying,
-                modifier = Modifier.heightIn(min = 56.dp),
-            ) {
-                Text(stringResource(Res.string.action_retry))
-            }
+                modifier = Modifier.fillMaxWidth(),
+            )
         },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.large,
     )
 }
 
@@ -276,36 +245,15 @@ private fun ProfileIdentityDialog(
         },
         dismissOnClickOutside = !isSubmitting,
         actions = {
-            OutlinedButton(
-                onClick = onDismiss,
-                enabled = !isSubmitting,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .heightIn(min = 56.dp),
-                shape = MaterialTheme.shapes.extraLarge,
-            ) {
-                Text(
-                    text = stringResource(Res.string.action_cancel),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Button(
-                onClick = onConfirm,
-                enabled = trimmedName.isNotEmpty() && !isSubmitting,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .heightIn(min = 56.dp),
-                shape = MaterialTheme.shapes.extraLarge,
-            ) {
-                Text(
-                    text = confirmLabel,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            PhoenixDialogActions(
+                confirmLabel = confirmLabel,
+                onConfirm = onConfirm,
+                modifier = Modifier.weight(1f),
+                dismissLabel = stringResource(Res.string.action_cancel),
+                onDismiss = onDismiss,
+                confirmEnabled = trimmedName.isNotEmpty() && !isSubmitting,
+                dismissEnabled = !isSubmitting,
+            )
         },
     ) {
         OutlinedTextField(
@@ -314,6 +262,8 @@ private fun ProfileIdentityDialog(
             enabled = !isSubmitting,
             label = { Text(stringResource(Res.string.label_name)) },
             singleLine = true,
+            shape = PhoenixActionShape,
+            colors = phoenixTextFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
         errorMessage?.let { message ->
@@ -327,8 +277,8 @@ private fun ProfileIdentityDialog(
         }
         Text(
             text = stringResource(Res.string.choose_color),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
         )
         ProfileColorSelector(
             selectedColorIndex = selectedColorIndex,
