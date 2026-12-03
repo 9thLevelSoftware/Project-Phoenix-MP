@@ -88,7 +88,7 @@ internal fun RoutineEditorNameRow(
     val compact = isCompactAccessibilityLayout()
     BoxWithConstraints(modifier = padded) {
         // Beside Save and the overflow the name has no room on a narrow phone.
-        if (compact || maxWidth < 360.dp) {
+        if (compact || maxWidth < 330.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 field(Modifier.fillMaxWidth())
                 Row(

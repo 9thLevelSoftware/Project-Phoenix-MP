@@ -226,6 +226,14 @@ class RoutineEditorRenderTest {
     fun nameRowGermanNarrow() = nameRow("routine-editor-name-de.png")
 
     @Test
+    @Config(qualifiers = "de-w393dp-h800dp-xhdpi")
+    fun nameRowGermanMidWidth() = nameRow("routine-editor-name-de-393.png")
+
+    @Test
+    @Config(qualifiers = "de-w375dp-h800dp-xhdpi")
+    fun nameRowGermanSmallerWidth() = nameRow("routine-editor-name-de-375.png")
+
+    @Test
     @Config(qualifiers = "fr-$RENDER_NARROW")
     fun nameRowFrenchNarrow() = nameRow("routine-editor-name-fr.png")
 
