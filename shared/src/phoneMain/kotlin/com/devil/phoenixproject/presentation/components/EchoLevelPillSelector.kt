@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,11 +67,7 @@ fun EchoLevelPillSelector(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup()
-                .background(
-                    MaterialTheme.colorScheme.surfaceContainerLowest,
-                    RoundedCornerShape(Spacing.medium),
-                )
-                .padding(Spacing.extraSmall),
+                .phoenixSegmentTrack(),
             horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
         ) {
             EchoLevel.entries.forEach { level ->
@@ -82,14 +77,8 @@ fun EchoLevelPillSelector(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(Spacing.small))
-                        .background(
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLowest
-                            },
-                        )
+                        .clip(PhoenixSegmentShape)
+                        .background(phoenixSegmentFill(isSelected))
                         .selectable(
                             selected = isSelected,
                             role = Role.RadioButton,
@@ -106,7 +95,7 @@ fun EchoLevelPillSelector(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         color = if (isSelected) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
+                            MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },

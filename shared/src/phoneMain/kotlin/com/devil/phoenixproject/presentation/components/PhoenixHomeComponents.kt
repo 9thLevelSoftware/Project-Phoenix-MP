@@ -2,6 +2,7 @@ package com.devil.phoenixproject.presentation.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -63,15 +64,15 @@ object PhoenixScreenDefaults {
     val ContentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 24.dp)
 }
 
-private const val SELECTED_FILL_ALPHA = 0.22f
+internal const val SELECTED_FILL_ALPHA = 0.22f
 private const val BORDER_ALPHA = 0.65f
 
 val PhoenixActionShape: Shape = RoundedCornerShape(18.dp)
 val PhoenixPrimaryActionShape: Shape = RoundedCornerShape(24.dp)
-private val SegmentShape: Shape = RoundedCornerShape(14.dp)
+internal val PhoenixSegmentShape: Shape = RoundedCornerShape(14.dp)
 
 @Composable
-private fun controlBorderColor(): Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = BORDER_ALPHA)
+internal fun controlBorderColor(): Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = BORDER_ALPHA)
 
 /** Full-screen gradient backdrop. Content is centred horizontally and inked for the theme. */
 @Composable
@@ -380,6 +381,19 @@ fun PhoenixButton(
     }
 }
 
+/** The bordered track behind a row of segments. */
+@Composable
+internal fun Modifier.phoenixSegmentTrack(): Modifier = this
+    .clip(PhoenixActionShape)
+    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+    .border(1.dp, controlBorderColor(), PhoenixActionShape)
+    .padding(4.dp)
+
+/** Fill behind a segment: a primary tint when selected. */
+@Composable
+internal fun phoenixSegmentFill(selected: Boolean): Color =
+    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = SELECTED_FILL_ALPHA) else Color.Transparent
+
 /** Single-choice selector. Each segment is a 48dp target around a 40dp highlight. */
 @Composable
 fun <T> PhoenixSegmentedControl(
@@ -408,7 +422,7 @@ fun <T> PhoenixSegmentedControl(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 40.dp)
-                            .clip(SegmentShape)
+                            .clip(PhoenixSegmentShape)
                             .background(
                                 if (isSelected) {
                                     MaterialTheme.colorScheme.primary.copy(alpha = SELECTED_FILL_ALPHA)
@@ -446,6 +460,7 @@ fun PhoenixFilterPill(
     modifier: Modifier = Modifier,
     dotColor: Color? = null,
     role: Role = Role.Checkbox,
+    maxLines: Int = 1,
 ) {
     val colors = MaterialTheme.colorScheme
     Box(
@@ -470,7 +485,8 @@ fun PhoenixFilterPill(
                     label,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
+                    maxLines = maxLines,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

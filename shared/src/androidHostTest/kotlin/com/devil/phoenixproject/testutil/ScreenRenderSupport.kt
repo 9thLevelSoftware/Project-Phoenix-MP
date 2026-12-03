@@ -6,7 +6,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
@@ -39,9 +41,14 @@ fun ComposeContentTestRule.setScreen(themeMode: ThemeMode, fontScale: Float = 1f
 }
 
 /** Writes the current screen to `build/reports/design-realignment/` for review by eye. */
-fun ComposeContentTestRule.saveScreen(name: String) {
+fun ComposeContentTestRule.saveScreen(name: String) = onRoot().saveTo(name)
+
+/** [saveScreen] for an open dialog, which is a root of its own. */
+fun ComposeContentTestRule.saveDialog(name: String) = onNode(isDialog()).saveTo(name)
+
+private fun SemanticsNodeInteraction.saveTo(name: String) {
     val dir = File("build/reports/design-realignment").apply { mkdirs() }
     File(dir, name).outputStream().use {
-        onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
     }
 }
