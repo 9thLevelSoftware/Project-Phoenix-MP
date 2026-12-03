@@ -121,7 +121,7 @@ fun EulaScreen(
             ) {
                 Column {
                     Text(
-                        text = title.substringBefore('\n').trimEnd(','),
+                        text = title.substringBefore('\n').trim(),
                         style = if (isTight) {
                             MaterialTheme.typography.titleMedium
                         } else {
@@ -130,7 +130,7 @@ fun EulaScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     if ('\n' in title) {
-                        PhoenixMutedText(title.substringAfter('\n'))
+                        PhoenixMutedText(title.substringAfter('\n').trim())
                     }
                 }
 

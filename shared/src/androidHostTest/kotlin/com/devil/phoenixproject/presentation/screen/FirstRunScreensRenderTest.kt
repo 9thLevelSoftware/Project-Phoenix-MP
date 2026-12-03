@@ -4,6 +4,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -13,19 +15,19 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.rules.ActivityScenarioRule
-import com.devil.phoenixproject.testutil.RENDER_PHONE
 import com.devil.phoenixproject.testutil.saveScreen
 import com.devil.phoenixproject.testutil.setScreen
 import com.devil.phoenixproject.ui.theme.ThemeMode
 import kotlin.test.assertEquals
 import org.junit.Rule
-import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.Test
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.RobolectricTestRunner
 
 private const val PHONE = "w412dp-h892dp-xhdpi"
+private const val GERMAN = "de-w412dp-h892dp-xhdpi"
 private const val SMALL = "w360dp-h640dp-xhdpi"
 private const val LANDSCAPE = "w780dp-h360dp-land-xhdpi"
 
@@ -57,6 +59,8 @@ class FirstRunScreensRenderTest {
         rule.onNodeWithText("Scroll down to read", substring = true).assertDoesNotExist()
         // Scrolling back up must not lock the button again.
         rule.onNodeWithTag(EULA_SCROLL_TAG).performTouchInput { swipeDown() }
+        rule.onNodeWithText("I ACCEPT", substring = true, ignoreCase = true).assertDoesNotExist()
+        rule.onNode(hasClickAction() and hasText("CONFIRM", substring = true, ignoreCase = true)).assertIsNotEnabled()
         rule.onNodeWithText("I certify", substring = true).performClick()
         rule.saveScreen("eula-ready.png")
         rule.onNodeWithText("I ACCEPT", substring = true, ignoreCase = true).assertIsEnabled().performClick()
@@ -79,6 +83,15 @@ class FirstRunScreensRenderTest {
         rule.onNodeWithTag(EULA_SCROLL_TAG).assertIsDisplayed()
         rule.onNodeWithText("You must accept these terms", substring = true).assertIsDisplayed()
         rule.saveScreen("eula-landscape.png")
+    }
+
+    @Test
+    @Config(qualifiers = GERMAN)
+    fun germanTitleSplitsCleanly() {
+        eula(ThemeMode.DARK)
+        rule.onNodeWithText("Endbenutzer-Lizenzvereinbarung (EULA),").assertIsDisplayed()
+        rule.onNodeWithText("Sicherheitshinweis und Risikoübernahme").assertIsDisplayed()
+        rule.saveScreen("eula-german.png")
     }
 
     private fun splash(themeMode: ThemeMode, name: String, fontScale: Float = 1f) {
