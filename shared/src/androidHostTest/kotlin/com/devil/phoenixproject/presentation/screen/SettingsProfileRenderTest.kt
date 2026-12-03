@@ -1,5 +1,8 @@
 package com.devil.phoenixproject.presentation.screen
 
+import com.devil.phoenixproject.data.repository.ActiveProfileContext
+import com.devil.phoenixproject.presentation.components.ProfilePreferenceSections
+import androidx.compose.ui.test.isDialog
 import kotlin.test.assertEquals
 import io.mockk.verify
 import io.mockk.coVerify
@@ -396,4 +399,84 @@ class SettingsProfileRenderTest {
         coVerify { remembered.autoReconnectIfRemembered() }
         coVerify { connected.disconnect() }
     }
+    @Test
+    fun sevenTapsOnTheLedTitleStillUnlockDiscoMode() {
+        val ready = profileRepo.activeProfileContext.value as ActiveProfileContext.Ready
+        var unlocks = 0
+        rule.setScreen(ThemeMode.DARK) {
+            Surface {
+                ProfilePreferenceSections(
+                    profileId = ready.profile.id,
+                    preferences = ready.preferences,
+                    localSafety = ready.localSafety,
+                    importedBodyWeightMeasuredAt = null,
+                    busySections = emptySet(),
+                    isConnected = false,
+                    discoModeActive = false,
+                    onCoreChange = { null },
+                    onWorkoutChange = { null },
+                    onLedChange = { null },
+                    onVbtChange = { null },
+                    onLocalSafetyChange = { null },
+                    onRequestAdultsOnlyConfirmation = {},
+                    onUnlockDiscoMode = {
+                        unlocks++
+                        null
+                    },
+                    onUnlockDominatrixMode = { null },
+                    onManageEquipmentRack = {},
+                    onManageCustomEquipment = {},
+                    onDiscoModeToggle = {},
+                )
+            }
+        }
+        repeat(7) { rule.onNodeWithText("LED").performClick() }
+        rule.runOnIdle { assertEquals(1, unlocks) }
+    }
+
+    @Test
+    fun backupRestoreAndDeleteAllStillOpenTheirDialogs() {
+        rule.setScreen(ThemeMode.DARK) { Settings() }
+        listOf("Backup All Data", "Restore from Backup", "Delete All Workouts").forEach { action ->
+            rule.onNodeWithText(action).performClick()
+            rule.onNode(isDialog()).assertExists()
+            rule.onNodeWithText("Cancel").performClick()
+            rule.onNode(isDialog()).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun exerciseInsightsShowLoadingAndFailureInsideTheMergedCard() {
+        rule.mainClock.autoAdvance = false
+        rule.setScreen(ThemeMode.DARK) {
+            Surface {
+                ProfileExerciseInsights(
+                    selectedExercise = Exercise(name = "Bench Press", muscleGroup = "Chest", id = "bench"),
+                    missingExerciseId = null,
+                    selectionFailure = null,
+                    currentOneRepMax = ProfileLoadable.Loading,
+                    prHighlights = ProfileLoadable.Failed(IllegalStateException("boom")),
+                    recentSessions = ProfileLoadable.Empty,
+                    weightUnit = WeightUnit.KG,
+                    onChooseExercise = {},
+                    onViewFullHistory = {},
+                    modifier = Modifier.padding(20.dp),
+                )
+            }
+        }
+        rule.mainClock.advanceTimeBy(500)
+        rule.saveScreen("profile-insights-loading-failed.png")
+    }
+
+    @Test
+    fun heartRateConnectionError() {
+        val failed = sensor(ConnectionState.Error("timeout"))
+        rule.setScreen(ThemeMode.DARK) {
+            Surface { Column(Modifier.padding(20.dp)) { HrmSensorSettingsCard(hrmBleManager = failed) } }
+        }
+        rule.onNodeWithText("Connection error").assertExists()
+        rule.onNodeWithText("Scan for Heart Rate Sensors").assertExists()
+        rule.saveScreen("heart-rate-error.png")
+    }
 }
+
