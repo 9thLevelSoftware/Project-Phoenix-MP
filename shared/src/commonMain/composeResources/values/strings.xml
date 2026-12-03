@@ -1520,10 +1520,10 @@
     <string name="link_session_expired">Session expired: %1$s</string>
     <string name="link_connection_issue">Connection issue. Please try again.</string>
     <string name="link_sign_in_again">Please sign in again.</string>
-    <string name="link_sync_workouts_subtitle">Sync your workouts across devices</string>
     <string name="link_this_portal_account">this Phoenix Portal account</string>
     <string name="link_unlink_confirm_message">Unlink %1$s from this device? Your local workout history will stay on this device.</string>
     <string name="link_linked_account">Linked Account</string>
+    <string name="link_account_section">Account</string>
     <string name="link_syncing_progress">Syncing... (%1$d pages, %2$d items)</string>
     <string name="link_sync_error">Sync error: %1$s</string>
     <string name="link_auth_failed">Authentication failed — please sign out and sign back in</string>

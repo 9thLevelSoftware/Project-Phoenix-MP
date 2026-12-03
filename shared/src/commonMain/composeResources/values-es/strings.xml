@@ -1521,10 +1521,10 @@
     <string name="link_session_expired">Sesión caducada: %1$s</string>
     <string name="link_connection_issue">Problema de conexión. Inténtalo de nuevo.</string>
     <string name="link_sign_in_again">Vuelve a iniciar sesión.</string>
-    <string name="link_sync_workouts_subtitle">Sincroniza tus entrenamientos entre dispositivos</string>
     <string name="link_this_portal_account">esta cuenta de Phoenix Portal</string>
     <string name="link_unlink_confirm_message">¿Desvincular %1$s de este dispositivo? Tu historial local de entrenamientos se quedará en este dispositivo.</string>
     <string name="link_linked_account">Cuenta vinculada</string>
+    <string name="link_account_section">Cuenta</string>
     <string name="link_syncing_progress">Sincronizando… (%1$d páginas, %2$d elementos)</string>
     <string name="link_sync_error">Error de sincronización: %1$s</string>
     <string name="link_auth_failed">Error de autenticación — cierra sesión y vuelve a iniciarla</string>

@@ -1536,10 +1536,10 @@ WIR GEWÄHRLEISTEN NICHT, DASS DIE FUNKTIONEN DER ANWENDUNG DEINEN ANFORDERUNGEN
     <string name="link_session_expired">Sitzung abgelaufen: %1$s</string>
     <string name="link_connection_issue">Verbindungsproblem. Bitte versuche es erneut.</string>
     <string name="link_sign_in_again">Bitte melde dich erneut an.</string>
-    <string name="link_sync_workouts_subtitle">Trainings geräteübergreifend synchronisieren</string>
     <string name="link_this_portal_account">dieses Phoenix-Portal-Konto</string>
     <string name="link_unlink_confirm_message">%1$s von diesem Gerät trennen? Dein lokaler Trainingsverlauf bleibt auf diesem Gerät.</string>
     <string name="link_linked_account">Verknüpftes Konto</string>
+    <string name="link_account_section">Konto</string>
     <string name="link_syncing_progress">Synchronisiere… (%1$d Seiten, %2$d Einträge)</string>
     <string name="link_sync_error">Sync-Fehler: %1$s</string>
     <string name="link_auth_failed">Authentifizierung fehlgeschlagen — bitte abmelden und erneut anmelden</string>

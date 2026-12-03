@@ -189,7 +189,11 @@ fun PhoenixNavRow(
     enabled: Boolean = true,
     destructive: Boolean = false,
 ) {
-    val ink = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    val ink = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f)
+        destructive -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurface
+    }
     PhoenixRowSurface(
         modifier = modifier,
         onClick = onClick,
@@ -304,6 +308,7 @@ enum class PhoenixButtonStyle { Primary, Secondary, Destructive }
  * Button in the Home action shapes for the cases [AnimatedActionButton] does not cover:
  * a progress state, a destructive action, or sharing a line with another control.
  * It takes only the width its modifier gives it. [height] overrides the standard minimum height.
+ * [leading] draws a custom mark, such as a provider logo, in place of [icon].
  */
 @Composable
 fun PhoenixButton(
@@ -315,6 +320,7 @@ fun PhoenixButton(
     enabled: Boolean = true,
     loading: Boolean = false,
     height: Dp? = null,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val primary = style == PhoenixButtonStyle.Primary
@@ -357,6 +363,9 @@ fun PhoenixButton(
                 strokeWidth = 2.dp,
                 color = colors.onSurfaceVariant,
             )
+            Spacer(Modifier.width(iconGap))
+        } else if (leading != null) {
+            leading()
             Spacer(Modifier.width(iconGap))
         } else if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(iconSize))
