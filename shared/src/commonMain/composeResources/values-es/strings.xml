@@ -2171,4 +2171,7 @@
     <string name="telemetry_cleanup_reassurance">Las repeticiones los pesos los resúmenes y los eventos de seguridad nunca se cambian.</string>
     <string name="telemetry_cleanup_backup_switch_title">Limpiar la telemetría primero (recomendado)</string>
     <string name="telemetry_cleanup_failed">La limpieza no pudo terminar. No se cambió nada.</string>
+    <string name="assessment_empty_catalog">No hay ejercicios disponibles.</string>
+    <string name="assessment_no_matches">Ningún ejercicio coincide con la búsqueda y los filtros.</string>
+    <string name="assessment_reset_search_filters">Restablecer búsqueda y filtros</string>
 </resources>

@@ -36,7 +36,13 @@ import kotlinx.serialization.json.Json
  * Sealed class representing each step of the assessment wizard.
  */
 sealed class AssessmentStep {
-    data class ExerciseSelection(val exercises: List<Exercise> = emptyList(), val searchQuery: String = "") : AssessmentStep()
+    data class ExerciseSelection(
+        val exercises: List<Exercise> = emptyList(),
+        val searchQuery: String = "",
+        val showFavoritesOnly: Boolean = false,
+        val showEssentialsOnly: Boolean = false,
+        val showCustomOnly: Boolean = false,
+    ) : AssessmentStep()
 
     data class Instruction(val exercise: Exercise, val images: List<ExerciseImageEntity> = emptyList()) : AssessmentStep()
 
@@ -132,6 +138,21 @@ class AssessmentViewModel(
         if (current is AssessmentStep.ExerciseSelection) {
             _currentStep.value = current.copy(searchQuery = query)
         }
+    }
+
+    fun toggleFavorites() = updateSelection { it.copy(showFavoritesOnly = !it.showFavoritesOnly) }
+
+    fun toggleEssentials() = updateSelection { it.copy(showEssentialsOnly = !it.showEssentialsOnly) }
+
+    fun toggleCustom() = updateSelection { it.copy(showCustomOnly = !it.showCustomOnly) }
+
+    fun resetSearchAndFilters() = updateSelection {
+        it.copy(searchQuery = "", showFavoritesOnly = false, showEssentialsOnly = false, showCustomOnly = false)
+    }
+
+    private fun updateSelection(transform: (AssessmentStep.ExerciseSelection) -> AssessmentStep.ExerciseSelection) {
+        val current = _currentStep.value
+        if (current is AssessmentStep.ExerciseSelection) _currentStep.value = transform(current)
     }
 
     /**

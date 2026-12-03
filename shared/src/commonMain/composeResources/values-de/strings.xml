@@ -2187,4 +2187,7 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="telemetry_cleanup_reassurance">Wiederholungen Gewichte Zusammenfassungen und Sicherheitsereignisse werden nie verändert.</string>
     <string name="telemetry_cleanup_backup_switch_title">Zuerst Telemetrie bereinigen (empfohlen)</string>
     <string name="telemetry_cleanup_failed">Die Bereinigung konnte nicht abgeschlossen werden. Es wurde nichts verändert.</string>
+    <string name="assessment_empty_catalog">Keine Übungen verfügbar.</string>
+    <string name="assessment_no_matches">Keine Übungen entsprechen der Suche und den Filtern.</string>
+    <string name="assessment_reset_search_filters">Suche und Filter zurücksetzen</string>
 </resources>

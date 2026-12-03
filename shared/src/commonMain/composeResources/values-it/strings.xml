@@ -2151,4 +2151,7 @@
     <string name="assessment_suggested_weight_per_cable">Peso suggerito (Per cavo)</string>
     <string name="assessment_load_total">Totale</string>
     <string name="assessment_load_per_cable">Per cavo</string>
+    <string name="assessment_empty_catalog">Nessun esercizio disponibile.</string>
+    <string name="assessment_no_matches">Nessun esercizio corrisponde alla ricerca e ai filtri.</string>
+    <string name="assessment_reset_search_filters">Reimposta ricerca e filtri</string>
 </resources>

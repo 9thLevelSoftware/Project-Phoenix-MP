@@ -79,6 +79,8 @@ import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import projectphoenix.shared.generated.resources.Res
+import projectphoenix.shared.generated.resources.cd_strength_assessment_cta
+import projectphoenix.shared.generated.resources.strength_assessment_cta_title
 import projectphoenix.shared.generated.resources.cd_start_workout
 import projectphoenix.shared.generated.resources.cd_streak
 import projectphoenix.shared.generated.resources.cycles_day_numbered
@@ -116,7 +118,12 @@ import projectphoenix.shared.generated.resources.weekday_initial_wed
 private val HOME_CONTENT_MAX_WIDTH = PhoenixScreenDefaults.MaxContentWidth
 
 @Composable
-fun HomeScreen(navController: NavController, viewModel: MainViewModel) {
+fun HomeScreen(
+    navController: NavController,
+    viewModel: MainViewModel,
+    assessmentProfileId: String?,
+    onNavigateToStrengthAssessment: (String) -> Unit,
+) {
     val routines by viewModel.routines.collectAsState()
     val workoutStreak by viewModel.workoutStreak.collectAsState()
     val recentSessions by viewModel.allWorkoutSessions.collectAsState()
@@ -209,6 +216,8 @@ fun HomeScreen(navController: NavController, viewModel: MainViewModel) {
                     compactVerticalSpace = compactVerticalSpace,
                     onStartCycleWorkout = ::startCycleWorkout,
                     onJustLift = { navController.navigate(NavigationRoutes.JustLift.route) },
+                    assessmentProfileId = assessmentProfileId,
+                    onNavigateToStrengthAssessment = onNavigateToStrengthAssessment,
                     onSingleExercise = { navController.navigate(NavigationRoutes.SingleExercise.route) },
                     onRoutines = { navController.navigate(NavigationRoutes.DailyRoutines.route) },
                     onCycles = { navController.navigate(NavigationRoutes.TrainingCycles.route) },
@@ -279,6 +288,8 @@ private fun HomeLaunchPad(
     compactVerticalSpace: Boolean,
     onStartCycleWorkout: (CycleStartRequest) -> Unit,
     onJustLift: () -> Unit,
+    assessmentProfileId: String?,
+    onNavigateToStrengthAssessment: (String) -> Unit,
     onSingleExercise: () -> Unit,
     onRoutines: () -> Unit,
     onCycles: () -> Unit,
@@ -346,6 +357,8 @@ private fun HomeLaunchPad(
             allowTwoLineLabel = true,
         )
 
+        HomeAssessmentShortcut(assessmentProfileId, onNavigateToStrengthAssessment)
+
         if (activeCycle != null) {
             CycleContextRow(
                 cycle = activeCycle,
@@ -356,6 +369,19 @@ private fun HomeLaunchPad(
             )
         }
     }
+}
+
+@Composable
+internal fun HomeAssessmentShortcut(profileId: String?, onNavigate: (String) -> Unit) {
+    AnimatedActionButton(
+        label = stringResource(Res.string.strength_assessment_cta_title),
+        icon = Icons.Outlined.FitnessCenter,
+        onClick = { profileId?.takeIf { it.isNotBlank() }?.let(onNavigate) },
+        enabled = !profileId.isNullOrBlank(),
+        isPrimary = false,
+        contentDescription = stringResource(Res.string.cd_strength_assessment_cta),
+        allowTwoLineLabel = true,
+    )
 }
 
 @Composable

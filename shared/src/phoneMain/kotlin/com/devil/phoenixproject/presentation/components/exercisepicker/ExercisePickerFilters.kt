@@ -3,6 +3,20 @@ package com.devil.phoenixproject.presentation.components.exercisepicker
 import com.devil.phoenixproject.domain.model.EssentialsExercises
 import com.devil.phoenixproject.domain.model.Exercise
 import com.devil.phoenixproject.presentation.components.getEquipmentDatabaseValues
+import com.devil.phoenixproject.presentation.viewmodel.AssessmentStep
+
+internal fun filterAssessmentCandidates(step: AssessmentStep.ExerciseSelection): List<Exercise> {
+    val searched = if (step.searchQuery.isBlank()) step.exercises else
+        step.exercises.filter { it.name.contains(step.searchQuery, ignoreCase = true) }
+    return filterExercisePickerCandidates(
+        searched,
+        ExercisePickerFilterState(
+            showFavoritesOnly = step.showFavoritesOnly,
+            showEssentialsOnly = step.showEssentialsOnly,
+            showCustomOnly = step.showCustomOnly,
+        ),
+    )
+}
 
 internal data class ExercisePickerFilterState(
     val showFavoritesOnly: Boolean = false,
