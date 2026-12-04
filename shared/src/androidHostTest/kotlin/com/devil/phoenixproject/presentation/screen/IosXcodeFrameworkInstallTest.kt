@@ -42,7 +42,21 @@ class IosXcodeFrameworkInstallTest {
         assertTrue(project.contains("shared.framework in Frameworks"), "the link phase must keep shared.framework")
         assertTrue(project.contains("libsqlite3.tbd in Frameworks"), "the link phase must keep libsqlite3.tbd")
         assertTrue(!project.contains("Embed Frameworks"), "static shared.framework is linked, not copied into the app")
-        assertTrue(!project.contains("PBXCopyFilesBuildPhase"), "there is no embed-frameworks copy phase")
+        val copyPhases = COPY_FILES_PHASE.findAll(project).map { it.value }.toList()
+        assertEquals(1, copyPhases.size, "the only copy phase embeds the watch app; there is no embed-frameworks phase")
+        val watchPhase = copyPhases.single()
+        assertTrue(
+            watchPhase.contains("dstPath = \"\$(CONTENTS_FOLDER_PATH)/Watch\";"),
+            "the copy phase embeds into the app's Watch folder",
+        )
+        val copiedFiles = COPY_PHASE_FILES.find(watchPhase)?.groupValues?.get(1).orEmpty()
+            .lines().map { it.trim() }.filter { it.isNotEmpty() }
+        assertEquals(1, copiedFiles.size, "the watch copy phase copies one file: \n$copiedFiles")
+        assertTrue(copiedFiles.single().contains("/* PhoenixWatch.app in "), "the watch copy phase copies only PhoenixWatch.app")
+        assertTrue(
+            copyPhases.none { it.contains("shared.framework") },
+            "static shared.framework is never copied into a bundle",
+        )
         assertTrue(
             !project.contains("FRAMEWORKS_FOLDER_PATH"),
             "the privacy manifest is copied only to the app bundle root",
@@ -189,6 +203,8 @@ class IosXcodeFrameworkInstallTest {
             "../../shared/build/bin/iosArm64/xcodeFramework/shared.framework"
         const val XCODE_SEARCH_PATH =
             "\$(SRCROOT)/../../shared/build/bin/iosArm64/xcodeFramework"
+        val COPY_FILES_PHASE = Regex("""isa = PBXCopyFilesBuildPhase;.*?\n\s*};""", RegexOption.DOT_MATCHES_ALL)
+        val COPY_PHASE_FILES = Regex("""files = \((.*?)\);""", RegexOption.DOT_MATCHES_ALL)
         val WORKFLOWS = listOf(
             ".github/workflows/ios-testflight.yml",
             ".github/workflows/ios-release-ipa.yml",

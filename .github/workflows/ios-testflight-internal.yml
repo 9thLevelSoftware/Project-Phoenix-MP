@@ -145,10 +145,13 @@ jobs:
           BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
           P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
           PROVISION_PROFILE_BASE64: ${{ secrets.PROVISION_PROFILE_BASE64 }}
+          WATCH_PROVISION_PROFILE_BASE64: ${{ secrets.WATCH_PROVISION_PROFILE_BASE64 }}
+          WATCH_PROVISIONING_PROFILE_NAME: ${{ secrets.WATCH_PROVISIONING_PROFILE_NAME }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
         run: |
           CERTIFICATE_PATH=$RUNNER_TEMP/build_certificate.p12
           PP_PATH=$RUNNER_TEMP/build_pp.mobileprovision
+          WATCH_PP_PATH=$RUNNER_TEMP/watch_pp.mobileprovision
           KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db
 
           echo -n "$BUILD_CERTIFICATE_BASE64" | base64 --decode -o $CERTIFICATE_PATH
@@ -164,13 +167,35 @@ jobs:
           mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
           cp $PP_PATH ~/Library/MobileDevice/Provisioning\ Profiles
 
+          # The iOS app embeds the PhoenixWatch app (<iOS bundle id>.watchkitapp), which needs its own
+          # App Store profile. Checkouts from before the watch app have no PhoenixWatch target.
+          if grep -q 'PhoenixWatch.app' iosApp/PhoenixApp/PhoenixApp.xcodeproj/project.pbxproj; then
+            if [ -z "$WATCH_PROVISION_PROFILE_BASE64" ] || [ -z "$WATCH_PROVISIONING_PROFILE_NAME" ]; then
+              echo "::error::The iOS app embeds the PhoenixWatch app. Set WATCH_PROVISION_PROFILE_BASE64 and WATCH_PROVISIONING_PROFILE_NAME to its App Store profile."
+              exit 1
+            fi
+            echo -n "$WATCH_PROVISION_PROFILE_BASE64" | base64 --decode -o $WATCH_PP_PATH
+            cp $WATCH_PP_PATH ~/Library/MobileDevice/Provisioning\ Profiles
+          fi
+
       - name: Archive app
+        env:
+          PROVISIONING_PROFILE_NAME: ${{ secrets.PROVISIONING_PROFILE_NAME }}
+          WATCH_PROVISIONING_PROFILE_NAME: ${{ secrets.WATCH_PROVISIONING_PROFILE_NAME }}
         run: |
           ( while sleep 60 >/dev/null 2>&1; do
               echo "[mem $(date -u +%H:%M:%S)] $(memory_pressure -Q 2>/dev/null | tail -1); swap $(sysctl -n vm.swapusage)"
             done ) &
           MEM_SAMPLER=$!
           trap 'kill "$MEM_SAMPLER" 2>/dev/null || true' EXIT
+
+          # Each target gets its own profile. A command-line PROVISIONING_PROFILE_SPECIFIER would apply
+          # to the embedded watch app too, and xcodebuild only parses [sdk=...] conditions in an xcconfig.
+          SIGNING_XCCONFIG=$RUNNER_TEMP/signing.xcconfig
+          {
+            echo "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*] = $PROVISIONING_PROFILE_NAME"
+            echo "PROVISIONING_PROFILE_SPECIFIER[sdk=watchos*] = $WATCH_PROVISIONING_PROFILE_NAME"
+          } > "$SIGNING_XCCONFIG"
 
           xcodebuild archive \
             -project "$PROJECT_PATH" \
@@ -180,15 +205,24 @@ jobs:
             -archivePath $RUNNER_TEMP/PhoenixApp.xcarchive \
             DEVELOPMENT_TEAM="${{ secrets.TEAM_ID }}" \
             CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="Apple Distribution" \
-            PROVISIONING_PROFILE_SPECIFIER="${{ secrets.PROVISIONING_PROFILE_NAME }}"
+            -xcconfig "$SIGNING_XCCONFIG" \
+            CODE_SIGN_IDENTITY="Apple Distribution"
 
       - name: Export .ipa
+        env:
+          WATCH_PROVISIONING_PROFILE_NAME: ${{ secrets.WATCH_PROVISIONING_PROFILE_NAME }}
         run: |
+          EXPORT_OPTIONS=$RUNNER_TEMP/ExportOptions.plist
+          cp iosApp/ExportOptions.plist "$EXPORT_OPTIONS"
+          WATCH_INFO=$RUNNER_TEMP/PhoenixApp.xcarchive/Products/Applications/PhoenixApp.app/Watch/PhoenixWatch.app/Info.plist
+          if [ -f "$WATCH_INFO" ]; then
+            WATCH_BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$WATCH_INFO")
+            /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:$WATCH_BUNDLE_ID string $WATCH_PROVISIONING_PROFILE_NAME" "$EXPORT_OPTIONS"
+          fi
           xcodebuild -exportArchive \
             -archivePath $RUNNER_TEMP/PhoenixApp.xcarchive \
             -exportPath $RUNNER_TEMP/export \
-            -exportOptionsPlist iosApp/ExportOptions.plist
+            -exportOptionsPlist "$EXPORT_OPTIONS"
 
       - name: Upload IPA for TestFlight job
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

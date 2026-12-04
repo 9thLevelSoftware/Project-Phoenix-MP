@@ -769,6 +769,19 @@ class MainViewModel(
     /** Issue #348: Session-scoped flag covering active sets AND between-set routine screens */
     val isInWorkoutSession get() = workoutSessionManager.coordinator.isInWorkoutSession
 
+    /** Ordered start and end of each Phoenix workout, with its id. */
+    internal val phoenixWorkoutEvents get() = workoutSessionManager.coordinator.phoenixWorkout.events
+
+    /** Ends a running Just Lift workout; the user navigated away from Just Lift. */
+    internal fun onLeftJustLift() = workoutSessionManager.coordinator.phoenixWorkout.endJustLift()
+
+    /**
+     * The user is back on a main tab. Unless a set or Set Ready is still in progress or a routine is
+     * still loaded (and so resumable), the Phoenix workout is over even if no completion or End
+     * Workout ended it (for example backing out of a single exercise's Set Ready).
+     */
+    internal fun onReturnedToMainTabs() = workoutSessionManager.coordinator.endPhoenixWorkoutOutsideSession()
+
     /** Live, synchronous read of [isInWorkoutSession] for the profile-switch guard. */
     fun isInWorkoutSessionNow(): Boolean = workoutSessionManager.coordinator.isInWorkoutSessionNow()
     val currentMetric: StateFlow<WorkoutMetric?> get() = workoutSessionManager.coordinator.currentMetric

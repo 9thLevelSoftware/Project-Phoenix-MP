@@ -6035,7 +6035,7 @@ class ActiveSessionEngine(
      */
     private fun collectMetricForHistory(metric: WorkoutMetric) {
         val stampedMetric = hrmBleManager?.let { polar ->
-            if (!polar.isConnected.value) return@let null
+            if (!polar.isConnected.value && !polar.isExternalHeartRateActive.value) return@let null
             val hr = polar.hrMeasurement.value
             val lastAcc = polar.latestAcc.value?.samples?.lastOrNull()
             metric.copy(
@@ -7512,6 +7512,7 @@ class ActiveSessionEngine(
     // ===== Core Workout Lifecycle =====
 
     fun resetForNewWorkout() {
+        coordinator.phoenixWorkout.end()
         resetForNewWorkoutInternal(null)
     }
 
@@ -8516,6 +8517,8 @@ class ActiveSessionEngine(
                     repFreshnessGate.resetFor(activeLease)
                     if (!executionGuard.isCurrent(activeLease)) return@launch
                     coordinator._workoutState.value = WorkoutState.Active
+                    // A Phoenix workout starts when its first set is active, so a failed start never begins one.
+                    coordinator.phoenixWorkout.begin(justLift = activeLease.isJustLift)
                     coordinator.workoutStartTime = currentTimeMillis()
                     if (coordinator._loadedRoutine.value != null && coordinator.routineStartTime == 0L) {
                         coordinator.routineStartTime = coordinator.workoutStartTime
@@ -9007,6 +9010,8 @@ class ActiveSessionEngine(
 
                 val activeLease = (configurationCompletion as? MachineConfigurationCompletion.Activated)?.lease
                     ?: return@launch
+                // A Phoenix workout starts once the trainer accepted its first set, so a failed start never begins one.
+                if (executionGuard.isCurrent(activeLease)) coordinator.phoenixWorkout.begin(justLift = activeLease.isJustLift)
                 retryRequest?.let(::clearAcceptedRetryStartClaim)
                 if (retryRequest != null) {
                     afterAcceptedRetryActivatedForTest?.invoke()
@@ -10242,6 +10247,8 @@ class ActiveSessionEngine(
     }
 
     internal fun beginRoutineAbandonmentRuntimeCleanup() {
+        // Loading, restarting or leaving a routine discards the previous run, so its workout ends.
+        coordinator.phoenixWorkout.end()
         pendingRestRackSelections.clear()
         beginTrackedRuntimeCleanup(RuntimeCleanupReason.EXPLICIT_RESTART)
     }
@@ -10854,6 +10861,7 @@ class ActiveSessionEngine(
     }
 
     fun stopWorkout(exitingWorkout: Boolean = false) {
+        if (exitingWorkout) coordinator.phoenixWorkout.end()
         pendingRestRackSelections.clear()
         val cleanupCandidateAtInvocation = if (exitingWorkout) runtimeCleanupCandidateRef.value else null
         val restoredOwnerAtInvocation = restoredRuntimeOwnerRef.value
@@ -13266,6 +13274,7 @@ class ActiveSessionEngine(
         val routine = coordinator._loadedRoutine.value
         if (routine == null) {
             coordinator._workoutState.value = WorkoutState.Completed
+            coordinator.phoenixWorkout.end()
             coordinator._currentSetIndex.value = 0
             coordinator._currentExerciseIndex.value = 0
             repCounter.reset()
@@ -13322,6 +13331,7 @@ class ActiveSessionEngine(
             }
         } else {
             coordinator._workoutState.value = WorkoutState.Completed
+            coordinator.phoenixWorkout.end()
             coordinator._loadedRoutine.value = null
             coordinator.routineStartTime = 0
             coordinator._currentSetIndex.value = 0
@@ -14605,6 +14615,7 @@ class ActiveSessionEngine(
     // ===== Cleanup =====
 
     fun cleanup() {
+        coordinator.phoenixWorkout.end()
         val currentLease = executionGuard.currentLease
         val pendingTeardownLease = pendingTeardownReadyContinuation.value?.lease
         beforeCleanupGuardCloseForTest?.invoke()

@@ -750,6 +750,9 @@ class HrmBleManager(
     private val _hrMeasurement = MutableStateFlow<HrMeasurement?>(null)
     val hrMeasurement: StateFlow<HrMeasurement?> = _hrMeasurement.asStateFlow()
 
+    private val _isExternalHeartRateActive = MutableStateFlow(false)
+    val isExternalHeartRateActive: StateFlow<Boolean> = _isExternalHeartRateActive.asStateFlow()
+
     private val _ecgStream = MutableSharedFlow<PolarPmdMeasurement.Ecg>(
         replay = 0,
         extraBufferCapacity = 128,
@@ -1432,6 +1435,22 @@ class HrmBleManager(
         }
     }
 
+    /** Heart rate from an Apple Watch workout session; ignored while a strap is connected. */
+    fun onExternalHeartRate(bpm: Int): Unit = sessionLock.withLock {
+        if (_isConnected.value || bpm <= 0) return
+        _isExternalHeartRateActive.value = true
+        _isContactDetected.value = true
+        lastHeartRateMonotonicMs = monotonicClock()
+        _hrMeasurement.value = HrMeasurement(hr = bpm, contactDetected = true)
+        if (activeSessionId != null && frozenSessionSummary == null) sessionHrs.add(bpm)
+    }
+
+    fun clearExternalHeartRate(): Unit = sessionLock.withLock {
+        if (!_isExternalHeartRateActive.value) return
+        _isExternalHeartRateActive.value = false
+        if (!_isConnected.value) clearCachedTelemetry()
+    }
+
     /**
      * Reconstructs accurate R-wave beat timestamps by chaining RR intervals together,
      * eliminating packet jitter across connection intervals. Automatically re-anchors
@@ -2008,7 +2027,10 @@ class HrmBleManager(
             _hrMeasurement.value = null
             cancelCooldown()
         }
-        if (lastValidPacketTimestampMs > 0L && (currentTimestampMs - lastValidPacketTimestampMs) > 3000L) {
+        // With no strap connected, a watch's heart rate is the live source and the strap's last packet time
+        // is stale, so it must not end telemetry or a recovery cooldown; the check above covers the watch.
+        val strapIsSource = _isConnected.value || !_isExternalHeartRateActive.value
+        if (strapIsSource && lastValidPacketTimestampMs > 0L && (currentTimestampMs - lastValidPacketTimestampMs) > 3000L) {
             if (_hrMeasurement.value != null || _latestEcg.value != null || _latestAcc.value != null || _torsoPitchDeg.value != null) {
                 log.w { "HRM packet absence timeout (>3s). Clearing telemetry streams." }
                 logRepo.warning(

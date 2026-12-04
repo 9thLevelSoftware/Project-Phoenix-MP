@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import co.touchlab.kermit.Logger
+import com.devil.phoenixproject.data.integration.AppleWatchWorkout
 import com.devil.phoenixproject.data.migration.MigrationManager
 import com.devil.phoenixproject.data.repository.ExerciseRepository
 import com.devil.phoenixproject.data.sync.SyncTriggerManager
@@ -81,6 +82,10 @@ internal fun IosAppHost() {
         }
 
         is StartupDependencyResolution.Ready -> {
+            val mainViewModel = current.dependencies.mainViewModel
+            LaunchedEffect(mainViewModel) {
+                AppleWatchWorkout.follow(mainViewModel.phoenixWorkoutEvents, mainViewModel.hrmBleManager)
+            }
             // Issue #1164 iOS exit-capture seam: launch-argument gated runtime harness.
             // Rendered outside RequireBlePermissions (BLE permission is unrelated to the
             // completion-screen exit under verification).

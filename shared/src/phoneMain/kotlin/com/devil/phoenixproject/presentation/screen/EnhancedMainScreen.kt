@@ -297,6 +297,16 @@ fun EnhancedMainScreen(
     // Just Lift also keeps the screen awake on its ready/setup screen because
     // it is armed for handle-based auto-start before workoutState becomes Active.
     val isInWorkoutSession by viewModel.isInWorkoutSession.collectAsState(initial = false)
+    // Just Lift has no completion: its workout ends when the user leaves Just Lift other than for a set.
+    // Any workout still running when the user is back on a main tab ended without an explicit end,
+    // unless its routine is still loaded and so still resumable.
+    LaunchedEffect(currentRoute) {
+        if (currentRoute != NavigationRoutes.JustLift.route && currentRoute != NavigationRoutes.ActiveWorkout.route) {
+            viewModel.onLeftJustLift()
+        }
+        if (isMainTabRoute(currentRoute)) viewModel.onReturnedToMainTabs()
+    }
+
     val shouldKeepScreenOn = shouldKeepScreenOnForRoute(currentRoute, isInWorkoutSession)
     DisposableEffect(shouldKeepScreenOn) {
         setKeepScreenOn(shouldKeepScreenOn)
@@ -1110,6 +1120,16 @@ internal fun compactCycleShellTitle(route: String, title: String): String? = whe
 
 private fun isSingleExerciseRoute(route: String): Boolean = route == NavigationRoutes.SingleExercise.route ||
     route.startsWith("${NavigationRoutes.SingleExercise.route}/")
+
+/** Main tabs, the only routes with the bottom bar. No workout flow screen is one. */
+internal fun isMainTabRoute(route: String): Boolean =
+    route == NavigationRoutes.Home.route ||
+        route == NavigationRoutes.DailyRoutines.route ||
+        route == NavigationRoutes.TrainingCycles.route ||
+        route == NavigationRoutes.Analytics.route ||
+        route == NavigationRoutes.SmartInsights.route ||
+        route == NavigationRoutes.Profile.route ||
+        route == NavigationRoutes.Settings.route
 
 internal fun shouldKeepScreenOnForRoute(route: String, isInWorkoutSession: Boolean): Boolean =
     isInWorkoutSession || route == NavigationRoutes.JustLift.route
