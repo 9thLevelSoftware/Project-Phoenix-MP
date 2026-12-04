@@ -1,5 +1,14 @@
 package com.devil.phoenixproject.presentation.components.cycle
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.PhoenixMutedText
+import com.devil.phoenixproject.presentation.components.PhoenixFlatCard
+import com.devil.phoenixproject.presentation.components.PhoenixButtonStyle
+import com.devil.phoenixproject.presentation.components.PhoenixButton
+import com.devil.phoenixproject.presentation.components.PhoenixActionShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -26,6 +35,24 @@ fun ProgressionSettingsSheet(
     onDismiss: () -> Unit,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
 ) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        // The page colour, darker or lighter than every control so they stay visible in both themes.
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        ProgressionSettingsContent(progression, currentRotation, onSave, onDismiss)
+    }
+}
+
+@Composable
+internal fun ProgressionSettingsContent(
+    progression: CycleProgression,
+    currentRotation: Int,
+    onSave: (CycleProgression) -> Unit,
+    onDismiss: () -> Unit,
+) {
     var frequency by remember { mutableStateOf(progression.frequencyCycles) }
     var weightEnabled by remember { mutableStateOf(progression.weightIncreasePercent != null) }
     var weightPercent by remember { mutableStateOf(progression.weightIncreasePercent ?: 2.5f) }
@@ -33,185 +60,127 @@ fun ProgressionSettingsSheet(
     var eccentricEnabled by remember { mutableStateOf(progression.eccentricLoadIncreasePercent != null) }
     var eccentricPercent by remember { mutableStateOf(progression.eccentricLoadIncreasePercent ?: 5) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
+            .padding(bottom = 24.dp),
     ) {
+        PhoenixSheetHeader(
+            title = stringResource(Res.string.cd_progression_settings),
+            onClose = onDismiss,
+        )
+
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
+            modifier = Modifier.padding(horizontal = PhoenixScreenDefaults.HorizontalPadding),
+            verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.SectionSpacing),
         ) {
-            PhoenixSheetHeader(
-                title = stringResource(Res.string.cd_progression_settings),
-                onClose = onDismiss,
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
             // Frequency selector
-            Text(
-                text = stringResource(Res.string.progression_apply_every),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                IconButton(
-                    onClick = { if (frequency > 1) frequency-- },
-                    enabled = frequency > 1,
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                ) {
-                    Text(stringResource(Res.string.nav_previous), style = MaterialTheme.typography.titleLarge)
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = stringResource(Res.string.progression_frequency_completions, frequency),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    text = stringResource(Res.string.progression_apply_every),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
-                IconButton(
-                    onClick = { if (frequency < 10) frequency++ },
-                    enabled = frequency < 10,
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = PhoenixActionShape,
                 ) {
-                    Text(stringResource(Res.string.nav_next), style = MaterialTheme.typography.titleLarge)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        IconButton(
+                            onClick = { if (frequency > 1) frequency-- },
+                            enabled = frequency > 1,
+                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
+                            Text(stringResource(Res.string.nav_previous), style = MaterialTheme.typography.titleMedium)
+                        }
+                        Text(
+                            text = stringResource(Res.string.progression_frequency_completions, frequency),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+                        )
+                        IconButton(
+                            onClick = { if (frequency < 10) frequency++ },
+                            enabled = frequency < 10,
+                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
+                            Text(stringResource(Res.string.nav_next), style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
                 }
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
-
-            // Weight increase
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
+            PhoenixFlatCard(
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Checkbox(
+                // Weight increase
+                ProgressionToggle(
+                    title = stringResource(Res.string.progression_increase_weight_by),
                     checked = weightEnabled,
                     onCheckedChange = { weightEnabled = it },
+                    value = if (weightEnabled) percentLabel(weightIncreasePercentLabelValue(weightPercent)) else null,
                 )
-                Text(
-                    text = stringResource(Res.string.progression_increase_weight_by),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            if (weightEnabled) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 48.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                if (weightEnabled) {
                     ExpressiveSlider(
                         value = weightPercent,
                         onValueChange = { weightPercent = it },
                         valueRange = 0.5f..10f,
                         steps = 18,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = percentLabel(weightIncreasePercentLabelValue(weightPercent)),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.width(50.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
-            }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Echo level increase
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Checkbox(
+                // Echo level increase
+                ProgressionToggle(
+                    title = stringResource(Res.string.progression_increase_echo_by_1),
+                    detail = stringResource(Res.string.progression_applies_to_echo),
                     checked = echoEnabled,
                     onCheckedChange = { echoEnabled = it },
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(Res.string.progression_increase_echo_by_1),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = stringResource(Res.string.progression_applies_to_echo),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Eccentric load increase
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Checkbox(
+                // Eccentric load increase
+                ProgressionToggle(
+                    title = stringResource(Res.string.progression_eccentric_load_increase_by),
                     checked = eccentricEnabled,
                     onCheckedChange = { eccentricEnabled = it },
+                    value = if (eccentricEnabled) percentLabel(eccentricPercent) else null,
                 )
-                Text(
-                    text = stringResource(Res.string.progression_eccentric_load_increase_by),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            if (eccentricEnabled) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 48.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                if (eccentricEnabled) {
                     ExpressiveSlider(
                         value = eccentricPercent.toFloat(),
                         onValueChange = { eccentricPercent = it.toInt() },
                         valueRange = 1f..20f,
                         steps = 18,
                         remoteStep = 1f,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = percentLabel(eccentricPercent),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.widthIn(min = 60.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
-
             // Progress indicator
             val cyclesUntilNext = frequency - (currentRotation % frequency)
-            Text(
-                text = stringResource(Res.string.progression_current_rotation, currentRotation),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = if (cyclesUntilNext == 1) {
-                    stringResource(Res.string.progression_next_after_one)
-                } else {
-                    stringResource(Res.string.progression_next_after_other, cyclesUntilNext)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Column {
+                PhoenixMutedText(stringResource(Res.string.progression_current_rotation, currentRotation))
+                PhoenixMutedText(
+                    if (cyclesUntilNext == 1) {
+                        stringResource(Res.string.progression_next_after_one)
+                    } else {
+                        stringResource(Res.string.progression_next_after_other, cyclesUntilNext)
+                    },
+                )
+            }
 
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Apply button
-            Button(
+            PhoenixButton(
+                label = stringResource(Res.string.action_apply),
                 onClick = {
                     onSave(
                         CycleProgression(
@@ -224,13 +193,43 @@ fun ProgressionSettingsSheet(
                     )
                     onDismiss()
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(Res.string.action_apply))
-            }
+                modifier = Modifier.fillMaxWidth(),
+                style = PhoenixButtonStyle.Primary,
+            )
         }
+    }
+}
+
+/** One progression rule: its name, the chosen amount when on, and the switch. */
+@Composable
+private fun ProgressionToggle(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    detail: String? = null,
+    value: String? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            if (detail != null) PhoenixMutedText(detail)
+        }
+        if (value != null) {
+            Text(
+                value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
