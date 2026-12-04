@@ -587,7 +587,6 @@
     <string name="cd_select_template">Sélectionner un modèle</string>
 
     <!-- Sets -->
-    <string name="cd_add_set">Ajouter une série</string>
     <string name="cd_delete_set">Supprimer la série</string>
     <string name="cd_add_30_seconds">Ajouter 30 secondes</string>
     <string name="cd_reset_timer">Réinitialiser le minuteur</string>
@@ -1783,6 +1782,8 @@
     <string name="exercise_edit_stop_at_top_title">Arrêt en haut</string>
     <string name="exercise_edit_stop_at_top_desc">La dernière rép. s'arrête en position contractée (en haut)</string>
     <string name="exercise_edit_stop_at_bottom_desc">La dernière rép. s'arrête en position étendue (en bas)</string>
+    <string name="exercise_edit_section_options">Options</string>
+    <string name="exercise_edit_section_rest">Repos et progression</string>
     <string name="exercise_edit_set_mode">Mode de série</string>
     <string name="exercise_edit_sets_and_target">Séries &amp; %1$s</string>
     <string name="exercise_edit_total_sets_expanded">Total des séries après expansion : %1$d</string>

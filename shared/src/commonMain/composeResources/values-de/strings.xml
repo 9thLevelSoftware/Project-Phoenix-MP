@@ -601,7 +601,6 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
     <string name="cd_select_template">Vorlage auswählen</string>
 
     <!-- Sets -->
-    <string name="cd_add_set">Satz hinzufügen</string>
     <string name="cd_delete_set">Satz löschen</string>
     <string name="cd_add_30_seconds">30 Sekunden hinzufügen</string>
     <string name="cd_reset_timer">Timer zurücksetzen</string>
@@ -1810,6 +1809,8 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="exercise_edit_stop_at_top_title">Oben stoppen</string>
     <string name="exercise_edit_stop_at_top_desc">Letzte Wdh. endet in kontrahierter Position (oben)</string>
     <string name="exercise_edit_stop_at_bottom_desc">Letzte Wdh. endet in gestreckter Position (unten)</string>
+    <string name="exercise_edit_section_options">Optionen</string>
+    <string name="exercise_edit_section_rest">Pause und Progression</string>
     <string name="exercise_edit_set_mode">Satzmodus</string>
     <string name="exercise_edit_sets_and_target">Sätze &amp; %1$s</string>
     <string name="exercise_edit_total_sets_expanded">Gesamtsätze nach Erweiterung: %1$d</string>
