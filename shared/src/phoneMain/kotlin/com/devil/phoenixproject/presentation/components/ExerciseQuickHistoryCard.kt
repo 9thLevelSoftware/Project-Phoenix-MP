@@ -1,5 +1,6 @@
 package com.devil.phoenixproject.presentation.components
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -37,7 +38,6 @@ import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutSession
 import com.devil.phoenixproject.presentation.util.AchievedLoadPresentation
 import com.devil.phoenixproject.presentation.util.DurationFormatter
-import com.devil.phoenixproject.ui.theme.Spacing
 import com.devil.phoenixproject.ui.theme.labelAllCaps
 import com.devil.phoenixproject.util.KmpUtils
 import org.jetbrains.compose.resources.stringResource
@@ -86,7 +86,7 @@ fun ExerciseQuickHistoryCard(
         ),
         shape = MaterialTheme.shapes.medium,
     ) {
-        Column(modifier = Modifier.padding(Spacing.small)) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             val headerStateText = stringResource(
                 if (expanded.value) Res.string.recent_sessions_state_expanded else Res.string.recent_sessions_state_collapsed,
             )
@@ -112,7 +112,7 @@ fun ExerciseQuickHistoryCard(
                             toggleableState = ToggleableState(expanded.value)
                         }
                     }
-                    .padding(vertical = 4.dp),
+                    .heightIn(min = if (canExpand) 48.dp else 32.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {

@@ -1695,7 +1695,7 @@
     <string name="readiness_rec_green">Il tuo carico di allenamento è ben bilanciato. Spingi per migliorare oggi.</string>
     <string name="readiness_rec_yellow">Il tuo volume recente è leggermente sbilanciato. Valuta una sessione moderata.</string>
     <string name="readiness_rec_red">Il carico acuto è alto rispetto alla tua base. Si consiglia una sessione leggera o un giorno di riposo.</string>
-    <string name="readiness_acwr_value">ACWR: %1$s</string>
+    <string name="readiness_acwr_label">ACWR</string>
     <string name="readiness_acute_7d">Acuto (7g)</string>
     <string name="readiness_chronic_avg">Cronico (media/sett.)</string>
     <string name="biomech_strength_ascending">Ascendente</string>

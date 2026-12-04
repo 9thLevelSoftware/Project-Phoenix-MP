@@ -1675,7 +1675,7 @@
     <string name="readiness_rec_green">Tu carga de entrenamiento está equilibrada. Busca progresar hoy.</string>
     <string name="readiness_rec_yellow">Tu volumen reciente está ligeramente desequilibrado. Considera una sesión moderada.</string>
     <string name="readiness_rec_red">Tu carga aguda es alta respecto a tu base. Se recomienda una sesión ligera o día de descanso.</string>
-    <string name="readiness_acwr_value">ACWR: %1$s</string>
+    <string name="readiness_acwr_label">ACWR</string>
     <string name="readiness_acute_7d">Aguda (7d)</string>
     <string name="readiness_chronic_avg">Crónica (prom./sem.)</string>
     <string name="biomech_strength_ascending">Ascendente</string>
