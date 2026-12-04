@@ -26,6 +26,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.domain.model.EchoLevel
 import com.devil.phoenixproject.domain.model.echoLevelLabel
+import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
+import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.ui.theme.Spacing
 import com.devil.phoenixproject.ui.theme.labelSmallAllCaps
 import org.jetbrains.compose.resources.stringResource
@@ -44,6 +46,7 @@ fun EchoLevelPillSelector(
     selectedLevel: EchoLevel,
     onLevelChange: (EchoLevel) -> Unit,
     modifier: Modifier = Modifier,
+    twoRowsWhenTight: Boolean = false,
 ) {
     // Resolve level names up-front for locale-awareness — mirrors ModeSelector's modeNames pattern.
     // echoLevelLabel uses string resources so names update with the active locale.
@@ -63,44 +66,56 @@ fun EchoLevelPillSelector(
 
         Spacer(modifier = Modifier.height(Spacing.small))
 
-        Row(
+        // Four equal segments break the longer level names mid-word on narrow phones and at large
+        // text. Opt-in: the second row costs height that fixed workout layouts have not budgeted.
+        val tight = twoRowsWhenTight &&
+            (isCompactAccessibilityLayout() || LocalWindowSizeClass.current.widthDp < 400.dp)
+        val perRow = if (tight) 2 else EchoLevel.entries.size
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup()
                 .phoenixSegmentTrack(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
+            verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
         ) {
-            EchoLevel.entries.forEach { level ->
-                val isSelected = level == selectedLevel
-                val levelName = levelNames[level] ?: level.displayName
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(PhoenixSegmentShape)
-                        .background(phoenixSegmentFill(isSelected))
-                        .selectable(
-                            selected = isSelected,
-                            role = Role.RadioButton,
-                            onClick = { onLevelChange(level) },
-                        )
-                        .semantics { contentDescription = levelName }
-                        .heightIn(min = 48.dp)
-                        .padding(vertical = Spacing.small),
-                    contentAlignment = Alignment.Center,
+            EchoLevel.entries.chunked(perRow).forEach { levels ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
                 ) {
-                    Text(
-                        text = levelName,
-                        modifier = Modifier.fillMaxWidth(),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        textAlign = TextAlign.Center,
-                    )
+                levels.forEach { level ->
+                    val isSelected = level == selectedLevel
+                    val levelName = levelNames[level] ?: level.displayName
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(PhoenixSegmentShape)
+                            .background(phoenixSegmentFill(isSelected))
+                            .selectable(
+                                selected = isSelected,
+                                role = Role.RadioButton,
+                                onClick = { onLevelChange(level) },
+                            )
+                            .semantics { contentDescription = levelName }
+                            .heightIn(min = 48.dp)
+                            .padding(vertical = Spacing.small),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = levelName,
+                            modifier = Modifier.fillMaxWidth(),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
                 }
             }
         }
