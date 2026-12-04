@@ -1,11 +1,12 @@
 package com.devil.phoenixproject.presentation.components
 
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -30,7 +30,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -62,7 +61,6 @@ import com.devil.phoenixproject.presentation.components.exercisepicker.ExerciseL
 import com.devil.phoenixproject.presentation.components.exercisepicker.ExercisePickerFilterState
 import com.devil.phoenixproject.presentation.components.exercisepicker.GroupedExerciseList
 import com.devil.phoenixproject.presentation.components.exercisepicker.filterExercisePickerCandidates
-import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.Res
@@ -274,6 +272,9 @@ fun ExercisePickerDialog(
             Scaffold(
                 topBar = {
                     TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        ),
                         title = { Text(stringResource(Res.string.select_exercise)) },
                         navigationIcon = {
                             IconButton(onClick = onDismiss) {
@@ -349,7 +350,7 @@ fun ExercisePickerDialog(
             onDismissRequest = onDismiss,
             sheetState = sheetState,
             modifier = modifier,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         ) {
             ExercisePickerContent(
@@ -470,7 +471,6 @@ fun ExercisePickerContent(
     var videoDialogImages by remember { mutableStateOf<List<ExerciseImageEntity>>(emptyList()) }
     val listState = rememberLazyListState()
     val focusManager = LocalFocusManager.current
-    val useCompactAccessibility = isCompactAccessibilityLayout()
 
     val hasActiveFilters = searchQuery.isNotBlank() ||
         showFavoritesOnly ||
@@ -496,6 +496,8 @@ fun ExercisePickerContent(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            // One page colour in every host, darker than the rows so they read as cards.
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .navigationBarsPadding()
             .imePadding()
             .then(if (fullScreen) Modifier.fillMaxHeight() else Modifier.fillMaxHeight(0.9f))
@@ -509,7 +511,7 @@ fun ExercisePickerContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = 20.dp)
                         .padding(bottom = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
@@ -542,7 +544,7 @@ fun ExercisePickerContent(
                 onValueChange = onSearchQueryChange,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = PhoenixScreenDefaults.HorizontalPadding)
                     .padding(bottom = 8.dp),
                 placeholder = { Text(stringResource(Res.string.search_exercises)) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = stringResource(Res.string.cd_search)) },
@@ -556,7 +558,6 @@ fun ExercisePickerContent(
                     null
                 },
                 singleLine = true,
-                shape = MaterialTheme.shapes.large,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
             )
@@ -593,26 +594,16 @@ fun ExercisePickerContent(
                 } else {
                     stringResource(Res.string.exercise_picker_create_custom)
                 }
-                OutlinedButton(
+                PhoenixButton(
+                    label = createButtonLabel,
                     onClick = onCreateExercise,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = PhoenixScreenDefaults.HorizontalPadding)
                         .padding(bottom = 8.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = createButtonLabel,
-                        maxLines = if (useCompactAccessibility) 2 else 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                    icon = Icons.Default.Add,
+                    height = 56.dp,
+                )
             }
 
             // Grouped exercise list
