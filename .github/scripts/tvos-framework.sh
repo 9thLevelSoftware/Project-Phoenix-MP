@@ -17,10 +17,16 @@ root="$(cd "$SRCROOT/.." && pwd)"
 cd "$root"
 # Test/local builds need no cloud credentials in Gradle; the app receives cloud config
 # through a private Xcode override. No parallel targets or compiler processes here.
+# Emit only a fixed stage label and status through Xcode's sanitized log.
+# Never print the failing command, paths, or environment here.
+stage=gradle-link
+trap 'rc=$?; printf "error: TV framework %s exited %d\n" "$stage" "$rc" >&2; exit "$rc"' ERR
 ./gradlew --no-daemon --console=plain --no-parallel --max-workers=1 \
   -Pskip.supabase.check=true ":shared-tvos:link${CONFIGURATION}Framework${suffix}"
 source="$root/shared-tvos/build/bin/$target/${variant}Framework/PhoenixTvCore.framework"
+stage=verify-output
 test -s "$source/PhoenixTvCore"
+stage=stage-framework
 destination="$BUILT_PRODUCTS_DIR/KotlinFrameworks/PhoenixTvCore.framework"
 mkdir -p "$BUILT_PRODUCTS_DIR/KotlinFrameworks"
 rm -rf "$destination"
