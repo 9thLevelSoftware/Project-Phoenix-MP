@@ -185,6 +185,7 @@ val dataModule = module {
     single {
         HrmBleManager(
             settings = get(),
+            bluetoothReadiness = get(),
             telemetryRepository = get(),
             advertisements = { get<BleScannerCoordinator>().advertisements() },
         )

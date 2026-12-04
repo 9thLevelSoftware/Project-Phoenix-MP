@@ -1111,13 +1111,25 @@ class RoutineFlowManager(
         lifecycleDelegate.mutateConfigurationInputs { }
     }
 
+    // Read/write only inside the configuration mutation guard that also accepts overview launches.
+    private var pendingOverview: Any? = null
+
+    private fun beginRoutineReplacement(overviewRequest: Any? = null) {
+        lifecycleDelegate.mutateConfigurationInputs {
+            pendingOverview = overviewRequest
+            if (coordinator._routineFlowState.value is RoutineFlowState.Overview) {
+                coordinator._routineFlowState.value = RoutineFlowState.NotInRoutine
+            }
+        }
+    }
+
     fun loadRoutine(routine: Routine) {
         if (routine.exercises.isEmpty()) {
             Logger.w { "Cannot load routine with no exercises" }
             return
         }
         lifecycleDelegate.beginRoutineAbandonmentRuntimeCleanup()
-        supersedeConfigurationInputIntent()
+        beginRoutineReplacement()
 
         // Mark as DAILY_ROUTINES (synchronous, before the async weight-resolution coroutine).
         // If called via loadRoutineFromCycle, ActiveSessionEngine will overwrite this with
@@ -1147,7 +1159,7 @@ class RoutineFlowManager(
             return false
         }
         lifecycleDelegate.beginRoutineAbandonmentRuntimeCleanup()
-        supersedeConfigurationInputIntent()
+        beginRoutineReplacement()
 
         // Mark as DAILY_ROUTINES. If called via loadRoutineFromCycleAsync, ActiveSessionEngine
         // will overwrite this with TRAINING_CYCLES immediately after this suspend call returns.
@@ -1180,29 +1192,17 @@ class RoutineFlowManager(
     /**
      * Enter routine overview mode.
      */
-    fun enterRoutineOverview(routine: Routine) {
-        lifecycleDelegate.beginRoutineAbandonmentRuntimeCleanup()
-        supersedeConfigurationInputIntent()
-        // Mark as DAILY_ROUTINES synchronously before the async weight-resolution coroutine,
-        // mirroring loadRoutine(). This ensures routineExitDestination() returns the correct
-        // destination even if the user exits before the coroutine completes.
-        coordinator.routineLaunchOrigin = RoutineLaunchOrigin.DAILY_ROUTINES
-        scope.launch {
-            try {
-                enterRoutineOverviewInternal(resolveRoutineWeights(routine))
-            } catch (e: Exception) {
-                e.rethrowIfCancellation()
-                Logger.e(e) { "Failed to enter routine overview for ${routine.id}" }
-            }
-        }
-    }
+    fun enterRoutineOverview(routine: Routine) = requestRoutineOverview(routine, null)
 
     /**
      * Enter routine overview with a one-shot launch modifier applied after PR% weights resolve.
      */
-    fun enterRoutineOverview(routine: Routine, modifier: AppliedRoutineModifier) {
+    fun enterRoutineOverview(routine: Routine, modifier: AppliedRoutineModifier) = requestRoutineOverview(routine, modifier)
+
+    private fun requestRoutineOverview(routine: Routine, modifier: AppliedRoutineModifier?) {
         lifecycleDelegate.beginRoutineAbandonmentRuntimeCleanup()
-        supersedeConfigurationInputIntent()
+        val request = Any()
+        beginRoutineReplacement(request)
         // Mark as DAILY_ROUTINES synchronously before the async weight-resolution coroutine,
         // mirroring loadRoutine(). This ensures routineExitDestination() returns the correct
         // destination even if the user exits before the coroutine completes.
@@ -1210,22 +1210,23 @@ class RoutineFlowManager(
         scope.launch {
             try {
                 val resolvedRoutine = resolveRoutineWeights(routine)
-                val adjustedRoutine = applyRoutineModifierUseCase(resolvedRoutine, modifier, resolvedRoutine.profileId)
-                enterRoutineOverviewInternal(adjustedRoutine)
+                val adjustedRoutine = modifier?.let { applyRoutineModifierUseCase(resolvedRoutine, it, resolvedRoutine.profileId) } ?: resolvedRoutine
+                enterRoutineOverviewInternal(adjustedRoutine, request)
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
-                Logger.e(e) { "Failed to enter routine overview with modifier for ${routine.id}" }
+                Logger.e(e) { "Failed to enter routine overview for ${routine.id}" }
             }
         }
     }
 
-    private fun enterRoutineOverviewInternal(routine: Routine) {
+    private fun enterRoutineOverviewInternal(routine: Routine, request: Any) {
         val normalized = normalizeExerciseOrder(routine)
         // Issue #356: Initialize warm-up state for the first exercise
         val firstExercise = normalized.exercises.firstOrNull()
         val isFirstBodyweight = firstExercise?.exercise?.isBodyweight ?: false
         val warmupExercise = firstExercise?.takeIf { it.warmupSets.isNotEmpty() && !isFirstBodyweight }
-        lifecycleDelegate.mutateConfigurationInputs {
+        lifecycleDelegate.mutateConfigurationInputsIf({ pendingOverview === request }) {
+            pendingOverview = null
             resetSessionBodyweightStateForRoutine(normalized)
             coordinator._loadedRoutine.value = normalized
             coordinator._currentExerciseIndex.value = 0
@@ -1320,6 +1321,31 @@ class RoutineFlowManager(
         )
     }
 
+    internal fun launchOverviewExercise(
+        expectedRoutine: Routine,
+        exerciseIndex: Int,
+        adjustedWeight: Float,
+        adjustedReps: Int,
+        adjustedEchoLevel: EchoLevel?,
+        adjustedEccentricLoad: EccentricLoad?,
+        autoStart: Boolean,
+        machineConnected: () -> Boolean,
+    ): Boolean {
+        val exercise = expectedRoutine.exercises.getOrNull(exerciseIndex) ?: return false
+        return publishSetReadyState(
+            exercise, exerciseIndex, 0, adjustedWeight, adjustedReps,
+            initializeWarmups = exerciseIndex != coordinator._currentExerciseIndex.value,
+            callerLabel = "launchOverviewExercise",
+            adjustedEchoLevel = adjustedEchoLevel,
+            adjustedEccentricLoad = adjustedEccentricLoad,
+        ) {
+            val overview = coordinator._routineFlowState.value as? RoutineFlowState.Overview
+            pendingOverview == null && overview != null && machineConnected() && overview.routine === expectedRoutine &&
+                coordinator._loadedRoutine.value == expectedRoutine &&
+                exerciseIndex == (if (autoStart) 0 else overview.selectedExerciseIndex)
+        }
+    }
+
     private fun publishSetReadyState(
         exercise: RoutineExercise,
         exerciseIndex: Int,
@@ -1330,7 +1356,8 @@ class RoutineFlowManager(
         callerLabel: String,
         adjustedEchoLevel: EchoLevel? = null,
         adjustedEccentricLoad: EccentricLoad? = null,
-    ) {
+        candidateStillCurrent: () -> Boolean = { true },
+    ): Boolean {
         val rackSelection = resolveDefaultRackSelection(exercise)
         val preserveRestEditedProgression = shouldPreserveRestEditedProgression()
         val progressionKg = if (preserveRestEditedProgression) {
@@ -1369,7 +1396,7 @@ class RoutineFlowManager(
             isJustLift = false,
             useAutoStart = false,
         )
-        lifecycleDelegate.mutateConfigurationInputs {
+        val accepted = lifecycleDelegate.mutateConfigurationInputsIf(candidateStillCurrent) {
             coordinator._currentExerciseIndex.value = exerciseIndex
             coordinator._currentSetIndex.value = setIndex
             publishRackSelection(rackSelection)
@@ -1386,6 +1413,7 @@ class RoutineFlowManager(
             )
         }
 
+        if (!accepted) return false
         Logger.d {
             "$callerLabel: exercise=${exercise.exercise.name}, set=$setIndex, isAMRAP=$isSetAmrap, stallDetection=${exercise.stallDetectionEnabled}"
         }
@@ -1393,6 +1421,7 @@ class RoutineFlowManager(
             Logger.d(tag = "RoutineFlowManager") { "Issue #356: $callerLabel init warm-up for ${exercise.exercise.name}: ${exercise.warmupSets.size} sets" }
         }
         clearWeightRecommendationIfNotTarget(exercise.exercise.id, setIndex)
+        return true
     }
 
     /**
@@ -1477,9 +1506,11 @@ class RoutineFlowManager(
      * Delegates BLE and workout lifecycle to DWSM via [WorkoutLifecycleDelegate].
      */
     fun startSetFromReady() {
-        supersedeConfigurationInputIntent()
         val state = coordinator._routineFlowState.value
         if (state !is RoutineFlowState.SetReady) return
+        val workout = coordinator._workoutState.value
+        if (workout is WorkoutState.Active || workout is WorkoutState.Countdown || coordinator.workoutJob?.isActive == true) return
+        supersedeConfigurationInputIntent()
 
         // Full reset before starting to ensure no stale state
         coordinator._weightAdjustmentRecommendation.value = null
@@ -1526,6 +1557,7 @@ class RoutineFlowManager(
     fun exitRoutineFlow() {
         lifecycleDelegate.beginRoutineAbandonmentRuntimeCleanup()
         lifecycleDelegate.mutateConfigurationInputs {
+            pendingOverview = null
             coordinator._routineFlowState.value = RoutineFlowState.NotInRoutine
             coordinator._loadedRoutine.value = null
             clearSessionBodyweightState()
@@ -1635,7 +1667,7 @@ class RoutineFlowManager(
     fun selectExerciseInOverview(index: Int) {
         val state = coordinator._routineFlowState.value
         if (state is RoutineFlowState.Overview && index in state.routine.exercises.indices) {
-            coordinator._routineFlowState.value = state.copy(selectedExerciseIndex = index)
+            coordinator._routineFlowState.compareAndSet(state, state.copy(selectedExerciseIndex = index))
         }
     }
 
