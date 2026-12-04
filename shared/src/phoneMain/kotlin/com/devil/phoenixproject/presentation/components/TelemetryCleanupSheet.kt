@@ -1,5 +1,10 @@
 package com.devil.phoenixproject.presentation.components
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,9 +20,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,22 +98,28 @@ fun TelemetryCleanupSheet(
         actions = {
             when (state) {
                 is TelemetryCleanupUiState.Ready -> {
-                    OutlinedButton(onClick = onCleanUp, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(Res.string.telemetry_cleanup_clean_action))
-                    }
-                    TextButton(onClick = onClose) {
-                        Text(stringResource(Res.string.action_cancel))
-                    }
+                    PhoenixDialogActions(
+                        confirmLabel = stringResource(Res.string.telemetry_cleanup_clean_action),
+                        onConfirm = onCleanUp,
+                        modifier = Modifier.weight(1f),
+                        dismissLabel = stringResource(Res.string.action_cancel),
+                        onDismiss = onClose,
+                    )
                 }
                 is TelemetryCleanupUiState.Cleaning -> {
-                    OutlinedButton(onClick = onStopAfterSet, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(Res.string.telemetry_cleanup_stop_after_set))
-                    }
+                    PhoenixDialogButton(
+                        label = stringResource(Res.string.telemetry_cleanup_stop_after_set),
+                        onClick = onStopAfterSet,
+                        modifier = Modifier.weight(1f),
+                        style = PhoenixDialogButtonStyle.Secondary,
+                    )
                 }
                 else -> {
-                    TextButton(onClick = onClose, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(Res.string.action_ok))
-                    }
+                    PhoenixDialogButton(
+                        label = stringResource(Res.string.action_ok),
+                        onClick = onClose,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         },
@@ -152,79 +161,100 @@ private fun ReadyContent(
     val report = state.report
     var whyKeptExpanded by remember { mutableStateOf(false) }
 
-    val summary = pluralChecked(report.setsScanned) + " · " +
-        pluralCleanable(report.setsCleanable) + " · " +
-        pluralKept(report.setsKept)
-    Text(
-        summary,
-        style = MaterialTheme.typography.bodyLarge,
-        fontWeight = FontWeight.Medium,
-    )
-    report.estimatedDatabaseBytesReclaimable?.let { bytes ->
+    CleanupCard {
+        val summary = pluralChecked(report.setsScanned) + " · " +
+            pluralCleanable(report.setsCleanable) + " · " +
+            pluralKept(report.setsKept)
         Text(
-            stringResource(Res.string.telemetry_cleanup_estimate_db, mbString(bytes)),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            summary,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
         )
-    }
-    // Frame-07 fix: the savings label takes the free width and a minimum gap keeps the value
-    // from touching it at 402-pt width.
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        if (includeRawTelemetryInBackups) {
+        report.estimatedDatabaseBytesReclaimable?.let { bytes ->
             Text(
-                stringResource(Res.string.telemetry_cleanup_estimate_backup),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(modifier = Modifier.width(Spacing.small))
-            Text(
-                report.estimatedBackupBytesReclaimable?.let {
-                    stringResource(Res.string.telemetry_cleanup_estimate_backup_value, mbString(it))
-                } ?: "—",
+                stringResource(Res.string.telemetry_cleanup_estimate_db, mbString(bytes)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        } else {
-            Text(
-                stringResource(Res.string.telemetry_cleanup_backup_unaffected),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        }
+        // Frame-07 fix: the savings label takes the free width and a minimum gap keeps the value
+        // from touching it at 402-pt width.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (includeRawTelemetryInBackups) {
+                Text(
+                    stringResource(Res.string.telemetry_cleanup_estimate_backup),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.width(Spacing.small))
+                Text(
+                    report.estimatedBackupBytesReclaimable?.let {
+                        stringResource(Res.string.telemetry_cleanup_estimate_backup_value, mbString(it))
+                    } ?: "—",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    stringResource(Res.string.telemetry_cleanup_backup_unaffected),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 
-    Spacer(modifier = Modifier.height(Spacing.small))
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { whyKeptExpanded = !whyKeptExpanded },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            stringResource(Res.string.telemetry_cleanup_why_kept),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            if (whyKeptExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-    if (whyKeptExpanded) {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
-            Text(stringResource(Res.string.telemetry_cleanup_kept_bodyweight), style = MaterialTheme.typography.bodySmall)
-            Text(stringResource(Res.string.telemetry_cleanup_kept_no_onset), style = MaterialTheme.typography.bodySmall)
-            Text(stringResource(Res.string.telemetry_cleanup_kept_legacy), style = MaterialTheme.typography.bodySmall)
-            Text(stringResource(Res.string.telemetry_cleanup_kept_clean), style = MaterialTheme.typography.bodySmall)
+    CleanupCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(role = Role.Button) { whyKeptExpanded = !whyKeptExpanded },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                stringResource(Res.string.telemetry_cleanup_safety_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                stringResource(Res.string.telemetry_cleanup_why_kept),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                if (whyKeptExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        if (whyKeptExpanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                Text(stringResource(Res.string.telemetry_cleanup_kept_bodyweight), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(Res.string.telemetry_cleanup_kept_no_onset), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(Res.string.telemetry_cleanup_kept_legacy), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(Res.string.telemetry_cleanup_kept_clean), style = MaterialTheme.typography.bodySmall)
+                Text(
+                    stringResource(Res.string.telemetry_cleanup_safety_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** One block of the cleanup report, in the background tone so it shows on the dialog surface. */
+@Composable
+private fun CleanupCard(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
+            content = content,
+        )
     }
 }
 
