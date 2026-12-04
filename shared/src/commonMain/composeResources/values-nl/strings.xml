@@ -228,6 +228,8 @@
     <string name="delete_routine_message">Weet je zeker dat je '%1$s' wilt verwijderen?</string>
     <!-- #772: routine CSV import and export -->
     <string name="routine_csv_import">Routines importeren uit CSV</string>
+    <string name="routine_import_button">Importeren</string>
+    <string name="routines_ungrouped">Zonder groep</string>
     <string name="routine_csv_export">Exporteren als CSV</string>
     <string name="routine_csv_import_title">Routines importeren</string>
     <string name="routine_csv_unreadable_title">Dit bestand kan niet worden geïmporteerd</string>
@@ -583,7 +585,6 @@
     <string name="cd_clear_logs">Logs wissen</string>
 
     <!-- Routines / Cycles -->
-    <string name="cd_add_routine">Nieuwe routine toevoegen</string>
     <string name="cd_delete_routine">Routinesessie verwijderen</string>
     <string name="cd_cancel_selection">Selectie annuleren</string>
     <string name="cd_copy_selected">Geselecteerde kopiëren</string>

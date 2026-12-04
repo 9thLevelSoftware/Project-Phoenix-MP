@@ -218,6 +218,8 @@
     <string name="delete_routine_message">Are you sure you want to delete '%1$s'?</string>
     <!-- #772: routine CSV import and export -->
     <string name="routine_csv_import">Import routines from CSV</string>
+    <string name="routine_import_button">Import</string>
+    <string name="routines_ungrouped">Ungrouped</string>
     <string name="routine_csv_export">Export CSV</string>
     <string name="routine_csv_import_title">Import routines</string>
     <string name="routine_csv_unreadable_title">Can't import this file</string>
@@ -573,7 +575,6 @@
     <string name="cd_clear_logs">Clear logs</string>
 
     <!-- Routines / Cycles -->
-    <string name="cd_add_routine">Add new routine</string>
     <string name="cd_delete_routine">Delete routine session</string>
     <string name="cd_cancel_selection">Cancel selection</string>
     <string name="cd_copy_selected">Copy selected</string>
