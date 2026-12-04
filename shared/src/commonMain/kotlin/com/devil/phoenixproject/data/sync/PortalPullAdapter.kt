@@ -378,9 +378,10 @@ object PortalPullAdapter {
         } else {
             0f
         }
-        val workoutMode = pr.workoutMode
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
+        val wireMode = pr.workoutMode?.trim()?.takeIf { it.isNotEmpty() }
+        // A missing mode is a placeholder only; mergePersonalRecordRows keeps the
+        // device's own mode for that UUID rather than relabelling it Old School.
+        val workoutMode = wireMode
             ?.let { rawMode ->
                 val candidate = if (ProgramMode.fromSyncString(rawMode) != null) {
                     portalModeToMobileMode(rawMode)
@@ -409,6 +410,7 @@ object PortalPullAdapter {
             oneRepMax = oneRepMax,
             achievedAt = parseTimestamp(pr.achievedAt) ?: now,
             workoutMode = workoutMode,
+            workoutModeFromWire = wireMode != null,
             prType = pr.recordType,
             phase = pr.workoutPhase ?: "COMBINED",
             volume = volume,
