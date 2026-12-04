@@ -1537,7 +1537,10 @@ WIR GEWÄHRLEISTEN NICHT, DASS DIE FUNKTIONEN DER ANWENDUNG DEINEN ANFORDERUNGEN
     <string name="routine_editor_new_routine">Neue Routine</string>
     <string name="routine_editor_more_actions">Weitere Aktionen</string>
     <string name="routine_editor_adjust_all_weights">Alle Gewichte anpassen</string>
-    <string name="routine_editor_empty_prompt">Tippe auf +, um deine erste Übung hinzuzufügen</string>
+    <string name="routine_editor_empty_prompt">Füge deine erste Übung hinzu.</string>
+    <string name="routine_editor_batch_superset">Supersatz</string>
+    <string name="routine_editor_batch_unlink">Trennen</string>
+    <string name="routine_editor_batch_weights">Gewichte</string>
     <string name="routine_editor_copy_suffix">%1$s (Kopie)</string>
     <string name="routine_editor_reorder_exercise">Übung neu anordnen</string>
     <string name="routine_editor_add_to_routine">Zur Routine hinzufügen</string>

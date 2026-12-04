@@ -9,24 +9,20 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.domain.model.RoutineExercise
 import com.devil.phoenixproject.domain.model.WeightUnit
@@ -54,47 +50,40 @@ fun ExerciseRowInSuperset(
     onSelectionToggle: () -> Unit,
     modifier: Modifier = Modifier,
     onRestClick: (() -> Unit)? = null,
+    dragHandle: (@Composable () -> Unit)? = null,
 ) {
     // supersets-bulk-edit-14: gate selection animation on reduceMotion
     val reduceMotion = LocalPlatformAccessibilitySettings.current.reduceMotion
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {
-                    if (isSelectionMode) {
-                        onSelectionToggle()
-                    } else {
-                        onClick()
-                    }
-                },
-                onLongClick = {
-                    if (!isSelectionMode) {
-                        onLongPress()
-                    } else {
-                        onSelectionToggle()
-                    }
-                },
-            ),
+    Surface(
+        modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.small,
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainer
-            },
-        ),
+        color = editorRowColor(isSelectionMode && isSelected),
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Row(
             modifier = Modifier
+                .combinedClickable(
+                    onClick = {
+                        if (isSelectionMode) {
+                            onSelectionToggle()
+                        } else {
+                            onClick()
+                        }
+                    },
+                    onLongClick = {
+                        if (!isSelectionMode) {
+                            onLongPress()
+                        } else {
+                            onSelectionToggle()
+                        }
+                    },
+                )
                 .fillMaxWidth()
-                .padding(12.dp),
+                .heightIn(min = 64.dp)
+                .padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Selection checkbox
+            // Selection checkbox takes the drag handle's place
             AnimatedVisibility(
                 visible = isSelectionMode,
                 enter = if (reduceMotion) EnterTransition.None else scaleIn(animationSpec = ExpressiveMotion.SpringBouncy) + fadeIn(),
@@ -106,23 +95,14 @@ fun ExerciseRowInSuperset(
                     colors = CheckboxDefaults.colors(
                         checkedColor = MaterialTheme.colorScheme.primary,
                     ),
-                    modifier = Modifier.padding(end = 8.dp),
                 )
             }
+            if (!isSelectionMode) dragHandle?.invoke()
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    exercise.exercise.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                )
-
-                val exerciseText = routineExerciseDetailText(exercise, weightUnit, kgToDisplay)
-
-                Text(
-                    exerciseText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Column(modifier = Modifier.weight(1f).padding(start = if (dragHandle == null && !isSelectionMode) 8.dp else 4.dp)) {
+                EditorRowText(
+                    name = exercise.exercise.name,
+                    detail = routineExerciseDetailText(exercise, weightUnit, kgToDisplay),
                 )
 
                 // Inherited rest time indicator (tappable when onRestClick provided)
@@ -138,11 +118,11 @@ fun ExerciseRowInSuperset(
                 ) {
                     Text(
                         stringResource(Res.string.superset_rest_label, supersetRestSeconds),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.labelMedium,
                         color = if (onRestClick != null) {
                             MaterialTheme.colorScheme.primary
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     )
                 }
