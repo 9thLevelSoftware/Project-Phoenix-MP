@@ -519,9 +519,6 @@
     <string name="cd_bluetooth_lost">Connessione Bluetooth persa</string>
     <string name="cd_connection_error">Errore di connessione</string>
     <string name="cd_connection_lost">Connessione persa</string>
-    <string name="cd_connection_logs">Log di connessione</string>
-    <string name="cd_sync_error">Errore di sincronizzazione</string>
-    <string name="cd_link_portal">Collega account del portale</string>
     <!-- Navigation / Actions -->
     <string name="cd_back">Indietro</string>
     <string name="cd_close">Chiudi</string>
@@ -561,12 +558,7 @@
     <string name="cd_active">Attivo</string>
     <!-- Settings / Preferences -->
     <string name="cd_settings">Impostazioni</string>
-    <string name="cd_appearance">Impostazioni aspetto</string>
-    <string name="cd_developer_tools">Strumenti sviluppatore</string>
-    <string name="cd_app_info">Informazioni sull’app</string>
-    <string name="cd_support_developer">Supporta lo sviluppatore</string>
     <string name="cd_led_scheme">Schema colori LED</string>
-    <string name="cd_test_sounds">Prova suoni</string>
     <!-- Weight -->
     <string name="cd_decrease_weight">Riduci peso</string>
     <string name="cd_increase_weight">Aumenta peso</string>
@@ -574,13 +566,9 @@
     <string name="weight_kg_per_cable">kg per cavo</string>
     <string name="weight_total_two_cables">Totale: %1$s kg (entrambi i cavi)</string>
     <!-- Data / Export -->
-    <string name="cd_backup_data">Backup dei dati</string>
-    <string name="cd_restore_data">Ripristina dati</string>
     <string name="cd_export_data">Esporta dati</string>
     <string name="cd_export_logs">Esporta log</string>
     <string name="cd_clear_logs">Svuota log</string>
-    <string name="cd_open_backup_folder">Apri cartella backup</string>
-    <string name="cd_delete_workouts">Cancella cronologia allenamenti</string>
     <!-- Routines / Cycles -->
     <string name="cd_add_routine">Aggiungi nuova routine</string>
     <string name="cd_delete_routine">Elimina sessione della routine</string>
@@ -701,7 +689,6 @@
     <string name="custom_equipment_title">Attrezzatura personalizzata</string>
     <string name="custom_equipment_description">Aggiungi i nomi della tua attrezzatura (ad esempio Bilanciere EZ) al menu Attrezzatura degli esercizi e ai filtri.</string>
     <string name="custom_equipment_manage">Gestisci</string>
-    <string name="cd_custom_equipment">Attrezzatura personalizzata</string>
     <string name="custom_equipment_add_hint">Nome attrezzatura</string>
     <string name="custom_equipment_empty">Nessuna attrezzatura personalizzata. Aggiungi un nome per renderlo disponibile nell’elenco dell’attrezzatura degli esercizi.</string>
     <string name="custom_equipment_rename">Rinomina</string>
@@ -744,7 +731,6 @@
     <string name="equipment_rack_save_override_message">Salvare questa configurazione come predefinita per %1$s in questa routine?</string>
     <string name="equipment_rack_save_override_confirm">Salva</string>
     <string name="equipment_rack_save_override_dismiss">Solo questa volta</string>
-    <string name="cd_equipment_rack">Rack attrezzatura</string>
 
     <!-- ==================== Accessibility: profile color picker (task-1.2) ==================== -->
     <string name="color_blue">Blu</string>
@@ -822,7 +808,6 @@
     <string name="profile_pr_max_volume">Volume massimo</string>
     <string name="profile_recent_history">Cronologia recente</string>
     <string name="profile_view_full_history">Vedi cronologia completa</string>
-    <string name="profile_preferences_title">Preferenze</string>
     <string name="profile_measurements">Misurazioni</string>
     <string name="profile_workout_behavior">Comportamento allenamento</string>
     <string name="profile_led">LED</string>
@@ -1008,7 +993,6 @@
     <string name="settings_connection_logs_description">Visualizza i log di debug della connessione Bluetooth per diagnosticare i problemi di connettività</string>
     <string name="settings_test_sounds">Prova suoni</string>
     <string name="settings_test_sounds_description">Prova i suoni di allenamento attuali; il conteggio numerato delle ripetizioni richiede Profilo &gt; Allenamento &gt; Conteggio vocale ripetizioni.</string>
-    <string name="settings_app_info">Info app</string>
     <string name="settings_app_info_description">Progetto open source della community per controllare localmente i macchinari Phoenix Trainer.</string>
     <string name="settings_unknown_error">Errore sconosciuto</string>
     <string name="settings_unknown_database_error">Errore sconosciuto del database</string>

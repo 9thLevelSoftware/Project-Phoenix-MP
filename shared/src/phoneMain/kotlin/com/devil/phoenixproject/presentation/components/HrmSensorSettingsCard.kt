@@ -1,10 +1,11 @@
 package com.devil.phoenixproject.presentation.components
 
-import androidx.compose.foundation.background
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -17,13 +18,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,9 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.data.ble.ContactReportState
 import com.devil.phoenixproject.data.ble.HrmBleManager
@@ -43,7 +40,6 @@ import com.devil.phoenixproject.data.ble.HrmCapabilityState
 import com.devil.phoenixproject.domain.model.ConnectionState
 import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.ui.theme.AccessibilityTheme
-import com.devil.phoenixproject.ui.theme.Spacing
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -137,337 +133,148 @@ fun HrmSensorSettingsCard(
     val accessibilityColors = AccessibilityTheme.colors
     val isCompactLayout = isCompactAccessibilityLayout()
 
-    PhoenixSectionCard(modifier = modifier) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        PhoenixSectionTitle(stringResource(Res.string.hrm_sensor_name_default))
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val stackActions = isCompactLayout || maxWidth < 340.dp
-            Column(modifier = Modifier.fillMaxWidth()) {
-                // Header Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
-                    ) {
-                        SectionHeaderIconBadge(
-                            imageVector = Icons.Default.Favorite,
-                            contentDescription = stringResource(Res.string.hrm_sensor_name_default),
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                stringResource(Res.string.hrm_sensor_name_default),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                when (connectionState) {
-                                    is ConnectionState.Connected -> stringResource(Res.string.hrm_status_connected)
-                                    is ConnectionState.Connecting -> stringResource(Res.string.hrm_status_connecting)
-                                    is ConnectionState.Scanning -> stringResource(Res.string.hrm_status_scanning)
-                                    is ConnectionState.Error -> stringResource(Res.string.hrm_status_connection_error)
-                                    is ConnectionState.Disconnected -> stringResource(Res.string.hrm_status_disconnected)
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = when (connectionState) {
-                                    is ConnectionState.Connected -> accessibilityColors.success
-                                    is ConnectionState.Scanning, is ConnectionState.Connecting -> MaterialTheme.colorScheme.primary
-                                    is ConnectionState.Error -> MaterialTheme.colorScheme.error
-                                    is ConnectionState.Disconnected -> MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        }
-                    }
-
-                    // Header status action (inline when wide, stacked below when compact/scaled)
-                    if (!stackActions && connectionState is ConnectionState.Connected) {
-                        OutlinedButton(
-                            onClick = { scope.launch { hrmBleManager.disconnect() } },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(
-                                stringResource(Res.string.disconnect),
-                                color = MaterialTheme.colorScheme.error,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                    }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
+            ) {
+                val statusText = when (connectionState) {
+                    is ConnectionState.Connected -> stringResource(Res.string.hrm_status_connected)
+                    is ConnectionState.Connecting -> stringResource(Res.string.hrm_status_connecting)
+                    is ConnectionState.Scanning -> stringResource(Res.string.hrm_status_scanning)
+                    is ConnectionState.Error -> stringResource(Res.string.hrm_status_connection_error)
+                    is ConnectionState.Disconnected -> stringResource(Res.string.hrm_status_disconnected)
                 }
-
-                if (stackActions && connectionState is ConnectionState.Connected) {
-                    Spacer(modifier = Modifier.height(Spacing.small))
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        OutlinedButton(
-                            onClick = { scope.launch { hrmBleManager.disconnect() } },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(
-                                stringResource(Res.string.disconnect),
-                                color = MaterialTheme.colorScheme.error,
-                                maxLines = 1,
-                            )
-                        }
-                    }
+                val statusColor = when (connectionState) {
+                    is ConnectionState.Connected -> accessibilityColors.success
+                    is ConnectionState.Scanning, is ConnectionState.Connecting -> MaterialTheme.colorScheme.primary
+                    is ConnectionState.Error -> MaterialTheme.colorScheme.error
+                    is ConnectionState.Disconnected -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
-
-                Spacer(modifier = Modifier.height(Spacing.medium))
 
                 // Body based on ConnectionState
                 when (val state = connectionState) {
                     is ConnectionState.Disconnected, is ConnectionState.Error -> {
-                        Text(
-                            stringResource(Res.string.hrm_intro),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        HrmRow(
+                            title = statusText,
+                            details = listOf(stringResource(Res.string.hrm_intro)),
+                            leading = { PhoenixStatusDot(statusColor) },
                         )
-                        Spacer(modifier = Modifier.height(Spacing.medium))
 
                         if (rememberedAddress != null) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(
-                                        MaterialTheme.colorScheme.surfaceContainer,
-                                        MaterialTheme.shapes.small,
-                                    )
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Text(
-                                        stringResource(Res.string.hrm_remembered_sensor),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    Text(
-                                        rememberedName?.takeIf { it.isNotBlank() }
-                                            ?: stringResource(Res.string.hrm_sensor_name_default),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        rememberedAddress ?: "",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    OutlinedButton(
+                            HrmRow(
+                                title = rememberedName?.takeIf { it.isNotBlank() }
+                                    ?: stringResource(Res.string.hrm_sensor_name_default),
+                                details = listOf(
+                                    stringResource(Res.string.hrm_remembered_sensor),
+                                    rememberedAddress.orEmpty(),
+                                ),
+                                stackAction = stackActions,
+                                action = {
+                                    TextButton(
                                         onClick = { hrmBleManager.forgetRememberedDevice() },
                                         modifier = Modifier.heightIn(min = 48.dp),
                                     ) {
                                         Text(stringResource(Res.string.hrm_forget), color = MaterialTheme.colorScheme.error)
                                     }
-                                    Button(
-                                        onClick = { scope.launch { hrmBleManager.autoReconnectIfRemembered() } },
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    ) {
-                                        Text(stringResource(Res.string.reconnect))
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(Spacing.small))
-                        }
-
-                        Button(
-                            onClick = { scope.launch { hrmBleManager.startScanning() } },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp),
-                        ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                stringResource(
-                                    if (rememberedAddress != null) {
-                                        Res.string.hrm_scan_other
-                                    } else {
-                                        Res.string.hrm_scan_for_sensors
-                                    },
-                                ),
+                                },
+                            )
+                            PhoenixButton(
+                                label = stringResource(Res.string.reconnect),
+                                onClick = { scope.launch { hrmBleManager.autoReconnectIfRemembered() } },
+                                style = PhoenixButtonStyle.Primary,
+                                height = 56.dp,
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
+
+                        PhoenixButton(
+                            label = stringResource(
+                                if (rememberedAddress != null) {
+                                    Res.string.hrm_scan_other
+                                } else {
+                                    Res.string.hrm_scan_for_sensors
+                                },
+                            ),
+                            onClick = { scope.launch { hrmBleManager.startScanning() } },
+                            icon = Icons.Default.Refresh,
+                            height = 56.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
 
                     is ConnectionState.Scanning -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                LoadingIndicator(LoadingIndicatorSize.Medium)
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    stringResource(Res.string.hrm_scanning_nearby),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            if (!stackActions) {
-                                OutlinedButton(
+                        HrmRow(
+                            title = statusText,
+                            details = listOf(stringResource(Res.string.hrm_scanning_nearby)),
+                            leading = { LoadingIndicator(LoadingIndicatorSize.Small) },
+                            stackAction = stackActions,
+                            action = {
+                                TextButton(
                                     onClick = { scope.launch { hrmBleManager.stopScanning() } },
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) {
                                     Text(stringResource(Res.string.action_stop))
                                 }
-                            }
-                        }
-                        if (stackActions) {
-                            Spacer(modifier = Modifier.height(Spacing.small))
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                            ) {
-                                OutlinedButton(
-                                    onClick = { scope.launch { hrmBleManager.stopScanning() } },
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                ) {
-                                    Text(stringResource(Res.string.action_stop))
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(Spacing.small))
-                        Text(
-                            stringResource(Res.string.hrm_garmin_tip),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                            modifier = Modifier.padding(vertical = 4.dp),
+                            },
                         )
 
-                        if (scannedDevices.isEmpty()) {
-                            Text(
-                                stringResource(Res.string.hrm_chest_strap_tip),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                                modifier = Modifier.padding(vertical = 8.dp),
-                            )
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                scannedDevices.forEach { device ->
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(
-                                                MaterialTheme.colorScheme.surfaceContainer,
-                                                MaterialTheme.shapes.small,
-                                            )
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        scannedDevices.forEach { device ->
+                            HrmRow(
+                                title = device.name.ifBlank { stringResource(Res.string.hrm_sensor_name_default) },
+                                details = listOf(device.address),
+                                stackAction = stackActions,
+                                action = {
+                                    Button(
+                                        onClick = { scope.launch { hrmBleManager.connect(device) } },
+                                        modifier = Modifier.heightIn(min = 48.dp),
                                     ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    device.name.ifBlank { stringResource(Res.string.hrm_sensor_name_default) },
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                )
-                                                Text(
-                                                    device.address,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    fontFamily = FontFamily.Monospace,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                            if (!stackActions) {
-                                                Button(
-                                                    onClick = { scope.launch { hrmBleManager.connect(device) } },
-                                                    modifier = Modifier.heightIn(min = 48.dp),
-                                                ) {
-                                                    Text(stringResource(Res.string.hrm_action_connect))
-                                                }
-                                            }
-                                        }
-                                        if (stackActions) {
-                                            FlowRow(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.End,
-                                            ) {
-                                                Button(
-                                                    onClick = { scope.launch { hrmBleManager.connect(device) } },
-                                                    modifier = Modifier.heightIn(min = 48.dp),
-                                                ) {
-                                                    Text(stringResource(Res.string.hrm_action_connect))
-                                                }
-                                            }
-                                        }
+                                        Text(stringResource(Res.string.hrm_action_connect))
                                     }
-                                }
-                            }
+                                },
+                            )
+                        }
+
+                        PhoenixMutedText(stringResource(Res.string.hrm_garmin_tip))
+                        if (scannedDevices.isEmpty()) {
+                            PhoenixMutedText(stringResource(Res.string.hrm_chest_strap_tip))
                         }
                     }
 
                     is ConnectionState.Connecting -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            LoadingIndicator(LoadingIndicatorSize.Medium)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                stringResource(Res.string.hrm_connecting_sensor),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
+                        HrmRow(
+                            title = statusText,
+                            details = listOf(stringResource(Res.string.hrm_connecting_sensor)),
+                            leading = { LoadingIndicator(LoadingIndicatorSize.Small) },
+                        )
                     }
 
                     is ConnectionState.Connected -> {
                         val caps = capabilities
-                        // Device info & metrics grid
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    MaterialTheme.colorScheme.surfaceContainer,
-                                    MaterialTheme.shapes.small,
-                                )
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            // Device Name & Address (advertised name; blank -> generic) — always shown.
-                            Text(
-                                stringResource(
-                                    Res.string.hrm_device_label,
-                                    state.deviceName.ifBlank { stringResource(Res.string.hrm_sensor_name_default) },
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                stringResource(Res.string.hrm_address_label, state.deviceAddress),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        // Device info and live metrics
+                        PhoenixGroupCard(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                PhoenixStatusDot(statusColor)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    // Device Name & Address (advertised name; blank -> generic) — always shown.
+                                    Text(
+                                        stringResource(
+                                            Res.string.hrm_device_label,
+                                            state.deviceName.ifBlank { stringResource(Res.string.hrm_sensor_name_default) },
+                                        ),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    PhoenixMutedText(stringResource(Res.string.hrm_address_label, state.deviceAddress))
+                                }
+                                Text(statusText, style = MaterialTheme.typography.labelMedium, color = statusColor)
+                            }
 
                             // Battery — a value ONLY when CONFIRMED; never fabricated.
                             if (caps.battery == HrmCapabilityState.CONFIRMED) {
@@ -476,14 +283,13 @@ fun HrmSensorSettingsCard(
                                         Res.string.hrm_battery_label,
                                         batteryLevel?.let { "$it%" } ?: "—",
                                     ),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if ((batteryLevel ?: 100) < 20) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if ((batteryLevel ?: 100) < 20) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             } else {
                                 Text(
                                     stringResource(Res.string.hrm_battery_unavailable),
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -492,38 +298,38 @@ fun HrmSensorSettingsCard(
                             when (caps.standardHr) {
                                 HrmCapabilityState.UNKNOWN -> Text(
                                     stringResource(Res.string.hrm_live_hr_unknown),
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 HrmCapabilityState.CHECKING -> Text(
                                     stringResource(Res.string.hrm_live_hr_subscribing),
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                                 HrmCapabilityState.WAITING_FIRST_SAMPLE -> Text(
                                     stringResource(Res.string.hrm_live_hr_waiting),
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                                 HrmCapabilityState.CONFIRMED -> Text(
                                     hrMeasurement?.hr?.let { stringResource(Res.string.hrm_live_hr_bpm, it) }
                                         ?: stringResource(Res.string.hrm_live_hr_unavailable_dash),
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 HrmCapabilityState.ABSENT -> Text(
                                     stringResource(Res.string.hrm_live_hr_not_standard),
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.error,
                                 )
                                 HrmCapabilityState.FAILED -> Text(
                                     stringResource(Res.string.hrm_live_hr_sensor_error),
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.error,
                                 )
@@ -571,7 +377,12 @@ fun HrmSensorSettingsCard(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                        }
 
+                        PhoenixGroupCard(
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.Top,
+                        ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -588,8 +399,8 @@ fun HrmSensorSettingsCard(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         stringResource(Res.string.hrm_auto_reconnect),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
                                     )
                                     Text(
                                         stringResource(Res.string.hrm_remember_future_sessions),
@@ -602,12 +413,9 @@ fun HrmSensorSettingsCard(
                                     onCheckedChange = null,
                                 )
                             }
-                        }
-
-                        // PMD-gated controls (SD2/SD3): raw ECG storage, Torso Biomechanics and
-                        // Tare/Reset only exist for a sensor whose Polar PMD service is CONFIRMED.
-                        if (caps.polarPmd == HrmCapabilityState.CONFIRMED) {
-                            Spacer(modifier = Modifier.height(Spacing.medium))
+                            // PMD-gated controls (SD2/SD3): raw ECG storage, Torso Biomechanics and
+                            // Tare/Reset only exist for a sensor whose Polar PMD service is CONFIRMED.
+                            if (caps.polarPmd == HrmCapabilityState.CONFIRMED) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -622,7 +430,11 @@ fun HrmSensorSettingsCard(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(stringResource(Res.string.hrm_save_raw_ecg), style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        stringResource(Res.string.hrm_save_raw_ecg),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
                                     Text(
                                         stringResource(Res.string.hrm_raw_ecg_description),
                                         style = MaterialTheme.typography.bodySmall,
@@ -645,27 +457,17 @@ fun HrmSensorSettingsCard(
                                     onCheckedChange = null,
                                 )
                             }
+                            }
+                        }
 
+                        if (caps.polarPmd == HrmCapabilityState.CONFIRMED) {
                             // Torso Biomechanics Posture Section
-                            Spacer(modifier = Modifier.height(Spacing.small))
-                            Text(
-                                stringResource(Res.string.hrm_torso_biomechanics_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(
-                                        MaterialTheme.colorScheme.surfaceContainer,
-                                        MaterialTheme.shapes.small,
-                                    )
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
+                            PhoenixGroupCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    stringResource(Res.string.hrm_torso_biomechanics_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -695,29 +497,70 @@ fun HrmSensorSettingsCard(
                                         )
                                     }
                                 }
-
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    OutlinedButton(
+                                val tare: @Composable (Modifier) -> Unit = { buttonModifier ->
+                                    PhoenixButton(
+                                        label = stringResource(Res.string.hrm_tare_posture),
                                         onClick = { hrmBleManager.tareCurrentPosture() },
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    ) {
-                                        Text(stringResource(Res.string.hrm_tare_posture))
-                                    }
-                                    OutlinedButton(
+                                        modifier = buttonModifier,
+                                    )
+                                }
+                                val reset: @Composable (Modifier) -> Unit = { buttonModifier ->
+                                    PhoenixButton(
+                                        label = stringResource(Res.string.hrm_reset_tare),
                                         onClick = { hrmBleManager.resetPostureTare() },
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    ) {
-                                        Text(stringResource(Res.string.hrm_reset_tare))
+                                        modifier = buttonModifier,
+                                    )
+                                }
+                                if (stackActions) {
+                                    tare(Modifier.fillMaxWidth())
+                                    reset(Modifier.fillMaxWidth())
+                                } else {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+                                        tare(Modifier.weight(1f))
+                                        reset(Modifier.weight(1f))
                                     }
                                 }
                             }
                         }
+
+                        PhoenixButton(
+                            label = stringResource(Res.string.disconnect),
+                            onClick = { scope.launch { hrmBleManager.disconnect() } },
+                            style = PhoenixButtonStyle.Destructive,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
+            }
+        }
+    }
+}
+
+/** A sensor entry: optional leading mark, wrapping text and one action, beside or below it. */
+@Composable
+private fun HrmRow(
+    title: String,
+    details: List<String>,
+    leading: (@Composable () -> Unit)? = null,
+    stackAction: Boolean = false,
+    action: (@Composable () -> Unit)? = null,
+) {
+    PhoenixRowSurface {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                leading?.invoke()
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    details.forEach { PhoenixMutedText(it) }
+                }
+                if (!stackAction) action?.invoke()
+            }
+            if (stackAction && action != null) {
+                Box(modifier = Modifier.align(Alignment.End)) { action() }
             }
         }
     }
