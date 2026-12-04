@@ -135,18 +135,9 @@ jobs:
   archive:
     needs: simulator-tests
     # Reuse the phone's archive runner/SDK, but TV signing and artifacts are separate.
-    runs-on: macos-26-intel
-    timeout-minutes: 90
-    env:
-      # KGP 2.4.0 runs Kotlin/Native linking in the Gradle JVM by default;
-      # kotlin.native.jvmArgs only sizes a separate exec-mode JVM. Use one 10 GiB
-      # compiler JVM and retain headroom on the standard 14 GB x64 runner.
-      GRADLE_OPTS: >-
-        -Dorg.gradle.jvmargs=-Xmx10g
-        -Dorg.gradle.workers.max=1
-        -Dorg.gradle.parallel=false
-        -Dorg.gradle.project.kotlin.native.disableCompilerDaemon=false
-        -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process
+    # Kotlin/Native 2.5 runs only on arm64 Macs; this is the free 7 GB standard image.
+    runs-on: macos-26
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -160,6 +151,20 @@ jobs:
           distribution: zulu
           java-version: '17'
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      # gradlew splits GRADLE_OPTS on spaces, so a multi-flag org.gradle.jvmargs
+      # cannot travel through it. The user-home file overrides the project one and
+      # also reaches any gradlew that an Xcode build phase starts.
+      - name: Size the Gradle JVM for the 7 GB runner
+        run: |
+          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}"
+          cat >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" <<'PROPS'
+
+          org.gradle.jvmargs=-Xmx5g -XX:+UseSerialGC -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=20 -Dfile.encoding=UTF-8
+          org.gradle.parallel=false
+          org.gradle.workers.max=1
+          kotlin.compiler.execution.strategy=in-process
+          kotlin.native.disableCompilerDaemon=false
+          PROPS
       - name: Select Xcode 26.2
         run: sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
       - name: Signed TV archive and export (never phone profile)
