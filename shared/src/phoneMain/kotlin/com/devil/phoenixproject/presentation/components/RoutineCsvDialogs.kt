@@ -1,19 +1,17 @@
 package com.devil.phoenixproject.presentation.components
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -23,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.domain.csv.RoutineCsvImportAction
 import com.devil.phoenixproject.domain.csv.RoutineCsvImportMode
@@ -99,40 +96,16 @@ fun RoutineCsvImportDialog(
                 onDismiss = { if (!state.committing) onDismiss() },
                 dismissOnClickOutside = !state.committing,
                 actions = {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        enabled = !state.committing,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .heightIn(min = 48.dp),
-                        shape = MaterialTheme.shapes.extraLarge,
-                    ) {
-                        Text(
-                            text = stringResource(Res.string.action_cancel),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Button(
-                        onClick = onConfirm,
-                        enabled = !state.committing && plan.canCommit && state.replanningTo == null,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .heightIn(min = 48.dp),
-                        shape = MaterialTheme.shapes.extraLarge,
-                    ) {
-                        if (state.committing) {
-                            LoadingIndicator(LoadingIndicatorSize.Medium)
-                        } else {
-                            Text(
-                                text = stringResource(Res.string.routine_csv_confirm),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                    PhoenixDialogActions(
+                        confirmLabel = stringResource(Res.string.routine_csv_confirm),
+                        onConfirm = onConfirm,
+                        modifier = Modifier.weight(1f),
+                        dismissLabel = stringResource(Res.string.action_cancel),
+                        onDismiss = onDismiss,
+                        confirmEnabled = !state.committing && plan.canCommit && state.replanningTo == null,
+                        dismissEnabled = !state.committing,
+                        loading = state.committing,
+                    )
                 },
             ) {
                 if (state.refreshed) Notice(stringResource(Res.string.routine_csv_refreshed))
@@ -141,11 +114,11 @@ fun RoutineCsvImportDialog(
                 plan.routines.forEach { routine ->
                     Surface(
                         shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
-                            modifier = Modifier.padding(Spacing.small),
+                            modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Row(
@@ -155,19 +128,19 @@ fun RoutineCsvImportDialog(
                             ) {
                                 Text(
                                     text = routine.name,
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.weight(1f),
                                 )
                                 Surface(
-                                    shape = RoundedCornerShape(4.dp),
+                                    shape = CircleShape,
                                     color = MaterialTheme.colorScheme.secondaryContainer,
                                 ) {
                                     Text(
                                         text = actionLabel(routine.action),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
                                     )
                                 }
                             }
@@ -242,7 +215,7 @@ fun RoutineCsvExportBlockedDialog(state: RoutineCsvExportUiState.Blocked, onDism
         state.reasons.forEach { reason ->
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
@@ -276,7 +249,7 @@ private fun IssueList(issues: List<RoutineCsvIssue>) {
         issues.take(MAX_ISSUES_SHOWN).forEach { issue ->
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
