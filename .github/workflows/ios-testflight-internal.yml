@@ -14,7 +14,6 @@ env:
   BUNDLE_ID: com.devil.phoenixproject.projectphoenix
   SCHEME: PhoenixApp
   PROJECT_PATH: iosApp/PhoenixApp/PhoenixApp.xcodeproj
-  GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx8g -XX:+UseParallelGC -XX:MaxMetaspaceSize=1g"
 
 jobs:
   tests:
@@ -22,9 +21,11 @@ jobs:
 
   build:
     needs: tests
-    # Standard x64 14 GB image: fits the ~8 GB measured build peak and is free
-    # for public repos (larger runners are always billed). See ios-testflight.yml.
-    runs-on: macos-26-intel
+    # Kotlin/Native 2.5 runs only on arm64 Macs. The free standard macos-26 image
+    # (3 CPU, 7 GB) fits the release link with the heap set below, swapping during
+    # the LLVM phase (about 70 minutes in all). Larger runners (macos-26-xlarge)
+    # are always billed and drain the spending limit.
+    runs-on: macos-26
     outputs:
       build_number: ${{ steps.build_number.outputs.build_number }}
 
@@ -36,8 +37,8 @@ jobs:
           memory_bytes="$(sysctl -n hw.memsize)"
           echo "Runner architecture: $arch"
           echo "Runner memory bytes: $memory_bytes"
-          if [[ "$arch" != "x86_64" || "$memory_bytes" -lt 12884901888 ]]; then
-            echo "::error::Kotlin/Native release linking requires an x64 runner with at least 12 GiB RAM."
+          if [[ "$arch" != "arm64" || "$memory_bytes" -lt 6442450944 ]]; then
+            echo "::error::Kotlin/Native 2.5 release linking requires an arm64 runner with at least 6 GiB RAM."
             exit 1
           fi
 
@@ -67,6 +68,21 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
+      # gradlew splits GRADLE_OPTS on spaces, so a multi-flag org.gradle.jvmargs
+      # cannot travel through it. The user-home file overrides the project one and
+      # also reaches any gradlew that an Xcode build phase starts.
+      - name: Size the Gradle JVM for the 7 GB runner
+        run: |
+          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}"
+          cat >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" <<'PROPS'
+
+          org.gradle.jvmargs=-Xmx5g -XX:+UseSerialGC -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=20 -Dfile.encoding=UTF-8
+          org.gradle.parallel=false
+          org.gradle.workers.max=1
+          kotlin.compiler.execution.strategy=in-process
+          kotlin.native.disableCompilerDaemon=false
+          PROPS
+
       - name: Cache Kotlin/Native compiler
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -89,9 +105,6 @@ jobs:
 
       - name: Build shared framework and resources
         run: |
-          # Single Gradle invocation — linkReleaseFrameworkIosArm64 already depends on
-          # generateComposeResClass and resource processing, but listing them explicitly
-          # ensures they run even if a dependency edge is missing. One JVM startup, not three.
           # Log free memory and swap once a minute. If the runner is starved and
           # drops off ("lost communication with the server"), always() steps never
           # run, so this live log is the only evidence of where memory ran out.
@@ -101,15 +114,23 @@ jobs:
           MEM_SAMPLER=$!
           trap 'kill "$MEM_SAMPLER" 2>/dev/null || true' EXIT
 
-          ./gradlew :shared:linkReleaseFrameworkIosArm64 \
+          # Two single-use JVMs: the link starts without the compile's heap.
+          # The resource tasks are listed in case a dependency edge is missing.
+          ./gradlew --no-daemon :shared:compileKotlinIosArm64 \
             :shared:generateComposeResClass \
             :shared:iosArm64ProcessResources \
-            --no-parallel -Pskip.supabase.check=true
+            -Pskip.supabase.check=true
+          ./gradlew --no-daemon :shared:linkReleaseFrameworkIosArm64 \
+            -Pskip.supabase.check=true
 
-      # The Gradle daemon keeps its committed heap (up to the 8 GB -Xmx; ParallelGC
-      # does not hand it back) after the Kotlin/Native link. xcodebuild archive then
-      # links the static shared.framework into the app on the same 14 GB runner, so
-      # free the JVMs before it starts.
+          # Gradle reports BUILD SUCCESSFUL when it skips an unsupported link.
+          if [[ ! -s shared/build/bin/iosArm64/releaseFramework/shared.framework/shared ]]; then
+            echo "::error::linkReleaseFrameworkIosArm64 produced no framework (skipped or unsupported host)."
+            exit 1
+          fi
+
+      # xcodebuild archive links the static shared.framework into the app on the same
+      # 7 GB runner, so make sure no JVM is still holding memory before it starts.
       - name: Stop Gradle and Kotlin daemons before archiving
         run: |
           ./gradlew --stop || true

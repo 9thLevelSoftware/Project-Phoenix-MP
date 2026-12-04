@@ -60,7 +60,8 @@ jobs:
         run: sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
 
       # gradlew splits GRADLE_OPTS on spaces, so a multi-flag org.gradle.jvmargs
-      # cannot travel through it. The user-home file overrides the project one.
+      # cannot travel through it. The user-home file overrides the project one and
+      # also reaches any gradlew that an Xcode build phase starts.
       - name: Size the Gradle JVM for the 7 GB runner
         run: |
           mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}"
