@@ -129,6 +129,7 @@ data class ResumableProgressInfo(
     val totalSets: Int,
     val currentExercise: Int,
     val totalExercises: Int,
+    val historicalPowerFallbackReps: Int? = null,
 )
 
 internal fun isWorkoutRecoveryBlocking(state: WorkoutState): Boolean = when (state) {

@@ -322,6 +322,7 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
     <!-- ==================== Resume Routine ==================== -->
     <string name="resume_workout_title">Training fortsetzen?</string>
     <string name="resume_workout_saved">Du hast gespeicherten Fortschritt:</string>
+    <string name="resume_historical_power_as_reps">Das automatische Stoppen bei Leistungsabfall ist nicht verfügbar. Für den gespeicherten Satz gilt stattdessen das feste Ziel von %1$d Wiederholungen.</string>
     <string name="restart_from_set_1">Neustart ab Satz 1</string>
 
     <!-- ==================== Rest Timer ==================== -->

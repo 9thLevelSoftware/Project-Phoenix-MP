@@ -356,6 +356,7 @@ sealed interface ActiveWorkoutRuntimeLoadResult {
     data class Loaded(
         val document: ActiveWorkoutRuntimeDocument,
         val rowRevision: ActiveWorkoutRuntimeRowRevision,
+        val historicalPowerFallbackReps: Int? = null,
     ) : ActiveWorkoutRuntimeLoadResult
 
     data class Rejected(

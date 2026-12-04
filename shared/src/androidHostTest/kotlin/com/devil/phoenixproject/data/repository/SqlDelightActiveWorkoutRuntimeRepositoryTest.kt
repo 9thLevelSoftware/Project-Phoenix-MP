@@ -62,6 +62,79 @@ class SqlDelightActiveWorkoutRuntimeRepositoryTest {
     }
 
     @Test
+    fun savedPowerWithoutNominalTargetCannotRestoreOrRewriteAWorkout() = runTest {
+        assertRejectedHistoricalPower(historicalPowerPayload(JsonNull))
+    }
+
+    @Test
+    fun savedPowerWithKnownNominalRestoresOnlyThatRepTargetWithoutRewritingTheRow() = runTest {
+        val payload = historicalPowerPayload(JsonPrimitive(10), SetType.STANDARD)
+        insertRaw(2, payload)
+        val loaded = assertIs<ActiveWorkoutRuntimeLoadResult.Loaded>(repository.load("profile-a", "routine-session-a"))
+        assertEquals(10, loaded.document.sourceAuthority.commandTemplate.toWorkoutParameters().reps)
+        assertEquals(10, loaded.historicalPowerFallbackReps)
+        val found = assertIs<ActiveWorkoutRuntimeDiscoveryResult.Found>(repository.discover("profile-a", "routine-a"))
+        assertEquals(loaded, found.loadResult)
+        assertEquals(payload, loaded.rowRevision.encodedPayloadIdentity)
+        assertEquals(payload, scalar("SELECT runtime_json FROM ActiveWorkoutRuntime"))
+    }
+
+    @Test
+    fun savedPowerWithConflictingNominalCannotResume() = runTest {
+        assertRejectedHistoricalPower(historicalPowerPayload(JsonPrimitive(8), SetType.STANDARD))
+    }
+
+    @Test
+    fun savedPowerWithNominalOnAmrapCannotResume() = runTest {
+        assertRejectedHistoricalPower(historicalPowerPayload(JsonPrimitive(10), SetType.AMRAP))
+    }
+
+    @Test
+    fun savedPowerWithQuotedNominalCannotResume() = runTest {
+        assertRejectedHistoricalPower(historicalPowerPayload(JsonPrimitive("10")))
+    }
+
+    @Test
+    fun savedPowerWithAmbiguousRawNominalCannotResume() = runTest {
+        val raw = historicalPowerPayload(JsonPrimitive(10))
+        val key = "\"powerLossSavedNominalReps\""
+        val ambiguous = raw.replace("$key:10", "$key:8,$key:10")
+        assertTrue(ambiguous != raw)
+        assertRejectedHistoricalPower(ambiguous)
+    }
+
+    @Test
+    fun savedPowerWithUnknownRootFieldStillFailsStrictDecoding() = runTest {
+        val raw = json.parseToJsonElement(historicalPowerPayload(JsonPrimitive(10))) as JsonObject
+        assertRejectedHistoricalPower(JsonObject(raw + ("futureField" to JsonPrimitive(true))).toString())
+    }
+
+    private fun historicalPowerPayload(nominal: kotlinx.serialization.json.JsonElement, kind: SetType = SetType.STANDARD): String {
+        // The old v2 writer at 89bf97b755 encoded defaults and explicit nulls.
+        val ordinary = json.encodeToJsonElement(runtime(kind = kind)) as JsonObject
+        val authority = ordinary.getValue("sourceAuthority") as JsonObject
+        val template = authority.getValue("commandTemplate") as JsonObject
+        val legacy = JsonObject(template + mapOf(
+
+            "powerLossTargetModeName" to JsonPrimitive("POWER"),
+            "powerLossThresholdPercent" to JsonPrimitive(20),
+            "powerLossMaxWorkingReps" to JsonPrimitive(16),
+            "powerLossRequireTwoConsecutive" to JsonPrimitive(true),
+            "powerLossSavedNominalReps" to nominal,
+        ))
+        return JsonObject(ordinary + ("powerLoss" to JsonNull) + ("sourceAuthority" to JsonObject(authority + ("commandTemplate" to legacy)))).toString()
+    }
+
+    private suspend fun assertRejectedHistoricalPower(payload: String) {
+        insertRaw(2, payload)
+        val rejected = assertIs<ActiveWorkoutRuntimeLoadResult.Rejected>(repository.load("profile-a", "routine-session-a"))
+        assertEquals(payload, rejected.rowRevision.encodedPayloadIdentity)
+        val found = assertIs<ActiveWorkoutRuntimeDiscoveryResult.Found>(repository.discover("profile-a", "routine-a"))
+        assertEquals(rejected, found.loadResult)
+        assertEquals(payload, scalar("SELECT runtime_json FROM ActiveWorkoutRuntime"))
+    }
+
+    @Test
     fun loadReturnsMissingWhenTheExactKeyHasNoRow() = runTest {
         assertIs<ActiveWorkoutRuntimeLoadResult.Missing>(repository.load("profile-a", "routine-session-a"))
     }
@@ -644,8 +717,9 @@ class SqlDelightActiveWorkoutRuntimeRepositoryTest {
         routineId: String = "routine-a",
         routineSessionId: String = "routine-session-a",
         sourceAttemptNumber: Int = 2,
+        kind: SetType = SetType.AMRAP,
     ): ActiveWorkoutRuntimeDocument {
-        val key = LogicalSetKey(routineSessionId, "routine-exercise-a", 1, SetType.AMRAP)
+        val key = LogicalSetKey(routineSessionId, "routine-exercise-a", 1, kind)
         val normalAdvance = RestTransitionPlan.NormalAdvance(
             transitionId = "transition-a",
             sourceExecutionId = "42",
@@ -683,7 +757,7 @@ class SqlDelightActiveWorkoutRuntimeRepositoryTest {
                 reasonName = SetEndReason.STALL_FAILURE.name,
                 attemptNumber = sourceAttemptNumber,
                 acceptedDropCount = 1,
-                plannedSetTypeName = SetType.AMRAP.name,
+                plannedSetTypeName = kind.name,
                 programModeName = ProgramMode.OldSchool.toSnapshotName(),
                 programmedBaseWeightPerCableKg = 40f,
                 configuredStartWeightPerCableKg = 40f,
@@ -695,7 +769,7 @@ class SqlDelightActiveWorkoutRuntimeRepositoryTest {
                 isJustLift = false,
                 isBodyweight = false,
                 isTimed = false,
-                isAmrap = true,
+                isAmrap = kind == SetType.AMRAP,
                 isCableExercise = true,
                 physicalCableCount = 2,
                 commandTemplate = RestoredWorkoutCommandTemplateSnapshot.from(
