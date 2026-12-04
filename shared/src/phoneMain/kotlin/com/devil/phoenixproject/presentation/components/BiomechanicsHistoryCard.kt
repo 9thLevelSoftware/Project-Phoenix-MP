@@ -1,30 +1,30 @@
 package com.devil.phoenixproject.presentation.components
 
+import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
+import androidx.compose.foundation.layout.FlowRow
+import projectphoenix.shared.generated.resources.biomech_strength_profile_value
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.layout.ColumnScope
+import com.devil.phoenixproject.presentation.components.PhoenixRowSurface
+import com.devil.phoenixproject.presentation.components.PhoenixMutedText
+import com.devil.phoenixproject.presentation.components.PhoenixButtonStyle
+import com.devil.phoenixproject.presentation.components.PhoenixButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -113,162 +112,104 @@ fun BiomechanicsHistorySummary(
     onExpandReps: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-        shape = MaterialTheme.shapes.small,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Spacing.small),
-        ) {
-            // Section header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Speed,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(modifier = Modifier.width(Spacing.extraSmall))
-                Text(
-                    stringResource(Res.string.biomech_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(Spacing.small))
-
-            // Row 1: Average MCV + Strength Profile
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // MCV with velocity zone color
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (avgMcvMmS != null) {
-                        val zone = BiomechanicsVelocityZone.fromMcv(avgMcvMmS)
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(velocityZoneColor(zone)),
-                        )
-                        Spacer(modifier = Modifier.width(Spacing.extraSmall))
-                        Text(
-                            stringResource(Res.string.biomech_avg_mcv_value, KmpUtils.formatFloat(avgMcvMmS, 1)),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(modifier = Modifier.width(Spacing.extraSmall))
-                        VelocityZoneChip(zone)
-                    } else {
-                        Text(
-                            stringResource(Res.string.biomech_avg_mcv_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                // Strength profile
-                val parsedProfile = strengthProfile?.let { sp ->
-                    try {
-                        StrengthProfile.valueOf(sp)
-                    } catch (_: IllegalArgumentException) {
-                        null
-                    }
-                }
-                val profileLabel = parsedProfile?.let { strengthProfileLabel(it) } ?: strengthProfile
-                Text(
-                    profileLabel ?: "\u2014",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(Spacing.extraSmall))
-
-            // Row 2: Asymmetry + Velocity Loss
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Asymmetry (only shown if non-null, i.e. Elite tier)
-                if (avgAsymmetryPercent != null) {
-                    val sideLabel = when (dominantSide) {
-                        "A" -> stringResource(Res.string.biomech_side_cable_a)
-                        "B" -> stringResource(Res.string.biomech_side_cable_b)
-                        "BALANCED" -> stringResource(Res.string.biomech_side_balanced)
-                        else -> dominantSide ?: ""
-                    }
-                    Text(
-                        stringResource(
-                            Res.string.biomech_asymmetry_value,
-                            KmpUtils.formatFloat(avgAsymmetryPercent, 1),
-                            sideLabel,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Spacer(modifier = Modifier.width(1.dp))
-                }
-
-                // Velocity loss
-                if (totalVelocityLossPercent != null) {
-                    Text(
-                        stringResource(
-                            Res.string.biomech_vel_loss_value,
-                            KmpUtils.formatFloat(totalVelocityLossPercent, 1),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (totalVelocityLossPercent > 20f) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                } else {
-                    Text(
-                        stringResource(Res.string.biomech_vel_loss_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(Spacing.small))
-
-            // "View Per-Rep" expand trigger — min 48dp touch target (analytics-history-4)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable(onClick = onExpandReps),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(Res.string.biomech_view_per_rep_details),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(vertical = Spacing.extraSmall),
-                )
-            }
+    val parsedProfile = strengthProfile?.let { sp ->
+        try {
+            StrengthProfile.valueOf(sp)
+        } catch (_: IllegalArgumentException) {
+            null
         }
     }
+    val profileLabel = parsedProfile?.let { strengthProfileLabel(it) } ?: strengthProfile
+
+    BiomechanicsCard(modifier = modifier) {
+        // Section header with the zone of the average velocity
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Speed,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                stringResource(Res.string.biomech_title),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (avgMcvMmS != null) VelocityZoneChip(BiomechanicsVelocityZone.fromMcv(avgMcvMmS))
+        }
+
+        Text(
+            if (avgMcvMmS != null) {
+                stringResource(Res.string.biomech_avg_mcv_value, KmpUtils.formatFloat(avgMcvMmS, 1))
+            } else {
+                stringResource(Res.string.biomech_avg_mcv_empty)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+
+        // Asymmetry (only shown if non-null, i.e. Elite tier)
+        if (avgAsymmetryPercent != null) {
+            Text(
+                asymmetryText(avgAsymmetryPercent, dominantSide),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+
+        Text(
+            if (totalVelocityLossPercent != null) {
+                stringResource(Res.string.biomech_vel_loss_value, KmpUtils.formatFloat(totalVelocityLossPercent, 1))
+            } else {
+                stringResource(Res.string.biomech_vel_loss_empty)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (totalVelocityLossPercent != null && totalVelocityLossPercent > 20f) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+        )
+
+        PhoenixMutedText(stringResource(Res.string.biomech_strength_profile_value, profileLabel ?: "—"))
+
+        PhoenixButton(
+            label = stringResource(Res.string.biomech_view_per_rep_details),
+            onClick = onExpandReps,
+            style = PhoenixButtonStyle.Secondary,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun BiomechanicsCard(
+    modifier: Modifier = Modifier,
+    shape: Shape = MaterialTheme.shapes.medium,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    PhoenixRowSurface(modifier = modifier, onClick = onClick, shape = shape) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.small),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun asymmetryText(asymmetryPercent: Float, dominantSide: String?): String {
+    val sideLabel = when (dominantSide) {
+        "A" -> stringResource(Res.string.biomech_side_cable_a)
+        "B" -> stringResource(Res.string.biomech_side_cable_b)
+        "BALANCED" -> stringResource(Res.string.biomech_side_balanced)
+        else -> dominantSide ?: ""
+    }
+    return stringResource(Res.string.biomech_asymmetry_value, KmpUtils.formatFloat(asymmetryPercent, 1), sideLabel)
 }
 
 /**
@@ -277,14 +218,14 @@ fun BiomechanicsHistorySummary(
 @Composable
 private fun VelocityZoneChip(zone: BiomechanicsVelocityZone) {
     Surface(
-        color = velocityZoneColor(zone).copy(alpha = 0.15f),
-        shape = MaterialTheme.shapes.extraSmall,
+        color = velocityZoneColor(zone).copy(alpha = 0.22f),
+        shape = CircleShape,
     ) {
         Text(
             velocityZoneLabel(zone),
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelMedium,
             color = velocityZoneColor(zone),
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
         )
     }
 }
@@ -309,7 +250,10 @@ fun RepBiomechanicsDetail(
     isLoading: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier.fillMaxWidth().padding(top = Spacing.small),
+        verticalArrangement = Arrangement.spacedBy(Spacing.small),
+    ) {
         if (isLoading) {
             Box(
                 modifier = Modifier
@@ -320,10 +264,8 @@ fun RepBiomechanicsDetail(
                 LoadingIndicator(LoadingIndicatorSize.Medium)
             }
         } else if (repResults.isEmpty()) {
-            Text(
+            PhoenixMutedText(
                 stringResource(Res.string.biomech_no_per_rep_data),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(Spacing.small),
             )
         } else {
@@ -343,141 +285,88 @@ private fun RepBiomechanicsRow(rep: BiomechanicsRepResult) {
     val reduceMotion = LocalPlatformAccessibilitySettings.current.reduceMotion
     val zone = rep.velocity.zone
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-        shape = MaterialTheme.shapes.extraSmall,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { isExpanded = !isExpanded }
-                .padding(Spacing.small),
-        ) {
-            // Main rep metrics row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Left: Rep number + MCV + zone chip
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(Res.string.biomech_rep_number, rep.repNumber),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.width(Spacing.small))
-                    Text(
-                        stringResource(
-                            Res.string.biomech_velocity_mms,
-                            KmpUtils.formatFloat(rep.velocity.meanConcentricVelocityMmS, 1),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.width(Spacing.extraSmall))
-                    VelocityZoneChip(zone)
-                }
-
-                // Right: Velocity loss + expand indicator
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    rep.velocity.velocityLossPercent?.let { loss ->
-                        Text(
-                            "-${KmpUtils.formatFloat(loss, 1)}%",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (loss > 20f) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                        Spacer(modifier = Modifier.width(Spacing.extraSmall))
-                    }
-
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = stringResource(
-                            if (isExpanded) Res.string.cd_collapse else Res.string.cd_expand,
-                        ),
-                        modifier = Modifier
-                            .size(16.dp)
-                            .rotate(if (isExpanded) 180f else 0f),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(2.dp))
-            val sideLabel = when (rep.asymmetry.dominantSide) {
-                "A" -> stringResource(Res.string.biomech_side_cable_a)
-                "B" -> stringResource(Res.string.biomech_side_cable_b)
-                "BALANCED" -> stringResource(Res.string.biomech_side_balanced)
-                else -> rep.asymmetry.dominantSide
+    BiomechanicsCard(shape = MaterialTheme.shapes.small, onClick = { isExpanded = !isExpanded }) {
+        val title: @Composable (Modifier) -> Unit = { titleModifier ->
+            Text(
+                stringResource(Res.string.biomech_rep_number, rep.repNumber),
+                modifier = titleModifier,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        val metrics: @Composable () -> Unit = {
+            rep.velocity.velocityLossPercent?.let { loss ->
+                Text(
+                    "-${KmpUtils.formatFloat(loss, 1)}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (loss > 20f) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
             }
             Text(
                 stringResource(
-                    Res.string.biomech_asymmetry_value,
-                    KmpUtils.formatFloat(rep.asymmetry.asymmetryPercent, 1),
-                    sideLabel,
+                    Res.string.biomech_velocity_mms,
+                    KmpUtils.formatFloat(rep.velocity.meanConcentricVelocityMmS, 1),
                 ),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
             )
-
-            AnimatedVisibility(
-                visible = isExpanded,
-                enter = if (reduceMotion) EnterTransition.None else expandVertically(animationSpec = ExpressiveMotion.SpringDefaultIntSize),
-                exit = if (reduceMotion) ExitTransition.None else shrinkVertically(animationSpec = ExpressiveMotion.SpringDefaultIntSize),
+            VelocityZoneChip(zone)
+        }
+        val chevron: @Composable () -> Unit = {
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowDown,
+                contentDescription = stringResource(if (isExpanded) Res.string.cd_collapse else Res.string.cd_expand),
+                modifier = Modifier.size(22.dp).rotate(if (isExpanded) 180f else 0f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        val compact = isCompactAccessibilityLayout()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+        ) {
+            title(Modifier.weight(1f))
+            if (!compact) metrics()
+            chevron()
+        }
+        // One line cannot hold the rep number and all its figures at large text sizes.
+        if (compact) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+                verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.padding(top = Spacing.small)) {
-                    HorizontalDivider(
-                        thickness = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                    Spacer(modifier = Modifier.height(Spacing.small))
+                metrics()
+            }
+        }
 
-                    // Force curve sparkline (reuse existing ForceSparkline)
-                    if (rep.forceCurve.normalizedForceN.isNotEmpty()) {
-                        ForceSparkline(
-                            forceData = rep.forceCurve.normalizedForceN,
-                            peakIndex = null, // Normalized curve, no single peak index
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(Spacing.extraSmall))
-
-                    // Annotations: sticking point + strength profile
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        rep.forceCurve.stickingPointPct?.let { sp ->
-                            Text(
-                                stringResource(
-                                    Res.string.biomech_sticking_point_rom,
-                                    KmpUtils.formatFloat(sp, 0),
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        } ?: Spacer(modifier = Modifier.width(1.dp))
-
-                        Text(
-                            strengthProfileLabel(rep.forceCurve.strengthProfile),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+        AnimatedVisibility(
+            visible = isExpanded,
+            enter = if (reduceMotion) EnterTransition.None else expandVertically(animationSpec = ExpressiveMotion.SpringDefaultIntSize),
+            exit = if (reduceMotion) ExitTransition.None else shrinkVertically(animationSpec = ExpressiveMotion.SpringDefaultIntSize),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                val asymmetry = asymmetryText(rep.asymmetry.asymmetryPercent, rep.asymmetry.dominantSide)
+                val sticking = rep.forceCurve.stickingPointPct?.let { sp ->
+                    stringResource(Res.string.biomech_sticking_point_rom, KmpUtils.formatFloat(sp, 0))
                 }
+                PhoenixMutedText(listOfNotNull(asymmetry, sticking).joinToString(" • "))
+
+                // Force curve sparkline (reuse existing ForceSparkline)
+                if (rep.forceCurve.normalizedForceN.isNotEmpty()) {
+                    ForceSparkline(
+                        forceData = rep.forceCurve.normalizedForceN,
+                        peakIndex = null, // Normalized curve, no single peak index
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                PhoenixMutedText(strengthProfileLabel(rep.forceCurve.strengthProfile))
             }
         }
     }

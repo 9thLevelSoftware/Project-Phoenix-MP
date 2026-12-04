@@ -456,7 +456,6 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
 
     <!-- ==================== Issue 1: AnalyticsScreen ==================== -->
     <string name="analytics_progress">Fortschritt</string>
-    <string name="analytics_progress_subtitle">Verfolge deine Kraftzuwächse über die Zeit</string>
     <string name="analytics_personal_records">Persönliche Rekorde</string>
     <string name="analytics_no_prs_title">Noch keine PRs</string>
     <string name="analytics_no_prs_message">Schließe Trainings ab, um persönliche Rekorde aufzustellen!</string>
@@ -557,7 +556,6 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
     <string name="cd_hands_off_handles">Hände weg von den Griffen</string>
     <string name="cd_workout_completed">Training abgeschlossen</string>
     <string name="cd_workout_error">Trainingsfehler</string>
-    <string name="cd_workout_history">Trainingsverlauf</string>
 
     <!-- Exercises -->
     <string name="cd_previous_exercise">Vorherige Übung</string>
@@ -609,8 +607,6 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
 
     <!-- Stats / Analytics -->
     <string name="cd_analytics">Analyse</string>
-    <string name="cd_dashboard">Dashboard-Übersicht</string>
-    <string name="cd_progress_tracking">Fortschrittsverfolgung</string>
     <string name="cd_achievements">Erfolge</string>
     <string name="cd_earned">Freigeschaltet</string>
     <string name="cd_streak">Serie</string>
@@ -1278,30 +1274,14 @@ WIR GEWÄHRLEISTEN NICHT, DASS DIE FUNKTIONEN DER ANWENDUNG DEINEN ANFORDERUNGEN
     <string name="insights_days_since_first">Tage seit erstem Training</string>
     <string name="insights_favorite_exercise">Lieblingsübung</string>
     <string name="insights_favorite_mode">Lieblingsmodus</string>
-    <string name="insights_dashboard">Dashboard</string>
-    <string name="insights_training_overview">Deine Trainingsübersicht</string>
-    <string name="insights_weekly_snapshot">Wochenüberblick</string>
-    <string name="insights_weekly_snapshot_subtitle">So schneidet diese Woche im Vergleich zu den vorherigen 7 Tagen ab</string>
-    <string name="insights_weekly_snapshot_def">Abgeschlossene Einheiten, Volumen und persönliche Rekorde.</string>
     <string name="insights_weekly_snapshot_time">Letzte 7 Tage vs. vorherige 7 Tage</string>
     <string name="insights_weekly_snapshot_so_what">Prüfe die Wochenentwicklung, bevor du Volumen oder Gewicht anpasst.</string>
-    <string name="insights_performance_trends">Leistungstrends</string>
-    <string name="insights_performance_trends_subtitle">Muskelfokus und Kraftabdeckung</string>
-    <string name="insights_performance_trends_def">Abdeckung persönlicher Rekorde über die wichtigsten Muskelgruppen.</string>
     <string name="insights_performance_trends_time">Alle PRs</string>
     <string name="insights_performance_trends_so_what">Erkenne stark und schwach trainierte Bereiche für eine ausgewogene Balance.</string>
-    <string name="insights_consistency_title">Konstanz</string>
-    <string name="insights_consistency_subtitle">Trainingsfrequenz der letzten 30 Tage</string>
-    <string name="insights_consistency_def">Deine Trainingsanzahl im Vergleich zu einem Ziel von 3 Einheiten pro Woche.</string>
     <string name="insights_consistency_time">Letzte 30 Tage</string>
     <string name="insights_consistency_so_what">Regelmäßige wöchentliche Einheiten sorgen für stetigen langfristigen Fortschritt.</string>
-    <string name="insights_training_load_balance">Trainingslast &amp; Balance</string>
-    <string name="insights_training_load_balance_subtitle">Aufschlüsselung nach Volumen, Intensität und Modus</string>
-    <string name="insights_workload_intensity_def">Wie sich Gesamtbelastung (Volumen) und Spitzenlast (Intensität) zusammen entwickeln.</string>
     <string name="insights_workload_intensity_so_what">Wenn das Maximalgewicht bei sinkendem Volumen steigt, plane eine leichtere Erholungseinheit ein.</string>
-    <string name="insights_volume_history_def">Insgesamt bewegtes Trainingsvolumen pro Zeitraum.</string>
     <string name="insights_volume_history_so_what">Steigere das Volumen schrittweise (5–10 % pro Woche), um Überlastung zu vermeiden.</string>
-    <string name="insights_mode_dist_def">Verteilung der Einheiten auf die verschiedenen Trainingsmodi.</string>
     <string name="insights_mode_dist_so_what">Nutze die Modusverteilung, um Abwechslung zwischen Echo, Old School und Spezialmodi sicherzustellen.</string>
     <string name="insights_no_insights_title">Noch keine Einblicke</string>
     <string name="insights_no_insights_message">Schließe Trainings ab, um Einblicke freizuschalten</string>
@@ -1697,20 +1677,21 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="biomech_strength_descending">Absteigend</string>
     <string name="biomech_strength_bell_shaped">Glockenförmig</string>
     <string name="biomech_strength_flat">Flach</string>
+    <string name="biomech_strength_profile_value">Kraftprofil: %1$s</string>
     <string name="biomech_title">Biomechanik</string>
     <string name="biomech_avg_mcv_value">Ø MCV: %1$s mm/s</string>
     <string name="biomech_avg_mcv_empty">Ø MCV: —</string>
     <string name="biomech_side_cable_a">Kabel A</string>
     <string name="biomech_side_cable_b">Kabel B</string>
     <string name="biomech_side_balanced">Ausgeglichen</string>
-    <string name="biomech_asymmetry_value">Asymmetrie: %1$s%% (%2$s)</string>
-    <string name="biomech_vel_loss_value">Geschw.-Verl.: %1$s%%</string>
+    <string name="biomech_asymmetry_value">Asymmetrie: %1$s% (%2$s)</string>
+    <string name="biomech_vel_loss_value">Geschw.-Verl.: %1$s%</string>
     <string name="biomech_vel_loss_empty">Geschw.-Verl.: —</string>
     <string name="biomech_view_per_rep_details">Details pro Wdh. anzeigen</string>
     <string name="biomech_no_per_rep_data">Keine Biomechanikdaten pro Wdh. verfügbar</string>
     <string name="biomech_rep_number">Wdh. %1$d</string>
     <string name="biomech_velocity_mms">%1$s mm/s</string>
-    <string name="biomech_sticking_point_rom">Sticking Point: %1$s%% ROM</string>
+    <string name="biomech_sticking_point_rom">Sticking Point: %1$s% ROM</string>
     <string name="hrm_card_sensor_cd">Herzfrequenzsensor</string>
     <string name="hrm_card_analytics_header">HERZFREQUENZ-ANALYSE</string>
     <string name="hrm_card_cooldown_active_title">Erholungs-Cooldown aktiv</string>

@@ -22,6 +22,10 @@ class TopBarActionsState {
     val current: (@Composable RowScope.() -> Unit)?
         get() = entries.lastOrNull()?.content
 
+    /** Whether the current actions leave the shell's sync status in place beside them. */
+    val keepsSyncStatus: Boolean
+        get() = entries.lastOrNull()?.keepsSyncStatus == true
+
     internal fun add(entry: TopBarActionsEntry) {
         entries.add(entry)
     }
@@ -31,16 +35,29 @@ class TopBarActionsState {
     }
 }
 
-internal class TopBarActionsEntry(val content: @Composable RowScope.() -> Unit)
+internal class TopBarActionsEntry(val keepsSyncStatus: Boolean, val content: @Composable RowScope.() -> Unit)
 
 val LocalTopBarActions = staticCompositionLocalOf<TopBarActionsState?> { null }
 
-/** Shows [content] in the shell's top bar while the caller stays in composition. */
+/**
+ * The shell's screen-dependent actions: the current screen's own, plus [syncStatus] when the screen
+ * has none or leaves room for it.
+ */
 @Composable
-fun TopBarActions(content: @Composable RowScope.() -> Unit) {
+fun RowScope.ShellScreenActions(state: TopBarActionsState, syncStatus: @Composable () -> Unit) {
+    state.current?.invoke(this)
+    if (state.current == null || state.keepsSyncStatus) syncStatus()
+}
+
+/**
+ * Shows [content] in the shell's top bar while the caller stays in composition. The actions take the
+ * sync status icon's room unless [keepsSyncStatus] says there is room for both.
+ */
+@Composable
+fun TopBarActions(keepsSyncStatus: Boolean = false, content: @Composable RowScope.() -> Unit) {
     val state = LocalTopBarActions.current ?: return
     val latest by rememberUpdatedState(content)
-    val entry = remember { TopBarActionsEntry { latest() } }
+    val entry = remember { TopBarActionsEntry(keepsSyncStatus) { latest() } }
     DisposableEffect(state, entry) {
         state.add(entry)
         onDispose { state.remove(entry) }

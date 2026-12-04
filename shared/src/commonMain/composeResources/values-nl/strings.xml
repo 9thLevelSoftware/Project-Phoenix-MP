@@ -453,7 +453,6 @@
 
     <!-- ==================== Issue 1: AnalyticsScreen ==================== -->
     <string name="analytics_progress">Voortgang</string>
-    <string name="analytics_progress_subtitle">Volg je krachtwinst over tijd</string>
     <string name="analytics_personal_records">Persoonlijke records</string>
     <string name="analytics_no_prs_title">Nog geen PR's</string>
     <string name="analytics_no_prs_message">Voltooi trainingen om persoonlijke records te vestigen!</string>
@@ -554,7 +553,6 @@
     <string name="cd_hands_off_handles">Handen van de handgrepen</string>
     <string name="cd_workout_completed">Training voltooid</string>
     <string name="cd_workout_error">Trainingsfout</string>
-    <string name="cd_workout_history">Trainingsgeschiedenis</string>
 
     <!-- Exercises -->
     <string name="cd_previous_exercise">Vorige oefening</string>
@@ -606,8 +604,6 @@
 
     <!-- Stats / Analytics -->
     <string name="cd_analytics">Analyse</string>
-    <string name="cd_dashboard">Dashboard-overzicht</string>
-    <string name="cd_progress_tracking">Voortgang bijhouden</string>
     <string name="cd_achievements">Prestaties</string>
     <string name="cd_earned">Verdiend</string>
     <string name="cd_streak">Reeks</string>
@@ -1272,30 +1268,14 @@
     <string name="insights_days_since_first">Dagen sinds eerste</string>
     <string name="insights_favorite_exercise">Favoriete oefening</string>
     <string name="insights_favorite_mode">Favoriete modus</string>
-    <string name="insights_dashboard">Dashboard</string>
-    <string name="insights_training_overview">Je trainingsoverzicht</string>
-    <string name="insights_weekly_snapshot">Weekoverzicht</string>
-    <string name="insights_weekly_snapshot_subtitle">Hoe deze week zich verhoudt tot de vorige 7 dagen</string>
-    <string name="insights_weekly_snapshot_def">Voltooide sessies, volume en persoonlijke records.</string>
     <string name="insights_weekly_snapshot_time">Afgelopen 7 dagen vs. voorafgaande 7 dagen</string>
     <string name="insights_weekly_snapshot_so_what">Bekijk het wekelijkse verloop voordat je volume of gewicht aanpast.</string>
-    <string name="insights_performance_trends">Prestatietrends</string>
-    <string name="insights_performance_trends_subtitle">Spierfocus en krachtdekking</string>
-    <string name="insights_performance_trends_def">Spreiding van persoonlijke records over grote spiergroepen.</string>
     <string name="insights_performance_trends_time">PR's aller tijden</string>
     <string name="insights_performance_trends_so_what">Herken goed getrainde en onderbelichte spiergroepen voor balans.</string>
-    <string name="insights_consistency_title">Consistentie</string>
-    <string name="insights_consistency_subtitle">Trainingsritme in de afgelopen 30 dagen</string>
-    <string name="insights_consistency_def">Je aantal trainingen vergeleken met een doel van 3 sessies per week.</string>
     <string name="insights_consistency_time">Afgelopen 30 dagen</string>
     <string name="insights_consistency_so_what">Regelmatige wekelijkse sessies zorgen voor gestage langetermijnprogressie.</string>
-    <string name="insights_training_load_balance">Trainingsbelasting &amp; balans</string>
-    <string name="insights_training_load_balance_subtitle">Verdeling van volume, intensiteit en modi</string>
-    <string name="insights_workload_intensity_def">Hoe totale belasting (volume) en piekbelasting (intensiteit) samengaan.</string>
     <string name="insights_workload_intensity_so_what">Als het piekgewicht stijgt terwijl het volume daalt, overweeg dan een lichtere herstelsessie.</string>
-    <string name="insights_volume_history_def">Totaal getilde belasting per trainingsperiode.</string>
     <string name="insights_volume_history_so_what">Bouw het volume geleidelijk op (5–10% per week) om overbelasting te voorkomen.</string>
-    <string name="insights_mode_dist_def">Verdeling van sessies over verschillende trainingsmodi.</string>
     <string name="insights_mode_dist_so_what">Gebruik de modusverdeling om afwisseling tussen Echo, Old School en speciale modi te controleren.</string>
     <string name="insights_no_insights_title">Nog geen inzichten</string>
     <string name="insights_no_insights_message">Voltooi trainingen om inzichten te ontgrendelen</string>
@@ -1690,20 +1670,21 @@
     <string name="biomech_strength_descending">Aflopend</string>
     <string name="biomech_strength_bell_shaped">Klokvormig</string>
     <string name="biomech_strength_flat">Vlak</string>
+    <string name="biomech_strength_profile_value">Krachtprofiel: %1$s</string>
     <string name="biomech_title">Biomechanica</string>
     <string name="biomech_avg_mcv_value">Gem. MCV: %1$s mm/s</string>
     <string name="biomech_avg_mcv_empty">Gem. MCV: —</string>
     <string name="biomech_side_cable_a">Kabel A</string>
     <string name="biomech_side_cable_b">Kabel B</string>
     <string name="biomech_side_balanced">Gebalanceerd</string>
-    <string name="biomech_asymmetry_value">Asymmetrie: %1$s%% (%2$s)</string>
-    <string name="biomech_vel_loss_value">Snelh.-verl.: %1$s%%</string>
+    <string name="biomech_asymmetry_value">Asymmetrie: %1$s% (%2$s)</string>
+    <string name="biomech_vel_loss_value">Snelh.-verl.: %1$s%</string>
     <string name="biomech_vel_loss_empty">Snelh.-verl.: —</string>
     <string name="biomech_view_per_rep_details">Details per herh. bekijken</string>
     <string name="biomech_no_per_rep_data">Geen biomechanische gegevens per herhaling</string>
     <string name="biomech_rep_number">Herh. %1$d</string>
     <string name="biomech_velocity_mms">%1$s mm/s</string>
-    <string name="biomech_sticking_point_rom">Knelpunt: %1$s%% ROM</string>
+    <string name="biomech_sticking_point_rom">Knelpunt: %1$s% ROM</string>
     <string name="hrm_card_sensor_cd">Hartslagsensor</string>
     <string name="hrm_card_analytics_header">HARTSLAGANALYSE</string>
     <string name="hrm_card_cooldown_active_title">Herstel-cooldown actief</string>
