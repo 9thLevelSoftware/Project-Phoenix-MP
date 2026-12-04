@@ -8,12 +8,12 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'shared/**'
+      # Toolchain and build-config changes only: the link takes over an hour, and
+      # iOS source compilation is already checked on every PR by CI Tests.
       - 'third_party/**'
       - 'gradle/**'
       - 'gradle.properties'
-      - 'settings.gradle.kts'
-      - 'build.gradle.kts'
+      - '**.gradle.kts'
       - '.github/workflows/ios-release-ipa.yml'
       - '.github/workflows/ios-release-link.yml'
       - '.github/workflows/ios-testflight.yml'
@@ -31,7 +31,8 @@ jobs:
   ios-release-link:
     name: iOS Release Framework Link
     runs-on: macos-26
-    timeout-minutes: 90
+    # About 75 minutes with a warm Konan cache; a Kotlin bump starts cold.
+    timeout-minutes: 150
 
     steps:
       - name: Checkout repository
