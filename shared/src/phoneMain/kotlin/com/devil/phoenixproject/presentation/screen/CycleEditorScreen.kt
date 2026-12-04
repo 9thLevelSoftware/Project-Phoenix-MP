@@ -1,39 +1,24 @@
 package com.devil.phoenixproject.presentation.screen
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import co.touchlab.kermit.Logger
 import com.devil.phoenixproject.domain.model.*
 import com.devil.phoenixproject.presentation.components.BackHandler
 import com.devil.phoenixproject.presentation.components.DestructiveConfirmDialog
+import com.devil.phoenixproject.presentation.components.PhoenixScreenBackground
 import com.devil.phoenixproject.presentation.components.cycle.AddDaySheet
+import com.devil.phoenixproject.presentation.components.cycle.CycleEditorContent
 import com.devil.phoenixproject.presentation.components.cycle.ProgressionSettingsSheet
-import com.devil.phoenixproject.presentation.components.cycle.SwipeableCycleItem
 import com.devil.phoenixproject.presentation.navigation.NavigationRoutes
-import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
-import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.presentation.viewmodel.CycleEditorViewModel
 import com.devil.phoenixproject.presentation.viewmodel.MainViewModel
-import com.devil.phoenixproject.ui.theme.Spacing
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
-import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyListState
 import projectphoenix.shared.generated.resources.*
 import projectphoenix.shared.generated.resources.Res
 
@@ -98,11 +83,6 @@ fun CycleEditorScreen(
     // Back-navigation guard: intercept back only when there are unsaved changes.
     BackHandler(enabled = isDirty) { showDiscardDialog = true }
 
-    val lazyListState = rememberLazyListState()
-    val reorderState = rememberReorderableLazyListState(lazyListState) { from, to ->
-        cycleEditorViewModel.reorderItems(from.index, to.index)
-    }
-
     // Save function using ViewModel
     fun saveCycle() {
         Logger.d { "CycleEditor: Preview button clicked, starting save..." }
@@ -124,205 +104,40 @@ fun CycleEditorScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets.navigationBars,
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { cycleEditorViewModel.showAddDaySheet(true) },
-            ) {
-                Icon(Icons.Default.Add, stringResource(Res.string.cycle_editor_add_day))
-            }
-        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
-        val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
-        val widthModifier = if (contentMaxWidth != null) {
-            Modifier.widthIn(max = contentMaxWidth).fillMaxWidth()
-        } else {
-            Modifier.fillMaxWidth()
-        }
-        val canPreview = uiState.cycleName.isNotBlank() && uiState.items.isNotEmpty()
-        val compactHeader = isCompactAccessibilityLayout()
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(screenBackgroundBrush())
-                .padding(padding),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Column(modifier = widthModifier.fillMaxHeight()) {
-                // Editable cycle name with Preview button (stacks on compact/scaled screens)
-                if (compactHeader) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Spacing.medium, vertical = Spacing.small),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.small),
-                    ) {
-                        OutlinedTextField(
-                            value = uiState.cycleName,
-                            onValueChange = { cycleEditorViewModel.updateCycleName(it) },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text(stringResource(Res.string.cycle_name)) },
-                            textStyle = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            singleLine = true,
+        PhoenixScreenBackground {
+            CycleEditorContent(
+                name = uiState.cycleName,
+                onNameChange = { cycleEditorViewModel.updateCycleName(it) },
+                description = uiState.description,
+                onDescriptionChange = { cycleEditorViewModel.updateDescription(it) },
+                canPreview = uiState.cycleName.isNotBlank() && uiState.items.isNotEmpty() && !uiState.isSaving,
+                onPreview = { saveCycle() },
+                onProgressionSettings = { cycleEditorViewModel.showProgressionSheet(true) },
+                items = uiState.items,
+                onDelete = { index ->
+                    cycleEditorViewModel.deleteItem(index)
+                    scope.launch {
+                        val result = snackbarHostState.showSnackbar(
+                            message = getString(Res.string.cycle_editor_day_removed),
+                            actionLabel = getString(Res.string.cycle_editor_undo),
+                            duration = SnackbarDuration.Short,
                         )
-                        Button(
-                            onClick = { saveCycle() },
-                            enabled = canPreview && !uiState.isSaving,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(Res.string.action_preview))
+                        if (result == SnackbarResult.ActionPerformed) {
+                            cycleEditorViewModel.undoDelete()
+                        } else {
+                            cycleEditorViewModel.clearLastDeleted()
                         }
                     }
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Spacing.medium, vertical = Spacing.small),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-                    ) {
-                        OutlinedTextField(
-                            value = uiState.cycleName,
-                            onValueChange = { cycleEditorViewModel.updateCycleName(it) },
-                            modifier = Modifier.weight(1f),
-                            placeholder = { Text(stringResource(Res.string.cycle_name)) },
-                            textStyle = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            singleLine = true,
-                        )
-                        Button(
-                            onClick = { saveCycle() },
-                            enabled = canPreview && !uiState.isSaving,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(Res.string.action_preview))
-                        }
-                    }
-                }
-
-                // Description field
-                OutlinedTextField(
-                    value = uiState.description,
-                    onValueChange = { cycleEditorViewModel.updateDescription(it) },
-                    label = { Text(stringResource(Res.string.label_description_optional)) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.medium, vertical = Spacing.small),
-                    singleLine = true,
-                )
-
-                // Cycle length header with progression settings
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.medium, vertical = Spacing.small),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val lengthCount = if (uiState.items.size == 1) {
-                        stringResource(Res.string.day_count_one)
-                    } else {
-                        stringResource(Res.string.day_count_other, uiState.items.size)
-                    }
-                    Text(
-                        text = stringResource(Res.string.cycle_editor_length, lengthCount),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    IconButton(onClick = { cycleEditorViewModel.showProgressionSheet(true) }) {
-                        Icon(
-                            Icons.Default.Settings,
-                            contentDescription = stringResource(Res.string.cd_progression_settings),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                // Day list or empty state
-                if (uiState.items.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(Spacing.extraLarge),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = stringResource(Res.string.cycle_editor_empty_title),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            Text(
-                                text = stringResource(Res.string.cycle_editor_empty_subtitle),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(modifier = Modifier.height(Spacing.large))
-                            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
-                                OutlinedButton(
-                                    onClick = { cycleEditorViewModel.showAddDaySheet(true) },
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                ) {
-                                    Text(stringResource(Res.string.add_workout))
-                                }
-                                OutlinedButton(
-                                    onClick = { cycleEditorViewModel.addRestDay() },
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                ) {
-                                    Text(stringResource(Res.string.add_rest))
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    LazyColumn(
-                        state = lazyListState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = Spacing.medium,
-                            end = Spacing.medium,
-                            top = Spacing.small,
-                            bottom = 88.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.small),
-                    ) {
-                        itemsIndexed(uiState.items, key = { _, item -> item.id }) { index, item ->
-                            ReorderableItem(reorderState, key = item.id) { isDragging ->
-                                SwipeableCycleItem(
-                                    item = item,
-                                    onDelete = {
-                                        cycleEditorViewModel.deleteItem(index)
-                                        scope.launch {
-                                            val result = snackbarHostState.showSnackbar(
-                                                message = getString(Res.string.cycle_editor_day_removed),
-                                                actionLabel = getString(Res.string.cycle_editor_undo),
-                                                duration = SnackbarDuration.Short,
-                                            )
-                                            if (result == SnackbarResult.ActionPerformed) {
-                                                cycleEditorViewModel.undoDelete()
-                                            } else {
-                                                cycleEditorViewModel.clearLastDeleted()
-                                            }
-                                        }
-                                    },
-                                    onDuplicate = { cycleEditorViewModel.duplicateItem(index) },
-                                    onTap = {
-                                        // Workout: change routine; Rest: convert to workout
-                                        cycleEditorViewModel.setEditingItemIndex(index)
-                                    },
-                                    dragModifier = Modifier.draggableHandle(),
-                                    gesturesEnabled = !isDragging,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+                },
+                onDuplicate = { cycleEditorViewModel.duplicateItem(it) },
+                onTap = { cycleEditorViewModel.setEditingItemIndex(it) },
+                onMove = { from, to -> cycleEditorViewModel.reorderItems(from, to) },
+                onAddWorkout = { cycleEditorViewModel.showAddDaySheet(true) },
+                onAddRest = { cycleEditorViewModel.addRestDay() },
+                modifier = Modifier.padding(padding),
+            )
         }
     }
 

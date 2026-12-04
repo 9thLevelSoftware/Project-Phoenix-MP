@@ -1568,7 +1568,6 @@
     <string name="cycles_activate">Activer</string>
     <string name="cycles_deactivate">Désactiver</string>
     <string name="cycle_editor_save_failed">Échec de l'enregistrement : %1$s</string>
-    <string name="cycle_editor_add_day">Ajouter un jour</string>
     <string name="cycle_editor_length">DURÉE DU CYCLE : %1$s</string>
     <string name="cycle_editor_empty_title">Aucun jour ajouté pour le moment.</string>
     <string name="cycle_editor_empty_subtitle">Construisez votre cycle en ajoutant des jours d'entraînement ou de repos.</string>

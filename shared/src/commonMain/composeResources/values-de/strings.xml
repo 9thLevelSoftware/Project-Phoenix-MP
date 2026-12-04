@@ -1594,7 +1594,6 @@ WIR GEWÄHRLEISTEN NICHT, DASS DIE FUNKTIONEN DER ANWENDUNG DEINEN ANFORDERUNGEN
     <string name="cycles_activate">Aktivieren</string>
     <string name="cycles_deactivate">Deaktivieren</string>
     <string name="cycle_editor_save_failed">Speichern fehlgeschlagen: %1$s</string>
-    <string name="cycle_editor_add_day">Tag hinzufügen</string>
     <string name="cycle_editor_length">ZYKLUSLÄNGE: %1$s</string>
     <string name="cycle_editor_empty_title">Noch keine Tage hinzugefügt.</string>
     <string name="cycle_editor_empty_subtitle">Erstelle deinen Zyklus, indem du Trainings- oder Ruhetage hinzufügst.</string>
