@@ -1,67 +1,19 @@
 package com.devil.phoenixproject.presentation.screen
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Loop
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.SelfImprovement
-import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -76,10 +28,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import co.touchlab.kermit.Logger
 import com.devil.phoenixproject.data.repository.ActiveCycleAction
@@ -100,20 +48,17 @@ import com.devil.phoenixproject.domain.model.missingFiveThreeOneTrainingMaxes
 import com.devil.phoenixproject.domain.model.normalizeCycleOneRepMaxInputs
 import com.devil.phoenixproject.domain.model.oneRepMaxInputPrefillKg
 import com.devil.phoenixproject.domain.usecase.TemplateConverter
-import com.devil.phoenixproject.presentation.components.DayStrip
 import com.devil.phoenixproject.presentation.components.DestructiveConfirmDialog
-import com.devil.phoenixproject.presentation.components.EmptyState
-import com.devil.phoenixproject.presentation.components.ExpressiveCard
+import com.devil.phoenixproject.presentation.components.PhoenixScreenBackground
+import com.devil.phoenixproject.presentation.components.cycle.CycleErrorDialog
+import com.devil.phoenixproject.presentation.components.cycle.CycleWarningsDialog
 import com.devil.phoenixproject.presentation.components.cycle.TemplatePreviewEditSheet
+import com.devil.phoenixproject.presentation.components.cycle.TrainingCyclesEmpty
+import com.devil.phoenixproject.presentation.components.cycle.TrainingCyclesList
 import com.devil.phoenixproject.presentation.components.cycle.UnifiedCycleCreationSheet
 import com.devil.phoenixproject.presentation.navigation.NavigationRoutes
-import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
-import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
-import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.presentation.viewmodel.MainViewModel
 import com.devil.phoenixproject.presentation.viewmodel.RoutineResumeEntryPoint
-import com.devil.phoenixproject.ui.theme.ExpressiveMotion
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import com.devil.phoenixproject.util.CommandLimits
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -355,173 +300,79 @@ fun TrainingCyclesScreen(navController: NavController, viewModel: MainViewModel)
         viewModel.updateTopBarTitle(cyclesTitle)
     }
 
-    val backgroundGradient = screenBackgroundBrush()
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(backgroundGradient),
-    ) {
+    PhoenixScreenBackground {
         if (cycles.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(20.dp),
-            ) {
-                EmptyState(
-                    icon = Icons.Default.Loop,
-                    title = stringResource(Res.string.empty_no_cycles_title),
-                    message = stringResource(Res.string.empty_no_cycles_message),
-                    actionText = stringResource(Res.string.create_cycle),
-                    onAction = { showCreationSheet = true },
-                )
-            }
+            TrainingCyclesEmpty(onCreate = { showCreationSheet = true })
         } else {
-            val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
-            val widthModifier = if (contentMaxWidth != null) {
-                Modifier.widthIn(max = contentMaxWidth).fillMaxWidth()
-            } else {
-                Modifier.fillMaxWidth()
+            val activeCard = activeCycleSnapshot?.takeIf { it.profileId == profileId }
+            val renderedProgress = activeCard?.let { cycleProgress[it.id] }
+            fun applyAction(action: ActiveCycleAction) {
+                val activeId = activeCard?.id ?: return
+                scope.launch {
+                    try {
+                        val updated = cycleRepository.applyActiveCycleAction(profileId, activeId, action) ?: return@launch
+                        cycleProgress = cycleProgress + (activeId to updated)
+                        selectedDayNumber = updated.currentDayNumber
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Logger.w(e) { "Cycle action failed for $activeId" }
+                        showErrorDialog = e.message ?: "Could not update cycle progress"
+                    }
+                }
             }
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 88.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                // Active Cycle Section
-                if (activeCycleSnapshot != null && activeCycleSnapshot.profileId == profileId) {
-                    item {
-                        val activeId = activeCycleSnapshot.id
-                        val renderedProgress = cycleProgress[activeId]
-                        fun applyAction(action: ActiveCycleAction) {
-                            scope.launch {
-                                try {
-                                    val updated = cycleRepository.applyActiveCycleAction(profileId, activeId, action) ?: return@launch
-                                    cycleProgress = cycleProgress + (activeId to updated)
-                                    selectedDayNumber = updated.currentDayNumber
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    Logger.w(e) { "Cycle action failed for $activeId" }
-                                    showErrorDialog = e.message ?: "Could not update cycle progress"
-                                }
-                            }
-                        }
-                        Box(modifier = widthModifier) {
-                            ActiveCycleCard(
-                                cycle = activeCycleSnapshot,
-                                progress = renderedProgress,
-                                routines = allRoutines,
-                                missingTrainingMaxes = missingTrainingMaxes,
-                                onSetTrainingMaxes = {
-                                    activeCycle?.let { cycle ->
-                                        val missing = missingTrainingMaxes
-                                        scope.launch {
-                                            trainingMaxRepair = TrainingMaxRepair(
-                                                profileId = cycle.profileId,
-                                                exerciseByName = missing.associate { lift ->
-                                                    lift.exerciseName to exerciseRepository.findByIdOrName(lift.exerciseId, lift.exerciseName)
-                                                },
-                                            )
-                                        }
-                                    }
-                                },
-                                selectedDayNumber = selectedDayNumber,
-                                onDaySelected = { dayNumber ->
-                                    selectedDayNumber = dayNumber
-                                },
-                                onStartWorkout = { routineId, cycleId, dayNumber ->
-                                    routineId?.let { rid ->
-                                        val routine = allRoutines.find { it.id == rid } ?: return@let
-                                        routineResume.launchCycleRoutine(
-                                            routine = routine,
-                                            cycleId = cycleId,
-                                            dayNumber = dayNumber,
-                                        )
-                                    }
-                                },
-                                onAdvanceDay = {
-                                    renderedProgress?.let { applyAction(ActiveCycleAction.SkipRest(it.currentDayNumber)) }
-                                },
-                                onJumpToDay = { dayNumber ->
-                                    renderedProgress?.let {
-                                        applyAction(ActiveCycleAction.Jump(it.currentDayNumber, dayNumber))
-                                    }
-                                },
-                                onEditCycle = {
-                                    navController.navigate(NavigationRoutes.CycleEditor.createRoute(activeId))
+            TrainingCyclesList(
+                cycles = cycles,
+                activeCycleId = activeCycle?.id,
+                activeCard = activeCard,
+                cycleProgress = cycleProgress,
+                routines = allRoutines,
+                missingTrainingMaxes = missingTrainingMaxes,
+                onSetTrainingMaxes = {
+                    activeCycle?.let { cycle ->
+                        val missing = missingTrainingMaxes
+                        scope.launch {
+                            trainingMaxRepair = TrainingMaxRepair(
+                                profileId = cycle.profileId,
+                                exerciseByName = missing.associate { lift ->
+                                    lift.exerciseName to exerciseRepository.findByIdOrName(lift.exerciseId, lift.exerciseName)
                                 },
                             )
                         }
                     }
-                }
-
-                // All Cycles Header
-                item {
-                    Row(
-                        modifier = widthModifier,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(Res.string.cycles_all_cycles),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        TextButton(onClick = { showCreationSheet = true }) {
-                            Icon(
-                                Icons.Default.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(Res.string.create_cycle))
-                        }
-                    }
-                }
-
-                // Cycle List
-                items(cycles, key = { it.id }) { cycle ->
-                    Box(modifier = widthModifier) {
-                        CycleListItem(
-                            cycle = cycle,
-                            progress = cycleProgress[cycle.id],
-                            routines = allRoutines,
-                            isActive = cycle.id == activeCycle?.id,
-                            onActivate = {
-                                scope.launch {
-                                    cycleRepository.setActiveCycle(cycle.id, profileId)
-                                }
-                            },
-                            onDeactivate = {
-                                scope.launch {
-                                    cycleRepository.clearActiveCycle(profileId)
-                                }
-                            },
-                            onEdit = {
-                                navController.navigate(NavigationRoutes.CycleEditor.createRoute(cycle.id))
-                            },
-                            onDelete = {
-                                showDeleteConfirmDialog = cycle
-                            },
+                },
+                selectedDayNumber = selectedDayNumber,
+                onDaySelected = { dayNumber -> selectedDayNumber = dayNumber },
+                onStartWorkout = { routineId, cycleId, dayNumber ->
+                    routineId?.let { rid ->
+                        val routine = allRoutines.find { it.id == rid } ?: return@let
+                        routineResume.launchCycleRoutine(
+                            routine = routine,
+                            cycleId = cycleId,
+                            dayNumber = dayNumber,
                         )
                     }
-                }
-            }
-        }
-
-        // FAB for creating new cycle
-        FloatingActionButton(
-            onClick = { showCreationSheet = true },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(20.dp),
-            containerColor = MaterialTheme.colorScheme.primary,
-        ) {
-            Icon(Icons.Default.Add, contentDescription = stringResource(Res.string.cd_create_cycle))
+                },
+                onAdvanceDay = {
+                    renderedProgress?.let { applyAction(ActiveCycleAction.SkipRest(it.currentDayNumber)) }
+                },
+                onJumpToDay = { dayNumber ->
+                    renderedProgress?.let {
+                        applyAction(ActiveCycleAction.Jump(it.currentDayNumber, dayNumber))
+                    }
+                },
+                onActivate = { cycle ->
+                    scope.launch { cycleRepository.setActiveCycle(cycle.id, profileId) }
+                },
+                onDeactivate = {
+                    scope.launch { cycleRepository.clearActiveCycle(profileId) }
+                },
+                onEdit = { cycleId ->
+                    navController.navigate(NavigationRoutes.CycleEditor.createRoute(cycleId))
+                },
+                onDelete = { cycle -> showDeleteConfirmDialog = cycle },
+                onCreate = { showCreationSheet = true },
+            )
         }
 
         // Snackbar for cycle completion feedback
@@ -922,70 +773,12 @@ fun TrainingCyclesScreen(navController: NavController, viewModel: MainViewModel)
 
     // Warning Dialog - shows when some exercises weren't found
     showWarningDialog?.let { warnings ->
-        AlertDialog(
-            onDismissRequest = { showWarningDialog = null },
-            icon = {
-                Icon(
-                    Icons.Default.Warning,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.tertiary,
-                )
-            },
-            title = { Text(stringResource(Res.string.exercises_not_found)) },
-            text = {
-                Column {
-                    Text(
-                        stringResource(Res.string.cycles_warnings_header),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    warnings.forEach { warning ->
-                        Text(
-                            "• $warning",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        stringResource(Res.string.cycles_warnings_footer),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showWarningDialog = null }) {
-                    Text(stringResource(Res.string.action_ok))
-                }
-            },
-        )
+        CycleWarningsDialog(warnings, onDismiss = { showWarningDialog = null })
     }
 
     // Error Dialog - shows validation and cycle-creation failures
     showErrorDialog?.let { errorMessage ->
-        AlertDialog(
-            onDismissRequest = { showErrorDialog = null },
-            icon = {
-                Icon(
-                    Icons.Default.Error,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                )
-            },
-            title = { Text(stringResource(Res.string.label_error)) },
-            text = {
-                Text(
-                    errorMessage,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showErrorDialog = null }) {
-                    Text(stringResource(Res.string.action_ok))
-                }
-            },
-        )
+        CycleErrorDialog(errorMessage, onDismiss = { showErrorDialog = null })
     }
 
     // Cycle day resumes into the active workout or set-ready screen and reports failures here.
@@ -1004,642 +797,8 @@ fun TrainingCyclesScreen(navController: NavController, viewModel: MainViewModel)
     )
 }
 
-/**
- * Active cycle card with "Up Next" style display and DayStrip for browsing days.
- */
 /** Mid-cycle training-max input (carryover R-24): lifts with no baseline for [profileId]. */
 private data class TrainingMaxRepair(
     val profileId: String,
     val exerciseByName: Map<String, Exercise?>,
 )
-
-@Composable
-private fun MissingTrainingMaxNotice(
-    missing: List<MissingFiveThreeOneTrainingMax>,
-    onSetTrainingMaxes: () -> Unit,
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.errorContainer,
-        shape = MaterialTheme.shapes.small,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Default.Warning,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(Res.string.cycle_training_max_missing_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(
-                    Res.string.cycle_training_max_missing_body,
-                    missing.joinToString(", ") { it.exerciseName },
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-            )
-            TextButton(onClick = onSetTrainingMaxes) {
-                Text(stringResource(Res.string.cycle_training_max_missing_action))
-            }
-        }
-    }
-}
-
-@Composable
-private fun ActiveCycleCard(
-    cycle: TrainingCycle,
-    progress: CycleProgress?,
-    routines: List<Routine>,
-    missingTrainingMaxes: List<MissingFiveThreeOneTrainingMax>,
-    onSetTrainingMaxes: () -> Unit,
-    selectedDayNumber: Int?,
-    onDaySelected: (Int) -> Unit,
-    onStartWorkout: (routineId: String?, cycleId: String, dayNumber: Int) -> Unit,
-    onAdvanceDay: () -> Unit,
-    onJumpToDay: (Int) -> Unit,
-    onEditCycle: () -> Unit,
-) {
-    val currentDay = progress?.currentDayNumber ?: 1
-    // Use selected day for preview, or default to current day
-    val displayedDayNumber = selectedDayNumber ?: currentDay
-    val isViewingCurrentDay = displayedDayNumber == currentDay
-
-    val displayedCycleDay = cycle.days.find { it.dayNumber == displayedDayNumber }
-    val routine = displayedCycleDay?.routineId?.let { routineId ->
-        routines.find { it.id == routineId }
-    }
-    val isRestDay = displayedCycleDay?.isRestDay == true
-    val hasRoutine = displayedCycleDay?.routineId != null
-    val isUnassignedWorkout = displayedCycleDay != null && !isRestDay && !hasRoutine
-
-    // Create a default progress if none exists
-    val effectiveProgress = progress ?: CycleProgress.create(
-        cycleId = cycle.id,
-        currentDayNumber = 1,
-    )
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-        shape = MaterialTheme.shapes.medium,
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-        ) {
-            if (missingTrainingMaxes.isNotEmpty()) {
-                MissingTrainingMaxNotice(missingTrainingMaxes, onSetTrainingMaxes)
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        if (isViewingCurrentDay) Icons.Default.PlayCircle else Icons.Default.CalendarToday,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        stringResource(
-                            if (isViewingCurrentDay) Res.string.cycles_up_next else Res.string.cycles_previewing,
-                        ),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = MaterialTheme.shapes.extraSmall,
-                ) {
-                    Text(
-                        stringResource(Res.string.cycles_day_of, displayedDayNumber, cycle.days.size),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            // Day name and routine
-            Text(
-                displayedCycleDay?.name ?: stringResource(Res.string.cycles_day_numbered, displayedDayNumber),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            if (isRestDay) {
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Default.SelfImprovement,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        stringResource(Res.string.cycles_rest_day_message),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else if (routine != null) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    routine.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
-                )
-                Text(
-                    text = routine.exercises.joinToString(", ") { it.exercise.name },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            } else if (isUnassignedWorkout) {
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Default.Warning,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        stringResource(Res.string.home_no_routine_assigned),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else if (hasRoutine) {
-                // Issue #620: routineId is set but the routine couldn't be loaded from the
-                // StateFlow or the DB — data integrity problem. Never render a blank area.
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Default.Warning,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        stringResource(Res.string.cycles_routine_data_missing),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            // DayStrip - replaces progress dots with interactive day chips
-            DayStrip(
-                days = cycle.days,
-                progress = effectiveProgress,
-                currentSelection = displayedDayNumber,
-                onDaySelected = onDaySelected,
-            )
-
-            Spacer(Modifier.height(16.dp))
-
-            // Action buttons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (displayedCycleDay == null) {
-                    OutlinedButton(
-                        onClick = onEditCycle,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.small,
-                    ) {
-                        Icon(Icons.Default.Edit, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(Res.string.edit_cycle))
-                    }
-                } else if (isRestDay) {
-                    if (isViewingCurrentDay) {
-                        OutlinedButton(
-                            onClick = onAdvanceDay,
-                            enabled = progress != null,
-                            modifier = Modifier.weight(1f),
-                            shape = MaterialTheme.shapes.small,
-                        ) {
-                            Icon(Icons.Default.SkipNext, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(Res.string.skip_rest_day))
-                        }
-                    } else {
-                        // Viewing a different rest day - offer jump or return to today
-                        OutlinedButton(
-                            onClick = { onJumpToDay(displayedDayNumber) },
-                            enabled = progress != null,
-                            modifier = Modifier.weight(1f),
-                            shape = MaterialTheme.shapes.small,
-                        ) {
-                            Icon(Icons.Default.SkipNext, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(Res.string.jump_to_day, displayedDayNumber))
-                        }
-                    }
-                } else {
-                    if (isViewingCurrentDay) {
-                        if (hasRoutine) {
-                            Button(
-                                onClick = { onStartWorkout(displayedCycleDay.routineId, cycle.id, displayedDayNumber) },
-                                enabled = progress != null,
-                                modifier = Modifier.weight(1f),
-                                shape = MaterialTheme.shapes.small,
-                            ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(Res.string.start_workout))
-                            }
-                        } else {
-                            OutlinedButton(
-                                onClick = onEditCycle,
-                                modifier = Modifier.weight(1f),
-                                shape = MaterialTheme.shapes.small,
-                            ) {
-                                Icon(Icons.Default.Edit, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(Res.string.assign_routine))
-                            }
-                        }
-                    } else {
-                        // Viewing a different workout day - offer jump and start workout
-                        if (hasRoutine) {
-                            OutlinedButton(
-                                onClick = { onJumpToDay(displayedDayNumber) },
-                                enabled = progress != null,
-                                modifier = Modifier.weight(1f),
-                                shape = MaterialTheme.shapes.small,
-                            ) {
-                                Icon(Icons.Default.SkipNext, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(Res.string.jump_to_day, displayedDayNumber))
-                            }
-                            Button(
-                                onClick = { onStartWorkout(displayedCycleDay.routineId, cycle.id, displayedDayNumber) },
-                                enabled = progress != null,
-                                modifier = Modifier.weight(1f),
-                                shape = MaterialTheme.shapes.small,
-                            ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(Res.string.start_workout))
-                            }
-                        } else {
-                            OutlinedButton(
-                                onClick = { onJumpToDay(displayedDayNumber) },
-                                enabled = progress != null,
-                                modifier = Modifier.weight(1f),
-                                shape = MaterialTheme.shapes.small,
-                            ) {
-                                Icon(Icons.Default.SkipNext, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(Res.string.jump_to_day, displayedDayNumber))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * List item for a training cycle.
- */
-@Composable
-private fun CycleListItem(
-    cycle: TrainingCycle,
-    progress: CycleProgress?,
-    routines: List<Routine>,
-    isActive: Boolean,
-    onActivate: () -> Unit,
-    onDeactivate: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    // training-cycles-14: gate expand animation on reduceMotion
-    val reduceMotion = LocalPlatformAccessibilitySettings.current.reduceMotion
-
-    ExpressiveCard(
-        onClick = { expanded = !expanded },
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isActive) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            },
-        ),
-        border = if (isActive) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            cycle.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        if (isActive) {
-                            Spacer(Modifier.width(8.dp))
-                            Surface(
-                                color = MaterialTheme.colorScheme.primary,
-                                shape = RoundedCornerShape(4.dp),
-                            ) {
-                                Text(
-                                    stringResource(Res.string.cycles_active_badge),
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(4.dp))
-
-                    val dayCountLabel = if (cycle.days.size == 1) {
-                        stringResource(Res.string.day_count_one)
-                    } else {
-                        stringResource(Res.string.day_count_other, cycle.days.size)
-                    }
-                    Text(
-                        progress?.let {
-                            stringResource(Res.string.cycles_day_progress_suffix, dayCountLabel, it.currentDayNumber)
-                        } ?: dayCountLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                Icon(
-                    if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = stringResource(Res.string.cd_expand),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            AnimatedVisibility(
-                visible = expanded,
-                enter = if (reduceMotion) EnterTransition.None else fadeIn() + expandVertically(animationSpec = ExpressiveMotion.SpringDefaultIntSize),
-                exit = if (reduceMotion) ExitTransition.None else fadeOut() + shrinkVertically(animationSpec = ExpressiveMotion.SpringDefaultIntSize),
-            ) {
-                Column(modifier = Modifier.padding(top = 12.dp)) {
-                    HorizontalDivider()
-                    Spacer(Modifier.height(12.dp))
-
-                    // Days list
-                    cycle.days.forEach { day ->
-                        val routine = day.routineId?.let { routineId ->
-                            routines.find { it.id == routineId }
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (day.isRestDay) {
-                                                MaterialTheme.colorScheme.surfaceVariant
-                                            } else {
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-                                            },
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        day.dayNumber.toString(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Column {
-                                    Text(
-                                        day.name ?: stringResource(Res.string.cycles_day_numbered, day.dayNumber),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                    if (routine != null) {
-                                        Text(
-                                            routine.name,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    } else if (day.isRestDay) {
-                                        Text(
-                                            stringResource(Res.string.cycles_rest_badge),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-                    HorizontalDivider()
-                    Spacer(Modifier.height(12.dp))
-
-                    // Action buttons - use FlowRow when compact/scaled so text never clips
-                    val compactActions = isCompactAccessibilityLayout()
-                    @OptIn(ExperimentalLayoutApi::class)
-                    if (compactActions) {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            FilledTonalButton(
-                                onClick = if (isActive) onDeactivate else onActivate,
-                                modifier = Modifier.heightIn(min = 48.dp),
-                                shape = MaterialTheme.shapes.extraSmall,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = if (isActive) {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    } else {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    },
-                                    contentColor = if (isActive) {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    } else {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    },
-                                ),
-                            ) {
-                                Icon(
-                                    if (isActive) Icons.Default.Cancel else Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    stringResource(
-                                        if (isActive) Res.string.cycles_deactivate else Res.string.cycles_activate,
-                                    ),
-                                )
-                            }
-                            FilledTonalButton(
-                                onClick = onEdit,
-                                modifier = Modifier.heightIn(min = 48.dp),
-                                shape = MaterialTheme.shapes.extraSmall,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                ),
-                            ) {
-                                Icon(
-                                    Icons.Default.Edit,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(stringResource(Res.string.action_edit))
-                            }
-                            FilledTonalButton(
-                                onClick = onDelete,
-                                modifier = Modifier.heightIn(min = 48.dp),
-                                shape = MaterialTheme.shapes.extraSmall,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                ),
-                            ) {
-                                Icon(
-                                    Icons.Default.Delete,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(stringResource(Res.string.action_delete))
-                            }
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            // Show Activate or Deactivate based on current state
-                            FilledTonalButton(
-                                onClick = if (isActive) onDeactivate else onActivate,
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                shape = MaterialTheme.shapes.extraSmall,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = if (isActive) {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    } else {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    },
-                                    contentColor = if (isActive) {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    } else {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    },
-                                ),
-                            ) {
-                                Icon(
-                                    if (isActive) Icons.Default.Cancel else Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    stringResource(
-                                        if (isActive) Res.string.cycles_deactivate else Res.string.cycles_activate,
-                                    ),
-                                    maxLines = 1,
-                                )
-                            }
-                            FilledTonalButton(
-                                onClick = onEdit,
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                shape = MaterialTheme.shapes.extraSmall,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                ),
-                            ) {
-                                Icon(
-                                    Icons.Default.Edit,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(stringResource(Res.string.action_edit), maxLines = 1)
-                            }
-                            FilledTonalButton(
-                                onClick = onDelete,
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                shape = MaterialTheme.shapes.extraSmall,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                ),
-                            ) {
-                                Icon(
-                                    Icons.Default.Delete,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(stringResource(Res.string.action_delete), maxLines = 1)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}

@@ -48,6 +48,8 @@ fun EmptyState(
     onAction: (() -> Unit)? = null,
     iconTint: Color = Color.Unspecified,
     modifier: Modifier = Modifier,
+    actionStyle: PhoenixButtonStyle = PhoenixButtonStyle.Primary,
+    actionIcon: ImageVector? = null,
 ) {
     val reduceMotion = LocalPlatformAccessibilitySettings.current.reduceMotion
 
@@ -134,7 +136,8 @@ fun EmptyState(
                         label = actionText,
                         onClick = onAction,
                         modifier = Modifier.fillMaxWidth(),
-                        style = PhoenixButtonStyle.Primary,
+                        style = actionStyle,
+                        icon = actionIcon,
                         height = 60.dp,
                     )
                 }
