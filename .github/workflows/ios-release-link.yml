@@ -1,0 +1,97 @@
+name: iOS release link
+
+# The release link of shared.framework runs nowhere else before a release. Kotlin
+# 2.5.0 dropped the Intel macOS host and merged green while every release link was
+# silently SKIPPED, so link it here on the same free arm64 runner releases use.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'shared/**'
+      - 'third_party/**'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - '.github/workflows/ios-release-ipa.yml'
+      - '.github/workflows/ios-release-link.yml'
+      - '.github/workflows/ios-testflight.yml'
+      - '.github/workflows/ios-testflight-internal.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-release-link-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios-release-link:
+    name: iOS Release Framework Link
+    runs-on: macos-26
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Cache Kotlin/Native compiler
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.konan
+          key: ${{ runner.os }}-${{ runner.arch }}-konan-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-konan-
+
+      - name: Select Xcode 26.2
+        run: sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
+
+      # gradlew splits GRADLE_OPTS on spaces, so a multi-flag org.gradle.jvmargs
+      # cannot travel through it. The user-home file overrides the project one.
+      - name: Size the Gradle JVM for the 7 GB runner
+        run: |
+          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}"
+          cat >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" <<'PROPS'
+
+          org.gradle.jvmargs=-Xmx5g -XX:+UseSerialGC -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=20 -Dfile.encoding=UTF-8
+          org.gradle.parallel=false
+          org.gradle.workers.max=1
+          kotlin.compiler.execution.strategy=in-process
+          kotlin.native.disableCompilerDaemon=false
+          PROPS
+
+      - name: Build shared framework and resources
+        run: |
+          ( while sleep 15 >/dev/null 2>&1; do
+              echo "[mem $(date -u +%H:%M:%S)] $(memory_pressure -Q 2>/dev/null | tail -1); swap $(sysctl -n vm.swapusage)"
+              ps -axo rss=,comm= | sort -rn | head -3 | awk '{printf "[rss] %d MB %s\n", $1/1024, $2}'
+            done ) &
+          MEM_SAMPLER=$!
+          trap 'kill "$MEM_SAMPLER" 2>/dev/null || true' EXIT
+
+          # Two single-use JVMs: the link starts without the compile's heap.
+          ./gradlew --no-daemon :shared:compileKotlinIosArm64 \
+            :shared:generateComposeResClass \
+            :shared:iosArm64ProcessResources \
+            -Pskip.supabase.check=true
+          ./gradlew --no-daemon :shared:linkReleaseFrameworkIosArm64 \
+            -Pskip.supabase.check=true
+
+          # Gradle reports BUILD SUCCESSFUL when it skips an unsupported link.
+          if [[ ! -s shared/build/bin/iosArm64/releaseFramework/shared.framework/shared ]]; then
+            echo "::error::linkReleaseFrameworkIosArm64 produced no framework (skipped or unsupported host)."
+            exit 1
+          fi
