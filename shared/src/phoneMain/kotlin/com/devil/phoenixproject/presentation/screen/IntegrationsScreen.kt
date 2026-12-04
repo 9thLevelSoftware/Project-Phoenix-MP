@@ -20,7 +20,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
@@ -30,6 +29,7 @@ import com.devil.phoenixproject.domain.model.ConnectionStatus
 import com.devil.phoenixproject.domain.model.IntegrationProvider
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.isIosPlatform
+import com.devil.phoenixproject.presentation.components.PhoenixDialogActions
 import com.devil.phoenixproject.presentation.components.DestructiveConfirmDialog
 import com.devil.phoenixproject.presentation.components.LoadingIndicator
 import com.devil.phoenixproject.presentation.components.LoadingIndicatorSize
@@ -189,36 +189,16 @@ fun IntegrationsScreen(
             onDismiss = { if (!uiState.isImporting) viewModel.cancelImport() },
             dismissOnClickOutside = !uiState.isImporting,
             actions = {
-                OutlinedButton(
-                    onClick = { viewModel.cancelImport() },
-                    enabled = !uiState.isImporting,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .heightIn(min = 48.dp),
-                    shape = MaterialTheme.shapes.extraLarge,
-                ) {
-                    Text(stringResource(Res.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Button(
-                    onClick = { viewModel.confirmImport() },
-                    enabled = !uiState.isImporting,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .heightIn(min = 48.dp),
-                    shape = MaterialTheme.shapes.extraLarge,
-                ) {
-                    if (uiState.isImporting) {
-                        LoadingIndicator(LoadingIndicatorSize.Small)
-                    } else {
-                        Text(
-                            stringResource(Res.string.integrations_import_count, preview.activities.size),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                PhoenixDialogActions(
+                    confirmLabel = stringResource(Res.string.integrations_import_count, preview.activities.size),
+                    onConfirm = { viewModel.confirmImport() },
+                    modifier = Modifier.weight(1f),
+                    dismissLabel = stringResource(Res.string.action_cancel),
+                    onDismiss = { viewModel.cancelImport() },
+                    confirmEnabled = !uiState.isImporting,
+                    dismissEnabled = !uiState.isImporting,
+                    loading = uiState.isImporting,
+                )
             },
         ) {
             Text(stringResource(Res.string.integrations_format, preview.format.name), style = MaterialTheme.typography.bodyMedium)

@@ -1,7 +1,8 @@
 package com.devil.phoenixproject.presentation.screen
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -22,10 +23,7 @@ import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.*
 import projectphoenix.shared.generated.resources.Res
 
-/**
- * Collapsible header for a routine group section.
- * Follows the visual pattern of SupersetHeader: colored accent bar, name, count badge, chevron.
- */
+/** Collapsible heading of a routine group: chevron, name, routine count and the group menu. */
 @Composable
 fun RoutineGroupHeader(
     group: RoutineGroup,
@@ -42,108 +40,96 @@ fun RoutineGroupHeader(
 
     var showOverflow by remember { mutableStateOf(false) }
 
-    // routines-14: left accent border (secondary) + secondaryContainer tint signals
-    // hierarchy — follows the SupersetContainer stripe pattern.
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min),
+            .clip(MaterialTheme.shapes.small)
+            .clickable { onToggleExpand() }
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
+        // Chevron
+        Icon(
+            imageVector = Icons.Default.KeyboardArrowDown,
+            contentDescription = stringResource(if (isExpanded) Res.string.cd_collapse else Res.string.cd_expand),
             modifier = Modifier
-                .width(3.dp)
-                .fillMaxHeight()
-                .background(MaterialTheme.colorScheme.secondary),
+                .size(20.dp)
+                .rotate(chevronRotation),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Surface(
-            modifier = Modifier
-                .weight(1f)
-                .clickable { onToggleExpand() },
-            shape = MaterialTheme.shapes.small,
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
-            tonalElevation = 1.dp,
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-            // Chevron
-            Icon(
-                imageVector = Icons.Default.KeyboardArrowDown,
-                contentDescription = stringResource(if (isExpanded) Res.string.cd_collapse else Res.string.cd_expand),
-                modifier = Modifier
-                    .size(24.dp)
-                    .rotate(chevronRotation),
-                tint = MaterialTheme.colorScheme.primary,
-            )
 
-            // Group name
+        // Group name and count
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text(
                 text = group.name,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f, fill = false),
             )
-
-            // Count badge
-            Badge(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
-                Text("$routineCount")
+                Text(
+                    "$routineCount",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                )
             }
+        }
 
-            // Overflow menu (48dp touch target)
-            Box {
-                IconButton(
-                    onClick = { showOverflow = true },
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                ) {
-                    Icon(
-                        Icons.Default.MoreVert,
-                        contentDescription = stringResource(Res.string.cd_group_options),
-                        modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                DropdownMenu(
-                    expanded = showOverflow,
-                    onDismissRequest = { showOverflow = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.custom_equipment_rename)) },
-                        onClick = {
-                            showOverflow = false
-                            onRename()
-                        },
-                        leadingIcon = {
-                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(20.dp))
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.delete_group_title)) },
-                        onClick = {
-                            showOverflow = false
-                            onDelete()
-                        },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Default.Delete,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                    )
-                }
+        // Overflow menu (48dp touch target)
+        Box {
+            IconButton(
+                onClick = { showOverflow = true },
+                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+            ) {
+                Icon(
+                    Icons.Default.MoreVert,
+                    contentDescription = stringResource(Res.string.cd_group_options),
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            DropdownMenu(
+                expanded = showOverflow,
+                onDismissRequest = { showOverflow = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(Res.string.custom_equipment_rename)) },
+                    onClick = {
+                        showOverflow = false
+                        onRename()
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(20.dp))
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(Res.string.delete_group_title)) },
+                    onClick = {
+                        showOverflow = false
+                        onDelete()
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                )
             }
         }
     }
-    } // end outer accent Row
 }

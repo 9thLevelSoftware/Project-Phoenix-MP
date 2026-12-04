@@ -3,6 +3,7 @@ package com.devil.phoenixproject.presentation.screen
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -32,8 +34,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -55,13 +56,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import com.devil.phoenixproject.ui.theme.ExpressiveMotion
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,14 +77,16 @@ import com.devil.phoenixproject.domain.model.RoutineExercise
 import com.devil.phoenixproject.domain.model.RoutineFlowState
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.usecase.RoutineTimeEstimate
-import com.devil.phoenixproject.util.rethrowIfCancellation
 import com.devil.phoenixproject.domain.usecase.RoutineTimeEstimator
 import com.devil.phoenixproject.presentation.components.BackHandler
-import com.devil.phoenixproject.presentation.components.DestructiveConfirmDialog
 import com.devil.phoenixproject.presentation.components.EccentricLoadSlider
 import com.devil.phoenixproject.presentation.components.EchoLevelPillSelector
-import com.devil.phoenixproject.presentation.components.SliderWithButtons
 import com.devil.phoenixproject.presentation.components.ExerciseDemoImage
+import com.devil.phoenixproject.presentation.components.PhoenixActionShape
+import com.devil.phoenixproject.presentation.components.PhoenixFlatCard
+import com.devil.phoenixproject.presentation.components.PhoenixModalDialogFrame
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.SliderWithButtons
 import com.devil.phoenixproject.presentation.navigation.NavigationRoutes
 import com.devil.phoenixproject.presentation.navigation.safePopOrNavigate
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
@@ -98,14 +98,18 @@ import com.devil.phoenixproject.presentation.util.WindowHeightSizeClass
 import com.devil.phoenixproject.presentation.util.WindowWidthSizeClass
 import com.devil.phoenixproject.presentation.util.effectiveWeightTextScale
 import com.devil.phoenixproject.presentation.viewmodel.MainViewModel
+import com.devil.phoenixproject.ui.theme.AccessibilityTheme
+import com.devil.phoenixproject.ui.theme.ExpressiveMotion
 import com.devil.phoenixproject.ui.theme.Spacing
-import com.devil.phoenixproject.ui.theme.labelAllCaps
+import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import com.devil.phoenixproject.util.CommandLimits
 import com.devil.phoenixproject.util.Constants
+import com.devil.phoenixproject.util.rethrowIfCancellation
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import projectphoenix.shared.generated.resources.*
 import projectphoenix.shared.generated.resources.Res
+import projectphoenix.shared.generated.resources.action_cancel
 
 /**
  * Routine Overview Screen - Entry point when starting a routine.
@@ -137,7 +141,7 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
     // Issue #190: Auto-start routine — skip overview and enter SetReady for exercise 0
     // Uses a one-shot flag to prevent re-triggering on recomposition or back-navigation.
     // Guard conditions: pref enabled, routine non-empty, BLE connected, no resumable progress.
-    var autoStartFired by remember { mutableStateOf(false) }
+    var autoStartFired by remember(routine.id) { mutableStateOf(false) }
 
     // 1. Attempt auto-connection once when entering the screen if auto-start is enabled.
     // We exclude connectionState from the keys to avoid infinite loops on connection failure/cancellation.
@@ -157,7 +161,7 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
     }
 
     // 2. Handle the actual auto-start navigation when connected.
-    LaunchedEffect(routine.id, userPreferences.autoStartRoutine, connectionState) {
+    LaunchedEffect(routine, userPreferences.autoStartRoutine, connectionState) {
         if (
             !autoStartFired &&
             userPreferences.autoStartRoutine &&
@@ -165,13 +169,14 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
             !viewModel.hasResumableProgress(routine.id) &&
             connectionState is ConnectionState.Connected
         ) {
-            autoStartFired = true
-            Logger.d("AutoStart") { "AutoStart: skipping overview, entering SetReady for exercise 0" }
             val firstExercise = routine.exercises[0]
             val initialWeight = firstExercise.setWeightsPerCableKg.firstOrNull() ?: firstExercise.weightPerCableKg
             val initialReps = firstExercise.setReps.firstOrNull() ?: 10
-            viewModel.enterSetReadyWithAdjustments(0, 0, initialWeight, initialReps)
-            navController.navigate(NavigationRoutes.SetReady.route)
+            if (viewModel.launchOverviewExercise(routine, 0, initialWeight, initialReps, autoStart = true)) {
+                autoStartFired = true
+                Logger.d("AutoStart") { "AutoStart: skipping overview, entering SetReady for exercise 0" }
+                navController.navigate(NavigationRoutes.SetReady.route)
+            }
         }
     }
 
@@ -234,15 +239,15 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
         viewModel.ensureConnection(
             onConnected = {
                 // Pass adjusted values to SetReady
-                viewModel.enterSetReadyWithAdjustments(
+                val accepted = viewModel.launchOverviewExercise(
+                    expectedRoutine = routine,
                     exerciseIndex = exerciseIndex,
-                    setIndex = 0,
                     adjustedWeight = adjustments.weight,
                     adjustedReps = adjustments.reps,
                     adjustedEchoLevel = adjustments.echoLevel,
                     adjustedEccentricLoad = EccentricLoad.nearest(adjustments.eccentricLoadPercent),
                 )
-                navController.navigate(NavigationRoutes.SetReady.route)
+                if (accepted) navController.navigate(NavigationRoutes.SetReady.route)
             },
             onFailed = {},
         )
@@ -277,17 +282,20 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
                     Row(
                         modifier = widthConstraint
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.Center,
+                            .padding(
+                                start = PhoenixScreenDefaults.HorizontalPadding,
+                                top = RoutineOverviewTopInset,
+                                end = PhoenixScreenDefaults.HorizontalPadding,
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             Icons.Default.Schedule,
                             contentDescription = null,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(20.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(6.dp))
                         val estPrefix = stringResource(Res.string.routine_overview_est_prefix)
                         val estSuffix = stringResource(Res.string.routine_overview_est_suffix)
                         val displayText = buildString {
@@ -297,7 +305,7 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
                         }
                         Text(
                             text = displayText,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -310,8 +318,14 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
                 modifier = widthConstraint
                     .fillMaxWidth()
                     .weight(1f),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                pageSpacing = 16.dp,
+                // The top inset holds with or without the estimate above.
+                contentPadding = PaddingValues(
+                    start = PhoenixScreenDefaults.HorizontalPadding,
+                    top = RoutineOverviewTopInset,
+                    end = PhoenixScreenDefaults.HorizontalPadding,
+                ),
+                pageSpacing = 12.dp,
+                verticalAlignment = Alignment.Top,
             ) { page ->
                 val exercise = routine.exercises[page]
                 val isCompleted = completedExercises.contains(page)
@@ -369,36 +383,11 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
                 )
             }
 
-            // Page indicators — single semantics region announces current position to TalkBack
-            val totalPages = routine.exercises.size
-            val pageOfDesc = stringResource(Res.string.pager_page_of, pagerState.currentPage + 1, totalPages)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-                    .semantics(mergeDescendants = true) { contentDescription = pageOfDesc },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                repeat(routine.exercises.size) { index ->
-                    val isSelected = pagerState.currentPage == index
-                    val isCompleted = completedExercises.contains(index)
-
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .size(if (isSelected) 12.dp else 8.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when {
-                                    isCompleted -> MaterialTheme.colorScheme.tertiary
-                                    isSelected -> MaterialTheme.colorScheme.primary
-                                    else -> MaterialTheme.colorScheme.outlineVariant
-                                },
-                            ),
-                    )
-                }
-            }
+            RoutineOverviewDots(
+                count = routine.exercises.size,
+                current = pagerState.currentPage,
+                completed = completedExercises,
+            )
         }
     }
 
@@ -406,11 +395,9 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
     // Uses origin-aware destination (4B.2 helper) so cycle-launched routines return to
     // TrainingCycles rather than DailyRoutines.
     if (showStopConfirmation) {
-        DestructiveConfirmDialog(
-            title = stringResource(Res.string.exit_routine_title),
-            message = stringResource(Res.string.exit_routine_message),
-            confirmText = stringResource(Res.string.action_exit),
-            onConfirm = {
+        // Leaving keeps progress, so this is not a destructive confirmation.
+        RoutineExitDialog(
+            onExit = {
                 showStopConfirmation = false
                 val dest = viewModel.routineExitDestination()
                 viewModel.exitRoutineFlow()
@@ -421,6 +408,56 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
     }
 }
 
+@Composable
+internal fun RoutineExitDialog(onExit: () -> Unit, onDismiss: () -> Unit) {
+    PhoenixModalDialogFrame(
+        title = stringResource(Res.string.exit_routine_title),
+        onDismiss = onDismiss,
+        confirmLabel = stringResource(Res.string.action_exit),
+        dismissLabel = stringResource(Res.string.action_cancel),
+        onConfirm = onExit,
+    ) {
+        Text(
+            stringResource(Res.string.exit_routine_message),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+internal val RoutineOverviewTopInset = 14.dp
+
+/** Page position under the pager; one semantics region announces it. */
+@Composable
+internal fun RoutineOverviewDots(count: Int, current: Int, completed: Set<Int>, modifier: Modifier = Modifier) {
+    val pageOfDesc = stringResource(Res.string.pager_page_of, current + 1, count)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 14.dp)
+            .semantics(mergeDescendants = true) { contentDescription = pageOfDesc },
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val completedColor = AccessibilityTheme.colors.statusGreen
+        repeat(count) { index ->
+            val isSelected = current == index
+            Box(
+                modifier = Modifier
+                    .size(width = if (isSelected) 18.dp else 6.dp, height = 6.dp)
+                    .clip(CircleShape)
+                    .background(
+                        when {
+                            index in completed -> completedColor
+                            isSelected -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        },
+                    ),
+            )
+        }
+    }
+}
+
 private data class ExerciseOverviewAdjustments(
     val weight: Float,
     val reps: Int,
@@ -428,7 +465,7 @@ private data class ExerciseOverviewAdjustments(
     val eccentricLoadPercent: Int,
 )
 
-private data class RoutineOverviewSizing(
+internal data class RoutineOverviewSizing(
     val isReducedViewport: Boolean,
     val cardPadding: Dp,
     val contentSpacing: Dp,
@@ -452,7 +489,7 @@ private fun defaultOverviewAdjustments(exercise: RoutineExercise): ExerciseOverv
 }
 
 @Composable
-private fun routineOverviewSizing(): RoutineOverviewSizing {
+internal fun routineOverviewSizing(): RoutineOverviewSizing {
     val windowSizeClass = LocalWindowSizeClass.current
     val fontScale = LocalDensity.current.fontScale
     val isCompactWidth = windowSizeClass.widthSizeClass == WindowWidthSizeClass.Compact
@@ -488,45 +525,45 @@ private fun routineOverviewSizing(): RoutineOverviewSizing {
             configSpacing = Spacing.medium,
             videoHeight = 220.dp,
             actionBarVerticalPadding = 12.dp,
-            actionButtonMinHeight = 56.dp,
+            actionButtonMinHeight = 60.dp,
         )
     }
 }
 
 @Composable
-private fun RoutineOverviewActionBar(
+internal fun RoutineOverviewActionBar(
     sizing: RoutineOverviewSizing,
     onStopRoutine: () -> Unit,
     onStartExercise: () -> Unit,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 3.dp,
-        shadowElevation = 6.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(
-                    horizontal = 16.dp,
+                    horizontal = PhoenixScreenDefaults.HorizontalPadding,
                     vertical = sizing.actionBarVerticalPadding,
                 ),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FilledTonalIconButton(
                 onClick = onStopRoutine,
+                shape = PhoenixActionShape,
                 modifier = Modifier
                     .sizeIn(
                         minWidth = sizing.actionButtonMinHeight,
                         minHeight = sizing.actionButtonMinHeight,
                     )
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, PhoenixActionShape)
                     .testTag(TestTags.ACTION_STOP_ROUTINE_OVERVIEW),
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
             ) {
                 Icon(
@@ -541,16 +578,18 @@ private fun RoutineOverviewActionBar(
                     .weight(1f)
                     .heightIn(min = sizing.actionButtonMinHeight)
                     .testTag(TestTags.ACTION_START_ROUTINE_EXERCISE),
-                shape = MaterialTheme.shapes.medium,
+                shape = PhoenixActionShape,
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp),
                 contentPadding = PaddingValues(
                     horizontal = if (sizing.isReducedViewport) 12.dp else 16.dp,
                     vertical = 10.dp,
                 ),
             ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null)
+                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     stringResource(Res.string.start_exercise),
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
@@ -562,7 +601,7 @@ private fun RoutineOverviewActionBar(
 }
 
 @Composable
-private fun ExerciseOverviewCard(
+internal fun ExerciseOverviewCard(
     exercise: RoutineExercise,
     exerciseIndex: Int,
     isCompleted: Boolean,
@@ -590,49 +629,54 @@ private fun ExerciseOverviewCard(
     // #635: explicit stored flag with equipment-derivation fallback
     val isBodyweight = exercise.exercise.isBodyweight
 
-    Card(
-        modifier = Modifier.fillMaxSize(),
-        shape = MaterialTheme.shapes.medium,
-        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(sizing.cardPadding),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(sizing.contentSpacing),
-            ) {
-                // Exercise header
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        stringResource(Res.string.exercise_numbered, exerciseIndex + 1),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        exercise.exercise.displayName,
-                        modifier = Modifier.fillMaxWidth(),
-                        style = if (sizing.isReducedViewport) {
-                            MaterialTheme.typography.titleLarge
-                        } else {
-                            MaterialTheme.typography.headlineSmall
-                        },
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        exercise.exercise.muscleGroups,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+        PhoenixFlatCard(
+            contentPadding = PaddingValues(sizing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(sizing.contentSpacing),
+        ) {
+                // Exercise header; the check marks a completed exercise
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(Res.string.exercise_numbered, exerciseIndex + 1).uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            exercise.exercise.displayName,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            exercise.exercise.muscleGroups,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        // Mode indicator (read-only) - Issue #222: Hide for bodyweight exercises
+                        Text(
+                            if (!isBodyweight) {
+                                exercise.programMode.displayName
+                            } else {
+                                // Show "Timed Exercise" or duration for bodyweight
+                                val durationText = exercise.duration?.let { "${it}s" } ?: "Timed"
+                                stringResource(Res.string.routine_overview_bodyweight_duration, durationText)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (isCompleted) CompletedMark()
                 }
 
                 ExerciseDemoImage(
@@ -640,62 +684,42 @@ private fun ExerciseOverviewCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(sizing.videoHeight)
-                        .clip(MaterialTheme.shapes.small),
+                        .clip(RoundedCornerShape(20.dp)),
                     contentDescription = exercise.exercise.displayName,
                 )
-
-                // Mode indicator (read-only) - Issue #222: Hide for bodyweight exercises
-                if (!isBodyweight) {
-                    Text(
-                        exercise.programMode.displayName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    // Show "Timed Exercise" or duration for bodyweight
-                    val durationText = exercise.duration?.let { "${it}s" } ?: "Timed"
-                    Text(
-                        stringResource(Res.string.routine_overview_bodyweight_duration, durationText),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
 
                 // Adjustment controls - matching RestTimerCard style
                 // Issue #222: Only show for cable exercises, not bodyweight
                 if (!isBodyweight) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        ),
-                        shape = MaterialTheme.shapes.medium,
-                        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                    ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(sizing.configPadding),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(sizing.configSpacing),
                         ) {
-                            Text(
-                                if (isEchoMode) "ECHO SETTINGS" else "SET CONFIGURATION",
-                                style = labelAllCaps.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-
-                            Text(
-                                stringResource(Res.string.routine_overview_sets_count, exercise.setReps.size),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.align(Alignment.CenterHorizontally),
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    if (isEchoMode) "ECHO SETTINGS" else "SET CONFIGURATION",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    stringResource(Res.string.routine_overview_sets_count, exercise.setReps.size),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
 
                             if (isEchoMode) {
                                 // Echo mode: Show Echo Level + Eccentric Load + Reps
                                 EchoLevelPillSelector(
                                     selectedLevel = echoLevel,
                                     onLevelChange = onEchoLevelChange,
+                                    twoRowsWhenTight = true,
                                 )
 
                                 EccentricLoadSlider(
@@ -795,48 +819,31 @@ private fun ExerciseOverviewCard(
                                 )
                             }
                         }
-                    }
                 }
-
-                Spacer(Modifier.height(sizing.contentSpacing))
-            }
-
-            // Completed overlay
-            // routines-15: tertiary tint (0.15f alpha) instead of flat surface scrim so the card
-            // reads "accomplished" not "blocked". SpringBouncy scale-in on the CheckCircle.
-            // AnimatedVisibility is not used here (BoxScope extension ambiguity); scale+alpha
-            // modifier achieves identical visual.
-            if (isCompleted) {
-                val completedDesc = stringResource(Res.string.cd_completed)
-                val reduceMotion = LocalPlatformAccessibilitySettings.current.reduceMotion
-                var iconReady by remember { mutableStateOf(false) }
-                LaunchedEffect(Unit) { iconReady = true }
-                val iconProgress by animateFloatAsState(
-                    // reduceMotion: OR keeps target at 1f immediately (settled channel, no animation).
-                    targetValue = if (iconReady || reduceMotion) 1f else 0f,
-                    animationSpec = if (reduceMotion) snap() else ExpressiveMotion.SpringBouncy,
-                    label = "checkProgress",
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f))
-                        .semantics(mergeDescendants = true) {
-                            stateDescription = completedDesc
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Default.CheckCircle,
-                        completedDesc,
-                        modifier = Modifier
-                            .size(80.dp)
-                            .scale(iconProgress)
-                            .alpha(iconProgress),
-                        tint = MaterialTheme.colorScheme.tertiary,
-                    )
-                }
-            }
         }
     }
+}
+
+/** The completed check of an exercise card; it springs in unless motion is reduced. */
+@Composable
+private fun CompletedMark() {
+    val completedDesc = stringResource(Res.string.cd_completed)
+    val reduceMotion = LocalPlatformAccessibilitySettings.current.reduceMotion
+    var iconReady by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { iconReady = true }
+    val iconProgress by animateFloatAsState(
+        // reduceMotion: OR keeps target at 1f immediately (settled channel, no animation).
+        targetValue = if (iconReady || reduceMotion) 1f else 0f,
+        animationSpec = if (reduceMotion) snap() else ExpressiveMotion.SpringBouncy,
+        label = "checkProgress",
+    )
+    Icon(
+        Icons.Default.CheckCircle,
+        completedDesc,
+        modifier = Modifier
+            .size(24.dp)
+            .scale(iconProgress)
+            .alpha(iconProgress),
+        tint = AccessibilityTheme.colors.statusGreen,
+    )
 }

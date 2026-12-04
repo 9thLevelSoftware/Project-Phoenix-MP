@@ -1,5 +1,13 @@
 package com.devil.phoenixproject.presentation.components.exercisepicker
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,6 +46,9 @@ import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.*
 import projectphoenix.shared.generated.resources.Res
 
+/** Narrowest row that still has room for the name beside both the star and the history button. */
+private val HISTORY_BUTTON_MIN_ROW_WIDTH = 320.dp
+
 /**
  * Enhanced exercise row content with larger thumbnail, inline favorite indicator,
  * and compact layout.
@@ -56,84 +67,138 @@ fun ExerciseRowContent(
     rowNameStyle: TextStyle = MaterialTheme.typography.titleMedium,
     customEquipmentOverlay: Map<String, String> = emptyMap(),
     modifier: Modifier = Modifier,
+    /** Shows a favorite star at the end of the row. */
+    onToggleFavorite: (() -> Unit)? = null,
+    /** Shows a history button at the end of the row. */
+    onViewHistory: (() -> Unit)? = null,
 ) {
+    // At large text the buttons would leave the name no room; swipe and long press still do both.
+    val showActions = !isCompactAccessibilityLayout()
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
             .combinedClickable(
                 onClick = onClick,
                 onLongClickLabel = onLongPressLabel,
                 onLongClick = onLongPress,
             ),
-        color = MaterialTheme.colorScheme.surface,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Thumbnail (64dp, with custom border indicator)
-            ExerciseThumbnailEnhanced(
-                thumbnailUrl = thumbnailUrl,
-                exerciseName = exercise.name,
-                isLoading = isLoadingThumbnail,
-                isCustom = exercise.isCustom,
-                onClick = onThumbnailClick,
-            )
-
-            // Content
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+        BoxWithConstraints {
+            // On narrow rows a second button would cut names off; holding the row still opens history.
+            val showHistoryButton = maxWidth >= HISTORY_BUTTON_MIN_ROW_WIDTH
+            Row(
+                modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Title with favorite indicator
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                // Thumbnail (64dp, with custom border indicator)
+                ExerciseThumbnailEnhanced(
+                    thumbnailUrl = thumbnailUrl,
+                    exerciseName = exercise.name,
+                    isLoading = isLoadingThumbnail,
+                    isCustom = exercise.isCustom,
+                    onClick = onThumbnailClick,
+                )
+
+                // Content
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        text = exercise.name,
-                        style = rowNameStyle,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (exercise.isFavorite) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .background(
-                                    color = MaterialTheme.colorScheme.primary,
-                                    shape = CircleShape,
-                                ),
+                    // Title with favorite indicator
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = exercise.name,
+                            style = rowNameStyle,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
+                        if (exercise.isFavorite && (onToggleFavorite == null || !showActions)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        shape = CircleShape,
+                                    ),
+                            )
+                        }
+                    }
+
+                    // Subtitle: Muscle • Equipment, with the times-performed badge beside it so the
+                    // badge never narrows the name.
+                    val subtitle = buildSubtitle(exercise, customEquipmentOverlay)
+                    if (subtitle.isNotBlank() || exercise.timesPerformed > 0) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (subtitle.isNotBlank()) {
+                                Text(
+                                    text = subtitle,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (exercise.timesPerformed > 0) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = RoundedCornerShape(4.dp),
+                                ) {
+                                    Text(
+                                        text = "${exercise.timesPerformed}x",
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
-                // Subtitle: Muscle • Equipment
-                val subtitle = buildSubtitle(exercise, customEquipmentOverlay)
-                if (subtitle.isNotBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            // Times performed badge
-            if (exercise.timesPerformed > 0) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(4.dp),
-                ) {
-                    Text(
-                        text = "${exercise.timesPerformed}x",
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
+                if (showActions && (onToggleFavorite != null || onViewHistory != null)) {
+                    Row {
+                        if (onToggleFavorite != null) {
+                            IconButton(onClick = onToggleFavorite, modifier = Modifier.size(width = 40.dp, height = 48.dp)) {
+                                Icon(
+                                    imageVector = if (exercise.isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                                    contentDescription = stringResource(
+                                        if (exercise.isFavorite) {
+                                            Res.string.cd_remove_from_favorites
+                                        } else {
+                                            Res.string.cd_add_to_favorites
+                                        },
+                                    ),
+                                    tint = if (exercise.isFavorite) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                        if (onViewHistory != null && showHistoryButton) {
+                            IconButton(onClick = onViewHistory, modifier = Modifier.size(width = 40.dp, height = 48.dp)) {
+                                Icon(
+                                    Icons.Default.BarChart,
+                                    contentDescription = stringResource(Res.string.cd_exercise_history_detail),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

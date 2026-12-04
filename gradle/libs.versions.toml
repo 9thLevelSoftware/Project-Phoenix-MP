@@ -1,6 +1,6 @@
 [versions]
 # Kotlin and KMP
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 agp = "9.5.0"
 compose-multiplatform = "1.12.2"
 # material3 and material-icons follow separate version tracks from CMP plugin

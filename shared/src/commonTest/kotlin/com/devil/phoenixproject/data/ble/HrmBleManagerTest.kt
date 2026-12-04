@@ -823,6 +823,51 @@ class HrmBleManagerTest {
 
     // ==================== Connection Lifecycle & Auto-Reconnect Tests ====================
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `direct reconnect does not displace a manual scan`() = runTest {
+        val settings = MapSettings().apply {
+            putString(HrmSettingsKeys.KEY_HRM_REMEMBERED_ADDRESS, "00000000-0000-0000-0000-000000000001")
+        }
+        var subscriptions = 0
+        val manager = HrmBleManager(
+            settings = settings,
+            scope = backgroundScope,
+            advertisements = { flow { subscriptions++; awaitCancellation() } },
+        )
+        manager.startScanning()
+        runCurrent()
+        val reconnect = async { manager.autoReconnectIfRemembered() }
+        runCurrent()
+        assertEquals(1, subscriptions)
+        assertTrue(reconnect.isCompleted)
+        assertEquals(ConnectionState.Scanning, manager.connectionState.value)
+        reconnect.cancel()
+        manager.shutdown()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `manual scan retains ownership when reconnect is requested`() = runTest {
+        val settings = MapSettings().apply {
+            putString(HrmSettingsKeys.KEY_HRM_REMEMBERED_ADDRESS, "00000000-0000-0000-0000-000000000001")
+        }
+        var subscriptions = 0
+        val manager = HrmBleManager(
+            settings = settings,
+            scope = backgroundScope,
+            advertisements = { flow { subscriptions++; awaitCancellation() } },
+        )
+        manager.startScanning()
+        runCurrent()
+        assertEquals(1, subscriptions)
+        manager.ensureConnectedOrReconnect()
+        runCurrent()
+        assertEquals(1, subscriptions, "Reconnect must not start another scan while manual scan owns it")
+        assertEquals(ConnectionState.Scanning, manager.connectionState.value)
+        manager.shutdown()
+    }
+
     @Test
     fun `initial State Disconnected does not trigger premature disconnect cleanup or log disconnect`() {
         val manager = HrmBleManager()
@@ -1273,7 +1318,228 @@ class HrmBleManagerTest {
         assertNull(manager.cooldownHrr300.value)
     }
 
+    @Test
+    fun `routine requests coalesce and only a later matching identifier can connect`() = runTest {
+        val saved = CompositionAdvertisement(name = "Polar H10 Shared")
+        val other = CompositionAdvertisement(id = "00000000-0000-0000-0000-0000000000aa", name = saved.name)
+        val settings = MapSettings().apply {
+            putString(HrmSettingsKeys.KEY_HRM_REMEMBERED_ADDRESS, saved.identifier.toString())
+            putString(HrmSettingsKeys.KEY_HRM_REMEMBERED_NAME, "Polar H10 Shared")
+        }
+        val gate = CompletableDeferred<Unit>()
+        var scans = 0
+        val connections = mutableListOf<String>()
+        val fake = CompositionGattFake(saved, StandardTestDispatcher(testScheduler)).apply {
+            profileOverride = listOf(fakeDiscoveredService(BleConstants.Hrm.HR_SERVICE_UUID, listOf(BleConstants.Hrm.HR_MEASUREMENT_UUID)))
+        }
+        val manager = HrmBleManager(settings = settings, scope = backgroundScope,
+            bluetoothReadiness = BluetoothReadiness { true },
+            advertisements = { flow {
+                scans++
+                if (scans == 1) { gate.await(); emit(other) } else emit(saved)
+            } },
+            createPeripheral = { connections += it.identifier.toString(); fake },
+        )
+        repeat(8) { manager.requestRoutineBoundaryReconnect() }
+        manager.ensureConnectedOrReconnect()
+        runCurrent()
+        assertEquals(1, scans)
+        manager.startSessionRecording("same-recording")
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(connections.isEmpty())
+        manager.requestRoutineBoundaryReconnect()
+        runCurrent()
+        assertEquals(listOf(saved.identifier.toString()), connections)
+        assertEquals("same-recording", manager.currentRecordingSessionId)
+        assertNull(manager.hrMeasurement.value)
+        fake.notify(BleConstants.Hrm.hrMeasurementCharacteristic, byteArrayOf(0x06, 81))
+        runCurrent()
+        assertEquals(81, manager.hrMeasurement.value?.hr)
+        assertEquals(81, manager.getSessionSummary("same-recording")?.avgHeartRateBpm)
+        manager.discardActiveRecording()
+        assertTrue(manager.isConnected.value)
+        manager.requestRoutineBoundaryReconnect()
+        runCurrent()
+        assertEquals(2, scans)
+        manager.shutdown()
+    }
+
+    @Test
+    fun `cached routine result cannot connect after invalidation during readiness handoff`() = runTest {
+        for (invalidation in listOf("disable", "forget", "disconnect", "shutdown", "manual scan", "radio")) {
+            val ad = CompositionAdvertisement(name = "Polar H10 Cached")
+            val settings = MapSettings().apply { putString(HrmSettingsKeys.KEY_HRM_REMEMBERED_ADDRESS, ad.identifier.toString()) }
+            val ready = CompletableDeferred<Boolean>()
+            var probes = 0
+            var connections = 0
+            var scans = 0
+            val manager = HrmBleManager(settings = settings, scope = backgroundScope,
+                bluetoothReadiness = BluetoothReadiness { if (++probes == 1) true else ready.await() },
+                advertisements = { flow { scans++; emit(ad); awaitCancellation() } },
+                createPeripheral = { connections++; CompositionGattFake(it, StandardTestDispatcher(testScheduler)) },
+            )
+            manager.startScanning(); runCurrent(); manager.stopScanning()
+            manager.requestRoutineBoundaryReconnect(); runCurrent()
+            assertEquals(2, probes, invalidation)
+            when (invalidation) {
+                "disable" -> manager.setAutoReconnectEnabled(false)
+                "forget" -> manager.forgetRememberedDevice()
+                "disconnect" -> manager.disconnect()
+                "shutdown" -> manager.shutdown()
+                "manual scan" -> manager.startScanning()
+            }
+            ready.complete(invalidation != "radio"); runCurrent()
+            assertEquals(0, connections, invalidation)
+            assertEquals(if (invalidation == "manual scan") 2 else 1, scans, invalidation)
+            if (invalidation == "manual scan") assertEquals(ConnectionState.Scanning, manager.connectionState.value)
+            manager.shutdown()
+        }
+    }
+
+    @Test
+    fun `manual radio operations wait for a previously cancelled scanner to drain`() = runTest {
+        for (scan in listOf(true, false)) {
+            val ad = CompositionAdvertisement(name = "Polar H10 Manual")
+            val release = CompletableDeferred<Unit>()
+            val events = mutableListOf<String>()
+            val manager = HrmBleManager(
+                settings = MapSettings().apply { putString(HrmSettingsKeys.KEY_HRM_REMEMBERED_ADDRESS, "other") },
+                scope = backgroundScope,
+                bluetoothReadiness = BluetoothReadiness { true },
+                advertisements = { flow {
+                    if (events.isEmpty()) {
+                        events += "automatic scan"
+                        emit(ad) // Available for manual selection, but not the boundary target.
+                        try { awaitCancellation() } finally {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { release.await() }
+                            events += "drained"
+                        }
+                    } else events += "manual scan"
+                } },
+                createPeripheral = { events += "manual connect"; CompositionGattFake(it, StandardTestDispatcher(testScheduler)) },
+            )
+            manager.requestRoutineBoundaryReconnect(); runCurrent()
+            manager.setAutoReconnectEnabled(false); runCurrent()
+            val manual = async {
+                if (scan) manager.startScanning() else manager.connect(ScannedDevice("Manual", ad.identifier.toString()))
+            }
+            try {
+                runCurrent()
+                assertEquals(listOf("automatic scan"), events)
+            } finally {
+                release.complete(Unit)
+            }
+            assertTrue(manual.await().isSuccess)
+            runCurrent()
+            assertEquals(listOf("automatic scan", "drained", if (scan) "manual scan" else "manual connect"), events)
+            manager.shutdown()
+        }
+    }
+
+    @Test
+    fun `explicit reconnect waits for identifier only scan then uses legacy name fallback without readiness probe`() = runTest {
+        val ad = CompositionAdvertisement(name = "Polar H10 Shared")
+        val finishBoundary = CompletableDeferred<Unit>()
+        var scans = 0
+        var probes = 0
+        val manager = HrmBleManager(
+            settings = MapSettings().apply {
+                putString(HrmSettingsKeys.KEY_HRM_REMEMBERED_ADDRESS, "previous identifier")
+                putString(HrmSettingsKeys.KEY_HRM_REMEMBERED_NAME, "Polar H10 Shared")
+            },
+            scope = backgroundScope,
+            bluetoothReadiness = BluetoothReadiness { ++probes == 1 },
+            advertisements = { flow { val boundary = ++scans == 1; emit(ad); if (boundary) finishBoundary.await() } },
+            createPeripheral = { CompositionGattFake(it, StandardTestDispatcher(testScheduler)) },
+        )
+        manager.requestRoutineBoundaryReconnect(); runCurrent()
+        val explicit = async { manager.autoReconnectIfRemembered() }
+        runCurrent()
+        assertFalse(explicit.isCompleted)
+        assertEquals(1, scans)
+        assertFalse(manager.isConnected.value)
+        finishBoundary.complete(Unit)
+        assertTrue(explicit.await().isSuccess)
+        assertEquals(2, scans)
+        assertEquals(1, probes)
+        assertEquals(ad.identifier.toString(), manager.rememberedAddress.value)
+        manager.shutdown()
+    }
+
     // ==================== Reconnect Targeting (T26, SD4) ====================
+
+    @Test
+    fun `manual replacement takes ownership from cached boundary connect`() = runTest {
+        val saved = CompositionAdvertisement(name = "Polar H10 Original")
+        val replacement = CompositionAdvertisement(id = "00000000-0000-0000-0000-0000000000aa", name = "Polar H10 Replacement")
+        val settings = MapSettings().apply { putString(HrmSettingsKeys.KEY_HRM_REMEMBERED_ADDRESS, saved.identifier.toString()) }
+        val release = CompletableDeferred<Unit>()
+        var checks = 0
+        val created = mutableListOf<String>()
+        val manager = HrmBleManager(settings = settings, scope = backgroundScope,
+            bluetoothReadiness = BluetoothReadiness { if (++checks > 1) release.await(); true },
+            advertisements = { flowOf(saved, replacement) },
+            createPeripheral = { created += it.identifier.toString(); CompositionGattFake(it, StandardTestDispatcher(testScheduler)) },
+        )
+        manager.startScanning(); runCurrent()
+        manager.requestRoutineBoundaryReconnect(); runCurrent()
+        assertEquals(2, checks)
+        val id = replacement.identifier.toString()
+        assertTrue(manager.connect(ScannedDevice("Replacement", id)).isSuccess)
+        release.complete(Unit); runCurrent()
+        assertEquals(listOf(id), created)
+        assertEquals(id, manager.rememberedAddress.value)
+        manager.shutdown()
+    }
+
+    @Test
+    fun `superseded scan completion does not release the next claim`() = runTest {
+        val lingering = CompletableDeferred<Unit>()
+        var subscriptions = 0
+        val settings = MapSettings().apply { putString(HrmSettingsKeys.KEY_HRM_REMEMBERED_ADDRESS, "saved") }
+        val manager = HrmBleManager(settings = settings, scope = backgroundScope,
+            bluetoothReadiness = BluetoothReadiness { true },
+            advertisements = { flow {
+                val first = ++subscriptions == 1
+                try { awaitCancellation() } finally {
+                    if (first) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { lingering.await() }
+                }
+            } },
+        )
+        manager.requestRoutineBoundaryReconnect(); runCurrent()
+        manager.setAutoReconnectEnabled(false)
+        manager.setAutoReconnectEnabled(true)
+        manager.requestRoutineBoundaryReconnect(); runCurrent()
+        assertEquals(1, subscriptions, "The new owner waits for the old subscription to unwind")
+        lingering.complete(Unit); runCurrent()
+        assertEquals(2, subscriptions)
+        manager.requestRoutineBoundaryReconnect(); runCurrent()
+        assertEquals(2, subscriptions)
+        manager.shutdown()
+    }
+
+    @Test
+    fun `routine boundary skips ineligible sensors before subscribing`() = runTest {
+        for (reason in listOf("unpaired", "disabled", "disconnected", "connected", "permission", "radio")) {
+            val settings = MapSettings().apply {
+                if (reason != "unpaired") putString(HrmSettingsKeys.KEY_HRM_REMEMBERED_ADDRESS, "saved")
+            }
+            var scans = 0
+            val manager = HrmBleManager(settings = settings, scope = backgroundScope,
+                bluetoothReadiness = GuardedBluetoothReadiness({ reason != "permission" }) { reason != "radio" },
+                advertisements = { flow { scans++; awaitCancellation() } },
+            )
+            when (reason) {
+                "disabled" -> manager.setAutoReconnectEnabled(false)
+                "disconnected" -> manager.disconnect()
+                "connected" -> manager.setConnectedForTesting(true)
+            }
+            manager.requestRoutineBoundaryReconnect(); runCurrent()
+            assertEquals(0, scans, reason)
+            manager.shutdown()
+        }
+    }
 
     @Test
     fun `T26 auto-reconnect targets only the remembered identity - never the strongest signal`() = runTest {

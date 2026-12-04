@@ -72,6 +72,8 @@ fun ExpressiveCard(
     )
 }
 
+private const val MAX_TICKED_STEPS = 30
+
 /**
  * A slider optimized for value selection.
  * Can be configured for centered values (progression/regression).
@@ -86,10 +88,12 @@ fun ExpressiveSlider(
     enabled: Boolean = true,
     remoteStep: Float? = null,
     onValueChangeFinished: (() -> Unit)? = null,
-    trackColor: Color = MaterialTheme.colorScheme.onSurface,
-    thumbColor: Color = MaterialTheme.colorScheme.onSurface,
+    trackColor: Color = MaterialTheme.colorScheme.primary,
+    thumbColor: Color = MaterialTheme.colorScheme.primary,
 ) {
     val isTvRemoteInputMode = rememberIsTvRemoteInputMode()
+    // Tick marks run together into a stripe on finely stepped ranges.
+    val showTicks = steps <= MAX_TICKED_STEPS
 
     Slider(
         value = value,
@@ -111,9 +115,13 @@ fun ExpressiveSlider(
         colors = SliderDefaults.colors(
             thumbColor = thumbColor,
             activeTrackColor = trackColor,
-            inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            activeTickColor = MaterialTheme.colorScheme.surface,
-            inactiveTickColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+            activeTickColor = if (showTicks) MaterialTheme.colorScheme.surface else Color.Transparent,
+            inactiveTickColor = if (showTicks) {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+            } else {
+                Color.Transparent
+            },
         ),
     )
 }

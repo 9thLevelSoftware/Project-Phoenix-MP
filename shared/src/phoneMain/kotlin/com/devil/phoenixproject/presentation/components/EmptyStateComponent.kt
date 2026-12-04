@@ -1,5 +1,8 @@
 package com.devil.phoenixproject.presentation.components
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.scaleIn
@@ -24,7 +27,7 @@ import projectphoenix.shared.generated.resources.Res
 /**
  * Reusable empty state component for displaying when lists/screens have no data.
  *
- * Follows Material Design 3 principles and uses theme colors for consistent styling.
+ * A Home-style card with the icon, title and message, and an optional action under it.
  * The icon animates in with a SpringBouncy scale entrance; reduceMotion skips animation.
  *
  * @param icon The icon to display (defaults to FitnessCenter)
@@ -33,8 +36,7 @@ import projectphoenix.shared.generated.resources.Res
  * @param actionText Optional action button text. If null, no button is shown.
  * @param onAction Optional callback for action button. Required if actionText is provided.
  * @param iconTint Tint for the icon. Defaults to [Color.Unspecified], which resolves to
- *   primary (brand treatment) inside the composable. Pass
- *   [MaterialTheme.colorScheme.onSurfaceVariant] explicitly for subordinate empty states.
+ *   `onSurfaceVariant` inside the composable.
  * @param modifier Optional modifier for the component
  */
 @Composable
@@ -46,14 +48,13 @@ fun EmptyState(
     onAction: (() -> Unit)? = null,
     iconTint: Color = Color.Unspecified,
     modifier: Modifier = Modifier,
+    actionStyle: PhoenixButtonStyle = PhoenixButtonStyle.Primary,
+    actionIcon: ImageVector? = null,
 ) {
     val reduceMotion = LocalPlatformAccessibilitySettings.current.reduceMotion
 
-    // Resolve tint: Unspecified sentinel → primary brand color.
-    // Primary is deep energetic orange (#E65100 light / #FF9149 dark) — legible on both
-    // white surface (light) and Slate-800 surface (dark) at 0.8 alpha without alpha-stacking.
     val resolvedTint = if (iconTint == Color.Unspecified) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
+        MaterialTheme.colorScheme.onSurfaceVariant
     } else {
         iconTint
     }
@@ -77,55 +78,68 @@ fun EmptyState(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Spacing.medium),
-            modifier = Modifier.padding(Spacing.large),
+            modifier = Modifier
+                .padding(Spacing.large)
+                .widthIn(max = 480.dp),
         ) {
-            // Icon — Spacing.huge (48 dp) token; SpringBouncy scale-in entrance
-            AnimatedVisibility(
-                visible = iconVisible,
-                enter = if (reduceMotion) EnterTransition.None
-                        else scaleIn(animationSpec = ExpressiveMotion.SpringBouncy),
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = stringResource(Res.string.cd_empty_state),
-                    modifier = Modifier.size(Spacing.huge),
-                    tint = resolvedTint,
-                )
+                Column(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Spacing.small),
+                ) {
+                    // SpringBouncy scale-in entrance
+                    AnimatedVisibility(
+                        visible = iconVisible,
+                        enter = if (reduceMotion) EnterTransition.None
+                                else scaleIn(animationSpec = ExpressiveMotion.SpringBouncy),
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = stringResource(Res.string.cd_empty_state),
+                            modifier = Modifier.size(40.dp),
+                            tint = resolvedTint,
+                        )
+                    }
+
+                    // Title
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    )
+
+                    // Message
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
 
-            // Title
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            // Message
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Spacing.large),
-            )
-
-            // Optional Action Button — staggered entrance after icon.
-            // Redundant Spacer + padding(top) removed; Column spacedBy(Spacing.medium)
-            // already provides the 16 dp gap uniformly.
+            // Optional action button — staggered entrance after the icon.
             if (actionText != null && onAction != null) {
                 AnimatedVisibility(
                     visible = buttonVisible,
                     enter = if (reduceMotion) EnterTransition.None
                             else scaleIn(animationSpec = ExpressiveMotion.SpringBouncy),
                 ) {
-                    Button(
+                    PhoenixButton(
+                        label = actionText,
                         onClick = onAction,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                        ),
-                    ) {
-                        Text(actionText)
-                    }
+                        modifier = Modifier.fillMaxWidth(),
+                        style = actionStyle,
+                        icon = actionIcon,
+                        height = 60.dp,
+                    )
                 }
             }
         }

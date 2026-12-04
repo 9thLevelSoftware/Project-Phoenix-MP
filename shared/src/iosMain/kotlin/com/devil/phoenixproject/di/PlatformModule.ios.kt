@@ -77,6 +77,9 @@ actual val platformModule: Module = module {
     }
     single { OAuthLauncher() }
     single<BleRepository> { KableBleRepository(get<BleScannerCoordinator>()) }
+    single<com.devil.phoenixproject.data.ble.BluetoothReadiness> {
+        com.devil.phoenixproject.data.ble.iosBluetoothReadiness()
+    }
     single<CsvExporter> { IosCsvExporter() }
     single<CsvImporter> { IosCsvImporter(get()) }
     single<BackupDestinationResolver> { IosBackupDestinationResolver(get()) }

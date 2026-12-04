@@ -9,26 +9,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,17 +39,11 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import com.devil.phoenixproject.data.media.ExerciseMediaLimits
-import com.devil.phoenixproject.data.media.StagedMedia
 import com.devil.phoenixproject.data.repository.ExerciseImageEntity
 import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.Res
 import projectphoenix.shared.generated.resources.media_add_photos
 import projectphoenix.shared.generated.resources.media_copying_progress
-import projectphoenix.shared.generated.resources.media_error_generic
-import projectphoenix.shared.generated.resources.media_error_too_large
-import projectphoenix.shared.generated.resources.media_error_too_many
-import projectphoenix.shared.generated.resources.media_error_unreadable
-import projectphoenix.shared.generated.resources.media_error_unsupported
 import projectphoenix.shared.generated.resources.media_flipbook_note
 import projectphoenix.shared.generated.resources.media_photo_badge
 import projectphoenix.shared.generated.resources.media_photos_count
@@ -137,12 +124,10 @@ fun ExerciseMediaAttachments(
 
     Column(modifier = modifier.fillMaxWidth()) {
         // Header count: "Photos · N of 6"
-        Text(
-            text = stringResource(Res.string.media_photos_count, total, ExerciseMediaLimits.MAX_PHOTOS_PER_EXERCISE),
-            style = MaterialTheme.typography.titleSmall,
+        PhoenixSectionTitle(
+            stringResource(Res.string.media_photos_count, total, ExerciseMediaLimits.MAX_PHOTOS_PER_EXERCISE),
             modifier = Modifier.semantics { heading() },
         )
-        Spacer(Modifier.height(4.dp))
         Text(
             text = stringResource(Res.string.media_photos_helper),
             style = MaterialTheme.typography.bodySmall,
@@ -172,20 +157,7 @@ fun ExerciseMediaAttachments(
 
         Spacer(Modifier.height(8.dp))
 
-        if (total == 0) {
-            // Empty state
-            OutlinedButton(
-                onClick = onRequestPick,
-                enabled = enableAttach && !busy,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(Res.string.media_add_photos))
-            }
-        } else {
+        if (total > 0) {
             // Thumbnail strip in pick order
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -209,18 +181,14 @@ fun ExerciseMediaAttachments(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = onRequestPick,
-                enabled = enableAttach && !busy && remaining > 0,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(Res.string.media_add_photos))
-            }
         }
+        PhoenixButton(
+            label = stringResource(Res.string.media_add_photos),
+            onClick = onRequestPick,
+            modifier = Modifier.fillMaxWidth(),
+            icon = Icons.Default.Add,
+            enabled = enableAttach && !busy && remaining > 0,
+        )
 
         // Copy progress: "Copying photos… n of m" (Add disabled above while busy)
         val phase = coordinator.phase
@@ -247,96 +215,86 @@ fun ExerciseMediaAttachments(
     // Management preview modal (all photos manageable — SD12)
     if (previewIndex in entries.indices) {
         val entry = entries[previewIndex]
-        AlertDialog(
-            onDismissRequest = { previewIndex = -1 },
-            title = {
-                Text(
-                    stringResource(
-                        Res.string.media_preview_title,
-                        previewIndex + 1,
-                        total,
-                    ),
-                )
-            },
-            text = {
-                Column {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(220.dp),
-                        shape = RoundedCornerShape(8.dp),
-                    ) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(LocalPlatformContext.current)
-                                .data(entry.url)
-                                .build(),
-                            contentDescription = stringResource(
-                                Res.string.media_preview_title,
-                                previewIndex + 1,
-                                total,
-                            ),
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxWidth(),
+        PhoenixModalDialogFrame(
+            title = stringResource(Res.string.media_preview_title, previewIndex + 1, total),
+            onDismiss = { previewIndex = -1 },
+            actions = {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PhoenixDialogButton(
+                            label = stringResource(Res.string.media_preview_previous),
+                            onClick = { if (previewIndex > 0) previewIndex -= 1 },
+                            modifier = Modifier.weight(1f),
+                            style = PhoenixDialogButtonStyle.Secondary,
+                            enabled = previewIndex > 0,
+                        )
+                        PhoenixDialogButton(
+                            label = stringResource(Res.string.media_preview_next),
+                            onClick = { if (previewIndex < total - 1) previewIndex += 1 },
+                            modifier = Modifier.weight(1f),
+                            style = PhoenixDialogButtonStyle.Secondary,
+                            enabled = previewIndex < total - 1,
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = entry.displayName,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.semantics { contentDescription = entry.displayName },
-                    )
-                    if (entry.queuedForRemoval) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(Res.string.media_removal_queued),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Row {
-                    TextButton(
-                        onClick = { if (previewIndex > 0) previewIndex -= 1 },
-                        enabled = previewIndex > 0,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Text(stringResource(Res.string.media_preview_previous))
-                    }
-                    TextButton(
-                        onClick = { if (previewIndex < total - 1) previewIndex += 1 },
-                        enabled = previewIndex < total - 1,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Text(stringResource(Res.string.media_preview_next))
-                    }
-                }
-            },
-            dismissButton = {
-                Row {
                     if (entry.imageId != null && !entry.queuedForRemoval) {
-                        TextButton(
+                        PhoenixDialogButton(
+                            label = stringResource(Res.string.media_remove_photo),
                             onClick = {
                                 confirmRemoveKey = entry.key
                                 previewIndex = -1
                             },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(Res.string.media_remove_photo))
-                        }
+                            modifier = Modifier.fillMaxWidth(),
+                            style = PhoenixDialogButtonStyle.Destructive,
+                        )
                     }
-                    TextButton(
+                    PhoenixDialogButton(
+                        label = stringResource(Res.string.media_preview_close),
                         onClick = { previewIndex = -1 },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Text(stringResource(Res.string.media_preview_close))
-                    }
+                        modifier = Modifier.fillMaxWidth(),
+                        style = PhoenixDialogButtonStyle.Secondary,
+                    )
                 }
             },
-        )
+        ) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp),
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                AsyncImage(
+                    model = ImageRequest.Builder(LocalPlatformContext.current)
+                        .data(entry.url)
+                        .build(),
+                    contentDescription = stringResource(
+                        Res.string.media_preview_title,
+                        previewIndex + 1,
+                        total,
+                    ),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = entry.displayName,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { contentDescription = entry.displayName },
+            )
+            if (entry.queuedForRemoval) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(Res.string.media_removal_queued),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
     }
 
     // Removal confirmation (saved rows only): queues at Save, never deletes now
@@ -345,30 +303,19 @@ fun ExerciseMediaAttachments(
         if (entry == null || entry.imageId == null) {
             confirmRemoveKey = null
         } else {
-            AlertDialog(
-                onDismissRequest = { confirmRemoveKey = null },
-                title = { Text(stringResource(Res.string.media_remove_confirm_title)) },
-                text = { Text(stringResource(Res.string.media_remove_confirm_message)) },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            coordinator.queueRemove(entry.imageId, entry.url)
-                            confirmRemoveKey = null
-                        },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Text(stringResource(Res.string.media_remove_photo))
-                    }
+            PhoenixModalDialogFrame(
+                title = stringResource(Res.string.media_remove_confirm_title),
+                onDismiss = { confirmRemoveKey = null },
+                confirmLabel = stringResource(Res.string.media_remove_photo),
+                onConfirm = {
+                    coordinator.queueRemove(entry.imageId, entry.url)
+                    confirmRemoveKey = null
                 },
-                dismissButton = {
-                    TextButton(
-                        onClick = { confirmRemoveKey = null },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Text(stringResource(Res.string.media_preview_close))
-                    }
-                },
-            )
+                dismissLabel = stringResource(Res.string.media_preview_close),
+                isDestructive = true,
+            ) {
+                Text(stringResource(Res.string.media_remove_confirm_message))
+            }
         }
     }
 }
@@ -393,7 +340,7 @@ private fun PhotoThumbnail(
             modifier = Modifier
                 .size(88.dp)
                 .clickable(onClick = onOpenPreview),
-            shape = RoundedCornerShape(8.dp),
+            shape = MaterialTheme.shapes.small,
         ) {
             AsyncImage(
                 model = ImageRequest.Builder(LocalPlatformContext.current)

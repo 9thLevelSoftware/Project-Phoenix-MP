@@ -36,6 +36,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
@@ -102,6 +105,7 @@ class HrmBleManager(
     private val advertisements: () -> Flow<Advertisement> = { Scanner {}.advertisements },
     private val createPeripheral: (Advertisement) -> Peripheral = { Peripheral(it) },
     private val persistenceDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val bluetoothReadiness: BluetoothReadiness? = null,
 ) {
     private val log = Logger.withTag("HrmBleManager")
 
@@ -140,9 +144,10 @@ class HrmBleManager(
     )
     val isAutoReconnectEnabled: StateFlow<Boolean> = _isAutoReconnectEnabled.asStateFlow()
 
-    fun setAutoReconnectEnabled(enabled: Boolean) {
+    fun setAutoReconnectEnabled(enabled: Boolean): Unit = admissionLock.withLock {
         hrmSettings.setAutoReconnectEnabled(enabled)
         _isAutoReconnectEnabled.value = enabled
+        if (!enabled) cancelReconnectLocked()
     }
 
     private val _isRawEcgStorageEnabled = MutableStateFlow(
@@ -158,14 +163,13 @@ class HrmBleManager(
         }
     }
 
-    fun forgetRememberedDevice() {
+    fun forgetRememberedDevice(): Unit = admissionLock.withLock {
         // Clears name/address in BOTH key generations only; the auto-reconnect
         // and raw-ECG preferences are retained in both (SD4).
         hrmSettings.forgetRememberedDevice()
         _rememberedAddress.value = null
         _rememberedName.value = null
-        reconnectJob?.cancel()
-        reconnectJob = null
+        cancelReconnectLocked()
     }
 
     // ===== Torso Biomechanics Posture & Filtering =====
@@ -292,7 +296,7 @@ class HrmBleManager(
 
     val currentRecordingSessionId: String? get() = sessionLock.withLock { activeSessionId }
 
-    fun startSessionRecording(sessionId: String, phase: String = "WARMUP"): Unit = sessionLock.withLock {
+    fun startSessionRecording(sessionId: String, phase: String = "WARMUP", reconnectIfDisconnected: Boolean = true): Unit = sessionLock.withLock {
         if (_isCooldownActive.value) stopCooldown()
         pendingCooldownRequest = null
         committedSessionIds.remove(sessionId)
@@ -338,7 +342,7 @@ class HrmBleManager(
 
         if (_connectionState.value is ConnectionState.Connected) {
             scope.launch { ensureRecordingTelemetryStreams() }
-        } else if (_rememberedAddress.value != null && _isAutoReconnectEnabled.value) {
+        } else if (reconnectIfDisconnected && _rememberedAddress.value != null && _isAutoReconnectEnabled.value) {
             log.i { "Workout recording started without active Polar connection; triggering auto-reconnect" }
             ensureConnectedOrReconnect()
         }
@@ -788,6 +792,27 @@ class HrmBleManager(
 
     @Volatile
     private var reconnectJob: Job? = null
+    private val admissionLock = reentrantLock()
+    // A replacement may claim synchronously, but cannot use the radio until its predecessor unwinds.
+    private val reconnectTransport = Mutex()
+    private var manualConnects = 0
+    private data class ReconnectClaim(val address: String, val name: String, val boundary: Boolean)
+    private var activeClaim: ReconnectClaim? = null
+
+    private fun cancelReconnectLocked() {
+        activeClaim = null
+        val job = reconnectJob
+        reconnectJob = null
+        job?.cancel()
+    }
+
+    private fun ownsClaim(claim: ReconnectClaim): Boolean = admissionLock.withLock {
+        activeClaim === claim && !isExplicitDisconnect && _isAutoReconnectEnabled.value &&
+            _rememberedAddress.value == claim.address && manualConnects == 0
+    }
+
+    private suspend fun readyFor(claim: ReconnectClaim): Boolean = ownsClaim(claim) &&
+        (!claim.boundary || bluetoothReadiness?.isReady() == true) && ownsClaim(claim)
     private val advertisementLock = reentrantLock()
     private val discoveredAdvertisements = mutableMapOf<String, Advertisement>()
 
@@ -877,19 +902,20 @@ class HrmBleManager(
                 message = "[HRM] Scanning for heart rate sensors",
                 tag = "HRM",
             )
-            reconnectJob?.cancel()
-            reconnectJob = null
+            admissionLock.withLock {
+                _connectionState.value = ConnectionState.Scanning
+                cancelReconnectLocked()
+            }
             scanJob?.cancel()
             scanJob = null
             _scannedDevices.value = emptyList()
-            advertisementLock.withLock { discoveredAdvertisements.clear() }
-
-            _connectionState.value = ConnectionState.Scanning
 
             var currentDevices = emptyList<ScannedDevice>()
 
             scanJob = scope.launch {
                 try {
+                    // A cancelled claim may already be gone from reconnectJob while its scanner drains.
+                    reconnectTransport.withLock { advertisementLock.withLock { discoveredAdvertisements.clear() } }
                     withTimeoutOrNull(BleConstants.SCAN_TIMEOUT_MS) {
                         advertisements()
                             .mapNotNull { adv -> classifyHrmAdvertisement(adv)?.let { adv to it } }
@@ -957,45 +983,78 @@ class HrmBleManager(
      * to a remembered heart rate sensor if not already connecting or reconnecting.
      */
     fun ensureConnectedOrReconnect() {
-        if (isExplicitDisconnect) return
-        if (_connectionState.value is ConnectionState.Connected || _connectionState.value is ConnectionState.Connecting) {
-            return
-        }
-        if (reconnectJob?.isActive == true) {
-            return
-        }
-        reconnectJob = scope.launch { autoReconnectIfRemembered() }
-            .also { job -> job.invokeOnCompletion { if (reconnectJob === job) reconnectJob = null } }
+        claimReconnect(boundary = false)?.start()
     }
 
-    /**
-     * Auto-reconnect to the remembered heart rate sensor if one was previously connected
-     * and auto-reconnect is enabled.
-     */
-    suspend fun autoReconnectIfRemembered(timeoutMs: Long = 10000L): Result<Unit> {
-        if (_connectionState.value is ConnectionState.Connected || _connectionState.value is ConnectionState.Connecting) {
-            return Result.success(Unit)
+    /** Fire and forget: a routine never waits for radio readiness, discovery or GATT setup. */
+    fun requestRoutineBoundaryReconnect() {
+        claimReconnect(boundary = true)?.start()
+    }
+
+    private fun claimReconnect(boundary: Boolean, timeoutMs: Long = 10_000L): Deferred<Result<Unit>>? = admissionLock.withLock {
+        val address = _rememberedAddress.value?.takeIf { it.isNotBlank() } ?: return null
+        if (isExplicitDisconnect || !_isAutoReconnectEnabled.value || activeClaim != null || manualConnects != 0 ||
+            _connectionState.value is ConnectionState.Connected || _connectionState.value is ConnectionState.Connecting ||
+            _connectionState.value is ConnectionState.Scanning || scanJob?.isActive == true) return null
+        val claim = ReconnectClaim(address, _rememberedName.value ?: "Heart Rate Sensor", boundary)
+        val job = scope.async(start = CoroutineStart.LAZY) {
+            try {
+                reconnectTransport.withLock { reconnect(claim, timeoutMs) }
+            } catch (e: Exception) {
+                e.rethrowIfCancellation()
+                log.w(e) { "HRM reconnect unavailable" }
+                Result.failure(e)
+            }
         }
-        if (!_isAutoReconnectEnabled.value) {
-            return Result.success(Unit)
+        activeClaim = claim
+        reconnectJob = job
+        job.invokeOnCompletion {
+            admissionLock.withLock {
+                if (activeClaim === claim) {
+                    activeClaim = null
+                    reconnectJob = null
+                }
+            }
         }
-        if (isExplicitDisconnect) {
-            log.d { "Auto-reconnect suppressed due to explicit disconnect" }
-            return Result.success(Unit)
+        job
+    }
+
+    suspend fun autoReconnectIfRemembered(timeoutMs: Long = 10_000L): Result<Unit> {
+        val job = explicitReconnectClaim(timeoutMs) ?: return Result.success(Unit)
+        return try {
+            job.await()
+        } catch (cancelled: CancellationException) {
+            job.cancel()
+            currentCoroutineContext().ensureActive()
+            Result.success(Unit) // Explicit cancellation by the sensor owner.
         }
-        val address = _rememberedAddress.value ?: return Result.success(Unit)
-        val name = _rememberedName.value ?: "Heart Rate Sensor"
-        val reconnectTeardownEpoch = teardownEpoch.value
+    }
+
+    private suspend fun explicitReconnectClaim(timeoutMs: Long): Deferred<Result<Unit>>? {
+        while (true) {
+            val boundary = admissionLock.withLock {
+                if (activeClaim?.boundary != true) return claimReconnect(boundary = false, timeoutMs = timeoutMs)
+                checkNotNull(reconnectJob)
+            }
+            // Settings may match by name, but must not widen the routine's in-flight ID-only scan.
+            boundary.join()
+            if (boundary.isCancelled) return null
+        }
+    }
+
+    private suspend fun reconnect(claim: ReconnectClaim, timeoutMs: Long): Result<Unit> {
+        if (!readyFor(claim)) return Result.success(Unit)
+        val address = claim.address
+        val name = claim.name
         log.i { "Attempting auto-reconnect to remembered heart rate sensor: $name ($address)" }
 
         val cachedAdv = cachedAdvertisement(address)
         if (cachedAdv != null) {
-            val connectResult = connect(ScannedDevice(name = name, address = address))
+            val connectResult = connectDevice(ScannedDevice(name = name, address = address), claim)
             if (connectResult.isSuccess) {
                 return connectResult
             }
-            if (isExplicitDisconnect || teardownEpoch.value != reconnectTeardownEpoch) {
-                log.d { "Auto-reconnect aborted after cached connect due to explicit disconnect" }
+            if (!readyFor(claim)) {
                 return Result.success(Unit)
             }
             log.w { "Direct connection with cached advertisement failed, falling back to targeted scan for $name ($address)" }
@@ -1010,7 +1069,7 @@ class HrmBleManager(
                         .collect { adv ->
                             val id = adv.identifier.toString()
                             advertisementLock.withLock { discoveredAdvertisements[id] = adv }
-                            if (id.equals(address, ignoreCase = true) || (adv.name != null && adv.name == name)) {
+                            if (id.equals(address, ignoreCase = true) || (!claim.boundary && adv.name == name)) {
                                 found = ScannedDevice(name = adv.name ?: name, address = id, rssi = adv.rssi)
                                 throw AutoReconnectMatchFound(found!!)
                             }
@@ -1021,13 +1080,12 @@ class HrmBleManager(
                 found
             }
 
-            if (isExplicitDisconnect || teardownEpoch.value != reconnectTeardownEpoch) {
-                log.d { "Auto-reconnect aborted before targeted connect due to explicit disconnect" }
+            if (!ownsClaim(claim)) {
                 return Result.success(Unit)
             }
 
             if (matchedDevice != null) {
-                connect(matchedDevice)
+                connectDevice(matchedDevice, claim)
             } else {
                 log.w { "Timed out waiting for remembered heart rate sensor ($address)" }
                 Result.failure(IllegalStateException("Timed out waiting for remembered heart rate sensor"))
@@ -1043,21 +1101,35 @@ class HrmBleManager(
      * Connect to the selected heart rate sensor.
      */
     suspend fun connect(device: ScannedDevice): Result<Unit> {
-        log.i { "Connecting to heart rate sensor: ${device.name} (${device.address})" }
-        val connectTeardownEpoch = teardownEpoch.value
-        val currentJob = currentCoroutineContext()[Job]
-        if (reconnectJob !== currentJob) {
-            reconnectJob?.cancel()
+        val epoch = admissionLock.withLock {
+            manualConnects++
+            cancelReconnectLocked()
+            teardownEpoch.value
         }
+        return try {
+            reconnectTransport.withLock { connectDevice(device, null, epoch) }
+        } finally {
+            admissionLock.withLock { manualConnects-- }
+        }
+    }
+
+    private suspend fun connectDevice(
+        device: ScannedDevice,
+        claim: ReconnectClaim?,
+        connectTeardownEpoch: Long = teardownEpoch.value,
+    ): Result<Unit> {
+        log.i { "Connecting to heart rate sensor: ${device.name} (${device.address})" }
 
         return connectMutex.withLock {
             if (teardownEpoch.value != connectTeardownEpoch) {
                 return@withLock Result.failure(IllegalStateException("HRM disconnected"))
             }
-            val wasScanning = scanJob?.isActive == true || _connectionState.value is ConnectionState.Scanning
-            stopScanning()
-            if (wasScanning) {
-                delay(150)
+            if (claim == null) {
+                val wasScanning = scanJob?.isActive == true || _connectionState.value is ConnectionState.Scanning
+                stopScanning()
+                if (wasScanning) delay(150)
+            } else if (!ownsClaim(claim)) {
+                return@withLock Result.success(Unit)
             }
             if (teardownEpoch.value != connectTeardownEpoch) {
                 return@withLock Result.failure(IllegalStateException("HRM disconnected"))
@@ -1076,12 +1148,17 @@ class HrmBleManager(
 
             try {
                 cleanupExistingConnection()
+                if (claim != null && !readyFor(claim)) return@withLock Result.success(Unit)
                 if (teardownEpoch.value != connectTeardownEpoch) {
                     return@withLock Result.failure(IllegalStateException("HRM disconnected"))
                 }
-                _connectionState.value = ConnectionState.Connecting
-                isExplicitDisconnect = false
-                wasEverConnected = false
+                admissionLock.withLock {
+                    if (claim != null && !ownsClaim(claim)) return Result.success(Unit)
+                    if (teardownEpoch.value != connectTeardownEpoch) return Result.failure(IllegalStateException("HRM disconnected"))
+                    _connectionState.value = ConnectionState.Connecting
+                    isExplicitDisconnect = false
+                    wasEverConnected = false
+                }
 
                 val p = createPeripheral(advertisement)
                 peripheral = p
@@ -1108,7 +1185,7 @@ class HrmBleManager(
                                 if (setupJob == null) {
                                     setupJob = scope.launch {
                                         try {
-                                            onDeviceConnected(p, device, gen, readyGate)
+                                            onDeviceConnected(p, device, gen, readyGate, claim)
                                         } catch (e: CancellationException) {
                                             if (!readyGate.isCompleted) {
                                                 readyGate.completeExceptionally(IllegalStateException("HRM setup cancelled", e))
@@ -1152,6 +1229,8 @@ class HrmBleManager(
                 }
 
                 val connected = withTimeoutOrNull(BleConstants.CONNECTION_TIMEOUT_MS) {
+                    currentCoroutineContext().ensureActive()
+                    check(claim == null || ownsClaim(claim)) { "HRM reconnect superseded" }
                     p.connect()
                     p.state.first { it is State.Connected }
                 }
@@ -1166,7 +1245,7 @@ class HrmBleManager(
                 withContext(NonCancellable) {
                     _isConnected.value = false
                     cleanupExistingConnection()
-                    _connectionState.value = ConnectionState.Disconnected
+                    if (_connectionState.value !is ConnectionState.Scanning) _connectionState.value = ConnectionState.Disconnected
                 }
                 e.rethrowIfCancellation()
                 if (isExplicitDisconnect || teardownEpoch.value != connectTeardownEpoch) {
@@ -1193,6 +1272,7 @@ class HrmBleManager(
         device: ScannedDevice,
         gen: Int,
         readyGate: CompletableDeferred<Unit>,
+        claim: ReconnectClaim?,
     ) {
         log.i { "Configuring HRM connection parameters and services" }
 
@@ -1223,7 +1303,7 @@ class HrmBleManager(
             )
         }
 
-        if (peripheral !== p || !isCurrentGeneration(gen)) {
+        if (peripheral !== p || !isCurrentGeneration(gen) || (claim != null && !ownsClaim(claim))) {
             throw IllegalStateException("HRM connection superseded before validation completed")
         }
 
@@ -1239,10 +1319,12 @@ class HrmBleManager(
             deviceAddress = device.address,
             tag = "HRM",
         )
-        if (_isAutoReconnectEnabled.value) {
-            hrmSettings.rememberDevice(device.address, device.name)
-            _rememberedAddress.value = device.address
-            _rememberedName.value = device.name
+        admissionLock.withLock {
+            if (_isAutoReconnectEnabled.value && (claim == null || ownsClaim(claim))) {
+                hrmSettings.rememberDevice(device.address, device.name)
+                _rememberedAddress.value = device.address
+                _rememberedName.value = device.name
+            }
         }
         startWatchdog()
         readyGate.complete(Unit)
@@ -2090,10 +2172,11 @@ class HrmBleManager(
      */
     suspend fun disconnect() {
         _isConnected.value = false
-        isExplicitDisconnect = true
-        teardownEpoch.incrementAndGet()
-        reconnectJob?.cancel()
-        reconnectJob = null
+        admissionLock.withLock {
+            isExplicitDisconnect = true
+            teardownEpoch.incrementAndGet()
+            cancelReconnectLocked()
+        }
         setupJob?.cancel()
         setupJob = null
         activeReadyGate?.completeExceptionally(IllegalStateException("HRM disconnected"))
@@ -2233,12 +2316,13 @@ class HrmBleManager(
 
     fun shutdown() {
         _isConnected.value = false
-        isExplicitDisconnect = true
-        teardownEpoch.incrementAndGet()
+        admissionLock.withLock {
+            isExplicitDisconnect = true
+            teardownEpoch.incrementAndGet()
+            cancelReconnectLocked()
+        }
         scanJob?.cancel()
         scanJob = null
-        reconnectJob?.cancel()
-        reconnectJob = null
         setupJob?.cancel()
         setupJob = null
         activeReadyGate?.let { gate ->

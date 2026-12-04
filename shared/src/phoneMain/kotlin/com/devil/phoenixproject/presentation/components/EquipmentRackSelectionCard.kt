@@ -1,5 +1,7 @@
 package com.devil.phoenixproject.presentation.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -10,14 +12,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -25,12 +24,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,7 +40,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.domain.model.RackItem
 import com.devil.phoenixproject.domain.model.RackItemBehavior
@@ -55,7 +49,6 @@ import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
 import com.devil.phoenixproject.presentation.util.WindowWidthSizeClass
 import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.ui.theme.Spacing
-import com.devil.phoenixproject.ui.theme.labelAllCaps
 import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.Res
 import projectphoenix.shared.generated.resources.cd_collapse
@@ -110,16 +103,27 @@ fun EquipmentRackSelectionCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(Spacing.medium),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(Spacing.small),
         ) {
             val expandLabel = stringResource(Res.string.cd_expand)
             val collapseLabel = stringResource(Res.string.cd_collapse)
             val expandedState = stringResource(Res.string.external_cd_expanded)
             val collapsedState = stringResource(Res.string.external_cd_collapsed)
+            val detail = when {
+                enabledItems.isEmpty() -> stringResource(Res.string.equipment_rack_no_enabled_items)
+                selectedItems.isEmpty() -> stringResource(Res.string.equipment_rack_none_selected)
+                !expanded -> buildCollapsedSummary(
+                    selectedItems = selectedItems,
+                    behaviorOverrides = behaviorOverrides,
+                    weightUnit = weightUnit,
+                    formatWeight = formatWeight,
+                )
+                else -> null
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.small),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
@@ -136,12 +140,20 @@ fun EquipmentRackSelectionCard(
                         },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        stringResource(Res.string.equipment_rack_active_selection),
-                        style = labelAllCaps.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.width(4.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(Res.string.equipment_rack_active_selection),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        detail?.let {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                     Icon(
                         imageVector = if (expanded) {
                             Icons.Default.KeyboardArrowUp
@@ -149,7 +161,7 @@ fun EquipmentRackSelectionCard(
                             Icons.Default.KeyboardArrowDown
                         },
                         contentDescription = null,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(22.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -158,39 +170,11 @@ fun EquipmentRackSelectionCard(
                         onClick = onManageRack,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) {
-                        Text(stringResource(Res.string.equipment_rack_manage))
+                        Text(
+                            stringResource(Res.string.equipment_rack_manage),
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
-                }
-            }
-
-            when {
-                enabledItems.isEmpty() -> {
-                    Text(
-                        stringResource(Res.string.equipment_rack_no_enabled_items),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                selectedItems.isEmpty() -> {
-                    Text(
-                        stringResource(Res.string.equipment_rack_none_selected),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                !expanded -> {
-                    Text(
-                        text = buildCollapsedSummary(
-                            selectedItems = selectedItems,
-                            behaviorOverrides = behaviorOverrides,
-                            weightUnit = weightUnit,
-                            formatWeight = formatWeight,
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
                 }
             }
 
@@ -202,16 +186,21 @@ fun EquipmentRackSelectionCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        // An inset panel, so unselected pills stand out in light theme too.
+                        .clip(MaterialTheme.shapes.small)
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
                         .heightIn(max = 260.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState())
+                        .padding(Spacing.small),
                     verticalArrangement = Arrangement.spacedBy(Spacing.small),
                 ) {
-                    enabledItems.forEach { item ->
-                        val selected = item.id in activeIdSet
-                        val effectiveBehavior = behaviorOverrides[item.id] ?: item.behavior
-
-                        Column {
-                            FilterChip(
+                    // Which items are on, then how each selected one counts.
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                        enabledItems.forEach { item ->
+                            val selected = item.id in activeIdSet
+                            val effectiveBehavior = behaviorOverrides[item.id] ?: item.behavior
+                            PhoenixFilterPill(
+                                label = "${item.name} - ${formatRackChipDetail(item, effectiveBehavior, weightUnit, formatWeight)}",
                                 selected = selected,
                                 onClick = {
                                     val updated = if (selected) {
@@ -221,33 +210,29 @@ fun EquipmentRackSelectionCard(
                                     }
                                     onSelectionChange(updated)
                                 },
-                                label = {
-                                    Text(
-                                        "${item.name} - ${formatRackChipDetail(item, effectiveBehavior, weightUnit, formatWeight)}",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp),
                             )
+                        }
+                    }
 
-                            if (selected) {
-                                Spacer(Modifier.height(4.dp))
-                                RackItemBehaviorPicker(
-                                    currentBehavior = effectiveBehavior,
-                                    globalBehavior = item.behavior,
-                                    onBehaviorChange = { newBehavior ->
-                                        val updatedOverrides = if (newBehavior == item.behavior) {
-                                            behaviorOverrides - item.id
-                                        } else {
-                                            behaviorOverrides + (item.id to newBehavior)
-                                        }
-                                        onBehaviorOverrideChange(updatedOverrides)
-                                    },
-                                )
-                            }
+                    selectedItems.forEach { item ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                item.name,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            RackItemBehaviorPicker(
+                                currentBehavior = behaviorOverrides[item.id] ?: item.behavior,
+                                globalBehavior = item.behavior,
+                                onBehaviorChange = { newBehavior ->
+                                    val updatedOverrides = if (newBehavior == item.behavior) {
+                                        behaviorOverrides - item.id
+                                    } else {
+                                        behaviorOverrides + (item.id to newBehavior)
+                                    }
+                                    onBehaviorOverrideChange(updatedOverrides)
+                                },
+                            )
                         }
                     }
                 }
@@ -263,63 +248,39 @@ private fun RackItemBehaviorPicker(
     onBehaviorChange: (RackItemBehavior) -> Unit,
 ) {
     val options = RackItemBehavior.entries
-    val selectedIndex = options.indexOf(currentBehavior)
+    val labels = options.associateWith { behavior ->
+        val label = behaviorShortLabel(behavior)
+        if (behavior == globalBehavior) {
+            stringResource(Res.string.rack_selection_default_suffix, label)
+        } else {
+            label
+        }
+    }
+    // Three equal segments cannot hold the "(Default)" label on phones or at large text.
     val useFlowRow = isCompactAccessibilityLayout() ||
         LocalWindowSizeClass.current.widthSizeClass == WindowWidthSizeClass.Compact
 
     if (useFlowRow) {
         FlowRow(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-            verticalArrangement = Arrangement.spacedBy(Spacing.small),
         ) {
             options.forEach { behavior ->
-                val label = behaviorShortLabel(behavior)
-                val displayLabel = if (behavior == globalBehavior) {
-                    stringResource(Res.string.rack_selection_default_suffix, label)
-                } else {
-                    label
-                }
-                FilterChip(
+                PhoenixFilterPill(
+                    label = labels.getValue(behavior),
                     selected = behavior == currentBehavior,
                     onClick = { onBehaviorChange(behavior) },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    label = {
-                        Text(
-                            text = displayLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
+                    role = Role.RadioButton,
                 )
             }
         }
     } else {
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, behavior ->
-                val label = behaviorShortLabel(behavior)
-                val displayLabel = if (behavior == globalBehavior) {
-                    stringResource(Res.string.rack_selection_default_suffix, label)
-                } else {
-                    label
-                }
-                SegmentedButton(
-                    selected = index == selectedIndex,
-                    onClick = { onBehaviorChange(behavior) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    label = {
-                        Text(
-                            text = displayLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                )
-            }
-        }
+        PhoenixSegmentedControl(
+            options = options,
+            selected = currentBehavior,
+            onSelect = onBehaviorChange,
+            label = { labels.getValue(it) },
+        )
     }
 }
 

@@ -626,6 +626,7 @@ class ApplyRoutineModifierUseCaseTest {
             routineExerciseId = "routine-ex-bench",
         )
         val input = routineWith(routineExercise(reps = listOf(10, 10, 10), isAmrap = true))
+        val inputBefore = input.copy()
 
         val adjusted = useCase(input, AppliedRoutineModifier(RoutineModifierType.HEAVY_DELOAD, 50))
         val exercise = adjusted.exercises.single()
@@ -635,7 +636,7 @@ class ApplyRoutineModifierUseCaseTest {
         assertEquals(false, exercise.isAMRAP)
         assertEquals(false, exercise.isAmrapSet(2))
         // The input routine is untouched: the flag only clears on the copy.
-        assertEquals(routineWith(routineExercise(reps = listOf(10, 10, 10), isAmrap = true)), input)
+        assertEquals(inputBefore, input)
     }
 
     @Test

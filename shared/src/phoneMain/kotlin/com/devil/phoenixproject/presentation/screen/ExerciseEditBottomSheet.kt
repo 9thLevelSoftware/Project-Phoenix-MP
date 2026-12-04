@@ -1,13 +1,15 @@
 package com.devil.phoenixproject.presentation.screen
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -26,7 +28,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -34,27 +35,22 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -68,20 +64,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.devil.phoenixproject.data.repository.CompletedSetRepository
 import com.devil.phoenixproject.data.repository.ExerciseImageEntity
 import com.devil.phoenixproject.data.repository.ExerciseRepository
-import com.devil.phoenixproject.data.repository.CompletedSetRepository
 import com.devil.phoenixproject.data.repository.PersonalRecordRepository
+import com.devil.phoenixproject.data.repository.ProfileExerciseBaselineRepository
 import com.devil.phoenixproject.data.repository.UserProfileRepository
 import com.devil.phoenixproject.data.repository.VelocityOneRepMaxRepository
-import com.devil.phoenixproject.data.repository.ProfileExerciseBaselineRepository
 import com.devil.phoenixproject.domain.model.EccentricLoad
 import com.devil.phoenixproject.domain.model.EchoLevel
-import com.devil.phoenixproject.domain.model.echoLevelLabel
 import com.devil.phoenixproject.domain.model.PersonalRecord
 import com.devil.phoenixproject.domain.model.RackItem
 import com.devil.phoenixproject.domain.model.RepCountTiming
@@ -91,19 +90,30 @@ import com.devil.phoenixproject.domain.model.WarmupSet
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutMode
 import com.devil.phoenixproject.domain.model.WorkoutPhase
+import com.devil.phoenixproject.domain.model.echoLevelLabel
 import com.devil.phoenixproject.domain.usecase.RoutineScalingBaselineSource
 import com.devil.phoenixproject.presentation.components.CompactNumberPicker
 import com.devil.phoenixproject.presentation.components.EquipmentRackSelectionCard
 import com.devil.phoenixproject.presentation.components.ExerciseDemoImage
 import com.devil.phoenixproject.presentation.components.ExpressiveSlider
+import com.devil.phoenixproject.presentation.components.PhoenixActionShape
+import com.devil.phoenixproject.presentation.components.PhoenixButton
+import com.devil.phoenixproject.presentation.components.PhoenixButtonStyle
+import com.devil.phoenixproject.presentation.components.PhoenixFilterPill
+import com.devil.phoenixproject.presentation.components.PhoenixGroupCard
+import com.devil.phoenixproject.presentation.components.PhoenixMutedText
+import com.devil.phoenixproject.presentation.components.PhoenixRowSurface
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.PhoenixSectionTitle
+import com.devil.phoenixproject.presentation.components.PhoenixSegmentedControl
 import com.devil.phoenixproject.presentation.components.PhoenixSheetHeader
 import com.devil.phoenixproject.presentation.components.ProgressionSlider
 import com.devil.phoenixproject.presentation.components.ResponsiveSegmentedSelector
+import com.devil.phoenixproject.presentation.components.phoenixTextFieldColors
 import com.devil.phoenixproject.presentation.util.LocalWeightTextScale
 import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
 import com.devil.phoenixproject.presentation.util.WindowWidthSizeClass
 import com.devil.phoenixproject.presentation.util.effectiveWeightTextScale
-import com.devil.phoenixproject.util.rethrowIfCancellation
 import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.presentation.util.scaledForWeightValue
 import com.devil.phoenixproject.presentation.util.shouldStackExerciseSetPickers
@@ -117,12 +127,17 @@ import com.devil.phoenixproject.util.CommandLimits
 import com.devil.phoenixproject.util.Constants
 import com.devil.phoenixproject.util.UnitConverter
 import com.devil.phoenixproject.util.parseLocalizedDecimal
+import com.devil.phoenixproject.util.rethrowIfCancellation
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import projectphoenix.shared.generated.resources.*
 import projectphoenix.shared.generated.resources.Res
+
+private val SHEET_PADDING = 10.dp
+private val SECTION_GAP = 14.dp
+private val SWITCH_CARD_PADDING = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
 
 /**
  * Exercise configuration bottom sheet for SingleExerciseScreen
@@ -336,14 +351,14 @@ fun ExerciseEditBottomSheet(
             onDismiss()
         },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = Spacing.small, vertical = Spacing.extraSmall),
+                .padding(horizontal = SHEET_PADDING, vertical = Spacing.extraSmall),
         ) {
             PhoenixSheetHeader(
                 title = stringResource(Res.string.exercise_edit_title),
@@ -359,18 +374,15 @@ fun ExerciseEditBottomSheet(
                     .fillMaxWidth()
                     .weight(1f)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Spacing.small),
+                verticalArrangement = Arrangement.spacedBy(SECTION_GAP),
             ) {
                 if (enableVideoPlayback && images.isNotEmpty()) {
-                    Card(
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f),
                         shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
                     ) {
                         ExerciseDemoImage(
                             imageUrls = images.map { it.url },
@@ -382,205 +394,53 @@ fun ExerciseEditBottomSheet(
 
                 // Personal Record Display
                 currentExercisePR?.let { pr ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    PersonalRecordRow(
+                        title = stringResource(Res.string.exercise_edit_pr_title, pr.phase.displayLabel()),
+                        summary = stringResource(
+                            Res.string.exercise_edit_pr_summary,
+                            formatWeight(pr.weightPerCableKg, weightUnit),
+                            pr.reps,
                         ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(Spacing.medium),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-                            ) {
-                                Icon(
-                                    Icons.Default.Star,
-                                    contentDescription = stringResource(Res.string.cd_personal_record),
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                                Column {
-                                    Text(
-                                        stringResource(
-                                            Res.string.exercise_edit_pr_title,
-                                            pr.phase.displayLabel(),
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    )
-                                    Text(
-                                        stringResource(
-                                            Res.string.exercise_edit_pr_summary,
-                                            formatWeight(pr.weightPerCableKg, weightUnit),
-                                            pr.reps,
-                                        ),
-                                        style = MaterialTheme.typography.titleMedium.scaledForWeightValue(LocalWeightTextScale.current),
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    )
                 }
 
                 // Mode Selector — leads the sheet because it gates which controls appear
                 // (TUT Beast toggle, Echo/Eccentric selectors, Weight Change Per Rep visibility).
                 if (showCableOnlyExerciseControls) {
-                    ModeSelector(
-                        selectedMode = selectedMode,
-                        onModeChange = viewModel::onSelectedModeChange,
-                    )
-                }
+                    ConfigSection(stringResource(Res.string.exercise_edit_workout_mode)) {
+                        ModeSelector(
+                            selectedMode = selectedMode,
+                            onModeChange = viewModel::onSelectedModeChange,
+                        )
 
-                // TUT Beast toggle
-                if (isTutMode) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
-                        shadowElevation = 2.dp,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(Spacing.small),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                stringResource(Res.string.exercise_edit_beast_mode),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Switch(
-                                checked = selectedMode is WorkoutMode.TUTBeast,
-                                onCheckedChange = { isBeast ->
-                                    viewModel.onSelectedModeChange(if (isBeast) WorkoutMode.TUTBeast else WorkoutMode.TUT)
-                                },
-                            )
+                        // TUT Beast toggle
+                        if (isTutMode) {
+                            PhoenixGroupCard(contentPadding = SWITCH_CARD_PADDING) {
+                                ConfigSwitchRow(
+                                    title = stringResource(Res.string.exercise_edit_beast_mode),
+                                    checked = selectedMode is WorkoutMode.TUTBeast,
+                                    onCheckedChange = { isBeast ->
+                                        viewModel.onSelectedModeChange(if (isBeast) WorkoutMode.TUTBeast else WorkoutMode.TUT)
+                                    },
+                                )
+                            }
+                        }
+
+                        // Echo Mode options
+                        if (isEchoMode) {
+                            PhoenixGroupCard(verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
+                                EccentricLoadSelector(
+                                    eccentricLoad = eccentricLoad,
+                                    onLoadChange = viewModel::onEccentricLoadChange,
+                                )
+                                EchoLevelSelector(
+                                    level = echoLevel,
+                                    onLevelChange = viewModel::onEchoLevelChange,
+                                )
+                            }
                         }
                     }
                 }
-
-                // Echo Mode options
-                if (isEchoMode) {
-                    EccentricLoadSelector(
-                        eccentricLoad = eccentricLoad,
-                        onLoadChange = viewModel::onEccentricLoadChange,
-                    )
-                    EchoLevelSelector(
-                        level = echoLevel,
-                        onLevelChange = viewModel::onEchoLevelChange,
-                    )
-                }
-
-                // Set Mode Toggle — mode now leads (above) because it gates dependent controls;
-                // sets & reps follow immediately after mode selection (routines-1).
-                if (showCableOnlyExerciseControls) {
-                    SetModeToggle(
-                        setMode = setMode,
-                        onModeChange = viewModel::onSetModeChange,
-                    )
-                }
-
-                // Sets Configuration — follows mode selection; mode leads because it gates
-                // dependent controls, and most-edited set/rep fields follow right after (routines-1).
-                SetsConfiguration(
-                    sets = sets,
-                    setMode = setMode,
-                    exerciseType = exerciseType,
-                    weightSuffix = weightSuffix,
-                    maxWeight = maxWeight,
-                    weightStep = weightStep,
-                    isEchoMode = isEchoMode,
-                    perSetRestTime = perSetRestTime,
-                    onRepsChange = viewModel::updateReps,
-                    onWeightChange = viewModel::updateWeight,
-                    onDurationChange = viewModel::updateDuration,
-                    onRestChange = viewModel::updateRestTime,
-                    onAddSet = viewModel::addSet,
-                    onDeleteSet = viewModel::deleteSet,
-                    onRepeatCountChange = viewModel::onRepeatCountChange, // Issue #667
-                )
-
-                // Per Set Rest Time toggle — immediately follows SetsConfiguration so rest
-                // config lives in the same primary zone as the sets it applies to.
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
-                    shadowElevation = 2.dp,
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(Spacing.small),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(Res.string.exercise_edit_per_set_rest),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (perSetRestTime) FontWeight.Bold else FontWeight.Normal,
-                            color = if (perSetRestTime) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        )
-                        Switch(
-                            checked = perSetRestTime,
-                            onCheckedChange = viewModel::onPerSetRestTimeChange,
-                        )
-                    }
-                }
-
-                // Single rest time picker — kept adjacent to the Per Set Rest Time toggle
-                // (only visible when per-set rest is off).
-                if (!perSetRestTime) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
-                        shadowElevation = 2.dp,
-                    ) {
-                        Column(modifier = Modifier.padding(Spacing.small)) {
-                            Text(
-                                stringResource(Res.string.exercise_edit_rest_time_seconds, rest),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(bottom = Spacing.extraSmall),
-                            )
-                            ExpressiveSlider(
-                                value = rest.toFloat(),
-                                onValueChange = { viewModel.onRestChange(it.toInt()) },
-                                valueRange = 0f..300f,
-                                steps = 59,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                }
-
-                EquipmentRackSelectionCard(
-                    rackItems = rackItems,
-                    activeRackItemIds = defaultRackItemIds,
-                    behaviorOverrides = rackBehaviorOverrides,
-                    weightUnit = weightUnit,
-                    formatWeight = formatWeight,
-                    onSelectionChange = viewModel::onDefaultRackItemIdsChange,
-                    onBehaviorOverrideChange = viewModel::onRackBehaviorOverridesChange,
-                )
 
                 // Weight Configuration Section (PR Percentage Scaling - Issue #57)
                 // Only show for standard exercises (not bodyweight)
@@ -602,75 +462,121 @@ fun ExerciseEditBottomSheet(
                     )
                 }
 
-                // Weight Change Per Rep
-                if (showCableOnlyExerciseControls && !isEchoMode) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(Spacing.medium),
-                        ) {
-                            Text(
-                                stringResource(Res.string.exercise_edit_weight_change_per_rep),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Spacer(modifier = Modifier.height(Spacing.medium))
+                // Sets Configuration — the set mode leads the section because it gates the
+                // per-set controls below it (routines-1).
+                SetsConfiguration(
+                    sets = sets,
+                    setMode = setMode,
+                    exerciseType = exerciseType,
+                    weightSuffix = weightSuffix,
+                    maxWeight = maxWeight,
+                    weightStep = weightStep,
+                    isEchoMode = isEchoMode,
+                    perSetRestTime = perSetRestTime,
+                    onSetModeChange = if (showCableOnlyExerciseControls) viewModel::onSetModeChange else null,
+                    onRepsChange = viewModel::updateReps,
+                    onWeightChange = viewModel::updateWeight,
+                    onDurationChange = viewModel::updateDuration,
+                    onRestChange = viewModel::updateRestTime,
+                    onAddSet = viewModel::addSet,
+                    onDeleteSet = viewModel::deleteSet,
+                    onRepeatCountChange = viewModel::onRepeatCountChange, // Issue #667
+                )
 
-                            ProgressionSlider(
-                                value = weightChange.toFloat(),
-                                onValueChange = { viewModel.onWeightChange(it.roundToInt()) },
-                                valueRange = -maxWeightChange.toFloat()..maxWeightChange.toFloat(),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Text(
-                                stringResource(Res.string.exercise_edit_weight_change_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = Spacing.small),
-                            )
+                ConfigSection(stringResource(Res.string.exercise_edit_section_rest)) {
+                    PhoenixGroupCard {
+                        // Per Set Rest Time toggle — immediately follows SetsConfiguration so rest
+                        // config lives in the same primary zone as the sets it applies to.
+                        ConfigSwitchRow(
+                            title = stringResource(Res.string.exercise_edit_per_set_rest),
+                            checked = perSetRestTime,
+                            onCheckedChange = viewModel::onPerSetRestTimeChange,
+                        )
+
+                        // Single rest time picker — kept adjacent to the Per Set Rest Time toggle
+                        // (only visible when per-set rest is off).
+                        if (!perSetRestTime) {
+                            Column {
+                                Text(
+                                    stringResource(Res.string.exercise_edit_rest_time_seconds, rest),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                ExpressiveSlider(
+                                    value = rest.toFloat(),
+                                    onValueChange = { viewModel.onRestChange(it.toInt()) },
+                                    valueRange = 0f..300f,
+                                    steps = 59,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+
+                        // Weight Change Per Rep
+                        if (showCableOnlyExerciseControls && !isEchoMode) {
+                            Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                                Text(
+                                    stringResource(Res.string.exercise_edit_weight_change_per_rep),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                ProgressionSlider(
+                                    value = weightChange.toFloat(),
+                                    onValueChange = { viewModel.onWeightChange(it.roundToInt()) },
+                                    valueRange = -maxWeightChange.toFloat()..maxWeightChange.toFloat(),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                PhoenixMutedText(stringResource(Res.string.exercise_edit_weight_change_hint))
+                            }
                         }
                     }
                 }
 
+                // Every option below is cable-only (Stop at Top additionally needs a rep set).
                 if (showCableOnlyExerciseControls) {
-                    // Stall Detection toggle
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
-                        shadowElevation = 2.dp,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(Spacing.small),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(Res.string.exercise_edit_stall_detection_title),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (stallDetectionEnabled) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (stallDetectionEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = stringResource(Res.string.exercise_edit_stall_detection_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
+                    ConfigSection(stringResource(Res.string.exercise_edit_section_options)) {
+                        PhoenixGroupCard(contentPadding = SWITCH_CARD_PADDING) {
+                            // Stall Detection toggle
+                            ConfigSwitchRow(
+                                title = stringResource(Res.string.exercise_edit_stall_detection_title),
+                                detail = stringResource(Res.string.exercise_edit_stall_detection_desc),
                                 checked = stallDetectionEnabled,
                                 onCheckedChange = viewModel::onStallDetectionEnabledChange,
                             )
+
+                            // Rep Count Timing toggle
+                            ConfigSwitchRow(
+                                title = stringResource(Res.string.rep_count_timing),
+                                detail = stringResource(
+                                    if (repCountTiming == RepCountTiming.TOP) {
+                                        Res.string.rep_count_timing_top
+                                    } else {
+                                        Res.string.rep_count_timing_bottom
+                                    },
+                                ),
+                                checked = repCountTiming == RepCountTiming.TOP,
+                                onCheckedChange = { isTop ->
+                                    viewModel.onRepCountTimingChange(
+                                        if (isTop) RepCountTiming.TOP else RepCountTiming.BOTTOM,
+                                    )
+                                },
+                            )
+
+                            // Stop at Top toggle - hidden for bodyweight and fully AMRAP exercises
+                            if (shouldShowStopAtTopToggle(exerciseType, sets)) {
+                                ConfigSwitchRow(
+                                    title = stringResource(Res.string.exercise_edit_stop_at_top_title),
+                                    detail = stringResource(
+                                        if (stopAtTop) {
+                                            Res.string.exercise_edit_stop_at_top_desc
+                                        } else {
+                                            Res.string.exercise_edit_stop_at_bottom_desc
+                                        },
+                                    ),
+                                    checked = stopAtTop,
+                                    onCheckedChange = viewModel::onStopAtTopChange,
+                                )
+                            }
                         }
                     }
 
@@ -686,94 +592,6 @@ fun ExerciseEditBottomSheet(
                             onDropSetEnabledChange = viewModel::onDropSetEnabledChange,
                             onDropSetMinWeightKgChange = viewModel::onDropSetMinWeightKgChange,
                         )
-                    }
-
-                    // Rep Count Timing toggle
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
-                        shadowElevation = 2.dp,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(Spacing.small),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(Res.string.rep_count_timing),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (repCountTiming == RepCountTiming.TOP) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (repCountTiming == RepCountTiming.TOP) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = stringResource(
-                                        if (repCountTiming == RepCountTiming.TOP) {
-                                            Res.string.rep_count_timing_top
-                                        } else {
-                                            Res.string.rep_count_timing_bottom
-                                        },
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
-                                checked = repCountTiming == RepCountTiming.TOP,
-                                onCheckedChange = { isTop ->
-                                    viewModel.onRepCountTimingChange(
-                                        if (isTop) RepCountTiming.TOP else RepCountTiming.BOTTOM,
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
-
-                // Stop at Top toggle - hidden for bodyweight and fully AMRAP exercises
-                if (shouldShowStopAtTopToggle(exerciseType, sets)) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
-                        shadowElevation = 2.dp,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(Spacing.small),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(Res.string.exercise_edit_stop_at_top_title),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (stopAtTop) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (stopAtTop) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = stringResource(
-                                        if (stopAtTop) {
-                                            Res.string.exercise_edit_stop_at_top_desc
-                                        } else {
-                                            Res.string.exercise_edit_stop_at_bottom_desc
-                                        },
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
-                                checked = stopAtTop,
-                                onCheckedChange = viewModel::onStopAtTopChange,
-                            )
-                        }
                     }
                 }
 
@@ -792,6 +610,16 @@ fun ExerciseEditBottomSheet(
                         onClearAll = viewModel::clearWarmupSets,
                     )
                 }
+
+                EquipmentRackSelectionCard(
+                    rackItems = rackItems,
+                    activeRackItemIds = defaultRackItemIds,
+                    behaviorOverrides = rackBehaviorOverrides,
+                    weightUnit = weightUnit,
+                    formatWeight = formatWeight,
+                    onSelectionChange = viewModel::onDefaultRackItemIdsChange,
+                    onBehaviorOverrideChange = viewModel::onRackBehaviorOverridesChange,
+                )
             }
 
             Spacer(modifier = Modifier.height(Spacing.small))
@@ -826,17 +654,24 @@ internal fun ExerciseEditBottomActions(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Spacing.small),
     ) {
-        TextButton(
+        Button(
             onClick = onCancel,
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 56.dp),
-            shape = MaterialTheme.shapes.medium,
+            shape = PhoenixActionShape,
+            // The grey block sits close to the sheet in the light theme.
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
         ) {
             Text(
                 stringResource(Res.string.action_cancel),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
             )
         }
         Button(
@@ -845,20 +680,13 @@ internal fun ExerciseEditBottomActions(
                 .weight(1f)
                 .heightIn(min = 56.dp),
             enabled = enabled,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ),
-            shape = MaterialTheme.shapes.medium,
-            elevation = ButtonDefaults.buttonElevation(
-                defaultElevation = 4.dp,
-                pressedElevation = 2.dp,
-            ),
+            shape = PhoenixActionShape,
         ) {
             Text(
                 if (buttonText == "Save") stringResource(Res.string.action_save) else buttonText,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
             )
         }
     }
@@ -868,38 +696,112 @@ internal fun shouldShowCableOnlyExerciseControls(exerciseType: ExerciseType): Bo
 
 internal fun shouldShowStopAtTopToggle(exerciseType: ExerciseType, sets: List<SetConfiguration>): Boolean = shouldShowCableOnlyExerciseControls(exerciseType) && sets.any { it.reps != null }
 
+/** A titled block of the configuration sheet. */
+@Composable
+private fun ConfigSection(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        PhoenixSectionTitle(title)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
+            content = content,
+        )
+    }
+}
+
+/** A setting with its explanation and a switch. */
+@Composable
+private fun ConfigSwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    detail: String? = null,
+    enabled: Boolean = true,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            detail?.let { PhoenixMutedText(it) }
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+    }
+}
+
+/** The record the weight scaling refers to. Wraps instead of truncating. */
+@Composable
+private fun PersonalRecordRow(title: String, summary: String) {
+    PhoenixRowSurface {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Default.Star,
+                contentDescription = stringResource(Res.string.cd_personal_record),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    summary,
+                    style = MaterialTheme.typography.bodyMedium.scaledForWeightValue(LocalWeightTextScale.current),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun SetModeToggle(
     setMode: SetMode,
     onModeChange: (SetMode) -> Unit,
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Spacing.small),
-    ) {
+    val label: @Composable (Modifier) -> Unit = { modifier ->
         Text(
             stringResource(Res.string.exercise_edit_set_mode),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = Spacing.extraSmall),
+            modifier = modifier,
         )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FilterChip(
-                selected = setMode == SetMode.REPS,
-                onClick = { onModeChange(SetMode.REPS) },
-                label = { Text(stringResource(Res.string.label_reps)) },
-                modifier = Modifier.weight(1f),
-            )
-            FilterChip(
-                selected = setMode == SetMode.DURATION,
-                onClick = { onModeChange(SetMode.DURATION) },
-                label = { Text(stringResource(Res.string.label_duration)) },
-                modifier = Modifier.weight(1f),
-            )
+    }
+    val control: @Composable (Modifier) -> Unit = { modifier ->
+        PhoenixSegmentedControl(
+            options = listOf(SetMode.REPS, SetMode.DURATION),
+            selected = setMode,
+            onSelect = onModeChange,
+            label = { stringResource(if (it == SetMode.REPS) Res.string.label_reps else Res.string.label_duration) },
+            modifier = modifier,
+        )
+    }
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val stacked = maxWidth < 360.dp || fontScale > 1.15f
+        if (stacked) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                label(Modifier)
+                control(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                label(Modifier.weight(1f))
+                control(Modifier.width(220.dp))
+            }
         }
     }
 }
@@ -914,6 +816,7 @@ private fun SetsConfiguration(
     weightStep: Float = 0.5f,
     isEchoMode: Boolean = false,
     perSetRestTime: Boolean = false,
+    onSetModeChange: ((SetMode) -> Unit)? = null,
     onRepsChange: (String, Int?) -> Unit,
     onWeightChange: (String, Float) -> Unit,
     onDurationChange: (String, Int) -> Unit,
@@ -922,19 +825,13 @@ private fun SetsConfiguration(
     onDeleteSet: (Int) -> Unit,
     onRepeatCountChange: (String, Int) -> Unit = { _, _ -> }, // Issue #667
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Spacing.small),
+    ConfigSection(
+        stringResource(
+            Res.string.exercise_edit_sets_and_target,
+            stringResource(if (setMode == SetMode.REPS) Res.string.label_reps else Res.string.label_duration),
+        ),
     ) {
-        Text(
-            stringResource(
-                Res.string.exercise_edit_sets_and_target,
-                stringResource(if (setMode == SetMode.REPS) Res.string.label_reps else Res.string.label_duration),
-            ),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = Spacing.extraSmall),
-        )
+        onSetModeChange?.let { SetModeToggle(setMode = setMode, onModeChange = it) }
 
         sets.forEachIndexed { index, setConfig ->
             key(setConfig.id) {
@@ -962,35 +859,15 @@ private fun SetsConfiguration(
         // Issue #667: Total expanded sets preview
         if (sets.any { it.repeatCount > 1 }) {
             val total = sets.sumOf { it.repeatCount.coerceIn(1, 20) }
-            Text(
-                stringResource(Res.string.exercise_edit_total_sets_expanded, total),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(vertical = Spacing.extraSmall),
-            )
+            PhoenixMutedText(stringResource(Res.string.exercise_edit_total_sets_expanded, total))
         }
 
-        // Add Set button
-        OutlinedButton(
+        PhoenixButton(
+            label = stringResource(Res.string.exercise_edit_add_set),
             onClick = onAddSet,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp),
-            shape = MaterialTheme.shapes.medium,
-        ) {
-            Icon(
-                Icons.Default.Add,
-                contentDescription = stringResource(Res.string.cd_add_set),
-                modifier = Modifier.size(24.dp),
-            )
-            Spacer(modifier = Modifier.width(Spacing.small))
-            Text(
-                stringResource(Res.string.exercise_edit_add_set),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-        }
+            modifier = Modifier.fillMaxWidth(),
+            icon = Icons.Default.Add,
+        )
     }
 }
 
@@ -1019,259 +896,243 @@ internal fun SetRow(
     val stackPickers = shouldStackExerciseSetPickers(weightTextScale, fontScale, isCompactWidth)
     val showPickerLabels = stackPickers || setConfig.setNumber == 1
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-        shape = MaterialTheme.shapes.medium,
-        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Spacing.medium),
+    PhoenixGroupCard(verticalArrangement = Arrangement.Top) {
+        // Set label and Delete button row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Set label and Delete button row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Text(
+                stringResource(Res.string.set_ready_set_numbered, setConfig.setNumber),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            // Issue #667: ×N badge for repeated sets
+            if (repeatCount > 1) {
                 Text(
-                    stringResource(Res.string.set_ready_set_numbered, setConfig.setNumber),
-                    style = MaterialTheme.typography.bodyMedium,
+                    " ×$repeatCount",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold,
                 )
-                // Issue #667: ×N badge for repeated sets
-                if (repeatCount > 1) {
-                    Text(
-                        " ×$repeatCount",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                IconButton(
-                    onClick = onDelete,
-                    enabled = canDelete,
-                ) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = stringResource(Res.string.cd_delete_set),
-                        tint = if (canDelete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant,
-                    )
-                }
             }
-
-            Spacer(modifier = Modifier.height(Spacing.small))
-
-            // AMRAP toggle
-            if (setMode == SetMode.REPS) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Switch(
-                        checked = setConfig.reps == null,
-                        onCheckedChange = { isAMRAP ->
-                            onRepsChange(if (isAMRAP) null else 10)
-                        },
-                    )
-                    Text(
-                        text = stringResource(Res.string.exercise_edit_amrap_full),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (setConfig.reps == null) FontWeight.Bold else FontWeight.Normal,
-                        color = if (setConfig.reps == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                Spacer(modifier = Modifier.height(Spacing.small))
-            }
-
-            // Issue #667: Repeat counter
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+            Spacer(modifier = Modifier.weight(1f))
+            IconButton(
+                onClick = onDelete,
+                enabled = canDelete,
             ) {
-                if (!stackPickers) {
-                    Text(
-                        stringResource(Res.string.exercise_edit_repeat_colon),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                CompactNumberPicker(
-                    value = repeatCount,
-                    onValueChange = onRepeatCountChange,
-                    range = 1..20,
-                    label = if (stackPickers) stringResource(Res.string.exercise_edit_repeat) else "",
-                    suffix = "x",
-                    modifier = if (stackPickers) Modifier.fillMaxWidth() else Modifier,
-                    applySelectorScale = true,
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = stringResource(Res.string.cd_delete_set),
+                    tint = if (canDelete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant,
                 )
             }
+        }
 
-            Spacer(modifier = Modifier.height(Spacing.small))
+        Spacer(modifier = Modifier.height(Spacing.small))
 
-            val spacerHeight = when {
-                stackPickers -> Spacing.extraSmall
-                setConfig.setNumber == 1 -> 60.dp
-                else -> 80.dp
+        // Issue #667: Repeat counter
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+        ) {
+            if (!stackPickers) {
+                Text(
+                    stringResource(Res.string.exercise_edit_repeat_colon),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                )
             }
-            val repsOrDurationSlot: @Composable (Modifier) -> Unit = { slotModifier ->
-                Box(modifier = slotModifier) {
-                    if (setMode == SetMode.REPS) {
-                        if (setConfig.reps != null) {
-                            CompactNumberPicker(
-                                value = setConfig.reps,
-                                onValueChange = onRepsChange,
-                                range = 1..50,
-                                label = if (showPickerLabels) stringResource(Res.string.label_reps) else "",
-                                suffix = stringResource(Res.string.label_reps_suffix),
-                                modifier = Modifier.fillMaxWidth(),
-                                applySelectorScale = true,
-                            )
-                        } else {
-                            // AMRAP label
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                if (showPickerLabels) {
-                                    Text(
-                                        stringResource(Res.string.exercise_edit_target),
-                                        style = MaterialTheme.typography.labelMedium.scaledForWeightValue(weightTextScale, fontScale),
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(bottom = 8.dp),
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(spacerHeight))
+            CompactNumberPicker(
+                value = repeatCount,
+                onValueChange = onRepeatCountChange,
+                range = 1..20,
+                label = if (stackPickers) stringResource(Res.string.exercise_edit_repeat) else "",
+                suffix = "x",
+                modifier = if (stackPickers) Modifier.fillMaxWidth() else Modifier,
+                applySelectorScale = true,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(Spacing.small))
+
+        val spacerHeight = when {
+            stackPickers -> Spacing.extraSmall
+            setConfig.setNumber == 1 -> 60.dp
+            else -> 80.dp
+        }
+        val repsOrDurationSlot: @Composable (Modifier) -> Unit = { slotModifier ->
+            Box(modifier = slotModifier) {
+                if (setMode == SetMode.REPS) {
+                    if (setConfig.reps != null) {
+                        CompactNumberPicker(
+                            value = setConfig.reps,
+                            onValueChange = onRepsChange,
+                            range = 1..50,
+                            label = if (showPickerLabels) stringResource(Res.string.label_reps) else "",
+                            suffix = stringResource(Res.string.label_reps_suffix),
+                            modifier = Modifier.fillMaxWidth(),
+                            applySelectorScale = true,
+                        )
+                    } else {
+                        // AMRAP label
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            if (showPickerLabels) {
                                 Text(
-                                    stringResource(Res.string.label_amrap),
-                                    style = MaterialTheme.typography.titleMedium.scaledForWeightValue(weightTextScale, fontScale),
-                                    color = MaterialTheme.colorScheme.primary,
+                                    stringResource(Res.string.exercise_edit_target),
+                                    style = MaterialTheme.typography.labelMedium.scaledForWeightValue(weightTextScale, fontScale),
                                     fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(bottom = 8.dp),
                                 )
                             }
+                            Spacer(modifier = Modifier.height(spacerHeight))
+                            Text(
+                                stringResource(Res.string.label_amrap),
+                                style = MaterialTheme.typography.titleMedium.scaledForWeightValue(weightTextScale, fontScale),
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                            )
                         }
-                    } else {
+                    }
+                } else {
+                    CompactNumberPicker(
+                        value = setConfig.duration,
+                        onValueChange = onDurationChange,
+                        range = RoutineExercise.MIN_TIMED_DURATION_SECONDS..RoutineExercise.MAX_TIMED_DURATION_SECONDS,
+                        label = if (showPickerLabels) stringResource(Res.string.label_duration) else "",
+                        suffix = stringResource(Res.string.label_sec_suffix),
+                        modifier = Modifier.fillMaxWidth(),
+                        applySelectorScale = true,
+                    )
+                }
+            }
+        }
+        val weightSlot: @Composable (Modifier) -> Unit = { slotModifier ->
+            Box(modifier = slotModifier) {
+                when {
+                    isEchoMode -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            if (showPickerLabels) {
+                                Text(
+                                    stringResource(Res.string.exercise_edit_force_per_cable),
+                                    style = MaterialTheme.typography.labelMedium.scaledForWeightValue(weightTextScale, fontScale),
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(bottom = 8.dp),
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(spacerHeight))
+                            Text(
+                                stringResource(Res.string.hud_adaptive),
+                                style = MaterialTheme.typography.bodyMedium.scaledForWeightValue(weightTextScale),
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+
+                    exerciseType == ExerciseType.STANDARD -> {
                         CompactNumberPicker(
-                            value = setConfig.duration,
-                            onValueChange = onDurationChange,
-                            range = RoutineExercise.MIN_TIMED_DURATION_SECONDS..RoutineExercise.MAX_TIMED_DURATION_SECONDS,
-                            label = if (showPickerLabels) stringResource(Res.string.label_duration) else "",
-                            suffix = stringResource(Res.string.label_sec_suffix),
+                            value = setConfig.weightPerCable,
+                            onValueChange = onWeightChange,
+                            range = 1f..maxWeight,
+                            step = weightStep,
+                            label = if (showPickerLabels) stringResource(Res.string.exercise_edit_weight_per_cable) else "",
+                            suffix = weightSuffix,
                             modifier = Modifier.fillMaxWidth(),
                             applySelectorScale = true,
                         )
                     }
-                }
-            }
-            val weightSlot: @Composable (Modifier) -> Unit = { slotModifier ->
-                Box(modifier = slotModifier) {
-                    when {
-                        isEchoMode -> {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                if (showPickerLabels) {
-                                    Text(
-                                        stringResource(Res.string.exercise_edit_force_per_cable),
-                                        style = MaterialTheme.typography.labelMedium.scaledForWeightValue(weightTextScale, fontScale),
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(bottom = 8.dp),
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(spacerHeight))
+
+                    else -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            if (showPickerLabels) {
                                 Text(
-                                    stringResource(Res.string.hud_adaptive),
-                                    style = MaterialTheme.typography.bodyMedium.scaledForWeightValue(weightTextScale),
-                                    color = MaterialTheme.colorScheme.primary,
+                                    stringResource(Res.string.label_weight),
+                                    style = MaterialTheme.typography.labelMedium.scaledForWeightValue(weightTextScale, fontScale),
                                     fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(bottom = 8.dp),
                                 )
                             }
-                        }
-
-                        exerciseType == ExerciseType.STANDARD -> {
-                            CompactNumberPicker(
-                                value = setConfig.weightPerCable,
-                                onValueChange = onWeightChange,
-                                range = 1f..maxWeight,
-                                step = weightStep,
-                                label = if (showPickerLabels) stringResource(Res.string.exercise_edit_weight_per_cable) else "",
-                                suffix = weightSuffix,
-                                modifier = Modifier.fillMaxWidth(),
-                                applySelectorScale = true,
+                            Spacer(modifier = Modifier.height(spacerHeight))
+                            Text(
+                                stringResource(Res.string.label_bodyweight),
+                                style = MaterialTheme.typography.bodyMedium.scaledForWeightValue(weightTextScale),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        }
-
-                        else -> {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                if (showPickerLabels) {
-                                    Text(
-                                        stringResource(Res.string.label_weight),
-                                        style = MaterialTheme.typography.labelMedium.scaledForWeightValue(weightTextScale, fontScale),
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(bottom = 8.dp),
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(spacerHeight))
-                                Text(
-                                    stringResource(Res.string.label_bodyweight),
-                                    style = MaterialTheme.typography.bodyMedium.scaledForWeightValue(weightTextScale),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
                         }
                     }
                 }
             }
+        }
 
-            if (stackPickers) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.medium),
-                ) {
-                    repsOrDurationSlot(Modifier.fillMaxWidth())
-                    weightSlot(Modifier.fillMaxWidth())
-                }
-            } else {
-                // Reps/Duration and Weight side-by-side
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-                ) {
-                    repsOrDurationSlot(Modifier.weight(1f))
-                    weightSlot(Modifier.weight(1f))
-                }
+        if (stackPickers) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(Spacing.medium),
+            ) {
+                repsOrDurationSlot(Modifier.fillMaxWidth())
+                weightSlot(Modifier.fillMaxWidth())
             }
+        } else {
+            // Reps/Duration and Weight side-by-side
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+            ) {
+                repsOrDurationSlot(Modifier.weight(1f))
+                weightSlot(Modifier.weight(1f))
+            }
+        }
 
+        // AMRAP toggle
+        if (setMode == SetMode.REPS) {
             Spacer(modifier = Modifier.height(Spacing.small))
-
-            // Rest Time picker (per-set)
-            if (perSetRestTime) {
-                Text(
-                    stringResource(Res.string.exercise_edit_rest_time_seconds, setConfig.restSeconds),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = Spacing.extraSmall),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                PhoenixMutedText(
+                    stringResource(Res.string.exercise_edit_amrap_full),
+                    modifier = Modifier.weight(1f),
                 )
-                ExpressiveSlider(
-                    value = setConfig.restSeconds.toFloat(),
-                    onValueChange = { onRestChange(it.toInt()) },
-                    valueRange = 0f..300f,
-                    steps = 59,
-                    modifier = Modifier.fillMaxWidth(),
+                Switch(
+                    checked = setConfig.reps == null,
+                    onCheckedChange = { isAMRAP ->
+                        onRepsChange(if (isAMRAP) null else 10)
+                    },
                 )
             }
+        }
+
+        // Rest Time picker (per-set)
+        if (perSetRestTime) {
+            Spacer(modifier = Modifier.height(Spacing.small))
+            Text(
+                stringResource(Res.string.exercise_edit_rest_time_seconds, setConfig.restSeconds),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            ExpressiveSlider(
+                value = setConfig.restSeconds.toFloat(),
+                onValueChange = { onRestChange(it.toInt()) },
+                valueRange = 0f..300f,
+                steps = 59,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -1291,63 +1152,43 @@ private fun ModeSelector(
         WorkoutMode.Echo(EchoLevel.HARDER),
     )
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-        shadowElevation = 8.dp,
-    ) {
-        Column(modifier = Modifier.padding(Spacing.medium)) {
-            Text(
-                stringResource(Res.string.exercise_edit_workout_mode),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = Spacing.small),
-            )
-
-            // Use Box with DropdownMenu for multiplatform compatibility
-            Box(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = selectedMode.displayName,
-                    onValueChange = {},
-                    readOnly = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = {
-                        IconButton(onClick = { expanded = !expanded }) {
-                            Icon(
-                                imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                contentDescription = stringResource(if (expanded) Res.string.cd_collapse else Res.string.cd_expand),
-                            )
-                        }
-                    },
-                    interactionSource = remember { MutableInteractionSource() }
-                        .also { interactionSource ->
-                            LaunchedEffect(interactionSource) {
-                                interactionSource.interactions.collect { interaction ->
-                                    if (interaction is PressInteraction.Release) {
-                                        expanded = !expanded
-                                    }
-                                }
-                            }
-                        },
+    // Use Box with DropdownMenu for multiplatform compatibility
+    Box(modifier = Modifier.fillMaxWidth()) {
+        PhoenixRowSurface(onClick = { expanded = !expanded }) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    selectedMode.displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
                 )
+                Icon(
+                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = stringResource(if (expanded) Res.string.cd_collapse else Res.string.cd_expand),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
 
-                DropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false },
-                    modifier = Modifier.fillMaxWidth(0.9f),
-                ) {
-                    allModes.forEach { mode ->
-                        DropdownMenuItem(
-                            text = { Text(mode.displayName) },
-                            onClick = {
-                                onModeChange(mode)
-                                expanded = false
-                            },
-                        )
-                    }
-                }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.fillMaxWidth(0.9f),
+        ) {
+            allModes.forEach { mode ->
+                DropdownMenuItem(
+                    text = { Text(mode.displayName) },
+                    onClick = {
+                        onModeChange(mode)
+                        expanded = false
+                    },
+                )
             }
         }
     }
@@ -1361,98 +1202,68 @@ private fun EccentricLoadSelector(
 ) {
     var expanded by remember { mutableStateOf(false) }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-        border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Spacing.medium),
-        ) {
-            Text(
-                stringResource(Res.string.eccentric_load),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(modifier = Modifier.height(Spacing.small))
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+        Text(
+            stringResource(Res.string.eccentric_load),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+        )
 
-            ExposedDropdownMenuBox(
+        ExposedDropdownMenuBox(
+            expanded = expanded,
+            onExpandedChange = { expanded = it },
+        ) {
+            OutlinedTextField(
+                value = eccentricLoad.displayName,
+                onValueChange = {},
+                readOnly = true,
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                modifier = Modifier
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                    .fillMaxWidth(),
+                shape = PhoenixActionShape,
+                colors = phoenixTextFieldColors(),
+            )
+            ExposedDropdownMenu(
                 expanded = expanded,
-                onExpandedChange = { expanded = it },
+                onDismissRequest = { expanded = false },
             ) {
-                OutlinedTextField(
-                    value = eccentricLoad.displayName,
-                    onValueChange = {},
-                    readOnly = true,
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                    modifier = Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth(),
-                    colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-                )
-                ExposedDropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false },
-                ) {
-                    EccentricLoad.entries.forEach { load ->
-                        DropdownMenuItem(
-                            text = { Text(load.displayName) },
-                            onClick = {
-                                onLoadChange(load)
-                                expanded = false
-                            },
-                            contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
-                        )
-                    }
+                EccentricLoad.entries.forEach { load ->
+                    DropdownMenuItem(
+                        text = { Text(load.displayName) },
+                        onClick = {
+                            onLoadChange(load)
+                            expanded = false
+                        },
+                        contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                    )
                 }
             }
-
-            Spacer(modifier = Modifier.height(Spacing.small))
-
-            Text(
-                stringResource(Res.string.exercise_edit_eccentric_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
+
+        PhoenixMutedText(stringResource(Res.string.exercise_edit_eccentric_hint))
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EchoLevelSelector(
     level: EchoLevel,
     onLevelChange: (EchoLevel) -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-        border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Spacing.medium),
-        ) {
-            Text(
-                stringResource(Res.string.echo_level),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(modifier = Modifier.height(Spacing.small))
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+        Text(
+            stringResource(Res.string.echo_level),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+        )
 
-            ResponsiveSegmentedSelector(
-                options = EchoLevel.entries,
-                selectedOption = level,
-                onSelect = onLevelChange,
-                labelForOption = { echoLevelLabel(it) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        ResponsiveSegmentedSelector(
+            options = EchoLevel.entries,
+            selectedOption = level,
+            onSelect = onLevelChange,
+            labelForOption = { echoLevelLabel(it) },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -1491,27 +1302,8 @@ internal fun WeightConfigurationCard(
     onWeightPercentOfPRChange: (Int) -> Unit,
     onScalingBasisChange: (ScalingBasis) -> Unit = {},
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-        shape = MaterialTheme.shapes.medium,
-        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Spacing.medium),
-        ) {
-            Text(
-                stringResource(Res.string.exercise_edit_weight_config),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            Spacer(modifier = Modifier.height(Spacing.small))
-
+    ConfigSection(stringResource(Res.string.exercise_edit_weight_config)) {
+        PhoenixGroupCard(verticalArrangement = Arrangement.Top) {
             // Toggle between absolute weight and % of PR
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1521,9 +1313,9 @@ internal fun WeightConfigurationCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(Res.string.exercise_edit_use_percent_pr),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (usePercentOfPR) FontWeight.Bold else FontWeight.Normal,
-                        color = if (usePercentOfPR) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     // Subtitle: describes which baseline will be used
                     Text(
@@ -1581,9 +1373,8 @@ internal fun WeightConfigurationCard(
                 Spacer(modifier = Modifier.height(Spacing.medium))
                 Text(
                     text = stringResource(Res.string.exercise_edit_scale_from),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(modifier = Modifier.height(Spacing.extraSmall))
                 val basisOptions = listOf(
@@ -1632,9 +1423,9 @@ internal fun WeightConfigurationCard(
                                         ?: stringResource(Res.string.exercise_edit_max_weight_short),
                                 )
                             },
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     val resolvedWeightText: @Composable () -> Unit = {
@@ -1644,8 +1435,8 @@ internal fun WeightConfigurationCard(
                                 formatWeight(resolvedWeight, weightUnit),
                             ),
                             style = MaterialTheme.typography.titleMedium.scaledForWeightValue(weightTextScale, fontScale),
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
 
@@ -1690,11 +1481,12 @@ internal fun WeightConfigurationCard(
                         verticalArrangement = Arrangement.spacedBy(Spacing.small),
                     ) {
                         listOf(70, 80, 90, 100).forEach { percent ->
-                            FilterChip(
+                            PhoenixFilterPill(
+                                label = stringResource(Res.string.percent_label, percent),
                                 selected = weightPercentOfPR == percent,
                                 onClick = { onWeightPercentOfPRChange(percent) },
-                                label = { Text(stringResource(Res.string.percent_label, percent)) },
                                 modifier = Modifier.heightIn(min = 48.dp),
+                                role = Role.RadioButton,
                             )
                         }
                     }
@@ -1714,8 +1506,8 @@ internal fun WeightConfigurationCard(
                 Spacer(modifier = Modifier.height(Spacing.small))
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.extraSmall,
-                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     Row(
                         modifier = Modifier.padding(Spacing.small),
@@ -1731,7 +1523,7 @@ internal fun WeightConfigurationCard(
                         Text(
                             text = stringResource(Res.string.exercise_edit_complete_workout_for_scaling),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -1762,77 +1554,51 @@ internal fun DropSetRoutineConfigurationCard(
         }
     }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
-        shadowElevation = 2.dp,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Spacing.small),
-            verticalArrangement = Arrangement.spacedBy(Spacing.small),
-        ) {
-            Row(
+    PhoenixGroupCard {
+        ConfigSwitchRow(
+            title = stringResource(Res.string.drop_set_title),
+            detail = stringResource(Res.string.drop_set_offer_toggle),
+            checked = dropSetEnabled,
+            onCheckedChange = onDropSetEnabledChange,
+        )
+
+        if (dropSetEnabled) {
+            // Filled, so the floating label does not cut into the field's edge.
+            TextField(
+                value = dropSetMinWeightText,
+                onValueChange = { value ->
+                    dropSetMinWeightText = value
+                    onDropSetMinWeightKgChange(
+                        parseLocalizedDecimal(value)?.let { displayToKg(it, weightUnit) },
+                    )
+                },
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
+                label = { Text(stringResource(Res.string.drop_set_min_weight)) },
+                singleLine = true,
+                isError = !isDropSetMinWeightValid,
+                supportingText = {
                     Text(
-                        text = stringResource(Res.string.drop_set_title),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (dropSetEnabled) FontWeight.Bold else FontWeight.Normal,
-                        color = if (dropSetEnabled) {
-                            MaterialTheme.colorScheme.primary
+                        text = if (isDropSetMinWeightValid) {
+                            stringResource(Res.string.drop_set_min_weight_supporting, weightSuffix)
                         } else {
-                            MaterialTheme.colorScheme.onSurface
+                            stringResource(Res.string.drop_set_min_weight_error)
+                        },
+                        color = if (isDropSetMinWeightValid) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.error
                         },
                     )
-                    Text(
-                        text = stringResource(Res.string.drop_set_offer_toggle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = dropSetEnabled,
-                    onCheckedChange = onDropSetEnabledChange,
-                )
-            }
-
-            if (dropSetEnabled) {
-                OutlinedTextField(
-                    value = dropSetMinWeightText,
-                    onValueChange = { value ->
-                        dropSetMinWeightText = value
-                        onDropSetMinWeightKgChange(
-                            parseLocalizedDecimal(value)?.let { displayToKg(it, weightUnit) },
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(Res.string.drop_set_min_weight)) },
-                    singleLine = true,
-                    isError = !isDropSetMinWeightValid,
-                    supportingText = {
-                        Text(
-                            text = if (isDropSetMinWeightValid) {
-                                stringResource(Res.string.drop_set_min_weight_supporting, weightSuffix)
-                            } else {
-                                stringResource(Res.string.drop_set_min_weight_error)
-                            },
-                            color = if (isDropSetMinWeightValid) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                MaterialTheme.colorScheme.error
-                            },
-                        )
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                )
-            }
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = PhoenixActionShape,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    errorContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedIndicatorColor = Color.Transparent,
+                ),
+            )
         }
     }
 }
@@ -1865,120 +1631,83 @@ private fun WarmupSetsConfiguration(
 ) {
     var expanded by remember { mutableStateOf(warmupSets.isNotEmpty()) }
 
-    Card(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-        shape = MaterialTheme.shapes.medium,
-        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-        border = BorderStroke(
-            2.dp,
-            if (warmupSets.isNotEmpty()) {
-                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            },
-        ),
+        verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Spacing.medium),
-        ) {
-            // Header with toggle
+        // Header row toggles the list
+        PhoenixRowSurface(onClick = { expanded = !expanded }) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         stringResource(Res.string.exercise_edit_warmup_sets),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (warmupSets.isNotEmpty()) {
-                            MaterialTheme.colorScheme.tertiary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
                     )
-                    Text(
+                    PhoenixMutedText(
                         when (warmupSets.size) {
                             0 -> stringResource(Res.string.exercise_edit_warmup_empty)
                             1 -> stringResource(Res.string.exercise_edit_warmup_count_one)
                             else -> stringResource(Res.string.exercise_edit_warmup_count_other, warmupSets.size)
                         },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { expanded = !expanded }) {
-                    Icon(
-                        imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        contentDescription = stringResource(if (expanded) Res.string.cd_collapse else Res.string.cd_expand),
-                    )
-                }
+                Icon(
+                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = stringResource(if (expanded) Res.string.cd_collapse else Res.string.cd_expand),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        // Expanded content
+        if (expanded) {
+            // Quick preset button
+            if (warmupSets.isEmpty()) {
+                PhoenixButton(
+                    label = stringResource(Res.string.exercise_edit_warmup_preset),
+                    onClick = onApplyPreset,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
-            // Expanded content
-            if (expanded) {
-                Spacer(modifier = Modifier.height(Spacing.medium))
+            // Warm-up sets list
+            warmupSets.forEachIndexed { index, warmupSet ->
+                WarmupSetRow(
+                    index = index,
+                    warmupSet = warmupSet,
+                    workingWeight = workingWeight,
+                    weightSuffix = weightSuffix,
+                    onUpdateReps = { reps -> onUpdateReps(index, reps) },
+                    onUpdatePercent = { percent -> onUpdatePercent(index, percent) },
+                    onRemove = { onRemoveWarmupSet(index) },
+                )
+            }
 
-                // Quick preset button
-                if (warmupSets.isEmpty()) {
-                    Button(
-                        onClick = onApplyPreset,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        ),
-                    ) {
-                        Text(stringResource(Res.string.exercise_edit_warmup_preset))
-                    }
-                    Spacer(modifier = Modifier.height(Spacing.small))
-                }
-
-                // Warm-up sets list
-                warmupSets.forEachIndexed { index, warmupSet ->
-                    WarmupSetRow(
-                        index = index,
-                        warmupSet = warmupSet,
-                        workingWeight = workingWeight,
-                        weightSuffix = weightSuffix,
-                        onUpdateReps = { reps -> onUpdateReps(index, reps) },
-                        onUpdatePercent = { percent -> onUpdatePercent(index, percent) },
-                        onRemove = { onRemoveWarmupSet(index) },
-                    )
-                    if (index < warmupSets.lastIndex) {
-                        Spacer(modifier = Modifier.height(Spacing.small))
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(Spacing.small))
-
-                // Add/Clear buttons
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-                ) {
-                    OutlinedButton(
-                        onClick = onAddWarmupSet,
+            // Add/Clear buttons
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+            ) {
+                PhoenixButton(
+                    label = stringResource(Res.string.exercise_edit_add_warmup),
+                    onClick = onAddWarmupSet,
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Default.Add,
+                )
+                if (warmupSets.isNotEmpty()) {
+                    PhoenixButton(
+                        label = stringResource(Res.string.clear_all),
+                        onClick = onClearAll,
                         modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(Res.string.exercise_edit_add_warmup))
-                    }
-                    if (warmupSets.isNotEmpty()) {
-                        TextButton(
-                            onClick = onClearAll,
-                            colors = ButtonDefaults.textButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error,
-                            ),
-                        ) {
-                            Text(stringResource(Res.string.clear_all))
-                        }
-                    }
+                        style = PhoenixButtonStyle.Destructive,
+                    )
                 }
             }
         }
@@ -2010,13 +1739,16 @@ internal fun WarmupSetRow(
             "W${index + 1}",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.tertiary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.width(28.dp),
         )
     }
     val repsStepper: @Composable (Modifier) -> Unit = { slotModifier ->
         Column(
-            modifier = slotModifier,
+            modifier = slotModifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -2052,7 +1784,10 @@ internal fun WarmupSetRow(
     }
     val percentStepper: @Composable (Modifier) -> Unit = { slotModifier ->
         Column(
-            modifier = slotModifier,
+            modifier = slotModifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -2075,7 +1810,6 @@ internal fun WarmupSetRow(
                     "${warmupSet.percentOfWorking}%",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.tertiary,
                 )
                 IconButton(
                     onClick = { onUpdatePercent(warmupSet.percentOfWorking + 5) },
@@ -2105,12 +1839,7 @@ internal fun WarmupSetRow(
         isCompactAccessibilityLayout() ||
         LocalWindowSizeClass.current.widthSizeClass == WindowWidthSizeClass.Compact
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
+    PhoenixGroupCard(contentPadding = PaddingValues(0.dp)) {
         if (stackWarmupRow) {
             Column(
                 modifier = Modifier

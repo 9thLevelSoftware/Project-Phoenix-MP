@@ -1,29 +1,27 @@
 package com.devil.phoenixproject.presentation.components
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import co.touchlab.kermit.Logger
@@ -164,161 +161,204 @@ fun RoutineRecoveryHost(
         ModalBottomSheet(
             onDismissRequest = { sheetOpen = false },
             sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-            ) {
-                PhoenixSheetHeader(
-                    title = stringResource(Res.string.recovery_recover_deleted_routines_title),
-                    onClose = { sheetOpen = false },
+            RoutineRecoveryList(
+                items = items,
+                expandedKey = expandedKey,
+                restoredKeys = restoredKeys,
+                weightUnit = weightUnit,
+                onTogglePreview = { key -> expandedKey = if (expandedKey == key) null else key },
+                onRestore = restore@{ item, key ->
+                    val targetProfileId = profileId
+                    val targetAuthId = authId
+                    if (targetProfileId == null || targetAuthId == null) return@restore
+                    scope.launch {
+                        val newId = try {
+                            // Revalidated at execution time by the
+                            // repository (R4): a scope that changed
+                            // after the list loaded cannot restore.
+                            workoutRepository.restoreRoutineRecoveryAsCopy(
+                                recoveryId = item.recoveryId,
+                                graphIndex = item.graphIndex,
+                                profileId = targetProfileId,
+                                portalUserId = targetAuthId,
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Logger.w(e) { "RoutineRecovery: restore failed for $key" }
+                            null
+                        }
+                        if (newId != null) restoredKeys += key
+                        // Revalidate the explicit entry after restore (R5).
+                        refreshTick += 1
+                    }
+                },
+                onClose = { sheetOpen = false },
+            )
+        }
+    }
+}
+
+private val RoutineRecoveryItem.key: String get() = "$recoveryId#$graphIndex"
+
+/** The recovery sheet's contents: one card per retained routine, with its preview and restore. */
+@Composable
+internal fun RoutineRecoveryList(
+    items: List<RoutineRecoveryItem>,
+    expandedKey: String?,
+    restoredKeys: Set<String>,
+    weightUnit: WeightUnit,
+    onTogglePreview: (key: String) -> Unit,
+    onRestore: (item: RoutineRecoveryItem, key: String) -> Unit,
+    onClose: () -> Unit,
+) {
+    val sides = PhoenixScreenDefaults.HorizontalPadding
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(bottom = 16.dp),
+    ) {
+        PhoenixSheetHeader(
+            title = stringResource(Res.string.recovery_recover_deleted_routines_title),
+            onClose = onClose,
+        )
+        PhoenixMutedText(
+            stringResource(Res.string.recovery_sheet_description),
+            modifier = Modifier.padding(start = sides, end = sides, bottom = 12.dp),
+        )
+        LazyColumn(
+            contentPadding = PaddingValues(horizontal = sides),
+            verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false),
+        ) {
+            items(items, key = { it.key }) { item ->
+                val key = item.key
+                RoutineRecoveryCard(
+                    item = item,
+                    expanded = expandedKey == key,
+                    restored = key in restoredKeys,
+                    weightUnit = weightUnit,
+                    onTogglePreview = { onTogglePreview(key) },
+                    onRestore = { onRestore(item, key) },
                 )
-                Text(
-                    stringResource(Res.string.recovery_sheet_description),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoutineRecoveryCard(
+    item: RoutineRecoveryItem,
+    expanded: Boolean,
+    restored: Boolean,
+    weightUnit: WeightUnit,
+    onTogglePreview: () -> Unit,
+    onRestore: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column {
+                Text(item.routineName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                PhoenixMutedText(
+                    stringResource(
+                        when (item.reason) {
+                            "alias_coalesce" -> Res.string.recovery_reason_duplicate
+                            else -> Res.string.recovery_reason_server_deleted
+                        },
+                    ),
                 )
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+            }
+            if (expanded) {
+                val unitLabel = stringResource(
+                    if (weightUnit == WeightUnit.LB) Res.string.label_lbs else Res.string.label_kg,
+                )
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false),
+                        .background(
+                            MaterialTheme.colorScheme.surfaceContainerHigh,
+                            MaterialTheme.shapes.small,
+                        )
+                        .padding(12.dp),
                 ) {
-                    items(items, key = { "${it.recoveryId}#${it.graphIndex}" }) { item ->
-                        val key = "${item.recoveryId}#${item.graphIndex}"
-                        Card(
-                            shape = MaterialTheme.shapes.medium,
-                            colors = CardDefaults.cardColors(),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text(item.routineName, style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    stringResource(
-                                        when (item.reason) {
-                                            "alias_coalesce" -> Res.string.recovery_reason_duplicate
-                                            else -> Res.string.recovery_reason_server_deleted
-                                        },
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                                @OptIn(ExperimentalLayoutApi::class)
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 8.dp),
-                                ) {
-                                    TextButton(
-                                        onClick = {
-                                            expandedKey = if (expandedKey == key) null else key
-                                        },
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    ) {
-                                        Text(
-                                            stringResource(
-                                                if (expandedKey == key) {
-                                                    Res.string.recovery_hide_preview
-                                                } else {
-                                                    Res.string.action_preview
-                                                },
-                                            ),
-                                        )
-                                    }
-                                    val restored = key in restoredKeys
-                                    Button(
-                                        enabled = !restored,
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                        onClick = {
-                                            val targetProfileId = profileId
-                                            val targetAuthId = authId
-                                            if (targetProfileId == null || targetAuthId == null) return@Button
-                                            scope.launch {
-                                                val newId = try {
-                                                    // Revalidated at execution time by the
-                                                    // repository (R4): a scope that changed
-                                                    // after the list loaded cannot restore.
-                                                    workoutRepository.restoreRoutineRecoveryAsCopy(
-                                                        recoveryId = item.recoveryId,
-                                                        graphIndex = item.graphIndex,
-                                                        profileId = targetProfileId,
-                                                        portalUserId = targetAuthId,
-                                                    )
-                                                } catch (e: CancellationException) {
-                                                    throw e
-                                                } catch (e: Exception) {
-                                                    Logger.w(e) { "RoutineRecovery: restore failed for $key" }
-                                                    null
-                                                }
-                                                if (newId != null) restoredKeys += key
-                                                // Revalidate the explicit entry after restore (R5).
-                                                refreshTick += 1
-                                            }
-                                        },
-                                    ) {
-                                        Text(
-                                            stringResource(
-                                                if (restored) {
-                                                    Res.string.recovery_restored
-                                                } else {
-                                                    Res.string.recovery_restore_as_copy
-                                                },
-                                            ),
-                                        )
-                                    }
-                                }
-                                if (expandedKey == key) {
-                                    val unitLabel = stringResource(
-                                        if (weightUnit == WeightUnit.LB) Res.string.label_lbs else Res.string.label_kg,
-                                    )
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(
-                                                MaterialTheme.colorScheme.surfaceVariant,
-                                                MaterialTheme.shapes.small,
-                                            )
-                                            .padding(12.dp),
-                                    ) {
-                                        item.exercises.forEach { exercise ->
-                                            Text(
-                                                exercise.exerciseName,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                            )
-                                            Text(
-                                                stringResource(Res.string.recovery_sets_format, exercise.setReps),
-                                                style = MaterialTheme.typography.bodySmall,
-                                            )
-                                            exercise.plannedSets.forEach { plannedSet ->
-                                                val slotPrefix = stringResource(
-                                                    Res.string.recovery_planned_set_slot,
-                                                    plannedSet.setNumber,
-                                                    plannedSet.setType,
-                                                )
-                                                val repsPart = plannedSet.targetReps?.let {
-                                                    " · " + stringResource(Res.string.recovery_reps_count, it)
-                                                }.orEmpty()
-                                                val weightPart = plannedSet.targetWeightKg?.let { kg ->
-                                                    " · ${WeightDisplayFormatter.formatDisplayWeight(kg.toFloat(), weightUnit)} $unitLabel"
-                                                }.orEmpty()
-                                                Text(
-                                                    slotPrefix + repsPart + weightPart,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    modifier = Modifier.padding(start = 8.dp),
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                        }
-                                    }
-                                }
-                            }
+                    item.exercises.forEach { exercise ->
+                        Text(
+                            exercise.exerciseName,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            stringResource(Res.string.recovery_sets_format, exercise.setReps),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        exercise.plannedSets.forEach { plannedSet ->
+                            val slotPrefix = stringResource(
+                                Res.string.recovery_planned_set_slot,
+                                plannedSet.setNumber,
+                                plannedSet.setType,
+                            )
+                            val repsPart = plannedSet.targetReps?.let {
+                                " · " + stringResource(Res.string.recovery_reps_count, it)
+                            }.orEmpty()
+                            val weightPart = plannedSet.targetWeightKg?.let { kg ->
+                                " · ${WeightDisplayFormatter.formatDisplayWeight(kg.toFloat(), weightUnit)} $unitLabel"
+                            }.orEmpty()
+                            Text(
+                                slotPrefix + repsPart + weightPart,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
                         }
+                        Spacer(modifier = Modifier.height(6.dp))
                     }
+                }
+            }
+            val previewButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                PhoenixButton(
+                    label = stringResource(if (expanded) Res.string.recovery_hide_preview else Res.string.action_preview),
+                    onClick = onTogglePreview,
+                    modifier = buttonModifier,
+                    height = 56.dp,
+                )
+            }
+            val restoreButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                PhoenixButton(
+                    label = stringResource(
+                        if (restored) Res.string.recovery_restored else Res.string.recovery_restore_as_copy,
+                    ),
+                    onClick = onRestore,
+                    modifier = buttonModifier,
+                    style = if (restored) PhoenixButtonStyle.Secondary else PhoenixButtonStyle.Primary,
+                    enabled = !restored,
+                    height = 56.dp,
+                )
+            }
+            if (isCompactAccessibilityLayout()) {
+                previewButton(Modifier.fillMaxWidth())
+                restoreButton(Modifier.fillMaxWidth())
+            } else {
+                Row(
+                    modifier = Modifier.height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    previewButton(Modifier.weight(1f).fillMaxHeight())
+                    restoreButton(Modifier.weight(1f).fillMaxHeight())
                 }
             }
         }
     }
 }
+

@@ -1,58 +1,31 @@
 package com.devil.phoenixproject.presentation.screen
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -62,17 +35,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.data.repository.ExerciseRepository
 import com.devil.phoenixproject.data.repository.PersonalRecordRepository
@@ -90,46 +54,46 @@ import com.devil.phoenixproject.domain.model.reorderRoutineItems
 import com.devil.phoenixproject.presentation.components.BackHandler
 import com.devil.phoenixproject.presentation.components.BulkWeightAdjustDialog
 import com.devil.phoenixproject.presentation.components.DestructiveConfirmDialog
+import com.devil.phoenixproject.presentation.components.EditorDragHandle
 import com.devil.phoenixproject.presentation.components.ExercisePickerDialog
 import com.devil.phoenixproject.presentation.components.ExerciseRowInSuperset
 import com.devil.phoenixproject.presentation.components.ExerciseRowWithConnector
-import com.devil.phoenixproject.presentation.components.PhoenixModalDialogFrame
+import com.devil.phoenixproject.presentation.components.PhoenixScreenBackground
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.RenameSupersetDialog
 import com.devil.phoenixproject.presentation.components.RestTimePickerDialog
+import com.devil.phoenixproject.presentation.components.RoutineEditorEmptyPrompt
+import com.devil.phoenixproject.presentation.components.RoutineEditorNameRow
+import com.devil.phoenixproject.presentation.components.RoutineEditorSelectionHeader
 import com.devil.phoenixproject.presentation.components.SelectionActionBar
+import com.devil.phoenixproject.presentation.components.SupersetColorDialog
 import com.devil.phoenixproject.presentation.components.SupersetContainer
 import com.devil.phoenixproject.presentation.components.SupersetHeader
 import com.devil.phoenixproject.presentation.components.SupersetPickerDialog
+import com.devil.phoenixproject.presentation.components.routineEditorAddExercise
 import com.devil.phoenixproject.presentation.routine.buildDefaultRoutineExerciseForEditor
 import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
-import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
-import com.devil.phoenixproject.ui.theme.SupersetTheme
 import com.devil.phoenixproject.util.CommandLimits
 import com.devil.phoenixproject.util.UnitConverter
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
-import sh.calvin.reorderable.ReorderableColumn
-import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyListState
 import projectphoenix.shared.generated.resources.*
 import projectphoenix.shared.generated.resources.Res
-import projectphoenix.shared.generated.resources.action_cancel
 import projectphoenix.shared.generated.resources.action_delete
 import projectphoenix.shared.generated.resources.action_discard
 import projectphoenix.shared.generated.resources.action_edit
 import projectphoenix.shared.generated.resources.action_save
-import projectphoenix.shared.generated.resources.add_exercise
 import projectphoenix.shared.generated.resources.cannot_be_undone
-import projectphoenix.shared.generated.resources.choose_color
 import projectphoenix.shared.generated.resources.delete_all
 import projectphoenix.shared.generated.resources.delete_selected_exercises
 import projectphoenix.shared.generated.resources.delete_superset_message
 import projectphoenix.shared.generated.resources.delete_superset_title
 import projectphoenix.shared.generated.resources.discard_changes_message
 import projectphoenix.shared.generated.resources.discard_changes_title
-import projectphoenix.shared.generated.resources.label_name
-import projectphoenix.shared.generated.resources.rename_superset
-import projectphoenix.shared.generated.resources.routine_name
+import sh.calvin.reorderable.ReorderableColumn
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 // Pending leave-gate discard decision (#1242): confirm leaves forward, cancel stays.
 private data class LeaveGateRequest(
@@ -213,9 +177,6 @@ fun RoutineEditorScreen(
     var showBulkAdjust by remember { mutableStateOf(false) }
     // When null, targets all exercises; when set, targets only those exercises
     var bulkAdjustExerciseIds by remember { mutableStateOf<Set<String>?>(null) }
-
-    // Overflow menu for routine-level actions
-    var showOverflowMenu by remember { mutableStateOf(false) }
 
     // Dirty-state snapshot vars (content-only: routineName + exercises + supersets)
     // UI-only fields (collapsedSupersets, showAddMenu) are intentionally excluded.
@@ -424,20 +385,6 @@ fun RoutineEditorScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets.navigationBars,
-        floatingActionButton = {
-            AnimatedVisibility(
-                visible = !selectionMode,
-                enter = fadeIn() + scaleIn(),
-                exit = fadeOut() + scaleOut(),
-            ) {
-                ExtendedFloatingActionButton(
-                    onClick = { showExercisePicker = true },
-                    icon = { Icon(Icons.Default.Add, null) },
-                    text = { Text(stringResource(Res.string.add_exercise)) },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                )
-            }
-        },
     ) { padding ->
         val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
         val widthModifier = if (contentMaxWidth != null) {
@@ -445,8 +392,6 @@ fun RoutineEditorScreen(
         } else {
             Modifier.fillMaxWidth()
         }
-        val compactHeader = isCompactAccessibilityLayout()
-
         val saveAction: () -> Unit = {
             // F046: resolve the final routine id first, then rewrite
             // every child Superset.routineId to it. New routines are
@@ -471,147 +416,46 @@ fun RoutineEditorScreen(
             navController.popBackStack()
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = padding.calculateTopPadding()),
-            contentAlignment = Alignment.TopCenter,
-        ) {
+        PhoenixScreenBackground(modifier = Modifier.padding(top = padding.calculateTopPadding())) {
             Column(
                 modifier = widthModifier.fillMaxHeight(),
             ) {
-                // Editable name row with Save button (stacks cleanly on compact/scaled layouts)
-                if (compactHeader) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedTextField(
-                            value = state.routineName,
-                            onValueChange = { state = state.copy(routineName = it) },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text(stringResource(Res.string.routine_name)) },
-                            textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            singleLine = true,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Button(
-                                onClick = saveAction,
-                                enabled = canSaveRoutine,
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) {
-                                Text(stringResource(Res.string.action_save))
-                            }
-                            Box {
-                                IconButton(
-                                    onClick = { showOverflowMenu = true },
-                                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                                ) {
-                                    Icon(Icons.Default.MoreVert, contentDescription = stringResource(Res.string.routine_editor_more_actions))
-                                }
-                                DropdownMenu(
-                                    expanded = showOverflowMenu,
-                                    onDismissRequest = { showOverflowMenu = false },
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(Res.string.routine_editor_adjust_all_weights)) },
-                                        onClick = {
-                                            showOverflowMenu = false
-                                            bulkAdjustExerciseIds = null
-                                            showBulkAdjust = true
-                                        },
-                                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.TrendingUp, null) },
-                                        enabled = state.exercises.isNotEmpty(),
-                                    )
-                                }
-                            }
-                        }
-                    }
+                // Fixed above the list: drag reorder works on the list's own indices.
+                if (selectionMode) {
+                    RoutineEditorSelectionHeader(count = selectedExerciseIds.size, onCancel = { clearSelection() })
                 } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedTextField(
-                            value = state.routineName,
-                            onValueChange = { state = state.copy(routineName = it) },
-                            modifier = Modifier.weight(1f),
-                            placeholder = { Text(stringResource(Res.string.routine_name)) },
-                            textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            singleLine = true,
-                        )
-                        Button(
-                            onClick = saveAction,
-                            enabled = canSaveRoutine,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(Res.string.action_save))
-                        }
-
-                        // Overflow menu for routine-level actions
-                        Box {
-                            IconButton(
-                                onClick = { showOverflowMenu = true },
-                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                            ) {
-                                Icon(Icons.Default.MoreVert, contentDescription = stringResource(Res.string.routine_editor_more_actions))
-                            }
-                            DropdownMenu(
-                                expanded = showOverflowMenu,
-                                onDismissRequest = { showOverflowMenu = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(Res.string.routine_editor_adjust_all_weights)) },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        bulkAdjustExerciseIds = null // null = target all exercises
-                                        showBulkAdjust = true
-                                    },
-                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.TrendingUp, null) },
-                                    enabled = state.exercises.isNotEmpty(),
-                                )
-                            }
-                        }
-                    }
+                    RoutineEditorNameRow(
+                        name = state.routineName,
+                        onNameChange = { state = state.copy(routineName = it) },
+                        canSave = canSaveRoutine,
+                        onSave = saveAction,
+                        canAdjustWeights = state.exercises.isNotEmpty(),
+                        onAdjustAllWeights = {
+                            bulkAdjustExerciseIds = null // null = target all exercises
+                            showBulkAdjust = true
+                        },
+                    )
                 }
 
             // Exercise list content
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
                 LazyColumn(
                     state = lazyListState,
                     contentPadding = PaddingValues(
-                        bottom = 100.dp,
-                        start = 16.dp,
-                        end = 16.dp,
+                        start = PhoenixScreenDefaults.HorizontalPadding,
+                        top = 4.dp,
+                        end = PhoenixScreenDefaults.HorizontalPadding,
+                        bottom = 24.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(4.dp), // Tighter spacing for connected items
+                    verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     val routineItems = state.routine?.getItems() ?: emptyList()
 
                     if (routineItems.isEmpty()) {
-                        item {
-                            Box(
-                                modifier = Modifier.fillMaxWidth().padding(top = 100.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    stringResource(Res.string.routine_editor_empty_prompt),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                        item { RoutineEditorEmptyPrompt() }
                     }
 
                     routineItems.forEach { routineItem ->
@@ -675,6 +519,7 @@ fun RoutineEditorScreen(
                                             val sortedExercises = superset.exercises.sortedBy { it.orderInSuperset }
                                             ReorderableColumn(
                                                 list = sortedExercises,
+                                                verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
                                                 onSettle = { fromIndex, toIndex ->
                                                     val reordered = reorderExercisesInSuperset(
                                                         routine = state.routine ?: return@ReorderableColumn,
@@ -689,29 +534,17 @@ fun RoutineEditorScreen(
                                                     val innerElevation by animateDpAsState(
                                                         if (innerIsDragging) 8.dp else 0.dp,
                                                     )
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .shadow(innerElevation, MaterialTheme.shapes.small),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                    ) {
-                                                        // Drag handle for intra-superset reorder (48dp target)
+                                                    val handle: (@Composable () -> Unit)? =
                                                         if (!selectionMode && sortedExercises.size > 1) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                                                    .draggableHandle(),
-                                                                contentAlignment = Alignment.Center,
-                                                            ) {
-                                                                Icon(
-                                                                    Icons.Default.DragHandle,
-                                                                    contentDescription = stringResource(Res.string.routine_editor_reorder_exercise),
-                                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                                                    modifier = Modifier.size(20.dp),
+                                                            {
+                                                                EditorDragHandle(
+                                                                    description = stringResource(Res.string.routine_editor_reorder_exercise),
+                                                                    modifier = Modifier.draggableHandle(),
                                                                 )
                                                             }
+                                                        } else {
+                                                            null
                                                         }
-
                                                         ExerciseRowInSuperset(
                                                             exercise = exercise,
                                                             supersetRestSeconds = superset.restBetweenSeconds,
@@ -739,9 +572,9 @@ fun RoutineEditorScreen(
                                                                     selectedExerciseIds.add(exercise.id)
                                                                 }
                                                             },
-                                                            modifier = Modifier.weight(1f),
+                                                            dragHandle = handle,
+                                                            modifier = Modifier.shadow(innerElevation, MaterialTheme.shapes.small),
                                                         )
-                                                    }
                                                 }
                                             }
                                         }
@@ -810,13 +643,17 @@ fun RoutineEditorScreen(
                                                     leadingIcon = { Icon(Icons.Default.Edit, null) },
                                                 )
                                                 DropdownMenuItem(
-                                                    text = { Text(stringResource(Res.string.action_delete)) },
+                                                    text = {
+                                                        Text(stringResource(Res.string.action_delete), color = MaterialTheme.colorScheme.error)
+                                                    },
                                                     onClick = {
                                                         val remaining = state.exercises.filter { it.id != exercise.id }
                                                         updateExercises(remaining)
                                                         exerciseMenuFor = null
                                                     },
-                                                    leadingIcon = { Icon(Icons.Default.Delete, null) },
+                                                    leadingIcon = {
+                                                        Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error)
+                                                    },
                                                 )
                                             }
                                         }
@@ -825,7 +662,11 @@ fun RoutineEditorScreen(
                             }
                         }
                     }
+
+                    // Last and not reorderable, so item indices above it are unchanged.
+                    routineEditorAddExercise(selectionMode) { showExercisePicker = true }
                 }
+            }
 
                 // Selection mode action bar
                 SelectionActionBar(
@@ -834,7 +675,6 @@ fun RoutineEditorScreen(
                     canAddToSuperset = selectedExerciseIds.size >= 2,
                     canRemoveFromSuperset = anySelectedInSuperset(),
                     hasExistingSupersets = state.supersets.isNotEmpty(),
-                    onCancel = { clearSelection() },
                     onCopy = {
                         // Copy all selected exercises with new IDs (not in supersets)
                         val selectedExercises = state.exercises.filter { it.id in selectedExerciseIds }
@@ -867,10 +707,8 @@ fun RoutineEditorScreen(
 
                         clearSelection()
                     },
-                    modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
-        }
         }
     }
 
@@ -966,95 +804,27 @@ fun RoutineEditorScreen(
     // Rename Superset Dialog
     supersetToRename?.let { superset ->
         var newName by remember(superset.id) { mutableStateOf(superset.name) }
-        AlertDialog(
-            onDismissRequest = { supersetToRename = null },
-            title = { Text(stringResource(Res.string.rename_superset)) },
-            text = {
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    label = { Text(stringResource(Res.string.label_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+        RenameSupersetDialog(
+            name = newName,
+            onNameChange = { newName = it },
+            onConfirm = {
+                updateSuperset(superset.id) { it.copy(name = newName) }
+                supersetToRename = null
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        updateSuperset(superset.id) { it.copy(name = newName) }
-                        supersetToRename = null
-                    },
-                ) {
-                    Text(stringResource(Res.string.action_save))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { supersetToRename = null }) {
-                    Text(stringResource(Res.string.action_cancel))
-                }
-            },
+            onDismiss = { supersetToRename = null },
         )
     }
 
     // Color Picker Dialog
     supersetToChangeColor?.let { superset ->
-        PhoenixModalDialogFrame(
-            title = stringResource(Res.string.choose_color),
-            onDismiss = { supersetToChangeColor = null },
-            actions = {
-                TextButton(
-                    onClick = { supersetToChangeColor = null },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(Res.string.action_cancel))
-                }
+        SupersetColorDialog(
+            selectedIndex = superset.colorIndex,
+            onSelect = { index ->
+                updateSuperset(superset.id) { it.copy(colorIndex = index) }
+                supersetToChangeColor = null
             },
-        ) {
-            @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            ) {
-                SupersetTheme.colors.forEachIndexed { index, color ->
-                    val isSelectedColor = superset.colorIndex == index
-                    val colorDesc = if (isSelectedColor) {
-                        stringResource(Res.string.routine_editor_color_selected, index + 1)
-                    } else {
-                        stringResource(Res.string.routine_editor_color_option, index + 1)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(color)
-                            .border(
-                                width = if (isSelectedColor) 3.dp else 0.dp,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                shape = CircleShape,
-                            )
-                            .semantics {
-                                role = Role.Button
-                                contentDescription = colorDesc
-                            }
-                            .clickable {
-                                updateSuperset(superset.id) { it.copy(colorIndex = index) }
-                                supersetToChangeColor = null
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (isSelectedColor) {
-                            val checkTint = if (color.luminance() > 0.5f) Color.Black else Color.White
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = checkTint,
-                            )
-                        }
-                    }
-                }
-            }
-        }
+            onDismiss = { supersetToChangeColor = null },
+        )
     }
 
     // Superset Rest Between Exercises Picker Dialog
