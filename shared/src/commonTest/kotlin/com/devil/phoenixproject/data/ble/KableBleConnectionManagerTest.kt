@@ -55,11 +55,22 @@ class KableBleConnectionManagerTest {
         pollingLossReconnect(newScan = false, independentPeripheral = true)
 
     @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `timeout polling loss tears down and reconnects once`() =
+        pollingLossReconnect(newScan = false, fault = "timeout")
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `mixed polling loss tears down and reconnects once`() =
+        pollingLossReconnect(newScan = false, fault = "mixed")
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     private fun pollingLossReconnect(
         newScan: Boolean,
         restartMonitor: Boolean = false,
         peripheralDuringCallback: Boolean = false,
         independentPeripheral: Boolean = false,
+        fault: String = "exception",
     ) = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -114,8 +125,22 @@ class KableBleConnectionManagerTest {
                 return@runTest
             }
             fake.disconnectReturnGate = CompletableDeferred()
-            fake.monitorReadFailure = IllegalStateException("monitor failure")
-            advanceTimeBy(1000)
+            when (fault) {
+                "timeout" -> {
+                    fake.readGate = CompletableDeferred()
+                    advanceTimeBy(8_000)
+                }
+                "mixed" -> {
+                    fake.readGate = CompletableDeferred()
+                    advanceTimeBy(3_101)
+                    fake.monitorReadFailure = IllegalStateException("monitor failure")
+                    advanceTimeBy(1_000)
+                }
+                else -> {
+                    fake.monitorReadFailure = IllegalStateException("monitor failure")
+                    advanceTimeBy(1_000)
+                }
+            }
             runCurrent()
             assertTrue(callbackEntered.isCompleted)
             if (peripheralDuringCallback) {
@@ -140,6 +165,14 @@ class KableBleConnectionManagerTest {
                 return@runTest
             }
             assertEquals(BleLossSource.POLLING, diagnostics.latest()?.source)
+            val loss = diagnostics.export().single()
+            assertEquals(5, loss.timeouts + loss.errors)
+            if (fault == "timeout") assertEquals(5, loss.timeouts)
+            if (fault == "mixed") {
+                assertEquals(2, loss.timeouts)
+                assertEquals(3, loss.errors)
+            }
+            assertEquals(1, stateChanges.count { it is ConnectionState.Disconnected })
             assertEquals(1, fake.disconnectCalls)
             assertTrue(requests.isEmpty())
             if (newScan) {
