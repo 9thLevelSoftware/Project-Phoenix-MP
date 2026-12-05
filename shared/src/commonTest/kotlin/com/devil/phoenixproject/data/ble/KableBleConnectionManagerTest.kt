@@ -11,6 +11,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
@@ -29,6 +31,88 @@ import kotlinx.coroutines.test.runTest
  * Tests for KableBleConnectionManager callback routing and state management.
  */
 class KableBleConnectionManagerTest {
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `new scan during polling loss disconnect suppresses stale reconnect`() = pollingLossReconnect(newScan = true)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `polling loss reconnects when lifecycle remains owned`() = pollingLossReconnect(newScan = false)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `restarted monitor suppresses queued polling diagnostic`() = pollingLossReconnect(newScan = false, restartMonitor = true)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun pollingLossReconnect(newScan: Boolean, restartMonitor: Boolean = false) = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val advertisement = CompositionAdvertisement()
+        val fake = CompositionGattFake(advertisement, dispatcher)
+        val requests = mutableListOf<ReconnectionRequest>()
+        var devices = emptyList<ScannedDevice>()
+        var state: ConnectionState = ConnectionState.Disconnected
+        lateinit var manager: KableBleConnectionManager
+        val callbackGate = CompletableDeferred<Unit>()
+        val callbackEntered = CompletableDeferred<Unit>()
+        val diagnostics = ConnectionLogRepository.instance.firstLossDiagnostics
+        diagnostics.clear()
+        val engine = MetricPollingEngine(
+            scope = scope, bleQueue = BleOperationQueue(), monitorProcessor = MonitorDataProcessor(),
+            handleDetector = HandleStateDetector(), onMetricEmit = { true }, onHeuristicData = {},
+            onConnectionLost = { p, attempt, generation ->
+                callbackEntered.complete(Unit)
+                if (restartMonitor) callbackGate.await()
+                manager.handleUnexpectedConnectionLost(p, attempt, generation)
+            },
+            isDebugBuild = { false },
+        )
+        manager = KableBleConnectionManager(
+            scope = scope, logRepo = ConnectionLogRepository.instance, bleQueue = BleOperationQueue(),
+            pollingEngine = engine, discoMode = DiscoMode(scope = scope, sendCommand = { Result.success(Unit) }),
+            handleDetector = HandleStateDetector(), onConnectionStateChanged = { state = it },
+            onScannedDevicesChanged = { devices = it }, onReconnectionRequested = { requests.add(it) },
+            onRepEventFromCharacteristic = {}, advertisements = { flow { emit(advertisement); awaitCancellation() } },
+            createPeripheral = { fake }, isCompatibilityPath = { false },
+        )
+        try {
+            manager.startScanning()
+            runCurrent()
+            val connecting = async { manager.connect(devices.single()) }
+            advanceTimeBy(5000)
+            runCurrent()
+            assertTrue(connecting.await().isSuccess)
+            assertTrue(state is ConnectionState.Connected)
+            fake.disconnectReturnGate = CompletableDeferred()
+            fake.monitorReadFailure = IllegalStateException("monitor failure")
+            advanceTimeBy(1000)
+            runCurrent()
+            assertTrue(callbackEntered.isCompleted)
+            if (restartMonitor) {
+                fake.monitorReadFailure = null
+                engine.startMonitorPolling(fake)
+                callbackGate.complete(Unit)
+                runCurrent()
+                assertTrue(diagnostics.export().isEmpty(), "stale callback must not record loss")
+                assertEquals(0, fake.disconnectCalls)
+                return@runTest
+            }
+            assertEquals(BleLossSource.POLLING, diagnostics.latest()?.source)
+            assertEquals(1, fake.disconnectCalls)
+            assertTrue(requests.isEmpty())
+            if (newScan) {
+                manager.startScanning()
+                runCurrent()
+            }
+            fake.disconnectReturnGate!!.complete(Unit)
+            runCurrent()
+            assertEquals(if (newScan) 0 else 1, requests.size)
+        } finally {
+            scope.cancel()
+            fake.close()
+        }
+    }
 
     /**
      * Create a test manager with tracking callbacks.
@@ -51,7 +135,7 @@ class KableBleConnectionManagerTest {
                 handleDetector = HandleStateDetector(),
                 onMetricEmit = { true },
                 onHeuristicData = {},
-                onConnectionLost = {},
+                onConnectionLost = { _, _, _ -> },
             ),
             discoMode = DiscoMode(scope = scope, sendCommand = { Result.success(Unit) }),
             handleDetector = HandleStateDetector(),
