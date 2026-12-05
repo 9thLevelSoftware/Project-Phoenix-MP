@@ -1785,15 +1785,15 @@
     <string name="exercise_edit_selected_1rm_baseline">la base 1RM sélectionnée</string>
     <string name="exercise_edit_scale_from_max_volume">Ajuster le poids selon votre record de volume max</string>
     <string name="exercise_edit_scale_from_max_weight">Ajuster le poids selon votre record de poids max</string>
-    <string name="exercise_edit_scale_from_phase_pr">Ajuster le poids selon votre record %1$s</string>
+    <string name="exercise_edit_basis_and_source">Ajuster à partir de %1$s avec %2$s</string>
+    <string name="exercise_edit_differs_from_default">Pourcentage personnalisé</string>
+    <string name="exercise_edit_exercise_default">Valeur par défaut de l’exercice</string>
     <string name="exercise_edit_no_baseline_selected">Aucune base disponible pour le type de mise à l'échelle sélectionné</string>
     <string name="exercise_edit_scale_from">Calculer depuis</string>
     <string name="exercise_edit_basis_max_weight">RP poids max</string>
     <string name="exercise_edit_basis_max_volume">RP volume max</string>
     <string name="exercise_edit_basis_est_1rm">1RM est.</string>
     <string name="exercise_edit_percent_of_basis">%1$d%% de %2$s</string>
-    <string name="exercise_edit_percent_of_phase_pr">%1$d%% du RP %2$s</string>
-    <string name="exercise_edit_max_weight_short">Poids max</string>
     <string name="exercise_edit_resolved_per_cable">= %1$s/câble</string>
     <string name="exercise_edit_no_data_for_basis">Aucune donnée pour cette base. Choisissez une base ayant une valeur enregistrée.</string>
     <string name="exercise_edit_complete_workout_for_scaling">Terminez une séance pour enregistrer des données et activer le calcul en pourcentage</string>

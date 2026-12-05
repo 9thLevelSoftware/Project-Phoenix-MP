@@ -1796,15 +1796,15 @@
     <string name="exercise_edit_selected_1rm_baseline">la base de 1RM seleccionada</string>
     <string name="exercise_edit_scale_from_max_volume">Escalar peso según tu récord de volumen máximo</string>
     <string name="exercise_edit_scale_from_max_weight">Escalar peso según tu récord de peso máximo</string>
-    <string name="exercise_edit_scale_from_phase_pr">Escalar peso según tu récord %1$s</string>
+    <string name="exercise_edit_basis_and_source">Escalar desde %1$s usando %2$s</string>
+    <string name="exercise_edit_differs_from_default">Porcentaje personalizado</string>
+    <string name="exercise_edit_exercise_default">Valor predeterminado del ejercicio</string>
     <string name="exercise_edit_no_baseline_selected">No hay base disponible para el tipo de escalado seleccionado</string>
     <string name="exercise_edit_scale_from">Escalar desde</string>
     <string name="exercise_edit_basis_max_weight">RP peso máx.</string>
     <string name="exercise_edit_basis_max_volume">RP volumen máx.</string>
     <string name="exercise_edit_basis_est_1rm">1RM est.</string>
     <string name="exercise_edit_percent_of_basis">%1$d%% de %2$s</string>
-    <string name="exercise_edit_percent_of_phase_pr">%1$d%% de RP %2$s</string>
-    <string name="exercise_edit_max_weight_short">Peso máx.</string>
     <string name="exercise_edit_resolved_per_cable">= %1$s/cable</string>
     <string name="exercise_edit_no_data_for_basis">Aún no hay datos para la base seleccionada. Elige una base con un valor registrado.</string>
     <string name="exercise_edit_complete_workout_for_scaling">Completa un entrenamiento para registrar datos y activar el escalado porcentual</string>
