@@ -181,6 +181,8 @@ class KableBleConnectionManagerTest {
             }
             fake.disconnectReturnGate!!.complete(Unit)
             runCurrent()
+            assertEquals(1, diagnostics.export().size)
+            assertEquals(1, stateChanges.count { it is ConnectionState.Disconnected })
             assertEquals(if (newScan) 0 else 1, requests.size)
         } finally {
             scope.cancel()
