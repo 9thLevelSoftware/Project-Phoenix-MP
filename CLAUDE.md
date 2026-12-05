@@ -5,7 +5,8 @@ This file provides guidance to Claude Code (claude.ai/code) and other coding age
 ## Working Rules
 
 - BEFORE ANYTHING ELSE: check the portal sibling `../Phoenix-portal` (Edge Functions in `supabase/functions/`, schema in `supabase/migrations/`) for how a feature is implemented on the other side before troubleshooting or changing it. Mobile and portal share a parity-critical contract (see Sync Architecture below).
-- Spawned agents must stay within this project's tools and skills (`.agents/skills/`: `agent-browser`, `update-phoenix-version`); don't pull in tooling from unrelated projects.
+- Spawned agents must stay within this project's tools and skills (`.agents/skills/`: `agent-browser`, `phoenix-design-system`, `update-phoenix-version`); don't pull in tooling from unrelated projects.
+- Before any UI work (a new screen, restyling a composable, user-visible copy, a mockup), read `docs/design-system/README.md` and `docs/design-system/compose.md`. Colours, type, shapes and spacing come from the theme and the shared `Phoenix*` components, never from literals.
 - All weight fields are **per cable** unless the name says *Total*. Never treat a machine total (200/220 kg) as a per-cable value.
 - Never use `INSERT OR REPLACE` on a table with FK children. REPLACE deletes the old row, and `ON DELETE CASCADE` children (e.g. of `WorkoutSession`, `Exercise`) go with it. Use `INSERT OR IGNORE` + `UPDATE` instead.
 
@@ -90,6 +91,10 @@ Located in `shared/src/commonMain/kotlin/com/devil/phoenixproject/domain/model/`
 - `APP_VERSION` and one-rep max formulas (`OneRepMaxCalculator`: Brzycki, Epley, hybrid `estimate()`)
 
 BLE timeouts are in `util/BleConstants.kt` (see above), not here.
+
+### UI and Design System
+- Phone UI (Android and iOS) is Compose in `shared/src/phoneMain/kotlin/com/devil/phoenixproject/presentation/` (`screen/`, shared components in `components/`), themed by `shared/src/phoneMain/kotlin/com/devil/phoenixproject/ui/theme/` (`PhoenixTheme`). The tvOS app has its own UI.
+- `docs/design-system/` holds the design rules, the mapping from design tokens to Compose APIs, and the brand reference export (`reference/`). The Kotlin theme wins over `reference/` when they disagree.
 
 ## Tech Stack Versions
 See `gradle/libs.versions.toml` (single source of truth; don't copy versions into docs). Android min SDK 26; iOS deployment target 15.0.

@@ -1,0 +1,27 @@
+:root{
+/* 8dp grid */
+--space-xs:4px;--space-sm:8px;--space-md:16px;--space-lg:24px;--space-xl:32px;--space-huge:48px;
+/* Home screen literals */
+--home-pad-x:20px;/* @kind spacing */
+--home-gap:14px;/* @kind spacing */
+--launch-gap:10px;/* @kind spacing */
+--home-max-width:720px;/* @kind spacing */
+--touch-min:48px;/* @kind spacing */
+--action-h-primary:72px;/* @kind spacing */
+--action-h-shortcut:60px;/* @kind spacing */
+--bottom-nav-h:68px;/* @kind spacing */
+--top-bar-h:64px;/* @kind spacing */
+/* Expressive shapes */
+--radius-xs:8px;--radius-sm:12px;--radius-md:20px;--radius-lg:28px;--radius-xl:32px;
+--radius-action:18px;--radius-action-primary:24px;--radius-full:999px;
+/* Elevation (Material dp → approximated shadows) */
+--elev-2:0 1px 2px rgba(0,0,0,0.3),0 2px 6px 2px rgba(0,0,0,0.15);
+--elev-3:0 1px 3px rgba(0,0,0,0.3),0 4px 8px 3px rgba(0,0,0,0.15);
+--elev-8:0 4px 4px rgba(0,0,0,0.3),0 8px 12px 6px rgba(0,0,0,0.15);
+/* Motion — springs approximated as beziers */
+--spring-bouncy:cubic-bezier(0.34,1.56,0.64,1);/* @kind other */
+--spring-snappy:cubic-bezier(0.2,0,0,1);/* @kind other */
+--dur-press:0.28s;/* @kind other */
+--press-scale-action:0.97;/* @kind other */
+--press-scale-card:0.95;/* @kind other */
+}
