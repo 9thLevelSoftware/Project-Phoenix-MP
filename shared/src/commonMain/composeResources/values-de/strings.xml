@@ -1562,6 +1562,7 @@ WIR GEWÄHRLEISTEN NICHT, DASS DIE FUNKTIONEN DER ANWENDUNG DEINEN ANFORDERUNGEN
     <string name="cycles_rotation_complete_week">Rotation abgeschlossen! Weiter zu Woche %1$d.</string>
     <string name="cycles_cycle_complete_rotation">Zyklus abgeschlossen! Starte Rotation %1$d</string>
     <string name="cycles_day_completed">%1$s abgeschlossen!</string>
+    <string name="cycles_repeat_workout">Training wiederholen</string>
     <string name="cycles_title">Trainingszyklen</string>
     <string name="cycles_all_cycles">Alle Zyklen</string>
     <string name="cycles_up_next">ALS NÄCHSTES</string>

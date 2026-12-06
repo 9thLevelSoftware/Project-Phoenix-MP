@@ -1547,6 +1547,7 @@
     <string name="cycles_rotation_complete_week">¡Rotación completada! Avanzando a la semana %1$d.</string>
     <string name="cycles_cycle_complete_rotation">¡Ciclo completado! Iniciando rotación %1$d</string>
     <string name="cycles_day_completed">¡%1$s completado!</string>
+    <string name="cycles_repeat_workout">Repetir entrenamiento</string>
     <string name="cycles_title">Ciclos de entrenamiento</string>
     <string name="cycles_all_cycles">Todos los ciclos</string>
     <string name="cycles_up_next">SIGUIENTE</string>
