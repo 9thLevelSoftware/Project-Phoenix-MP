@@ -1,5 +1,12 @@
 package com.devil.phoenixproject.presentation.components
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
@@ -7,7 +14,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -22,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -33,27 +38,29 @@ import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.domain.model.CycleDay
 import com.devil.phoenixproject.domain.model.CycleProgress
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
-import com.devil.phoenixproject.ui.theme.AccessibilityTheme
 import com.devil.phoenixproject.ui.theme.ExpressiveMotion
 import com.devil.phoenixproject.ui.theme.Spacing
 import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.*
 import projectphoenix.shared.generated.resources.Res
 
+private val CHIP_CORNER = 12.dp
+private const val CURRENT_FILL_ALPHA = 0.3f
+
 /**
  * Visual state for a day chip in the day strip.
  */
 private enum class DayState {
-    /** Day was completed - Green with checkmark */
+    /** Day was completed - Primary with checkmark */
     COMPLETED,
 
-    /** Day was missed - Red with X */
+    /** Day was missed - Neutral with a red X */
     MISSED,
 
-    /** Current day in cycle - Blue/primary filled */
+    /** Current day in cycle - Primary tint and border */
     CURRENT,
 
-    /** Future day - Gray outline */
+    /** Future day - Neutral */
     UPCOMING,
 }
 
@@ -63,7 +70,7 @@ private enum class DayState {
  * Visual representation:
  * ```
  * [checkmark 1] [checkmark 2] [filled 3] [X 4] [5] [zzz] [7]
- *    green         green        blue      red   gray gray  gray
+ *    primary       primary      tinted    neutral...
  * ```
  *
  * @param days List of cycle days to display
@@ -79,6 +86,7 @@ fun DayStrip(
     currentSelection: Int,
     onDaySelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = Spacing.medium),
 ) {
     val listState = rememberLazyListState()
 
@@ -98,7 +106,7 @@ fun DayStrip(
         state = listState,
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-        contentPadding = PaddingValues(horizontal = Spacing.medium),
+        contentPadding = contentPadding,
     ) {
         items(
             items = days,
@@ -128,7 +136,7 @@ fun DayStrip(
  * @param dayNumber The day number to display
  * @param isRestDay Whether this is a rest day (shows sleep emoji)
  * @param state Visual state determining colors and icons
- * @param isSelected Whether this chip is currently selected (thicker border)
+ * @param isSelected Whether this chip is currently selected (outer ring)
  * @param onClick Callback when chip is tapped
  */
 @Composable
@@ -154,33 +162,45 @@ private fun DayChip(dayNumber: Int, isRestDay: Boolean, state: DayState, isSelec
     }
 
     // Determine colors based on state
+    // The strip sits on the cycle card (surfaceContainerHigh), so neutral chips take the page tone.
+    val neutral = MaterialTheme.colorScheme.surfaceContainer
     val containerColor = when (state) {
-        DayState.COMPLETED -> AccessibilityTheme.colors.success
-        DayState.MISSED -> MaterialTheme.colorScheme.errorContainer
-        DayState.CURRENT -> MaterialTheme.colorScheme.primary
-        DayState.UPCOMING -> Color.Transparent
+        DayState.COMPLETED -> MaterialTheme.colorScheme.primary
+        DayState.MISSED -> neutral
+        DayState.CURRENT -> MaterialTheme.colorScheme.primary.copy(alpha = CURRENT_FILL_ALPHA)
+        DayState.UPCOMING -> neutral
     }
 
     val contentColor = when (state) {
-        DayState.COMPLETED -> AccessibilityTheme.colors.onSuccess
-        DayState.MISSED -> MaterialTheme.colorScheme.onErrorContainer
-        DayState.CURRENT -> MaterialTheme.colorScheme.onPrimary
+        DayState.COMPLETED -> MaterialTheme.colorScheme.onPrimary
+        DayState.MISSED -> MaterialTheme.colorScheme.error
+        DayState.CURRENT -> MaterialTheme.colorScheme.primary
         DayState.UPCOMING -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    // Border styling
-    val borderStroke = when {
-        isSelected && state != DayState.CURRENT -> BorderStroke(
-            width = 3.dp,
-            color = MaterialTheme.colorScheme.primary,
-        )
+    // Neutral chips keep a hairline: their fill barely differs from a light card.
+    val borderStroke = when (state) {
+        DayState.COMPLETED -> null
+        DayState.CURRENT -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+        DayState.MISSED, DayState.UPCOMING -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    }
 
-        state == DayState.UPCOMING -> BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant,
-        )
-
-        else -> null
+    // The selection ring sits just outside the chip, so selecting never resizes it.
+    val ringColor = MaterialTheme.colorScheme.primary
+    val selectionRing = if (isSelected) {
+        Modifier.drawBehind {
+            val width = 2.dp.toPx()
+            val outset = 2.dp.toPx() + width / 2f
+            drawRoundRect(
+                color = ringColor,
+                topLeft = Offset(-outset, -outset),
+                size = Size(size.width + outset * 2, size.height + outset * 2),
+                cornerRadius = CornerRadius(CHIP_CORNER.toPx() + outset),
+                style = Stroke(width),
+            )
+        }
+    } else {
+        Modifier
     }
 
     // Accessibility: merged description so TalkBack announces the chip as a single unit
@@ -194,16 +214,15 @@ private fun DayChip(dayNumber: Int, isRestDay: Boolean, state: DayState, isSelec
 
     Surface(
         onClick = onClick,
-        modifier = Modifier.size(chipSize).scale(chipScale).semantics(mergeDescendants = true) {
+        modifier = Modifier.size(chipSize).scale(chipScale).then(selectionRing).semantics(mergeDescendants = true) {
             role = Role.Button
             contentDescription = chipDesc
+            selected = isSelected
         },
-        shape = CircleShape,
+        shape = RoundedCornerShape(CHIP_CORNER),
         color = containerColor,
         contentColor = contentColor,
         border = borderStroke,
-        // gap-1-17: stronger elevation separates the active chip from the row
-        shadowElevation = if (state == DayState.CURRENT) 8.dp else 0.dp,
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -232,7 +251,7 @@ private fun DayChip(dayNumber: Int, isRestDay: Boolean, state: DayState, isSelec
                         )
                         Text(
                             text = dayNumber.toString(),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                         )
                     }
@@ -251,7 +270,7 @@ private fun DayChip(dayNumber: Int, isRestDay: Boolean, state: DayState, isSelec
                         )
                         Text(
                             text = dayNumber.toString(),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                         )
                     }

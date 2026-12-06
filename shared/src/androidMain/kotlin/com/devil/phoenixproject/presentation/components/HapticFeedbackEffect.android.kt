@@ -120,8 +120,10 @@ private fun playSound(
     countdownTickSoundId: Int?,
     context: Context,
 ) {
-    // ERROR event has no sound
-    if (event is HapticEvent.ERROR) return
+    // ERROR and VELOCITY_THRESHOLD_REACHED are haptic-only (no audio cue;
+    // Issue #1442: VELOCITY_THRESHOLD_REACHED previously reused boopbeepbeep,
+    // making mid-set VBT alerts sound like FINAL_REP / set completion).
+    if (event is HapticEvent.ERROR || event is HapticEvent.VELOCITY_THRESHOLD_REACHED) return
 
     // Fire OS: Always use MediaPlayer (SoundPool has volume bug)
     if (DeviceInfo.isFireOS()) {
@@ -258,7 +260,6 @@ internal object AndroidCueResources {
         HapticEvent.DISCO_MODE_UNLOCKED to discoMode,
         HapticEvent.DOMINATRIX_MODE_UNLOCKED to dominatrixUnlock, // Issue #611
         HapticEvent.WARMUP_TO_WORKING to beepBoop,
-        HapticEvent.VELOCITY_THRESHOLD_REACHED to boopBeepBeep,
     )
 
     val badgeCues: List<AndroidCueResource> = listOf(
@@ -400,7 +401,7 @@ internal object AndroidCueResources {
         is HapticEvent.PERSONAL_RECORD -> prCues[Random.nextInt(prCues.size)]
         is HapticEvent.REP_COUNT_ANNOUNCED -> repCountCues.getOrNull(event.repNumber - 1)
         is HapticEvent.COUNTDOWN_TICK -> countdownTickCue
-        is HapticEvent.ERROR -> null
+        is HapticEvent.ERROR, is HapticEvent.VELOCITY_THRESHOLD_REACHED -> null
         // Issue #611: Verbal encouragement pool routing.
         // Dominatrix always overrides the tier; tier routes to mild/strong/MIX;
         // empty pool falls through silently (matches missing-asset fallback).

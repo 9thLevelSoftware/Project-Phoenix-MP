@@ -1,9 +1,13 @@
 package com.devil.phoenixproject.presentation.manager
 
 import com.devil.phoenixproject.data.repository.BleRepository
+import com.devil.phoenixproject.data.repository.MachineSafetyWorkoutKind
+import com.devil.phoenixproject.data.repository.ScannedDevice
 import com.devil.phoenixproject.testutil.FakeBleRepository
+import com.devil.phoenixproject.testutil.FakeMachineSafetyTransport
 import com.devil.phoenixproject.testutil.FakePreferencesManager
 import com.devil.phoenixproject.testutil.FakeUserProfileRepository
+import com.devil.phoenixproject.testutil.InMemoryMachineSafetyHazardRepository
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -28,6 +32,112 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 
 class BleConnectionManagerRecoveryTest {
+
+    @Test
+    fun `queued ordinary cancellation cannot tear down a later safety recovery`() = runTest {
+        val repository = RecoveryRecordingBleRepository()
+        val harness = BleManagerRecoveryHarness(this, repository)
+        val transport = FakeMachineSafetyTransport("trainer")
+        val safety = MachineSafetyCoordinator(InMemoryMachineSafetyHazardRepository(), transport, this, { 1L })
+        val unwind = CompletableDeferred<Unit>()
+        try {
+            assertTrue(safety.armBeforeMachineCommand(1L, "profile", MachineSafetyWorkoutKind.ROUTINE))
+            assertTrue(safety.recordUnexpectedDisconnect("trainer"))
+            val hazard = (safety.uiState.value as MachineSafetyUiState.Visible).identity
+            repository.scanAndConnectBlock = {
+                try {
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable) { unwind.await() }
+                }
+            }
+            harness.manager.ensureConnection(onConnected = {})
+            runCurrent()
+            harness.manager.cancelScanOrConnection()
+            runCurrent() // Teardown is queued behind the cancelled connection's cleanup.
+            assertEquals(MachineSafetyRecoveryRequestResult.STARTED, safety.requestReleaseRecovery(hazard))
+            runCurrent()
+            assertEquals(1, transport.stopCalls)
+            unwind.complete(Unit) // Even a completed recovery must invalidate the old teardown.
+            runCurrent()
+            assertEquals(listOf("scan-and-connect-1"), repository.events)
+            harness.manager.cancelConnection()
+            runCurrent()
+            assertEquals(listOf("scan-and-connect-1", "stop-scanning", "cancel-connection"), repository.events)
+        } finally {
+            unwind.complete(Unit)
+            harness.cleanup()
+        }
+    }
+
+    @Test
+    fun `recovery waits for ordinary teardown already inside the repository`() = runTest {
+        val events = mutableListOf<String>()
+        val releaseStopScanning = CompletableDeferred<Unit>()
+        val repository = object : BleRepository by FakeBleRepository() {
+            override suspend fun stopScanning() {
+                events += "stop-scanning"
+                releaseStopScanning.await()
+            }
+            override suspend fun cancelConnection() { events += "cancel-connection" }
+        }
+        val harness = BleManagerRecoveryHarness(this, repository)
+        val transport = FakeMachineSafetyTransport("trainer").apply {
+            stopBlock = { events += "safety-stop"; Result.success(Unit) }
+        }
+        val safety = MachineSafetyCoordinator(InMemoryMachineSafetyHazardRepository(), transport, this, { 1L })
+        try {
+            assertTrue(safety.armBeforeMachineCommand(1L, "profile", MachineSafetyWorkoutKind.ROUTINE))
+            assertTrue(safety.recordUnexpectedDisconnect("trainer"))
+            val hazard = (safety.uiState.value as MachineSafetyUiState.Visible).identity
+            harness.manager.cancelConnection()
+            runCurrent()
+            assertEquals(listOf("stop-scanning"), events)
+            assertEquals(MachineSafetyRecoveryRequestResult.STARTED, safety.requestReleaseRecovery(hazard))
+            harness.manager.cancelConnection()
+            runCurrent()
+            assertEquals(listOf("stop-scanning"), events)
+            releaseStopScanning.complete(Unit)
+            runCurrent()
+            assertEquals(listOf("stop-scanning", "cancel-connection", "safety-stop"), events)
+        } finally {
+            releaseStopScanning.complete(Unit)
+            harness.cleanup()
+        }
+    }
+
+    @Test
+    fun `selected candidate is forwarded unchanged after same address is rediscovered`() = runTest {
+        val repository = RecoveryRecordingBleRepository()
+        val harness = BleManagerRecoveryHarness(this, repository)
+        val old = ScannedDevice("Vee_Test", "address", scanGeneration = 1)
+        val replacement = old.copy(scanGeneration = 2)
+        try {
+            repository.devices.value = listOf(old)
+            harness.manager.connectToDevice(old)
+            repository.devices.value = listOf(replacement)
+            runCurrent()
+            assertEquals(listOf(old), repository.selectedDevices)
+        } finally {
+            harness.cleanup()
+        }
+    }
+
+    @Test
+    fun `address selection captures candidate before coroutine dispatch`() = runTest {
+        val repository = RecoveryRecordingBleRepository()
+        val harness = BleManagerRecoveryHarness(this, repository)
+        val old = ScannedDevice("Vee_Test", "address", scanGeneration = 1)
+        try {
+            repository.devices.value = listOf(old)
+            harness.manager.connectToDevice(old.address)
+            repository.devices.value = listOf(old.copy(scanGeneration = 2))
+            runCurrent()
+            assertEquals(listOf(old), repository.selectedDevices)
+        } finally {
+            harness.cleanup()
+        }
+    }
 
     @Test
     fun `reconnect cancels old job before radio cleanup and waits for connected`() = runTest {
@@ -423,6 +533,14 @@ class BleConnectionManagerRecoveryTest {
         val fake: FakeBleRepository = FakeBleRepository(),
     ) : BleRepository by fake {
         val events = mutableListOf<String>()
+        val devices = MutableStateFlow<List<ScannedDevice>>(emptyList())
+        override val scannedDevices: StateFlow<List<ScannedDevice>> = devices
+        val selectedDevices = mutableListOf<ScannedDevice>()
+
+        override suspend fun connect(device: ScannedDevice): Result<Unit> {
+            selectedDevices += device
+            return Result.success(Unit)
+        }
         var scanAndConnectCallCount = 0
         var disconnectCallCount = 0
         var scanAndConnectBlock: suspend (attempt: Int) -> Result<Unit> = {

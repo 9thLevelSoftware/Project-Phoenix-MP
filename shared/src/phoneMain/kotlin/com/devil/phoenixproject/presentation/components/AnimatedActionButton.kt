@@ -166,6 +166,17 @@ private fun Modifier.onFire(reduceMotion: Boolean): Modifier = composed {
     }
 }
 
+/** Standard height of a Home-style action button for the current window and text settings. */
+@Composable
+internal fun phoenixActionHeight(isPrimary: Boolean): Dp {
+    if (isCompactAccessibilityLayout()) return 72.dp
+    return when (LocalWindowSizeClass.current.widthSizeClass) {
+        WindowWidthSizeClass.Expanded -> if (isPrimary) 80.dp else 64.dp
+        WindowWidthSizeClass.Medium -> if (isPrimary) 76.dp else 60.dp
+        WindowWidthSizeClass.Compact -> if (isPrimary) 72.dp else 56.dp
+    }
+}
+
 /**
  * Theme-aware home action button with merged accessibility semantics.
  */
@@ -187,21 +198,9 @@ fun AnimatedActionButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val indication = LocalIndication.current
-    val windowSizeClass = LocalWindowSizeClass.current
-    val useCompactAccessibility = isCompactAccessibilityLayout()
     val reduceMotion = LocalPlatformAccessibilitySettings.current.reduceMotion
 
-    val defaultHeight = remember(useCompactAccessibility, windowSizeClass.widthSizeClass, isPrimary) {
-        if (useCompactAccessibility) {
-            72.dp
-        } else {
-            when (windowSizeClass.widthSizeClass) {
-                WindowWidthSizeClass.Expanded -> if (isPrimary) 80.dp else 64.dp
-                WindowWidthSizeClass.Medium -> if (isPrimary) 76.dp else 60.dp
-                WindowWidthSizeClass.Compact -> if (isPrimary) 72.dp else 56.dp
-            }
-        }
-    }
+    val defaultHeight = phoenixActionHeight(isPrimary)
     val buttonHeight = heightOverride ?: defaultHeight
     val shape = RoundedCornerShape(if (isPrimary || isFireButton) 24.dp else 18.dp)
     val semanticContentDescription = remember(contentDescription, supportingText) {

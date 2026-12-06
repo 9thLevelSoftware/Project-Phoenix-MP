@@ -1,17 +1,34 @@
 package com.devil.phoenixproject.presentation.manager
 
+import com.devil.phoenixproject.data.ble.BluetoothReadiness
+import com.devil.phoenixproject.data.ble.CompositionAdvertisement
+import com.devil.phoenixproject.data.ble.CompositionGattFake
+import com.devil.phoenixproject.data.ble.HrmBleManager
+import com.devil.phoenixproject.data.ble.HrmCapabilityState
+import com.devil.phoenixproject.data.ble.HrmSettingsKeys
 import com.devil.phoenixproject.domain.model.RoutineFlowState
+import com.devil.phoenixproject.domain.model.WorkoutState
 import com.devil.phoenixproject.testutil.DWSMTestHarness
 import com.devil.phoenixproject.testutil.WorkoutStateFixtures
+import com.devil.phoenixproject.util.BleConstants
+import com.russhwolf.settings.MapSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.uuid.ExperimentalUuidApi
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 
 /**
  * Tests for Plan 41-01: Routine Auto-Start & Timer Controls.
@@ -26,6 +43,155 @@ import kotlinx.coroutines.test.runTest
  * UncompletedCoroutinesError from DWSM's long-running init collectors.
  */
 class DWSMAutoStartAndTimerTest {
+
+    @OptIn(ExperimentalUuidApi::class)
+    @Test
+    fun pendingScanDoesNotDelayMachineAndNextSetReceivesOnlyLiveMeasurements() = runTest {
+        val saved = CompositionAdvertisement(name = "HRM-Test", uuids = listOf(BleConstants.Hrm.HR_SERVICE_UUID))
+        val other = CompositionAdvertisement(id = "00000000-0000-0000-0000-0000000000aa", name = saved.name, uuids = saved.uuids)
+        val peripheral = CompositionGattFake(saved, StandardTestDispatcher(testScheduler))
+        val miss = CompletableDeferred<Unit>()
+        val available = CompletableDeferred<Unit>()
+        var scans = 0
+        var scanning = false
+        val connectedIds = mutableListOf<String>()
+        val sensor = HrmBleManager(
+            settings = MapSettings().apply {
+                putString(HrmSettingsKeys.KEY_HRM_REMEMBERED_ADDRESS, saved.identifier.toString())
+                putString(HrmSettingsKeys.KEY_HRM_REMEMBERED_NAME, "HRM-Test")
+            },
+            scope = backgroundScope,
+            bluetoothReadiness = BluetoothReadiness { true },
+            advertisements = {
+                flow {
+                    scanning = true
+                    try {
+                        if (++scans == 1) miss.await() else {
+                            available.await()
+                            emit(other)
+                            emit(saved)
+                        }
+                    } finally {
+                        scanning = false
+                    }
+                }
+            },
+            createPeripheral = { connectedIds += it.identifier.toString(); peripheral },
+        )
+        var requests = 0
+        val harness = DWSMTestHarness(this, hrmBleManager = sensor, onRoutineBoundary = {
+            requests++
+            sensor.requestRoutineBoundaryReconnect()
+        })
+        try {
+            advanceUntilIdle()
+            val routine = WorkoutStateFixtures.createTestRoutine()
+            routine.exercises.forEach { harness.fakeExerciseRepo.addExercise(it.exercise) }
+            harness.fakeBleRepo.simulateConnect("Vee_Test")
+            harness.dwsm.enterRoutineOverview(routine)
+            runCurrent()
+            val overview = assertIs<RoutineFlowState.Overview>(harness.coordinator.routineFlowState.value)
+            assertTrue(harness.dwsm.launchOverviewExercise(overview.routine, 0, 25f, 10, autoStart = true))
+            runCurrent()
+            assertEquals(1, requests)
+            assertEquals(1, scans)
+            harness.dwsm.startWorkout(skipCountdown = false)
+            runCurrent()
+            assertIs<WorkoutState.Countdown>(harness.coordinator.workoutState.value)
+            assertEquals(2, requests)
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertIs<WorkoutState.Active>(harness.coordinator.workoutState.value)
+            assertTrue(scanning, "The first scan must still be suspended when the machine starts")
+            assertEquals(0, peripheral.connectCalls)
+            assertNull(sensor.hrMeasurement.value)
+            miss.complete(Unit)
+            runCurrent()
+
+            harness.dwsm.stopAndReturnToSetReady()
+            advanceUntilIdle()
+            assertIs<WorkoutState.Idle>(harness.coordinator.workoutState.value)
+            harness.dwsm.setReadySkip()
+            assertEquals(2, requests, "Generic ready navigation and skipping do not request a scan")
+            harness.dwsm.startSetFromReady()
+            runCurrent()
+            assertIs<WorkoutState.Active>(harness.coordinator.workoutState.value)
+            assertEquals(3, requests)
+            assertEquals(2, scans)
+            val recording = assertNotNull(sensor.currentRecordingSessionId)
+            available.complete(Unit)
+            runCurrent()
+            assertTrue(sensor.isConnected.value)
+            assertEquals(listOf(saved.identifier.toString()), connectedIds)
+            // Connected precedes the asynchronous battery probe and HR subscription.
+            withTimeout(1_000) { sensor.capabilities.first { it.standardHr == HrmCapabilityState.WAITING_FIRST_SAMPLE } }
+            assertNull(sensor.hrMeasurement.value)
+            peripheral.notify(BleConstants.Hrm.hrMeasurementCharacteristic, byteArrayOf(0, 92))
+            runCurrent()
+            assertEquals(92, sensor.hrMeasurement.value?.hr)
+            assertEquals(recording, sensor.currentRecordingSessionId)
+            assertEquals(92, sensor.getSessionSummary(recording)?.avgHeartRateBpm)
+        } finally {
+            harness.cleanup()
+            sensor.shutdown()
+        }
+    }
+
+    @Test
+    fun acceptedRoutineSetRequestsBoundaryCheck() = runTest {
+        var requests = 0
+        val harness = DWSMTestHarness(this, onRoutineBoundary = { requests++ })
+        try {
+            advanceUntilIdle()
+            val routine = WorkoutStateFixtures.createTestRoutine()
+            routine.exercises.forEach { harness.fakeExerciseRepo.addExercise(it.exercise) }
+            harness.fakeBleRepo.simulateConnect("Vee_Test")
+            harness.dwsm.loadRoutine(routine)
+            advanceUntilIdle()
+            harness.dwsm.startWorkout(skipCountdown = true)
+            advanceUntilIdle()
+            assertEquals(1, requests)
+        } finally {
+            harness.cleanup()
+        }
+    }
+
+    @Test
+    fun rejectedRoutineSetDoesNotRequestBoundaryCheck() = runTest {
+        var requests = 0
+        val harness = DWSMTestHarness(this, onRoutineBoundary = { requests++ })
+        try {
+            advanceUntilIdle()
+            val routine = WorkoutStateFixtures.createTestRoutine()
+            routine.exercises.forEach { harness.fakeExerciseRepo.addExercise(it.exercise) }
+            harness.dwsm.loadRoutine(routine)
+            advanceUntilIdle()
+            harness.dwsm.startWorkout(skipCountdown = true)
+            advanceUntilIdle()
+            assertEquals(0, requests)
+        } finally {
+            harness.cleanup()
+        }
+    }
+
+    @Test
+    fun justLiftWithLoadedRoutineDoesNotRequestBoundaryCheck() = runTest {
+        var requests = 0
+        val harness = DWSMTestHarness(this, onRoutineBoundary = { requests++ })
+        try {
+            advanceUntilIdle()
+            val routine = WorkoutStateFixtures.createTestRoutine()
+            routine.exercises.forEach { harness.fakeExerciseRepo.addExercise(it.exercise) }
+            harness.fakeBleRepo.simulateConnect("Vee_Test")
+            harness.dwsm.loadRoutine(routine)
+            advanceUntilIdle()
+            harness.dwsm.startWorkout(skipCountdown = true, isJustLiftMode = true)
+            advanceUntilIdle()
+            assertEquals(0, requests)
+        } finally {
+            harness.cleanup()
+        }
+    }
 
     // ===== A. Auto-Start Routine Prerequisites =====
 

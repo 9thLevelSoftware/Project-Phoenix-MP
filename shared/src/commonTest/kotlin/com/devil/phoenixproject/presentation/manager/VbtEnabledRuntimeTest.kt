@@ -232,12 +232,159 @@ class VbtEnabledRuntimeTest {
             val verbal = events.filterIsInstance<HapticEvent.VERBAL_ENCOURAGEMENT>().single()
             assertEquals(false, verbal.vulgarMode)
             assertEquals(false, verbal.dominatrixMode)
+            assertTrue(
+                events.none { it is HapticEvent.VELOCITY_THRESHOLD_REACHED },
+                "Issue #1442: VELOCITY_THRESHOLD_REACHED must not fire when autoEndOnVelocityLoss is false.",
+            )
 
             val ready = assertIs<ActiveProfileContext.Ready>(
                 harness.fakeUserProfileRepo.activeProfileContext.value,
             )
             assertTrue(ready.preferences.vbt.value.vulgarModeEnabled)
             assertTrue(ready.preferences.vbt.value.dominatrixModeActive)
+        } finally {
+            eventJob.cancel()
+            harness.cleanup()
+        }
+    }
+
+    @Test
+    fun vbtEnabledWithAutoEndDisabledSuppressesVelocityThresholdAlert() = runTest {
+        val harness = DWSMTestHarness(this)
+        val events = mutableListOf<HapticEvent>()
+        val eventJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            harness.coordinator.hapticEvents.toList(events)
+        }
+
+        try {
+            advanceUntilIdle()
+            harness.setActiveProfilePreferences(
+                UserPreferences(
+                    vbtEnabled = true,
+                    velocityLossThresholdPercent = 20,
+                    autoEndOnVelocityLoss = false,
+                    verbalEncouragementEnabled = false,
+                ),
+            )
+            advanceUntilIdle()
+            val lease = startCableExecution(harness)
+            harness.coordinator._repCount.value = RepCount(
+                workingReps = 3,
+                totalReps = 3,
+                isWarmupComplete = true,
+            )
+
+            processRep(harness, repNumber = 1, velocityMmS = 100.0)
+            processRep(harness, repNumber = 2, velocityMmS = 70.0)
+            processRep(harness, repNumber = 3, velocityMmS = 60.0)
+            advanceUntilIdle()
+
+            val latest = assertNotNull(harness.coordinator.biomechanicsEngine.latestRepResult.value)
+            assertTrue(latest.velocity.shouldStopSet, "HUD/biomechanics velocity loss detection must stay active.")
+            assertTrue(
+                events.none { it is HapticEvent.VELOCITY_THRESHOLD_REACHED },
+                "Issue #1442: default autoEndOnVelocityLoss=false must not emit mid-set VELOCITY_THRESHOLD_REACHED.",
+            )
+            assertIs<WorkoutState.Active>(harness.coordinator.workoutState.value)
+
+            harness.activeSessionEngine.handleSetCompletion(
+                harness.activeSessionEngine.currentExecutionLeaseForTest(),
+                com.devil.phoenixproject.domain.model.SetEndReason.TARGET_REPS_REACHED,
+            )
+            advanceUntilIdle()
+
+            assertEquals(3, harness.fakeBiomechanicsRepo.savedBiomechanics[lease.sessionId]?.size)
+        } finally {
+            eventJob.cancel()
+            harness.cleanup()
+        }
+    }
+
+    @Test
+    fun vbtEnabledWithAutoEndDisabledStillEmitsVerbalEncouragementOnceWithoutVelocityThresholdAlert() = runTest {
+        val harness = DWSMTestHarness(this)
+        val events = mutableListOf<HapticEvent>()
+        val eventJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            harness.coordinator.hapticEvents.toList(events)
+        }
+
+        try {
+            advanceUntilIdle()
+            harness.setActiveProfilePreferences(
+                UserPreferences(
+                    vbtEnabled = true,
+                    velocityLossThresholdPercent = 20,
+                    autoEndOnVelocityLoss = false,
+                    beepsEnabled = true,
+                    verbalEncouragementEnabled = true,
+                ),
+            )
+            advanceUntilIdle()
+            startCableExecution(harness)
+            harness.coordinator._repCount.value = RepCount(isWarmupComplete = true)
+
+            processRep(harness, repNumber = 1, velocityMmS = 100.0)
+            processRep(harness, repNumber = 2, velocityMmS = 70.0)
+            processRep(harness, repNumber = 3, velocityMmS = 60.0)
+            advanceUntilIdle()
+
+            assertEquals(1, events.count { it is HapticEvent.VERBAL_ENCOURAGEMENT })
+            assertTrue(events.none { it is HapticEvent.VELOCITY_THRESHOLD_REACHED })
+            assertTrue(
+                harness.coordinator.deferAutoStopDeadlineMs > 0L,
+                "Verbal encouragement must still arm the auto-stop defer window when autoEndOnVelocityLoss is false.",
+            )
+        } finally {
+            eventJob.cancel()
+            harness.cleanup()
+        }
+    }
+
+    @Test
+    fun enablingAutoEndMidSetEmitsVelocityThresholdHapticOnceAndAutoEndsOnSecondConsecutiveThresholdRep() = runTest {
+        val harness = DWSMTestHarness(this)
+        val events = mutableListOf<HapticEvent>()
+        val eventJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            harness.coordinator.hapticEvents.toList(events)
+        }
+
+        try {
+            advanceUntilIdle()
+            harness.setActiveProfilePreferences(
+                UserPreferences(
+                    vbtEnabled = true,
+                    velocityLossThresholdPercent = 20,
+                    autoEndOnVelocityLoss = false,
+                ),
+            )
+            advanceUntilIdle()
+            startCableExecution(harness)
+            harness.coordinator._repCount.value = RepCount(isWarmupComplete = true)
+
+            processRep(harness, repNumber = 1, velocityMmS = 100.0)
+            processRep(harness, repNumber = 2, velocityMmS = 70.0)
+            assertTrue(events.none { it is HapticEvent.VELOCITY_THRESHOLD_REACHED })
+
+            val ready = assertIs<ActiveProfileContext.Ready>(harness.fakeUserProfileRepo.activeProfileContext.value)
+            harness.fakeUserProfileRepo.updateVbt(
+                ready.profile.id,
+                ready.preferences.vbt.value.copy(autoEndOnVelocityLoss = true),
+            )
+            advanceUntilIdle()
+
+            // Recover below threshold, then cross threshold twice to verify one-shot haptic + auto-end
+            processRep(harness, repNumber = 3, velocityMmS = 95.0)
+            processRep(harness, repNumber = 4, velocityMmS = 70.0)
+            assertEquals(1, events.count { it is HapticEvent.VELOCITY_THRESHOLD_REACHED })
+            assertIs<WorkoutState.Active>(harness.coordinator.workoutState.value)
+
+            processRep(harness, repNumber = 5, velocityMmS = 60.0)
+            advanceUntilIdle()
+            assertEquals(1, events.count { it is HapticEvent.VELOCITY_THRESHOLD_REACHED })
+            assertTrue(
+                harness.coordinator.workoutState.value !is WorkoutState.Active,
+                "Second consecutive threshold rep must still auto-end once autoEndOnVelocityLoss is enabled.",
+            )
         } finally {
             eventJob.cancel()
             harness.cleanup()

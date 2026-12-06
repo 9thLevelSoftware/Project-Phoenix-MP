@@ -962,20 +962,21 @@ class WorkflowContractTests(unittest.TestCase):
 
 
     def assert_serial_release_heap(self, job):
-        # KGP 2.4.0 runs Kotlin/Native link in the Gradle JVM by default;
-        # kotlin.native.jvmArgs only sizes a separate exec-mode JVM.
-        for setting in ("-Dorg.gradle.jvmargs=-Xmx10g", "-Dorg.gradle.workers.max=1",
-                        "-Dorg.gradle.parallel=false",
-                        "-Dorg.gradle.project.kotlin.native.disableCompilerDaemon=false",
-                        "-Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process"):
+        # K/N links in the Gradle JVM; gradlew would split a multi-flag
+        # org.gradle.jvmargs in GRADLE_OPTS, so it lives in the user-home file.
+        self.assertRegex(job, r"(?m)^    runs-on: macos-26$")
+        for setting in ("org.gradle.jvmargs=-Xmx5g -XX:+UseSerialGC", "org.gradle.workers.max=1",
+                        "org.gradle.parallel=false",
+                        "kotlin.native.disableCompilerDaemon=false",
+                        "kotlin.compiler.execution.strategy=in-process"):
             with self.subTest(setting=setting):
                 self.assertIn(setting, job)
-        self.assertNotIn("-Dorg.gradle.project.kotlin.native.jvmArgs=-Xmx12g", job)
+        self.assertIn('"${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"', job)
+        self.assertNotIn("GRADLE_OPTS: ", job)
 
     def test_unsigned_release_device_job_is_separate_standard_runner_cross_compile(self):
         text = self.workflow("tvos-build.yml")
         device = self.job(text, "native-tv-device")
-        self.assertRegex(device, r"(?m)^    runs-on: macos-26-intel$")
         self.assertNotRegex(device, r"(?m)^    needs:")
         self.assertIn("DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer", device)
         self.assertIn('test -d "$DEVELOPER_DIR"', device)
@@ -1026,7 +1027,6 @@ class WorkflowContractTests(unittest.TestCase):
     def test_signed_archive_uses_matching_heap_and_keeps_source_signing_and_upload_checks(self):
         text = self.workflow("tvos-testflight.yml")
         archive = self.job(text, "archive")
-        self.assertRegex(archive, r"(?m)^    runs-on: macos-26-intel$")
         self.assert_serial_release_heap(archive)
         self.assertIn("sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer", archive)
         self.assertIn("tvos-release.py archive", archive)

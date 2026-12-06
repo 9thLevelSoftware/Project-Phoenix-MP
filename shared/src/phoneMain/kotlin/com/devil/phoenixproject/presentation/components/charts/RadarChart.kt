@@ -6,13 +6,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Radar
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -77,7 +75,6 @@ fun RadarChart(
     val colorScheme = MaterialTheme.colorScheme
     val outlineColor = colorScheme.outline
     val primaryColor = colorScheme.primary
-    val primaryContainerColor = colorScheme.primaryContainer
     val labelColor = colorScheme.onSurface
     val labelStyle = MaterialTheme.typography.labelSmall
     val density = LocalDensity.current
@@ -167,7 +164,7 @@ fun RadarChart(
             // Fill area
             drawPath(
                 path = dataPath,
-                color = primaryContainerColor.copy(alpha = 0.4f),
+                color = primaryColor.copy(alpha = 0.3f),
                 style = Fill,
             )
 
@@ -176,7 +173,7 @@ fun RadarChart(
                 path = dataPath,
                 color = primaryColor,
                 style = Stroke(
-                    width = 4.dp.toPx(),
+                    width = 2.dp.toPx(),
                     cap = androidx.compose.ui.graphics.StrokeCap.Round,
                     join = androidx.compose.ui.graphics.StrokeJoin.Round,
                 ),
@@ -191,11 +188,6 @@ fun RadarChart(
 
                 drawCircle(
                     color = primaryColor,
-                    radius = 8.dp.toPx(),
-                    center = Offset(x, y),
-                )
-                drawCircle(
-                    color = primaryContainerColor,
                     radius = 4.dp.toPx(),
                     center = Offset(x, y),
                 )
@@ -253,30 +245,12 @@ fun RadarChart(
 
 @Composable
 private fun RadarEmptyChartState(message: String, modifier: Modifier = Modifier) {
-    val chartHeight = ResponsiveDimensions.chartHeight(baseHeight = 320.dp)
-    Box(
+    ChartEmptyState(
+        icon = Icons.Default.Radar,
+        iconDescription = stringResource(Res.string.chart_no_data),
+        message = message,
         modifier = modifier
             .fillMaxWidth()
-            .height(chartHeight)
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Default.Radar,
-                contentDescription = stringResource(Res.string.chart_no_data),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.size(48.dp),
-            )
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
+            .height(ResponsiveDimensions.chartHeight(baseHeight = 320.dp)),
+    )
 }

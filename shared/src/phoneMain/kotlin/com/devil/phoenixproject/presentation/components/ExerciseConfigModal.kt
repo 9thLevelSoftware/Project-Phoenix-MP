@@ -3,19 +3,19 @@ package com.devil.phoenixproject.presentation.components
 import androidx.compose.animation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.devil.phoenixproject.domain.model.EccentricLoad
 import com.devil.phoenixproject.domain.model.EchoLevel
 import com.devil.phoenixproject.domain.model.ExerciseConfig
 import com.devil.phoenixproject.domain.model.ProgramMode
+import kotlin.math.roundToInt
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.percentLabel
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
@@ -76,35 +76,23 @@ fun ExerciseConfigModal(
     PhoenixModalDialogFrame(
         title = exerciseName,
         onDismiss = onDismiss,
-        actions = {
-            OutlinedButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .heightIn(min = 48.dp),
-            ) {
-                Text(
-                    stringResource(Res.string.action_cancel),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        confirmLabel = stringResource(Res.string.action_apply),
+        onConfirm = {
+            onConfirm(
+                when (config.mode) {
+                    ProgramMode.Echo -> config.copy(
+                        eccentricLoadPercent = EccentricLoad.nearest(config.eccentricLoadPercent).percentage,
+                    )
 
-            Button(
-                onClick = { onConfirm(config) },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .heightIn(min = 48.dp),
-            ) {
-                Text(
-                    stringResource(Res.string.action_apply),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+                    ProgramMode.EccentricOnly -> config.copy(
+                        eccentricLoadPercent = config.eccentricLoadPercent.coerceIn(100, 150),
+                    )
+
+                    else -> config
+                },
+            )
         },
+        dismissLabel = stringResource(Res.string.action_cancel),
     ) {
         // Template metadata banner
         ExerciseConfigMetadataRow(
@@ -115,8 +103,6 @@ fun ExerciseConfigModal(
             formatWeight = formatWeight,
         )
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
         // Mode selector
         ModeSelector(
             selectedMode = config.mode,
@@ -124,8 +110,6 @@ fun ExerciseConfigModal(
                 config = config.copy(mode = newMode)
             },
         )
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
         // Mode-specific config panel
         AnimatedContent(
@@ -140,10 +124,7 @@ fun ExerciseConfigModal(
             },
             label = "mode_panel",
         ) { mode ->
-            Column(
-                modifier = Modifier.padding(top = Spacing.small),
-                verticalArrangement = Arrangement.spacedBy(Spacing.medium),
-            ) {
+            ModePanelCard {
                 // For TUT/TUTBeast, we show the same panel with Beast Mode toggle
                 val effectiveMode = if (mode == ProgramMode.TUTBeast) ProgramMode.TUT else mode
 
@@ -218,7 +199,6 @@ fun ExerciseConfigModal(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExerciseConfigMetadataRow(
     templateSets: Int,
@@ -227,47 +207,46 @@ private fun ExerciseConfigMetadataRow(
     weightUnit: WeightUnit,
     formatWeight: (Float, WeightUnit) -> String,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Spacing.small),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+    Row(
+        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.small),
     ) {
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.small, vertical = Spacing.small),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
-            verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
-        ) {
-            MetaChip(label = stringResource(Res.string.config_meta_sets), value = templateSets.toString())
-            MetaChip(
-                label = stringResource(Res.string.config_meta_reps),
-                value = templateReps?.toString() ?: stringResource(Res.string.label_amrap),
-            )
-            oneRepMaxKg?.let {
-                MetaChip(label = stringResource(Res.string.config_meta_1rm), value = formatWeight(it, weightUnit))
-            }
+        val tile = Modifier.weight(1f).fillMaxHeight()
+        MetaTile(stringResource(Res.string.config_meta_sets), templateSets.toString(), tile)
+        MetaTile(
+            stringResource(Res.string.config_meta_reps),
+            templateReps?.toString() ?: stringResource(Res.string.label_amrap),
+            tile,
+        )
+        oneRepMaxKg?.let {
+            MetaTile(stringResource(Res.string.config_meta_1rm), formatWeight(it, weightUnit), tile)
         }
     }
 }
 
 @Composable
-private fun MetaChip(label: String, value: String) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
+private fun MetaTile(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-        )
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = Spacing.small),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
     }
 }
 
@@ -285,6 +264,10 @@ private fun OldSchoolConfigPanel(
     displayToKg: (Float, WeightUnit) -> Float,
     formatWeight: (Float, WeightUnit) -> String,
 ) {
+    ModeInfoCard(
+        title = stringResource(Res.string.mode_old_school),
+        description = stringResource(Res.string.config_mode_old_school_desc),
+    )
     WeightStepper(
         weight = weight,
         onWeightChange = onWeightChange,
@@ -296,10 +279,6 @@ private fun OldSchoolConfigPanel(
         kgToDisplay = kgToDisplay,
         displayToKg = displayToKg,
         formatWeight = formatWeight,
-    )
-    ModeInfoCard(
-        title = stringResource(Res.string.mode_old_school),
-        description = stringResource(Res.string.config_mode_old_school_desc),
     )
 }
 
@@ -317,6 +296,20 @@ private fun TutConfigPanel(
     displayToKg: (Float, WeightUnit) -> Float,
     formatWeight: (Float, WeightUnit) -> String,
 ) {
+    ModeInfoCard(
+        title = if (isBeastMode) {
+            stringResource(
+                Res.string.config_mode_tut_beast_title,
+            )
+        } else {
+            stringResource(Res.string.config_mode_tut_title)
+        },
+        description = if (isBeastMode) {
+            stringResource(Res.string.config_mode_tut_beast_desc)
+        } else {
+            stringResource(Res.string.config_mode_tut_desc)
+        },
+    )
     WeightStepper(
         weight = weight,
         onWeightChange = onWeightChange,
@@ -377,21 +370,6 @@ private fun TutConfigPanel(
             ),
         )
     }
-
-    ModeInfoCard(
-        title = if (isBeastMode) {
-            stringResource(
-                Res.string.config_mode_tut_beast_title,
-            )
-        } else {
-            stringResource(Res.string.config_mode_tut_title)
-        },
-        description = if (isBeastMode) {
-            stringResource(Res.string.config_mode_tut_beast_desc)
-        } else {
-            stringResource(Res.string.config_mode_tut_desc)
-        },
-    )
 }
 
 @Composable
@@ -406,6 +384,10 @@ private fun PumpConfigPanel(
     displayToKg: (Float, WeightUnit) -> Float,
     formatWeight: (Float, WeightUnit) -> String,
 ) {
+    ModeInfoCard(
+        title = stringResource(Res.string.config_mode_pump_title),
+        description = stringResource(Res.string.config_mode_pump_desc),
+    )
     WeightStepper(
         weight = weight,
         onWeightChange = onWeightChange,
@@ -417,10 +399,6 @@ private fun PumpConfigPanel(
         kgToDisplay = kgToDisplay,
         displayToKg = displayToKg,
         formatWeight = formatWeight,
-    )
-    ModeInfoCard(
-        title = stringResource(Res.string.config_mode_pump_title),
-        description = stringResource(Res.string.config_mode_pump_desc),
     )
 }
 
@@ -451,7 +429,7 @@ private fun EccentricConfigPanel(
         formatWeight = formatWeight,
     )
     EccentricSlider(
-        percent = eccentricPercent,
+        percent = eccentricPercent.coerceIn(100, 150),
         onPercentChange = onEccentricPercentChange,
         label = stringResource(Res.string.eccentric_overload),
     )
@@ -469,15 +447,18 @@ private fun EchoConfigPanel(
         onLevelChange = onEchoLevelChange,
     )
 
+    // Echo only runs the EccentricLoad values, 10% apart in this range. A stored load below
+    // the range stays as shown unless the user moves the slider.
     EccentricSlider(
-        percent = eccentricPercent,
+        percent = EccentricLoad.nearest(eccentricPercent).percentage,
         onPercentChange = onEccentricPercentChange,
         label = stringResource(Res.string.eccentric_load),
+        stepPercent = 10,
     )
 }
 
 @Composable
-private fun EccentricSlider(percent: Int, onPercentChange: (Int) -> Unit, label: String) {
+private fun EccentricSlider(percent: Int, onPercentChange: (Int) -> Unit, label: String, stepPercent: Int = 5) {
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -485,10 +466,10 @@ private fun EccentricSlider(percent: Int, onPercentChange: (Int) -> Unit, label:
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = label.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                letterSpacing = 1.sp,
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
             )
             Text(
                 text = percentLabel(percent),
@@ -501,11 +482,11 @@ private fun EccentricSlider(percent: Int, onPercentChange: (Int) -> Unit, label:
         Spacer(modifier = Modifier.height(Spacing.small))
 
         ExpressiveSlider(
-            value = percent.toFloat(),
-            onValueChange = { onPercentChange(it.toInt()) },
+            value = percent.coerceIn(100, 150).toFloat(),
+            onValueChange = { onPercentChange(it.roundToInt()) },
             valueRange = 100f..150f,
-            steps = 9,
-            remoteStep = 1f,
+            steps = 50 / stepPercent - 1,
+            remoteStep = if (stepPercent == 5) 1f else stepPercent.toFloat(),
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -519,26 +500,31 @@ private fun EccentricSlider(percent: Int, onPercentChange: (Int) -> Unit, label:
     }
 }
 
+/** The card holding the controls of the selected mode. */
 @Composable
-private fun ModeInfoCard(title: String, description: String) {
+private fun ModePanelCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Spacing.medium),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        Column(modifier = Modifier.padding(Spacing.medium)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(modifier = Modifier.height(Spacing.extraSmall))
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun ModeInfoCard(title: String, description: String) {
+    Column {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        PhoenixMutedText(description)
     }
 }

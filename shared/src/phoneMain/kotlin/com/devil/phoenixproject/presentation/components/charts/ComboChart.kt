@@ -1,5 +1,7 @@
 package com.devil.phoenixproject.presentation.components.charts
 
+import com.devil.phoenixproject.ui.theme.DataColors
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOutCubic
 import androidx.compose.animation.core.tween
@@ -7,7 +9,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -44,8 +45,8 @@ fun ComboChart(
     modifier: Modifier = Modifier,
     columnLabel: String = "Volume",
     lineLabel: String = "Weight",
-    columnColor: Color = MaterialTheme.colorScheme.primary,
-    lineColor: Color = MaterialTheme.colorScheme.tertiary,
+    columnColor: Color = DataColors.Volume,
+    lineColor: Color = DataColors.Intensity,
     animationDuration: Int = 1500,
     columnUnit: String = "",
     lineUnit: String = "",
@@ -91,85 +92,6 @@ fun ComboChart(
     val innerDotColor = MaterialTheme.colorScheme.surface // was Color.White — adapts to theme
 
     Column(modifier = modifier.padding(16.dp)) {
-        // Legend (wraps cleanly at larger font sizes)
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Canvas(modifier = Modifier.size(12.dp)) {
-                    drawRoundRect(
-                        color = columnColor,
-                        cornerRadius = CornerRadius(2.dp.toPx()),
-                    )
-                }
-                Text(
-                    text = columnLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Canvas(modifier = Modifier.size(12.dp)) {
-                    drawLine(
-                        color = lineColor,
-                        start = Offset(0f, size.height / 2),
-                        end = Offset(size.width, size.height / 2),
-                        strokeWidth = 3.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                }
-                Text(
-                    text = lineLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        // Y-axis range/unit header row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            if (columnValues.isNotEmpty()) {
-                val colSuffix = if (columnUnit.isNotEmpty()) " $columnUnit" else ""
-                Text(
-                    text = "Max ${formatCompactValue(maxColumnValue)}$colSuffix",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = columnColor,
-                )
-            } else {
-                Spacer(modifier = Modifier.width(1.dp))
-            }
-
-            if (lineValues.isNotEmpty()) {
-                val lineSuffix = if (lineUnit.isNotEmpty()) " $lineUnit" else ""
-                val rangeText = if (hasLineRange) {
-                    "${formatCompactValue(minLineValue)}–${formatCompactValue(maxLineValue)}$lineSuffix"
-                } else {
-                    "${formatCompactValue(maxLineValue)}$lineSuffix"
-                }
-                Text(
-                    text = rangeText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = lineColor,
-                )
-            }
-        }
-
         val chartHeight = ResponsiveDimensions.chartHeight(baseHeight = 180.dp)
 
         Canvas(
@@ -276,6 +198,60 @@ fun ComboChart(
                 )
             }
         }
+
+        // Legend under the plot, each entry with its own scale (wraps cleanly at larger font sizes)
+        val columnScale = if (columnValues.isNotEmpty()) {
+            val suffix = if (columnUnit.isNotEmpty()) " $columnUnit" else ""
+            " · Max ${formatCompactValue(maxColumnValue)}$suffix"
+        } else {
+            ""
+        }
+        val lineScale = if (lineValues.isNotEmpty()) {
+            val suffix = if (lineUnit.isNotEmpty()) " $lineUnit" else ""
+            val range = if (hasLineRange) {
+                "${formatCompactValue(minLineValue)}–${formatCompactValue(maxLineValue)}"
+            } else {
+                formatCompactValue(maxLineValue)
+            }
+            " · $range$suffix"
+        } else {
+            ""
+        }
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            LegendEntry(columnLabel + columnScale) {
+                drawRoundRect(color = columnColor, cornerRadius = CornerRadius(2.dp.toPx()))
+            }
+            LegendEntry(lineLabel + lineScale) {
+                drawLine(
+                    color = lineColor,
+                    start = Offset(0f, size.height / 2),
+                    end = Offset(size.width, size.height / 2),
+                    strokeWidth = 3.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegendEntry(text: String, mark: DrawScope.() -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Canvas(modifier = Modifier.size(12.dp), onDraw = mark)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -287,29 +263,12 @@ private fun formatCompactValue(value: Float): String = when {
 
 @Composable
 private fun ComboEmptyChartState(message: String, modifier: Modifier = Modifier) {
-    Box(
+    ChartEmptyState(
+        icon = Icons.Default.BarChart,
+        iconDescription = stringResource(Res.string.chart_no_data),
+        message = message,
         modifier = modifier
             .fillMaxWidth()
-            .height(280.dp)
-            .padding(16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Default.BarChart,
-                contentDescription = stringResource(Res.string.chart_no_data),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.size(48.dp),
-            )
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
+            .height(280.dp),
+    )
 }

@@ -141,9 +141,9 @@ class AchievedLoadPresentationTest {
 
     @Test
     fun `home renders reps plus the achieved peak with the unit label`() {
-        assertEquals("9 reps • ${WeightDisplayFormatter.formatDisplayWeight(80f, WeightUnit.KG)} kg",
+        assertEquals("9 reps • ${WeightDisplayFormatter.formatDisplayWeight(80f, WeightUnit.KG)} kg/cable",
             AchievedLoadPresentation.homeRecentActivityLine(achievedEchoSession(), WeightUnit.KG))
-        assertEquals("9 reps • ${WeightDisplayFormatter.formatDisplayWeight(80f, WeightUnit.LB)} lbs",
+        assertEquals("9 reps • ${WeightDisplayFormatter.formatDisplayWeight(80f, WeightUnit.LB)} lbs/cable",
             AchievedLoadPresentation.homeRecentActivityLine(achievedEchoSession(), WeightUnit.LB))
     }
 
@@ -234,13 +234,13 @@ class AchievedLoadPresentationTest {
     fun `history renders reps x achieved load with the unit`() {
         val set = completedSet()
         assertEquals(
-            "9 x ${WeightDisplayFormatter.formatDisplayWeight(80f, WeightUnit.KG)} kg",
+            "9 x ${WeightDisplayFormatter.formatDisplayWeight(80f, WeightUnit.KG)} kg/cable",
             AchievedLoadPresentation.historySetText(set, achievedEchoSession(), WeightUnit.KG),
         )
         // History's unit suffix is weightUnit.name.lowercase() ("lb"), as this surface has
         // always rendered it - preserved unchanged by #1182.
         assertEquals(
-            "9 x ${WeightDisplayFormatter.formatDisplayWeight(80f, WeightUnit.LB)} lb",
+            "9 x ${WeightDisplayFormatter.formatDisplayWeight(80f, WeightUnit.LB)} lb/cable",
             AchievedLoadPresentation.historySetText(set, achievedEchoSession(), WeightUnit.LB),
         )
     }
@@ -259,9 +259,18 @@ class AchievedLoadPresentationTest {
     fun `history keeps the recorded set weight for a fixed load set`() {
         val set = completedSet(reps = 10, weightKg = 40f)
         assertEquals(
-            "10 x ${WeightDisplayFormatter.formatDisplayWeight(40f, WeightUnit.KG)} kg",
+            "10 x ${WeightDisplayFormatter.formatDisplayWeight(40f, WeightUnit.KG)} kg/cable",
             AchievedLoadPresentation.historySetText(set, fixedLoadSession(), WeightUnit.KG),
         )
+    }
+
+    @Test
+    fun `bodyweight rows carry a unit but no per-cable label`() {
+        val session = fixedLoadSession()
+        val home = AchievedLoadPresentation.homeRecentActivityLine(session, WeightUnit.KG, isBodyweight = true)
+        val history = AchievedLoadPresentation.historySetText(completedSet(), session, WeightUnit.KG, isBodyweight = true)
+        assertTrue(home.endsWith(" kg"), home)
+        assertTrue(history.endsWith(" kg"), history)
     }
 
     // ===== wording is identical on every surface =====

@@ -42,7 +42,6 @@ class ProfileResourceContractTest {
         "profile_pr_max_volume",
         "profile_recent_history",
         "profile_view_full_history",
-        "profile_preferences_title",
         "profile_measurements",
         "profile_workout_behavior",
         "profile_led",
@@ -125,7 +124,7 @@ class ProfileResourceContractTest {
 
     @Test
     fun contractInventoryIsUniqueAndTracksAllSelectableLocales() {
-        assertEquals(55, newKeys.size)
+        assertEquals(54, newKeys.size)
         assertEquals(newKeys.size, newKeys.toSet().size)
         assertTrue(newKeys.intersect(reusedKeys.toSet()).isEmpty())
 

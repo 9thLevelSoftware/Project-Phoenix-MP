@@ -1,6 +1,7 @@
 package com.devil.phoenixproject.presentation.components
 
-import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.semantics
+import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -8,7 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.domain.model.ReadinessResult
@@ -19,8 +19,8 @@ import com.devil.phoenixproject.ui.theme.AccessibilityTheme
 import com.devil.phoenixproject.util.KmpUtils
 import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.Res
-import projectphoenix.shared.generated.resources.readiness_acwr_value
 import projectphoenix.shared.generated.resources.readiness_acute_7d
+import projectphoenix.shared.generated.resources.readiness_acwr_label
 import projectphoenix.shared.generated.resources.readiness_chronic_avg
 import projectphoenix.shared.generated.resources.readiness_insufficient_data
 import projectphoenix.shared.generated.resources.readiness_rec_green
@@ -29,16 +29,13 @@ import projectphoenix.shared.generated.resources.readiness_rec_yellow
 import projectphoenix.shared.generated.resources.readiness_status_green
 import projectphoenix.shared.generated.resources.readiness_status_red
 import projectphoenix.shared.generated.resources.readiness_status_yellow
-import projectphoenix.shared.generated.resources.smart_insights_readiness_title
 
 /**
  * Traffic-light readiness card showing ACWR-based training readiness.
  *
  * Displays:
- * - Score (0-100) with circular progress indicator
- * - Status badge (GREEN/YELLOW/RED) with color
- * - ACWR ratio
- * - Acute vs Chronic volume comparison
+ * - Score (0-100) ring beside the status (in its colour) and the recommendation
+ * - ACWR ratio, acute and chronic volume in three columns
  * - "Insufficient data" state for new users (<28 days history)
  */
 @Composable
@@ -47,30 +44,10 @@ fun ReadinessBriefingCard(
     weightUnit: WeightUnit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        ),
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-        ) {
-            Text(
-                stringResource(Res.string.smart_insights_readiness_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            when (readinessResult) {
-                is ReadinessResult.InsufficientData -> InsufficientDataContent()
-                is ReadinessResult.Ready -> ReadyContent(readinessResult, weightUnit)
-            }
+    PhoenixFlatCard(modifier = modifier) {
+        when (readinessResult) {
+            is ReadinessResult.InsufficientData -> InsufficientDataContent()
+            is ReadinessResult.Ready -> ReadyContent(readinessResult, weightUnit)
         }
     }
 }
@@ -124,7 +101,7 @@ private fun ReadyContent(result: ReadinessResult.Ready, weightUnit: WeightUnit) 
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Circular score indicator
@@ -147,69 +124,51 @@ private fun ReadyContent(result: ReadinessResult.Ready, weightUnit: WeightUnit) 
             )
         }
 
-        // Status and ACWR details
         Column(modifier = Modifier.weight(1f)) {
-            // Status badge
-            Box(
-                modifier = Modifier
-                    .clip(MaterialTheme.shapes.extraSmall)
-                    .background(statusColor.copy(alpha = 0.15f))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    text = statusLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = statusColor,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // ACWR ratio
             Text(
-                text = stringResource(Res.string.readiness_acwr_value, KmpUtils.formatFloat(result.acwr, 2)),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
+                text = statusLabel,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = statusColor,
+            )
+            Text(
+                text = recommendation,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
 
     Spacer(modifier = Modifier.height(12.dp))
 
-    // Acute vs Chronic volume comparison
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        VolumeColumn(
-            label = stringResource(Res.string.readiness_acute_7d),
-            valueText = SmartInsightsWeightText.volumeWithUnit(result.acuteVolumeKg, weightUnit, unitLabel),
-            modifier = Modifier.weight(1f),
-        )
-        VolumeColumn(
-            label = stringResource(Res.string.readiness_chronic_avg),
-            valueText = SmartInsightsWeightText.volumeWithUnit(result.chronicWeeklyAvgKg, weightUnit, unitLabel),
-            modifier = Modifier.weight(1f),
-        )
-    }
-
-    Spacer(modifier = Modifier.height(8.dp))
-
-    // Recommendation
-    Text(
-        text = recommendation,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    val figures = listOf(
+        stringResource(Res.string.readiness_acwr_label) to KmpUtils.formatFloat(result.acwr, 2),
+        stringResource(Res.string.readiness_acute_7d) to
+            SmartInsightsWeightText.volumeWithUnit(result.acuteVolumeKg, weightUnit, unitLabel),
+        stringResource(Res.string.readiness_chronic_avg) to
+            SmartInsightsWeightText.volumeWithUnit(result.chronicWeeklyAvgKg, weightUnit, unitLabel),
     )
+    // Three columns cannot hold the figures at large text, so they become rows there.
+    if (isCompactAccessibilityLayout()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            figures.forEach { (label, value) -> Figure(label, value, Modifier.fillMaxWidth()) }
+        }
+    } else {
+        // A label that wraps (German on a narrow phone) must not push its value off the shared line.
+        Row(
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            figures.forEach { (label, value) -> Figure(label, value, Modifier.weight(1f).fillMaxHeight()) }
+        }
+    }
 }
 
 @Composable
-private fun VolumeColumn(label: String, valueText: String, modifier: Modifier = Modifier) {
+private fun Figure(label: String, value: String, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier.semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             text = label,
@@ -217,9 +176,9 @@ private fun VolumeColumn(label: String, valueText: String, modifier: Modifier = 
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            text = valueText,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
+            text = value,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
         )
     }

@@ -1,13 +1,28 @@
 package com.devil.phoenixproject.presentation.screen
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
+import com.devil.phoenixproject.presentation.components.phoenixTextFieldColors
+import com.devil.phoenixproject.presentation.components.PhoenixSegmentedControl
+import com.devil.phoenixproject.presentation.components.PhoenixSectionTitle
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.PhoenixScreenBackground
+import com.devil.phoenixproject.presentation.components.PhoenixNavRow
+import com.devil.phoenixproject.presentation.components.PhoenixMutedText
+import com.devil.phoenixproject.presentation.components.PhoenixGroupCard
+import com.devil.phoenixproject.presentation.components.PhoenixDialogButtonStyle
+import com.devil.phoenixproject.presentation.components.PhoenixDialogButton
+import com.devil.phoenixproject.presentation.components.PhoenixButtonStyle
+import com.devil.phoenixproject.presentation.components.PhoenixButton
+import com.devil.phoenixproject.presentation.components.PhoenixActionShape
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -33,19 +48,15 @@ import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Timeline
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import com.devil.phoenixproject.presentation.components.LoadingIndicator
 import com.devil.phoenixproject.presentation.components.LoadingIndicatorSize
 import androidx.compose.material3.DropdownMenuItem
@@ -53,20 +64,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -79,10 +83,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.devil.phoenixproject.data.repository.ExerciseRepository
@@ -95,13 +97,15 @@ import com.devil.phoenixproject.domain.model.WeightTextScale
 import com.devil.phoenixproject.presentation.components.DestructiveConfirmDialog
 import com.devil.phoenixproject.presentation.components.HrmSensorSettingsCard
 import com.devil.phoenixproject.presentation.components.PhoenixModalDialogFrame
-import com.devil.phoenixproject.presentation.components.PhoenixSectionCard
+import com.devil.phoenixproject.presentation.components.TelemetryCleanupSheet
+import com.devil.phoenixproject.data.maintenance.TelemetryCompactionService
+import com.devil.phoenixproject.data.maintenance.WorkoutSessionGuardBinding
+import com.devil.phoenixproject.data.preferences.PreferencesManager
+import com.devil.phoenixproject.presentation.manager.TelemetryCleanupController
+import com.devil.phoenixproject.presentation.manager.TelemetryCleanupUiState
 import com.devil.phoenixproject.presentation.components.ProfileRecoverySettingsSection
 import com.devil.phoenixproject.presentation.components.ResponsiveSegmentedSelector
-import com.devil.phoenixproject.presentation.components.SectionHeaderIconBadge
-import com.devil.phoenixproject.presentation.components.SettingsActionRow
 import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
-import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
 import com.devil.phoenixproject.presentation.util.WindowWidthSizeClass
 import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.ui.theme.*
@@ -122,6 +126,9 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import projectphoenix.shared.generated.resources.Res
+import projectphoenix.shared.generated.resources.telemetry_cleanup_backup_switch_title
+import projectphoenix.shared.generated.resources.telemetry_cleanup_row_subtitle
+import projectphoenix.shared.generated.resources.telemetry_cleanup_row_title
 import projectphoenix.shared.generated.resources.settings_exercise_demos_photos_note
 import projectphoenix.shared.generated.resources.action_cancel
 import projectphoenix.shared.generated.resources.action_ok
@@ -133,19 +140,6 @@ import projectphoenix.shared.generated.resources.action_share
 import projectphoenix.shared.generated.resources.backup_all_data
 import projectphoenix.shared.generated.resources.backup_description
 import projectphoenix.shared.generated.resources.backup_success
-import projectphoenix.shared.generated.resources.cd_app_info
-import projectphoenix.shared.generated.resources.cd_appearance
-import projectphoenix.shared.generated.resources.cd_backup_data
-import projectphoenix.shared.generated.resources.cd_cloud_sync
-import projectphoenix.shared.generated.resources.cd_connection_logs
-import projectphoenix.shared.generated.resources.cd_delete_workouts
-import projectphoenix.shared.generated.resources.cd_developer_tools
-import projectphoenix.shared.generated.resources.cd_link_portal
-import projectphoenix.shared.generated.resources.cd_open_backup_folder
-import projectphoenix.shared.generated.resources.cd_restore_data
-import projectphoenix.shared.generated.resources.cd_support_developer
-import projectphoenix.shared.generated.resources.cd_sync_error
-import projectphoenix.shared.generated.resources.cd_test_sounds
 import projectphoenix.shared.generated.resources.diagnostics_title
 import projectphoenix.shared.generated.resources.import_completed
 import projectphoenix.shared.generated.resources.label_please_wait
@@ -157,7 +151,6 @@ import projectphoenix.shared.generated.resources.language_french
 import projectphoenix.shared.generated.resources.language_italian
 import projectphoenix.shared.generated.resources.language_system_default
 import projectphoenix.shared.generated.resources.restore_from_backup
-import projectphoenix.shared.generated.resources.settings_app_info
 import projectphoenix.shared.generated.resources.settings_app_info_description
 import projectphoenix.shared.generated.resources.settings_auto_backup_description
 import projectphoenix.shared.generated.resources.settings_auto_backup_description_with_location
@@ -253,22 +246,11 @@ private fun ThemeModeSelector(
         ThemeMode.DARK to darkLabel,
     )
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            stringResource(Res.string.settings_theme_mode),
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            stringResource(Res.string.settings_theme_mode_description),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(modifier = Modifier.height(Spacing.small))
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+        Column {
+            SettingTitle(stringResource(Res.string.settings_theme_mode))
+            PhoenixMutedText(stringResource(Res.string.settings_theme_mode_description))
+        }
         ResponsiveSegmentedSelector(
             options = listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK),
             selectedOption = themeMode,
@@ -299,15 +281,8 @@ private fun WeightTextSizeSelector(
     val useRadioRows = isCompactAccessibilityLayout() ||
         LocalWindowSizeClass.current.widthSizeClass == WindowWidthSizeClass.Compact
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            stringResource(Res.string.settings_weight_text_size),
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SettingTitle(stringResource(Res.string.settings_weight_text_size))
         Spacer(modifier = Modifier.height(Spacing.small))
 
         if (useRadioRows) {
@@ -329,62 +304,36 @@ private fun WeightTextSizeSelector(
                         onClick = null, // selection is handled by the row (no duplicate announcement)
                     )
                     Spacer(modifier = Modifier.width(Spacing.small))
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    Text(label, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         } else {
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                options.forEachIndexed { index, (option, label) ->
-                    SegmentedButton(
-                        selected = weightTextScale == option,
-                        onClick = { onWeightTextScaleChange(option) },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
+            PhoenixSegmentedControl(
+                options = options.map { it.first },
+                selected = weightTextScale,
+                onSelect = onWeightTextScaleChange,
+                label = { option -> options.first { it.first == option }.second },
+            )
         }
     }
 }
 
 @Composable
-private fun GlobalSettingsSectionCard(
-    title: String,
-    icon: ImageVector,
-    iconContentDescription: String? = null,
-    badgeContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
-    badgeContentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    PhoenixSectionCard(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
-        ) {
-            SectionHeaderIconBadge(
-                imageVector = icon,
-                contentDescription = iconContentDescription,
-                containerColor = badgeContainerColor,
-                contentColor = badgeContentColor,
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        content()
+private fun SettingTitle(text: String, color: Color = MaterialTheme.colorScheme.onSurface) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = color,
+    )
+}
+
+/** A titled block of the settings list: rows and groups under a Home section title. */
+@Composable
+private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column {
+        PhoenixSectionTitle(title)
+        Column(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing), content = content)
     }
 }
 
@@ -410,14 +359,49 @@ private fun GlobalSettingsSwitchRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            SettingTitle(title)
+            PhoenixMutedText(description)
         }
         Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+/** Backup and Restore side by side; stacked when text is large or the window is cramped. */
+@Composable
+private fun BackupActionPair(enabled: Boolean, onBackup: () -> Unit, onRestore: () -> Unit) {
+    val backup: @Composable (Modifier) -> Unit = { modifier ->
+        PhoenixButton(
+            label = stringResource(Res.string.backup_all_data),
+            onClick = onBackup,
+            enabled = enabled,
+            icon = Icons.Default.CloudUpload,
+            height = 60.dp,
+            modifier = modifier,
+        )
+    }
+    val restore: @Composable (Modifier) -> Unit = { modifier ->
+        PhoenixButton(
+            label = stringResource(Res.string.restore_from_backup),
+            onClick = onRestore,
+            enabled = enabled,
+            icon = Icons.Default.CloudDownload,
+            height = 60.dp,
+            modifier = modifier,
+        )
+    }
+    if (isCompactAccessibilityLayout()) {
+        Column(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+            backup(Modifier.fillMaxWidth())
+            restore(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(
+            modifier = Modifier.height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
+        ) {
+            backup(Modifier.weight(1f).fillMaxHeight())
+            restore(Modifier.weight(1f).fillMaxHeight())
+        }
     }
 }
 
@@ -469,6 +453,23 @@ fun SettingsTab(
     val scope = rememberCoroutineScope()
     // Inject DataBackupManager for manual backup/restore operations
     val backupManager: DataBackupManager = koinInject()
+    // Issue #1425: telemetry compaction is orchestrated here (I7), DataBackupManager stays untouched.
+    val telemetryCompactionService: TelemetryCompactionService = koinInject()
+    val preferencesManager: PreferencesManager = koinInject()
+    var showCleanupSheet by remember { mutableStateOf(false) }
+    var cleanUpTelemetryBeforeBackup by remember(showBackupDialog) {
+        mutableStateOf(preferencesManager.cleanUpTelemetryBeforeBackup())
+    }
+    val cleanupController = remember(scope) {
+        TelemetryCleanupController(
+            service = telemetryCompactionService,
+            workoutSessionGuard = { WorkoutSessionGuardBinding.isInWorkoutSession() },
+            isBackupRunning = { backupInProgress || restoreInProgress },
+            scope = scope,
+        )
+    }
+    val cleanupState by cleanupController.state.collectAsState()
+    val cleanupRunning = cleanupState is TelemetryCleanupUiState.Cleaning
     val exerciseRepository: ExerciseRepository = koinInject()
     val userProfileRepository: UserProfileRepository = koinInject()
     val activeProfile by userProfileRepository.activeProfile.collectAsState()
@@ -484,200 +485,92 @@ fun SettingsTab(
         onSetTitle(settingsTitle)
     }
 
-    val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-        contentAlignment = Alignment.TopCenter,
-    ) {
+    PhoenixScreenBackground(modifier = modifier) {
+        Column(
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
         Column(
             modifier = Modifier
-                .then(if (contentMaxWidth != null) Modifier.widthIn(max = contentMaxWidth) else Modifier)
+                .widthIn(max = PhoenixScreenDefaults.MaxContentWidth)
                 .fillMaxWidth()
-                .padding(Spacing.medium),
-            verticalArrangement = Arrangement.spacedBy(Spacing.medium),
+                .padding(PhoenixScreenDefaults.ContentPadding),
+            verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.SectionSpacing),
         ) {
             // Header removed for global scaffold integration
 
             ProfileRecoverySettingsSection()
 
-            // Donation Card (top of settings for visibility)
+            // Support row (top of settings for visibility)
             val uriHandler = LocalUriHandler.current
-            GlobalSettingsSectionCard(
+            PhoenixNavRow(
                 title = stringResource(Res.string.settings_like_work),
-                icon = Icons.Default.Favorite,
-                iconContentDescription = stringResource(Res.string.cd_support_developer),
-                badgeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                badgeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            ) {
-                Text(
-                    stringResource(Res.string.settings_donate_description),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clickable(role = Role.Button) {
-                            runCatching { uriHandler.openUri("https://ko-fi.com/phoenixredux") }
-                        },
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Text(
-                        "ko-fi.com/phoenixredux",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
+                detail = stringResource(Res.string.settings_donate_description) + "\nko-fi.com/phoenixredux",
+                leadingIcon = Icons.Default.Favorite,
+                leadingTint = MaterialTheme.colorScheme.primary,
+                endIcon = Icons.AutoMirrored.Filled.OpenInNew,
+                onClick = { runCatching { uriHandler.openUri("https://ko-fi.com/phoenixredux") } },
+            )
 
             // Cloud Sync Section
-            GlobalSettingsSectionCard(
-                title = stringResource(Res.string.settings_cloud_sync),
-                icon = Icons.Default.Cloud,
-                iconContentDescription = stringResource(Res.string.cd_cloud_sync),
-                badgeContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                badgeContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-            ) {
-                SettingsActionRow(
-                    description = stringResource(Res.string.settings_cloud_sync_description),
-                ) {
-                    OutlinedButton(
-                        onClick = onNavigateToLinkAccount,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp),
-                        shape = MaterialTheme.shapes.extraLarge,
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.primary,
-                        ),
-                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-                    ) {
-                        Icon(
-                            Icons.Default.Sync,
-                            contentDescription = stringResource(Res.string.cd_link_portal),
-                            modifier = Modifier.size(24.dp),
-                        )
-                        Spacer(modifier = Modifier.width(Spacing.small))
-                        Text(
-                            stringResource(Res.string.settings_link_portal_account),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
+            SettingsSection(stringResource(Res.string.settings_cloud_sync)) {
+                PhoenixNavRow(
+                    title = stringResource(Res.string.settings_link_portal_account),
+                    detail = stringResource(Res.string.settings_cloud_sync_description),
+                    leadingIcon = Icons.Default.Sync,
+                    onClick = onNavigateToLinkAccount,
+                )
 
                 if (hasSyncError) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clickable(role = Role.Button) {
-                                // Issue #528: allow the user to dismiss a stale
-                                // persistent error (e.g. PERMANENT/AUTH or pre-fix
-                                // backoff latch). The trigger manager resets its
-                                // backoff and consecutive-failure state so the
-                                // next foreground / workout-completed trigger can
-                                // run clean. The user is still able to retry by
-                                // tapping the Link Portal Account button above.
-                                syncTriggerManager.clearError()
-                            }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Default.Warning,
-                            contentDescription = stringResource(Res.string.cd_sync_error),
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(Spacing.small))
-                        Text(
-                            stringResource(Res.string.settings_sync_error_tap_to_dismiss),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
+                    PhoenixNavRow(
+                        title = stringResource(Res.string.settings_sync_error_tap_to_dismiss),
+                        leadingIcon = Icons.Default.Warning,
+                        endIcon = null,
+                        destructive = true,
+                        // Issue #528: allow the user to dismiss a stale persistent error
+                        // (e.g. PERMANENT/AUTH or pre-fix backoff latch). The trigger
+                        // manager resets its backoff and consecutive-failure state so the
+                        // next foreground / workout-completed trigger can run clean. The
+                        // user can still retry through the Link Portal Account row.
+                        onClick = { syncTriggerManager.clearError() },
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(Spacing.small))
-
-                SettingsActionRow(
-                    description = stringResource(Res.string.settings_integrations_description),
-                ) {
-                    OutlinedButton(
-                        onClick = onNavigateToIntegrations,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp),
-                        shape = MaterialTheme.shapes.extraLarge,
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.primary,
-                        ),
-                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-                    ) {
-                        Icon(
-                            Icons.Default.Extension,
-                            contentDescription = stringResource(Res.string.settings_integrations),
-                            modifier = Modifier.size(24.dp),
-                        )
-                        Spacer(modifier = Modifier.width(Spacing.small))
-                        Text(
-                            stringResource(Res.string.settings_integrations),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
+                PhoenixNavRow(
+                    title = stringResource(Res.string.settings_integrations),
+                    detail = stringResource(Res.string.settings_integrations_description),
+                    leadingIcon = Icons.Default.Extension,
+                    onClick = onNavigateToIntegrations,
+                )
             }
 
             // Appearance Section
-            GlobalSettingsSectionCard(
-                title = stringResource(Res.string.settings_appearance),
-                icon = Icons.Default.Palette,
-                iconContentDescription = stringResource(Res.string.cd_appearance),
-            ) {
-                ThemeModeSelector(
-                    themeMode = themeMode,
-                    onThemeModeChange = onThemeModeChange,
-                )
-
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = Spacing.small),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                )
-
-                // Issue #1367 SD8: Weight text size sits after Theme and before Dynamic color.
-                WeightTextSizeSelector(
-                    weightTextScale = weightTextScale,
-                    onWeightTextScaleChange = onWeightTextScaleChange,
-                )
-
-                if (dynamicColorAvailable) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = Spacing.small),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            SettingsSection(stringResource(Res.string.settings_appearance)) {
+                PhoenixGroupCard(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.SectionSpacing)) {
+                    ThemeModeSelector(
+                        themeMode = themeMode,
+                        onThemeModeChange = onThemeModeChange,
                     )
 
-                    GlobalSettingsSwitchRow(
-                        title = stringResource(Res.string.settings_dynamic_color),
-                        description = stringResource(Res.string.settings_dynamic_color_description),
-                        checked = dynamicColorEnabled,
-                        onCheckedChange = onDynamicColorEnabledChange,
+                    // Issue #1367 SD8: Weight text size sits after Theme and before Dynamic color.
+                    WeightTextSizeSelector(
+                        weightTextScale = weightTextScale,
+                        onWeightTextScaleChange = onWeightTextScaleChange,
                     )
+
+                    if (dynamicColorAvailable) {
+                        GlobalSettingsSwitchRow(
+                            title = stringResource(Res.string.settings_dynamic_color),
+                            description = stringResource(Res.string.settings_dynamic_color_description),
+                            checked = dynamicColorEnabled,
+                            onCheckedChange = onDynamicColorEnabledChange,
+                        )
+                    }
                 }
             }
 
             // Language Section
-            GlobalSettingsSectionCard(
-                title = stringResource(Res.string.settings_language),
-                icon = Icons.Default.Language,
-                badgeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                badgeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            ) {
+            SettingsSection(stringResource(Res.string.settings_language)) {
                 // Language selection dropdown
                 val languageOptions = listOf(
                     "" to stringResource(Res.string.language_system_default),
@@ -702,8 +595,10 @@ fun SettingsTab(
                         value = selectedLabel,
                         onValueChange = {},
                         readOnly = true,
+                        leadingIcon = { Icon(Icons.Default.Language, contentDescription = null) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = languageExpanded) },
-                        colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+                        shape = PhoenixActionShape,
+                        colors = phoenixTextFieldColors(),
                         modifier = Modifier
                             .fillMaxWidth()
                             .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
@@ -759,66 +654,53 @@ fun SettingsTab(
                 ) {
                     Text(
                         stringResource(Res.string.settings_language_help),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 14.dp),
                     )
                 }
             }
 
-            GlobalSettingsSectionCard(
-                title = stringResource(Res.string.settings_video_behavior),
-                icon = Icons.Default.Tune,
-            ) {
-                GlobalSettingsSwitchRow(
-                    title = stringResource(Res.string.settings_show_exercise_videos),
-                    description = stringResource(
-                        Res.string.settings_show_exercise_videos_description,
-                    ),
-                    checked = enableVideoPlayback,
-                    onCheckedChange = onEnableVideoPlaybackChange,
-                )
-                // Issue #1358 (SD10/SD15): Exercise Demos also gates photos attached to
-                // custom exercises — no new preference key is introduced.
-                Text(
-                    text = stringResource(Res.string.settings_exercise_demos_photos_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = Spacing.medium),
-                )
-                Spacer(modifier = Modifier.height(Spacing.small))
-                SettingsActionRow(
-                    description = stringResource(Res.string.settings_refresh_wger_catalog_description),
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            if (wgerRefreshInProgress) return@OutlinedButton
-                            scope.launch {
-                                wgerRefreshInProgress = true
-                                wgerRefreshMessage = null
-                                val result = exerciseRepository.updateFromWger()
-                                wgerRefreshInProgress = false
-                                wgerRefreshMessage = result.fold(
-                                    onSuccess = { count ->
-                                        getString(Res.string.settings_refresh_wger_catalog_success, count)
-                                    },
-                                    onFailure = { getString(Res.string.settings_refresh_wger_catalog_error) },
-                                )
-                            }
-                        },
-                        enabled = !wgerRefreshInProgress,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                    ) {
-                        Text(
-                            if (wgerRefreshInProgress) {
-                                stringResource(Res.string.settings_refresh_wger_catalog_in_progress)
-                            } else {
-                                stringResource(Res.string.settings_refresh_wger_catalog)
-                            },
-                        )
-                    }
+            SettingsSection(stringResource(Res.string.settings_video_behavior)) {
+                PhoenixGroupCard {
+                    GlobalSettingsSwitchRow(
+                        title = stringResource(Res.string.settings_show_exercise_videos),
+                        description = stringResource(
+                            Res.string.settings_show_exercise_videos_description,
+                        ),
+                        checked = enableVideoPlayback,
+                        onCheckedChange = onEnableVideoPlaybackChange,
+                    )
+                    // Issue #1358 (SD10/SD15): Exercise Demos also gates photos attached to
+                    // custom exercises — no new preference key is introduced.
+                    PhoenixMutedText(stringResource(Res.string.settings_exercise_demos_photos_note))
                 }
+                PhoenixNavRow(
+                    title = if (wgerRefreshInProgress) {
+                        stringResource(Res.string.settings_refresh_wger_catalog_in_progress)
+                    } else {
+                        stringResource(Res.string.settings_refresh_wger_catalog)
+                    },
+                    detail = stringResource(Res.string.settings_refresh_wger_catalog_description),
+                    leadingIcon = Icons.Default.Refresh,
+                    endIcon = null,
+                    enabled = !wgerRefreshInProgress,
+                    onClick = {
+                        if (wgerRefreshInProgress) return@PhoenixNavRow
+                        scope.launch {
+                            wgerRefreshInProgress = true
+                            wgerRefreshMessage = null
+                            val result = exerciseRepository.updateFromWger()
+                            wgerRefreshInProgress = false
+                            wgerRefreshMessage = result.fold(
+                                onSuccess = { count ->
+                                    getString(Res.string.settings_refresh_wger_catalog_success, count)
+                                },
+                                onFailure = { getString(Res.string.settings_refresh_wger_catalog_error) },
+                            )
+                        }
+                    },
+                )
                 wgerRefreshMessage?.let { message ->
                     Text(
                         message,
@@ -829,116 +711,65 @@ fun SettingsTab(
             }
 
             // Data Management Section
-            GlobalSettingsSectionCard(
-                title = stringResource(Res.string.settings_data_management),
-                icon = Icons.Default.DeleteForever,
-                iconContentDescription = stringResource(Res.string.cd_delete_workouts),
-                badgeContainerColor = MaterialTheme.colorScheme.errorContainer,
-                badgeContentColor = MaterialTheme.colorScheme.onErrorContainer,
-            ) {
-                GlobalSettingsSwitchRow(
-                    title = stringResource(Res.string.settings_auto_backup_title),
-                    description = autoBackupLocationNote?.let {
-                        stringResource(Res.string.settings_auto_backup_description_with_location, it)
-                    } ?: stringResource(Res.string.settings_auto_backup_description),
-                    checked = autoBackupEnabled,
-                    onCheckedChange = onAutoBackupEnabledChange,
+            SettingsSection(stringResource(Res.string.settings_data_management)) {
+                BackupActionPair(
+                    enabled = !cleanupRunning,
+                    onBackup = { showBackupDialog = true },
+                    onRestore = { showRestoreDialog = true },
                 )
 
-                // Raw telemetry is out of backups unless opted in (F-033)
-                GlobalSettingsSwitchRow(
-                    title = stringResource(Res.string.settings_include_raw_telemetry_title),
-                    description = stringResource(Res.string.settings_include_raw_telemetry_description),
-                    checked = includeRawTelemetryInBackups,
-                    onCheckedChange = onIncludeRawTelemetryInBackupsChange,
-                )
+                PhoenixGroupCard {
+                    GlobalSettingsSwitchRow(
+                        title = stringResource(Res.string.settings_auto_backup_title),
+                        description = autoBackupLocationNote?.let {
+                            stringResource(Res.string.settings_auto_backup_description_with_location, it)
+                        } ?: stringResource(Res.string.settings_auto_backup_description),
+                        checked = autoBackupEnabled,
+                        onCheckedChange = onAutoBackupEnabledChange,
+                    )
+
+                    // Raw telemetry is out of backups unless opted in (F-033)
+                    GlobalSettingsSwitchRow(
+                        title = stringResource(Res.string.settings_include_raw_telemetry_title),
+                        description = stringResource(Res.string.settings_include_raw_telemetry_description),
+                        checked = includeRawTelemetryInBackups,
+                        onCheckedChange = onIncludeRawTelemetryInBackupsChange,
+                    )
+                }
 
                 // Backup Location selector (Phase 42)
                 var showLocationPicker by remember { mutableStateOf(false) }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            MaterialTheme.colorScheme.surfaceContainerLow,
-                            MaterialTheme.shapes.small,
-                        )
-                        .padding(horizontal = Spacing.medium, vertical = Spacing.small),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Default.FolderOpen,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
+                val locationName = when (backupDestination) {
+                    is BackupDestination.Default -> stringResource(
+                        Res.string.settings_backup_location_default,
+                        defaultBackupLocationLabel,
                     )
-                    Spacer(modifier = Modifier.width(Spacing.small))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(Res.string.settings_backup_location),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            when (backupDestination) {
-                                is BackupDestination.Default -> stringResource(
-                                    Res.string.settings_backup_location_default,
-                                    defaultBackupLocationLabel,
-                                )
-                                is BackupDestination.Custom -> backupDestination.displayName
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    is BackupDestination.Custom -> backupDestination.displayName
                 }
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.small),
-                ) {
-                    OutlinedButton(
-                        onClick = { showLocationPicker = true },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                        shape = MaterialTheme.shapes.small,
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                    ) {
-                        Icon(
-                            Icons.Default.FolderOpen,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            stringResource(Res.string.settings_change_location),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                // File count and total size share the row with the location.
+                val statsText = backupStats?.takeIf { it.fileCount > 0 }?.let { stats ->
+                    val count = if (stats.fileCount == 1) {
+                        stringResource(Res.string.settings_backup_file_one)
+                    } else {
+                        stringResource(Res.string.settings_backup_file_other, stats.fileCount)
                     }
-                    if (backupDestination.isCustom) {
-                        OutlinedButton(
-                            onClick = { onBackupDestinationChange(BackupDestination.Default) },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                            shape = MaterialTheme.shapes.small,
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                        ) {
-                            Icon(
-                                Icons.Default.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                stringResource(Res.string.settings_reset_to_default),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
+                    "$count • ${stats.formattedSize}"
+                }
+                val changeLocationLabel = stringResource(Res.string.settings_change_location)
+                PhoenixNavRow(
+                    title = stringResource(Res.string.settings_backup_location),
+                    detail = listOfNotNull(locationName, statsText).joinToString("\n"),
+                    leadingIcon = Icons.Default.FolderOpen,
+                    onClick = { showLocationPicker = true },
+                    modifier = Modifier.semantics { onClick(label = changeLocationLabel, action = null) },
+                )
+                if (backupDestination.isCustom) {
+                    PhoenixNavRow(
+                        title = stringResource(Res.string.settings_reset_to_default),
+                        leadingIcon = Icons.Default.Refresh,
+                        endIcon = null,
+                        onClick = { onBackupDestinationChange(BackupDestination.Default) },
+                    )
                 }
 
                 // Directory picker launcher
@@ -950,147 +781,36 @@ fun SettingsTab(
                     }
                 }
 
-                // Backup stats: file count and total size
-                backupStats?.let { stats ->
-                    if (stats.fileCount > 0) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    MaterialTheme.colorScheme.surfaceContainerLow,
-                                    MaterialTheme.shapes.small,
-                                )
-                                .padding(horizontal = Spacing.medium, vertical = Spacing.small),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                if (stats.fileCount == 1) {
-                                    stringResource(Res.string.settings_backup_file_one)
-                                } else {
-                                    stringResource(Res.string.settings_backup_file_other, stats.fileCount)
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                stats.formattedSize,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-
                 if (canOpenBackupFolder) {
-                    OutlinedButton(
+                    PhoenixNavRow(
+                        title = stringResource(Res.string.settings_open_backup_folder),
+                        leadingIcon = Icons.Default.FolderOpen,
                         onClick = onOpenBackupFolder,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        shape = MaterialTheme.shapes.small,
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                    ) {
-                        Icon(
-                            Icons.Default.FolderOpen,
-                            contentDescription = stringResource(Res.string.cd_open_backup_folder),
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(Spacing.small))
-                        Text(
-                            stringResource(Res.string.settings_open_backup_folder),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(Spacing.small))
+                // Issue #1425: manual retroactive telemetry compaction entry point (D5: the row
+                // is disabled during backup/restore; backup/restore is disabled while cleaning).
+                PhoenixNavRow(
+                    title = stringResource(Res.string.telemetry_cleanup_row_title),
+                    detail = stringResource(Res.string.telemetry_cleanup_row_subtitle),
+                    leadingIcon = Icons.Default.DeleteForever,
+                    enabled = !backupInProgress && !restoreInProgress && !cleanupRunning,
+                    onClick = {
+                        showCleanupSheet = true
+                        cleanupController.open()
+                    },
+                )
 
-                // Backup Button
-                SettingsActionRow(
-                    description = stringResource(Res.string.backup_description),
-                ) {
-                    OutlinedButton(
-                        onClick = { showBackupDialog = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp),
-                        shape = MaterialTheme.shapes.extraLarge,
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.primary,
-                        ),
-                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-                    ) {
-                        Icon(
-                            Icons.Default.CloudUpload,
-                            contentDescription = stringResource(Res.string.cd_backup_data),
-                            modifier = Modifier.size(24.dp),
-                        )
-                        Spacer(modifier = Modifier.width(Spacing.small))
-                        Text(
-                            stringResource(Res.string.backup_all_data),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(Spacing.small))
-
-                // Restore Button — FilledTonalButton for cohesive tonal hierarchy
-                SettingsActionRow(
-                    description = stringResource(Res.string.restore_description),
-                ) {
-                    FilledTonalButton(
-                        onClick = { showRestoreDialog = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp),
-                        shape = MaterialTheme.shapes.extraLarge,
-                    ) {
-                        Icon(
-                            Icons.Default.CloudDownload,
-                            contentDescription = stringResource(Res.string.cd_restore_data),
-                            modifier = Modifier.size(24.dp),
-                        )
-                        Spacer(modifier = Modifier.width(Spacing.small))
-                        Text(
-                            stringResource(Res.string.restore_from_backup),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(Spacing.small))
-
-                Button(
+                PhoenixButton(
+                    label = stringResource(Res.string.settings_delete_all_workouts),
                     onClick = { deleteAllTarget = activeProfile },
                     enabled = activeProfile != null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp),
-                    shape = MaterialTheme.shapes.extraLarge,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                ) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = stringResource(Res.string.cd_delete_workouts),
-                        modifier = Modifier.size(24.dp),
-                    )
-                    Spacer(modifier = Modifier.width(Spacing.small))
-                    Text(
-                        stringResource(Res.string.settings_delete_all_workouts),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                    style = PhoenixButtonStyle.Destructive,
+                    icon = Icons.Default.Delete,
+                    height = 56.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             deleteAllTarget?.let { targetProfile ->
@@ -1110,166 +830,90 @@ fun SettingsTab(
             HrmSensorSettingsCard()
 
             // Developer Tools Section
-            GlobalSettingsSectionCard(
-                title = stringResource(Res.string.settings_developer_tools),
-                icon = Icons.Default.BugReport,
-                iconContentDescription = stringResource(Res.string.cd_developer_tools),
-                badgeContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                badgeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            ) {
-                SettingsActionRow(
-                    description = stringResource(Res.string.settings_machine_diagnostics_description),
-                ) {
-                    OutlinedButton(
-                        onClick = onNavigateToDiagnostics,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp),
-                        shape = MaterialTheme.shapes.extraLarge,
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.primary,
-                        ),
-                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-                    ) {
-                        Icon(
-                            Icons.Default.BugReport,
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp),
-                        )
-                        Spacer(modifier = Modifier.width(Spacing.small))
-                        Text(
-                            stringResource(Res.string.diagnostics_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(Spacing.small))
-
-                SettingsActionRow(
-                    description = stringResource(Res.string.settings_connection_logs_description),
-                ) {
-                    OutlinedButton(
-                        onClick = onNavigateToConnectionLogs,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp),
-                        shape = MaterialTheme.shapes.extraLarge,
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.primary,
-                        ),
-                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-                    ) {
-                        Icon(
-                            Icons.Default.Timeline,
-                            contentDescription = stringResource(Res.string.cd_connection_logs),
-                            modifier = Modifier.size(24.dp),
-                        )
-                        Spacer(modifier = Modifier.width(Spacing.small))
-                        Text(
-                            stringResource(Res.string.settings_connection_logs),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(Spacing.small))
+            SettingsSection(stringResource(Res.string.settings_developer_tools)) {
+                PhoenixNavRow(
+                    title = stringResource(Res.string.diagnostics_title),
+                    detail = stringResource(Res.string.settings_machine_diagnostics_description),
+                    leadingIcon = Icons.Default.BugReport,
+                    onClick = onNavigateToDiagnostics,
+                )
+                PhoenixNavRow(
+                    title = stringResource(Res.string.settings_connection_logs),
+                    detail = stringResource(Res.string.settings_connection_logs_description),
+                    leadingIcon = Icons.Default.Timeline,
+                    onClick = onNavigateToConnectionLogs,
+                )
+                PhoenixNavRow(
+                    title = stringResource(Res.string.settings_test_sounds),
+                    detail = stringResource(Res.string.settings_test_sounds_description),
+                    leadingIcon = Icons.Default.MusicNote,
+                    onClick = onTestSounds,
+                )
 
                 // Issue #333: BLE small-MTU compatibility path (fixes BCM4389 Pixel
                 // GATT_ERROR(133) disconnect at workout start)
-                Text(
-                    stringResource(Res.string.settings_ble_compat_title),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    stringResource(
-                        if (DeviceInfo.isBcm4389Pixel()) {
-                            Res.string.settings_ble_compat_description_affected
-                        } else {
-                            Res.string.settings_ble_compat_description
-                        },
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                val bleAutoLabel = stringResource(Res.string.settings_ble_compat_auto)
-                val bleOnLabel = stringResource(Res.string.settings_ble_compat_on)
-                val bleOffLabel = stringResource(Res.string.settings_ble_compat_off)
-                val bleLabels = mapOf(
-                    BleCompatibilitySetting.AUTO to bleAutoLabel,
-                    BleCompatibilitySetting.ON to bleOnLabel,
-                    BleCompatibilitySetting.OFF to bleOffLabel,
-                )
-                ResponsiveSegmentedSelector(
-                    options = listOf(
-                        BleCompatibilitySetting.AUTO,
-                        BleCompatibilitySetting.ON,
-                        BleCompatibilitySetting.OFF,
-                    ),
-                    selectedOption = bleCompatibilityMode,
-                    onSelect = onBleCompatibilityModeChange,
-                    labelForOption = { bleLabels.getValue(it) },
-                )
-                Text(
-                    stringResource(Res.string.settings_ble_compat_reconnect_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                Spacer(modifier = Modifier.height(Spacing.small))
-
-                SettingsActionRow(
-                    description = stringResource(Res.string.settings_test_sounds_description),
-                ) {
-                    OutlinedButton(
-                        onClick = onTestSounds,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp),
-                        shape = MaterialTheme.shapes.extraLarge,
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.primary,
+                PhoenixGroupCard {
+                    SettingTitle(stringResource(Res.string.settings_ble_compat_title))
+                    PhoenixMutedText(
+                        stringResource(
+                            if (DeviceInfo.isBcm4389Pixel()) {
+                                Res.string.settings_ble_compat_description_affected
+                            } else {
+                                Res.string.settings_ble_compat_description
+                            },
                         ),
-                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-                    ) {
-                        Icon(
-                            Icons.Default.MusicNote,
-                            contentDescription = stringResource(Res.string.cd_test_sounds),
-                            modifier = Modifier.size(24.dp),
-                        )
-                        Spacer(modifier = Modifier.width(Spacing.small))
-                        Text(
-                            stringResource(Res.string.settings_test_sounds),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
+                    )
+                    val bleAutoLabel = stringResource(Res.string.settings_ble_compat_auto)
+                    val bleOnLabel = stringResource(Res.string.settings_ble_compat_on)
+                    val bleOffLabel = stringResource(Res.string.settings_ble_compat_off)
+                    val bleLabels = mapOf(
+                        BleCompatibilitySetting.AUTO to bleAutoLabel,
+                        BleCompatibilitySetting.ON to bleOnLabel,
+                        BleCompatibilitySetting.OFF to bleOffLabel,
+                    )
+                    ResponsiveSegmentedSelector(
+                        options = listOf(
+                            BleCompatibilitySetting.AUTO,
+                            BleCompatibilitySetting.ON,
+                            BleCompatibilitySetting.OFF,
+                        ),
+                        selectedOption = bleCompatibilityMode,
+                        onSelect = onBleCompatibilityModeChange,
+                        labelForOption = { bleLabels.getValue(it) },
+                    )
+                    PhoenixMutedText(stringResource(Res.string.settings_ble_compat_reconnect_hint))
                 }
             }
 
-            // App Info Section
-            GlobalSettingsSectionCard(
-                title = stringResource(Res.string.settings_app_info),
-                icon = Icons.Default.Info,
-                iconContentDescription = stringResource(Res.string.cd_app_info),
-                badgeContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                badgeContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-            ) {
-                Text(
+            // App version and description
+            Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                PhoenixMutedText(
                     stringResource(Res.string.settings_version, DeviceInfo.appVersionName),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                Text(
+                PhoenixMutedText(
                     stringResource(Res.string.settings_app_info_description),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
+        }
+    }
+
+    // Issue #1425: Telemetry storage cleanup sheet (D1 modal frame)
+    if (showCleanupSheet) {
+        TelemetryCleanupSheet(
+            state = cleanupState,
+            includeRawTelemetryInBackups = includeRawTelemetryInBackups,
+            onCleanUp = cleanupController::cleanUp,
+            onStopAfterSet = cleanupController::stopAfterThisSet,
+            onClose = {
+                showCleanupSheet = false
+                cleanupController.dismiss()
+            },
+        )
     }
 
     // Backup confirmation dialog
@@ -1284,6 +928,11 @@ fun SettingsTab(
                 backupInProgress = true
                 scope.launch {
                     try {
+                        // I7 / signoff #5: pre-backup cleanup runs before Save and Share; a
+                        // cleanup failure never blocks the backup (runBeforeManualBackup swallows).
+                        if (includeRawTelemetryInBackups && cleanUpTelemetryBeforeBackup) {
+                            cleanupController.runBeforeManualBackup()
+                        }
                         val result = backupManager.exportToFile { progress ->
                             backupProgress = progress
                         }
@@ -1307,13 +956,46 @@ fun SettingsTab(
             },
         ) {
             Text(stringResource(Res.string.backup_description))
+            if (includeRawTelemetryInBackups) {
+                // Issue #1425 signoff #5: "Clean up telemetry first" switch, only when raw
+                // telemetry is on (otherwise backups never contained these samples).
+                Spacer(modifier = Modifier.height(Spacing.small))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = cleanUpTelemetryBeforeBackup,
+                            role = Role.Switch,
+                            onValueChange = { enabled ->
+                                cleanUpTelemetryBeforeBackup = enabled
+                                scope.launch { preferencesManager.setCleanUpTelemetryBeforeBackup(enabled) }
+                            },
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        stringResource(Res.string.telemetry_cleanup_backup_switch_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(checked = cleanUpTelemetryBeforeBackup, onCheckedChange = null)
+                }
+            }
             Spacer(modifier = Modifier.height(Spacing.small))
-            OutlinedButton(
+            PhoenixDialogButton(
+                label = stringResource(Res.string.action_share),
+                style = PhoenixDialogButtonStyle.Secondary,
+                modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     showBackupDialog = false
                     backupInProgress = true
                     scope.launch {
                         try {
+                            // I7 / signoff #5: Share also runs the pre-backup cleanup first.
+                            if (includeRawTelemetryInBackups && cleanUpTelemetryBeforeBackup) {
+                                cleanupController.runBeforeManualBackup()
+                            }
                             backupManager.shareBackup()
                         } catch (e: Exception) {
                             e.rethrowIfCancellation()
@@ -1325,18 +1007,7 @@ fun SettingsTab(
                         }
                     }
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-            ) {
-                Icon(
-                    Icons.Default.Share,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(stringResource(Res.string.action_share))
-            }
+            )
         }
     }
 

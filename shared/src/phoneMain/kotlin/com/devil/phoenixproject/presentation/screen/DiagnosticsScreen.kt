@@ -4,36 +4,32 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.Icons
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,26 +39,30 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.data.ble.DiagnosticFault
 import com.devil.phoenixproject.data.ble.DiagnosticPacket
 import com.devil.phoenixproject.data.ble.formatDiagnosticUInt32
 import com.devil.phoenixproject.presentation.components.LoadingIndicator
 import com.devil.phoenixproject.presentation.components.LoadingIndicatorSize
-import com.devil.phoenixproject.presentation.components.PhoenixSectionCard
-import com.devil.phoenixproject.presentation.components.SectionHeaderIconBadge
-import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
-import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
+import com.devil.phoenixproject.presentation.components.PhoenixButton
+import com.devil.phoenixproject.presentation.components.PhoenixGroupCard
+import com.devil.phoenixproject.presentation.components.PhoenixMutedText
+import com.devil.phoenixproject.presentation.components.PhoenixRowSurface
+import com.devil.phoenixproject.presentation.components.PhoenixScreenBackground
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.PhoenixSectionTitle
+import com.devil.phoenixproject.presentation.components.PhoenixStatusDot
 import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
-import com.devil.phoenixproject.ui.theme.AccessibilityTheme
-import com.devil.phoenixproject.ui.theme.Spacing
+import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
 import com.devil.phoenixproject.presentation.viewmodel.DiagnosticsUiState
 import com.devil.phoenixproject.presentation.viewmodel.DiagnosticsViewModel
 import com.devil.phoenixproject.presentation.viewmodel.MainViewModel
+import com.devil.phoenixproject.ui.theme.AccessibilityTheme
+import com.devil.phoenixproject.ui.theme.Spacing
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
-import projectphoenix.shared.generated.resources.Res
 import projectphoenix.shared.generated.resources.diagnostics_copied_to_clipboard
 import projectphoenix.shared.generated.resources.diagnostics_copy_action
 import projectphoenix.shared.generated.resources.diagnostics_crash
@@ -77,11 +77,11 @@ import projectphoenix.shared.generated.resources.diagnostics_status_faults_detec
 import projectphoenix.shared.generated.resources.diagnostics_status_no_active_faults
 import projectphoenix.shared.generated.resources.diagnostics_status_no_snapshot
 import projectphoenix.shared.generated.resources.diagnostics_temperatures
-import projectphoenix.shared.generated.resources.diagnostics_title
 import projectphoenix.shared.generated.resources.diagnostics_uptime
 import projectphoenix.shared.generated.resources.diagnostics_waiting_description
 import projectphoenix.shared.generated.resources.diagnostics_waiting_title
 import projectphoenix.shared.generated.resources.diagnostics_warnings
+import projectphoenix.shared.generated.resources.Res
 
 @Composable
 fun DiagnosticsScreen(
@@ -110,28 +110,42 @@ fun DiagnosticsScreen(
         }
     }
 
-    val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
-    val itemModifier = if (contentMaxWidth != null) {
-        Modifier.widthIn(max = contentMaxWidth).fillMaxWidth()
-    } else {
-        Modifier.fillMaxWidth()
-    }
-
     Box(modifier = Modifier.fillMaxSize()) {
+        DiagnosticsContent(
+            uiState = uiState,
+            onCopy = {
+                clipboardManager.setText(AnnotatedString(uiState.exportText))
+                showCopiedMessage = true
+            },
+        )
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+}
+
+@Composable
+internal fun DiagnosticsContent(uiState: DiagnosticsUiState, onCopy: () -> Unit) {
+    val itemModifier = Modifier.widthIn(max = PhoenixScreenDefaults.MaxContentWidth).fillMaxWidth()
+
+    PhoenixScreenBackground {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PhoenixScreenDefaults.ContentPadding,
+            verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.SectionSpacing),
         ) {
+            item { DiagnosticsStatus(uiState, modifier = itemModifier) }
             item {
-                DiagnosticsHeader(
-                    uiState = uiState,
-                    onCopy = {
-                        clipboardManager.setText(AnnotatedString(uiState.exportText))
-                        showCopiedMessage = true
-                    },
+                PhoenixButton(
+                    label = stringResource(Res.string.diagnostics_copy_action),
+                    onClick = onCopy,
                     modifier = itemModifier,
+                    icon = Icons.Default.ContentCopy,
+                    enabled = uiState.packet != null,
+                    height = 56.dp,
                 )
             }
 
@@ -174,104 +188,49 @@ fun DiagnosticsScreen(
                 }
             }
         }
-
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
     }
 }
 
+/** Fault summary, connection and snapshot age. Lines wrap: none of them may be cut off. */
 @Composable
-private fun DiagnosticsHeader(
-    uiState: DiagnosticsUiState,
-    onCopy: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    PhoenixSectionCard(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            SectionHeaderIconBadge(
-                imageVector = Icons.Default.BugReport,
-                contentDescription = null,
-            )
+private fun DiagnosticsStatus(uiState: DiagnosticsUiState, modifier: Modifier = Modifier) {
+    val packet = uiState.packet
+    val dotColor = when {
+        packet == null -> MaterialTheme.colorScheme.outline
+        packet.hasFaults -> MaterialTheme.colorScheme.error
+        else -> AccessibilityTheme.colors.success
+    }
+    PhoenixRowSurface(modifier = modifier) {
+        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            PhoenixStatusDot(dotColor)
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(Res.string.diagnostics_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                    text = when {
+                        packet == null -> stringResource(Res.string.diagnostics_status_no_snapshot)
+                        packet.hasFaults -> stringResource(Res.string.diagnostics_status_faults_detected)
+                        else -> stringResource(Res.string.diagnostics_status_no_active_faults)
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (packet?.hasFaults == true) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
                 )
-                Text(
-                    text = uiState.connectionLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                PhoenixMutedText(uiState.connectionLabel)
+                PhoenixMutedText(uiState.lastUpdatedLabel)
             }
-        }
-
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatusPill(
-                text = when {
-                    uiState.packet == null -> stringResource(Res.string.diagnostics_status_no_snapshot)
-                    uiState.packet.hasFaults -> stringResource(Res.string.diagnostics_status_faults_detected)
-                    else -> stringResource(Res.string.diagnostics_status_no_active_faults)
-                },
-                isWarning = uiState.packet?.hasFaults == true,
-            )
-            Text(
-                text = uiState.lastUpdatedLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        OutlinedButton(
-            onClick = onCopy,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
-            shape = MaterialTheme.shapes.extraLarge,
-            enabled = uiState.packet != null,
-        ) {
-            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(stringResource(Res.string.diagnostics_copy_action))
         }
     }
 }
 
 @Composable
 private fun DiagnosticsEmptyState(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.padding(vertical = 48.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = stringResource(Res.string.diagnostics_empty_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = stringResource(Res.string.diagnostics_empty_description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-            )
-        }
+    Column(modifier = modifier) {
+        PhoenixSectionTitle(stringResource(Res.string.diagnostics_empty_title))
+        PhoenixMutedText(stringResource(Res.string.diagnostics_empty_description))
     }
 }
 
@@ -283,6 +242,7 @@ private fun DiagnosticsWaitingState(modifier: Modifier = Modifier) {
         modifier = modifier,
     ) {
         Row(
+            modifier = Modifier.padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.small),
         ) {
@@ -325,15 +285,11 @@ private fun FaultsSection(faults: List<DiagnosticFault>, modifier: Modifier = Mo
         modifier = modifier,
     ) {
         if (faults.isEmpty()) {
-            Text(
-                text = stringResource(Res.string.diagnostics_none_reported),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            PhoenixMutedText(stringResource(Res.string.diagnostics_none_reported), modifier = Modifier.padding(vertical = 10.dp))
         } else {
             faults.forEachIndexed { index, fault ->
-                if (index > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                FaultRow(fault)
+                if (index > 0) HorizontalDivider()
+                Box(modifier = Modifier.padding(vertical = 8.dp)) { FaultRow(fault) }
             }
         }
     }
@@ -355,7 +311,7 @@ private fun FaultRow(fault: DiagnosticFault) {
             )
             Text(
                 text = fault.label,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = color,
             )
@@ -380,7 +336,7 @@ private fun FaultRow(fault: DiagnosticFault) {
                 )
                 Text(
                     text = fault.label,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = color,
                 )
@@ -402,14 +358,10 @@ private fun TemperaturesSection(packet: DiagnosticPacket, modifier: Modifier = M
         modifier = modifier,
     ) {
         if (packet.temperatures.isEmpty()) {
-            Text(
-                text = stringResource(Res.string.diagnostics_none_reported),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            PhoenixMutedText(stringResource(Res.string.diagnostics_none_reported), modifier = Modifier.padding(vertical = 10.dp))
         } else {
             packet.temperatures.forEachIndexed { index, temp ->
-                if (index > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                if (index > 0) HorizontalDivider()
                 DiagnosticKeyValue("T${index + 1}", temp.toString())
             }
         }
@@ -422,25 +374,22 @@ private fun DetailSection(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    PhoenixSectionCard(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+    Column(modifier = modifier) {
+        PhoenixSectionTitle(title)
+        PhoenixGroupCard(
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.Top,
+            content = content,
         )
-        content()
     }
 }
 
 @Composable
 private fun DiagnosticKeyValue(label: String, value: String, monospace: Boolean = false) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
@@ -450,35 +399,11 @@ private fun DiagnosticKeyValue(label: String, value: String, monospace: Boolean 
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default,
-            modifier = Modifier.weight(0.6f),
-        )
-    }
-}
-
-@Composable
-private fun StatusPill(text: String, isWarning: Boolean) {
-    val containerColor = if (isWarning) {
-        MaterialTheme.colorScheme.errorContainer
-    } else {
-        AccessibilityTheme.colors.success
-    }
-    val contentColor = if (isWarning) {
-        MaterialTheme.colorScheme.onErrorContainer
-    } else {
-        AccessibilityTheme.colors.onSuccess
-    }
-    Surface(
-        color = containerColor,
-        contentColor = contentColor,
-        shape = MaterialTheme.shapes.small,
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.SemiBold,
+            fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default,
+            textAlign = if (monospace) TextAlign.Start else TextAlign.End,
+            modifier = Modifier.weight(0.6f).padding(vertical = 4.dp),
         )
     }
 }

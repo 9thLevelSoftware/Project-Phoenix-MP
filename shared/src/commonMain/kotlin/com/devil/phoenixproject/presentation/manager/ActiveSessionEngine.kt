@@ -220,6 +220,7 @@ private class ExecutionBiomechanicsContext(
     val lease: ExecutionLease,
     val engine: BiomechanicsEngine,
     var velocityThresholdAlertEmitted: Boolean = false,
+    var verbalEncouragementEmitted: Boolean = false,
     var consecutiveThresholdReps: Int = 0,
     val activeRepJobs: BiomechanicsRepJobs = BiomechanicsRepJobs(),
 )
@@ -622,6 +623,7 @@ class ActiveSessionEngine(
     private val elapsedRealtimeProvider: () -> Long = ::elapsedRealtimeMillis,
     private val wallClockMillisProvider: () -> Long = ::currentTimeMillis,
     private val hrmBleManager: HrmBleManager? = null,
+    private val onAcceptedRoutineSetStart: () -> Unit = {},
 ) {
     private data class PendingRestRackSelection(
         val itemIds: List<String>,
@@ -1671,6 +1673,7 @@ class ActiveSessionEngine(
             isLastExercise = false,
             currentSet = document.sourceSetIndex + 1,
             totalSets = preparation.sourceExercise.setReps.size,
+            nextExerciseIndex = document.sourceExerciseIndex,
         )
         beforeRestoredRoutineFlowPublicationForTest?.invoke()
         coordinator._routineFlowState.value = RoutineFlowState.SetReady(
@@ -4650,6 +4653,7 @@ class ActiveSessionEngine(
         val resetWhileCurrent = executionGuard.commitIfCurrent(lease) {
             if (biomechanicsContext.value === context) {
                 context.velocityThresholdAlertEmitted = false
+                context.verbalEncouragementEmitted = false
                 context.consecutiveThresholdReps = 0
                 coordinator.resetBiomechanicsEngine(context.engine)
             }
@@ -4657,6 +4661,7 @@ class ActiveSessionEngine(
         if (!resetWhileCurrent) {
             // The engine is execution-local. An identity-checked reset cannot touch a newer engine.
             context.velocityThresholdAlertEmitted = false
+            context.verbalEncouragementEmitted = false
             context.consecutiveThresholdReps = 0
             coordinator.resetBiomechanicsEngine(context.engine)
         }
@@ -6756,18 +6761,21 @@ class ActiveSessionEngine(
             val velocity = latestResult.velocity
             if (velocity.shouldStopSet) {
                 context.consecutiveThresholdReps++
-                if (!context.velocityThresholdAlertEmitted) {
+                // Issue #1442: VELOCITY_THRESHOLD_REACHED is a haptic-only grace warning for
+                // opt-in VBT auto-end. Do not emit it when autoEndOnVelocityLoss is disabled.
+                if (runtime.autoEndOnVelocityLoss && !context.velocityThresholdAlertEmitted) {
                     context.velocityThresholdAlertEmitted = true
                     alertEvents += HapticEvent.VELOCITY_THRESHOLD_REACHED
                     alertEmitted = true
-                    if (verbalEvent != null) {
-                        alertEvents += verbalEvent
-                        verbalEmitted = true
-                        if (!runtime.autoEndOnVelocityLoss && coordinator._workoutState.value is WorkoutState.Active) {
-                            coordinator.deferAutoStopDeadlineMs = currentTimeMillis() + VERBAL_ENCOURAGEMENT_DEFER_WINDOW_MS
-                            resetStallTimer()
-                            resetAutoStopTimer()
-                        }
+                }
+                if (verbalEvent != null && !context.verbalEncouragementEmitted) {
+                    context.verbalEncouragementEmitted = true
+                    alertEvents += verbalEvent
+                    verbalEmitted = true
+                    if (!runtime.autoEndOnVelocityLoss && coordinator._workoutState.value is WorkoutState.Active) {
+                        coordinator.deferAutoStopDeadlineMs = currentTimeMillis() + VERBAL_ENCOURAGEMENT_DEFER_WINDOW_MS
+                        resetStallTimer()
+                        resetAutoStopTimer()
                     }
                 }
                 consecutiveReps = context.consecutiveThresholdReps
@@ -8373,6 +8381,8 @@ class ActiveSessionEngine(
         hrmBleManager?.startSessionRecording(
             sessionId = lease.sessionId,
             phase = if (coordinator._repCount.value.warmupReps > 0 && !coordinator._repCount.value.isWarmupComplete) "WARMUP" else "WORKING_SET",
+            // Routine reconnect belongs to the validated boundary below, not recording setup.
+            reconnectIfDisconnected = executionSeed.isJustLift || currentExercise == null || isSingleExerciseMode(coordinator),
         )
         if (!installBiomechanicsContext(lease)) return null
         retryRetainedWorkoutExitPersistence()
@@ -8612,6 +8622,25 @@ class ActiveSessionEngine(
                 if (!executionGuard.isCurrent(lease)) return@launch
                 executionContext = startedContext
 
+                // Ordinary starts commit to their countdown; queued/retry and direct starts
+                // can still lose their configuration claim. Notify those only on activation.
+                var boundaryRequested = false
+                fun requestSetBoundary() {
+                    if (!boundaryRequested && !executionSeed.isJustLift && routineIdentityAtStart != null &&
+                        !routineIdentityAtStart.routineId.startsWith(DefaultWorkoutSessionManager.TEMP_SINGLE_EXERCISE_PREFIX) &&
+                        executionGuard.isCurrent(lease)
+                    ) {
+                        boundaryRequested = true
+                        onAcceptedRoutineSetStart()
+                    }
+                }
+                fun requestCountdownBoundary() {
+                    if (queuedStartCandidate == null && retryRequest == null &&
+                        ordinaryConfigurationInputEpoch == executionGuard.captureConfigurationInputEpoch() &&
+                        captureExternalCommandInputStamp() == expectedExternalCommandInputStamp
+                    ) requestSetBoundary()
+                }
+
                 val isVariableWarmupActive = warmupSetIndexAtStart >= 0 &&
                     currentExercise?.warmupSets?.getOrNull(warmupSetIndexAtStart) != null
                 val isTimedCableExercise = !isBodyweight && exerciseDuration != null && !isVariableWarmupActive
@@ -8646,6 +8675,7 @@ class ActiveSessionEngine(
                     coordinator.warmupCompleteTimeMs = 0
 
                     if (!coordinator.skipCountdownRequested) {
+                        requestCountdownBoundary()
                         startMotionStartDetection(lease)
                         for (i in 5 downTo 1) {
                             if (coordinator.skipCountdownRequested) break
@@ -8683,6 +8713,7 @@ class ActiveSessionEngine(
                     repFreshnessGate.resetFor(activeLease)
                     if (!executionGuard.isCurrent(activeLease)) return@launch
                     coordinator._workoutState.value = WorkoutState.Active
+                    requestSetBoundary()
                     coordinator.workoutStartTime = currentTimeMillis()
                     if (coordinator._loadedRoutine.value != null && coordinator.routineStartTime == 0L) {
                         coordinator.routineStartTime = coordinator.workoutStartTime
@@ -8902,6 +8933,7 @@ class ActiveSessionEngine(
                 }
 
                 if (!coordinator.skipCountdownRequested && !isJustLiftMode) {
+                    requestCountdownBoundary()
                     startMotionStartDetection(lease)
                     for (i in 5 downTo 1) {
                         if (coordinator.skipCountdownRequested) break
@@ -9177,6 +9209,7 @@ class ActiveSessionEngine(
 
                 val activeLease = (configurationCompletion as? MachineConfigurationCompletion.Activated)?.lease
                     ?: return@launch
+                requestSetBoundary()
                 retryRequest?.let(::clearAcceptedRetryStartClaim)
                 if (retryRequest != null) {
                     afterAcceptedRetryActivatedForTest?.invoke()
@@ -12460,6 +12493,7 @@ class ActiveSessionEngine(
             val nextExercise = nextExerciseFromStep
 
             val exerciseForNextSet = nextExerciseFromStep ?: currentExercise
+            val nextExerciseIndex = if (nextExerciseFromStep != null) nextStep?.first else coordinator._currentExerciseIndex.value
             val nextExerciseIsBodyweight = exerciseForNextSet?.exercise?.isBodyweight ?: false
 
             if (persistedTimerClaim == null && !deferredTransition && exerciseForNextSet != null && !nextExerciseIsBodyweight) {
@@ -12539,6 +12573,7 @@ class ActiveSessionEngine(
                         totalSets = displayTotalSets,
                         isSupersetTransition = isSupersetTransition,
                         supersetLabel = supersetLabel,
+                        nextExerciseIndex = nextExerciseIndex,
                     )
                 } else {
                     return@launch
@@ -12645,6 +12680,7 @@ class ActiveSessionEngine(
                             totalSets = displayTotalSets,
                             isSupersetTransition = isSupersetTransition,
                             supersetLabel = supersetLabel,
+                            nextExerciseIndex = nextExerciseIndex,
                         )
                     }
 
@@ -12934,6 +12970,7 @@ class ActiveSessionEngine(
                 totalSets = displayTotalSets,
                 isSupersetTransition = isSupersetTransition,
                 supersetLabel = supersetLabel,
+                nextExerciseIndex = if (nextExercise != null) nextStep?.first else document.sourceExerciseIndex,
             ),
             navigationParameters = navigationParameters,
         )
@@ -14330,7 +14367,34 @@ class ActiveSessionEngine(
                     phase = "persist",
                     ownerGeneration = ownerGeneration,
                 )
-                if (!replaceRuntimeDocument(updatedDocument)) {
+                val version = activeRuntimeDocumentVersion
+                fun publishIfStillOwned(): Boolean {
+                    val resting = coordinator._workoutState.value as? WorkoutState.Resting ?: return false
+                    if (activeRuntimeDocumentVersion != version || activeRuntimeDocument != document ||
+                        coordinator._restTransitionPlan.value != plan || !hasRestTransitionAuthority(document, plan, lease)
+                    ) return false
+                    setActiveRuntimeDocument(updatedDocument)
+                    coordinator._restTransitionPlan.value = updatedDocument.restTransitionPlan
+                    acceptedRetryPermission = null
+                    publish()
+                    coordinator._workoutState.value = resting.copy(restSecondsRemaining = coordinator._restSecondsRemaining.value)
+                    return true
+                }
+                val replaced = try {
+                    replaceRuntimeDocument(updatedDocument)
+                } catch (cancelled: CancellationException) {
+                    // SQLDelight can commit on IO before prompt cancellation on return. Without
+                    // reconciliation, live ticks continue publishing the old deadline or pause flag.
+                    try {
+                        if (runtimeDocumentCommitStatus(updatedDocument, document) == RuntimeDocumentCommitStatus.COMMITTED) {
+                            publishIfStillOwned()
+                        }
+                    } catch (failure: Exception) {
+                        cancelled.addSuppressed(failure)
+                    }
+                    throw cancelled
+                }
+                if (!replaced) {
                     // Issue #1360: a committed-but-drifted write must be distinguishable from
                     // a persistence failure that never landed. Never replay or roll back here.
                     when (runtimeDocumentCommitStatus(updatedDocument, document)) {
@@ -14355,22 +14419,9 @@ class ActiveSessionEngine(
                     }
                     return@withLock
                 }
-                if (activeRuntimeDocument != document || !hasRestTransitionAuthority(document, plan, lease)) {
-                    // Post-write drift: the durable write committed but ownership or state
-                    // moved on before revalidated publication.
+                if (!publishIfStillOwned()) {
                     rejection = RestControlRejection.PostWriteDrift
                     rejectedAtPhase = "revalidate"
-                    return@withLock
-                }
-                setActiveRuntimeDocument(updatedDocument)
-                coordinator._restTransitionPlan.value = updatedDocument.restTransitionPlan
-                acceptedRetryPermission = null
-                publish()
-                val resting = coordinator._workoutState.value as? WorkoutState.Resting
-                if (resting != null) {
-                    coordinator._workoutState.value = resting.copy(
-                        restSecondsRemaining = coordinator._restSecondsRemaining.value,
-                    )
                 }
             }
             val finalRejection = rejection

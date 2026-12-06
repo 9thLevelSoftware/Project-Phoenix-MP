@@ -4,13 +4,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
-import com.devil.phoenixproject.presentation.components.ExpressiveCard
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.NightsStay
@@ -18,20 +15,24 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.domain.model.CycleDay
-import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import com.devil.phoenixproject.domain.model.Routine
 import com.devil.phoenixproject.domain.model.RoutineExercise
-import kotlin.math.roundToInt
+import com.devil.phoenixproject.presentation.components.PhoenixButton
+import com.devil.phoenixproject.presentation.components.PhoenixButtonStyle
+import com.devil.phoenixproject.presentation.components.PhoenixRowSurface
+import com.devil.phoenixproject.presentation.components.PhoenixScreenBackground
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
+import com.devil.phoenixproject.ui.theme.labelSmallAllCaps
 import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.*
 import projectphoenix.shared.generated.resources.Res
+import kotlin.math.roundToInt
 
 /**
  * CycleReviewScreen - Shows a collapsible timeline of all days before the user commits the cycle.
@@ -67,63 +68,58 @@ fun CycleReviewScreen(
         viewModel?.updateTopBarTitle(cycleName)
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(screenBackgroundBrush()),
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(16.dp),
-        ) {
-            itemsIndexed(days, key = { _, day -> day.id }) { _, day ->
-                val routine = day.routineId?.let { routineId ->
-                    routines.find { it.id == routineId }
-                }
-                val isExpanded = expandedDays[day.id] ?: false
+    PhoenixScreenBackground {
+        Column(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
+                contentPadding = PaddingValues(
+                    horizontal = PhoenixScreenDefaults.HorizontalPadding,
+                    vertical = 14.dp,
+                ),
+            ) {
+                itemsIndexed(days, key = { _, day -> day.id }) { _, day ->
+                    val routine = day.routineId?.let { routineId ->
+                        routines.find { it.id == routineId }
+                    }
+                    val isExpanded = expandedDays[day.id] ?: false
 
-                Box(modifier = widthModifier) {
-                    CycleReviewDayCard(
-                        day = day,
-                        routine = routine,
-                        isExpanded = isExpanded,
-                        onToggleExpand = {
-                            // Only allow expanding for non-rest days with a routine
-                            if (!day.isRestDay && routine != null) {
-                                expandedDays[day.id] = !isExpanded
-                            }
-                        },
-                    )
+                    Box(modifier = widthModifier) {
+                        CycleReviewDayCard(
+                            day = day,
+                            routine = routine,
+                            isExpanded = isExpanded,
+                            onToggleExpand = {
+                                // Only allow expanding for non-rest days with a routine
+                                if (!day.isRestDay && routine != null) {
+                                    expandedDays[day.id] = !isExpanded
+                                }
+                            },
+                        )
+                    }
                 }
             }
-        }
 
-        Surface(
-            tonalElevation = 3.dp,
-            shadowElevation = 4.dp,
-        ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(16.dp),
+                    .padding(
+                        horizontal = PhoenixScreenDefaults.HorizontalPadding,
+                        vertical = 12.dp,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
-                Button(
+                PhoenixButton(
+                    label = stringResource(Res.string.cycle_review_confirm_finish),
                     onClick = onSave,
-                    modifier = widthModifier.heightIn(min = 48.dp),
-                    shape = MaterialTheme.shapes.small,
-                ) {
-                    Text(
-                        text = stringResource(Res.string.cycle_review_confirm_finish),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                    modifier = widthModifier,
+                    style = PhoenixButtonStyle.Primary,
+                    height = 60.dp,
+                )
             }
         }
     }
@@ -141,123 +137,63 @@ private fun CycleReviewDayCard(day: CycleDay, routine: Routine?, isExpanded: Boo
         label = "expandRotation",
     )
 
-    ExpressiveCard(
-        onClick = { onToggleExpand() },
-        modifier = Modifier.fillMaxWidth(),
+    PhoenixRowSurface(
+        onClick = onToggleExpand,
         enabled = canExpand,
-        colors = CardDefaults.cardColors(
-            containerColor = if (day.isRestDay) {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            } else {
-                MaterialTheme.colorScheme.surfaceContainer
-            },
-        ),
+        shape = MaterialTheme.shapes.medium,
     ) {
-        Column {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             // Header row (always visible)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Day number badge
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (day.isRestDay) {
-                                MaterialTheme.colorScheme.tertiaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.primaryContainer
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${day.dayNumber}",
-                        style = MaterialTheme.typography.labelLarge,
+                        text = stringResource(Res.string.cycles_day_numbered, day.dayNumber).uppercase(),
+                        style = labelSmallAllCaps,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = when {
+                            day.isRestDay -> stringResource(Res.string.cycles_rest_badge)
+                            else -> routine?.name ?: stringResource(Res.string.home_no_routine_assigned)
+                        },
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (day.isRestDay) {
-                            MaterialTheme.colorScheme.onTertiaryContainer
+                        color = if (!day.isRestDay && routine != null) {
+                            MaterialTheme.colorScheme.onSurface
                         } else {
-                            MaterialTheme.colorScheme.onPrimaryContainer
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     )
                 }
-
-                Spacer(Modifier.width(12.dp))
-
-                // Day content
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(Res.string.cycles_day_numbered, day.dayNumber),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (day.isRestDay) {
+                    // training-cycles-16: Material icon instead of an emoji; decorative, the
+                    // "Rest" title carries the meaning.
+                    Icon(
+                        imageVector = Icons.Default.NightsStay,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
                     )
-
-                    if (day.isRestDay) {
-                        // training-cycles-16: Material icon instead of 💤 emoji —
-                        // consistent with RestDayRow/AddDaySheet; icon is decorative,
-                        // adjacent "Rest" text carries the meaning for a11y.
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.NightsStay,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = stringResource(Res.string.cycles_rest_badge),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        Text(
-                            text = routine?.name ?: stringResource(Res.string.home_no_routine_assigned),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = if (routine != null) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-
-                        // Modifier badges row
-                        val badges = buildModifierBadges(day)
-                        if (badges.isNotEmpty()) {
-                            Spacer(Modifier.height(4.dp))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                badges.forEach { badge ->
-                                    ReviewModifierBadge(text = badge)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Expand icon (only for expandable days)
-                if (canExpand) {
+                } else if (canExpand) {
                     Icon(
                         Icons.Default.ExpandMore,
                         contentDescription = stringResource(if (isExpanded) Res.string.cd_collapse else Res.string.cd_expand),
                         modifier = Modifier
-                            .size(24.dp)
+                            .size(22.dp)
                             .rotate(rotationAngle),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+
+            val badges = if (day.isRestDay) emptyList() else buildModifierBadges(day)
+            if (badges.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier.padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    badges.forEach { badge -> ReviewModifierBadge(text = badge) }
                 }
             }
 
@@ -270,16 +206,11 @@ private fun CycleReviewDayCard(day: CycleDay, routine: Routine?, isExpanded: Boo
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 60.dp, end = 16.dp, bottom = 16.dp),
+                        .padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(bottom = 12.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-
                     routine?.exercises?.forEach { routineExercise ->
                         ExerciseRow(routineExercise = routineExercise)
-                        Spacer(Modifier.height(8.dp))
                     }
                 }
             }
@@ -294,37 +225,21 @@ private fun CycleReviewDayCard(day: CycleDay, routine: Routine?, isExpanded: Boo
 private fun ExerciseRow(routineExercise: RoutineExercise) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Exercise name with bullet
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f),
-        ) {
-            Text(
-                text = "\u2022",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = routineExercise.exercise.name,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        Spacer(Modifier.width(8.dp))
-
-        // Sets x Reps display
-        val setsRepsText = formatSetsReps(routineExercise)
         Text(
-            text = setsRepsText,
-            style = MaterialTheme.typography.bodySmall,
+            text = routineExercise.exercise.name,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = formatSetsReps(routineExercise),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.Medium,
         )
     }
 }
@@ -399,14 +314,14 @@ private fun buildModifierBadges(day: CycleDay): List<String> {
 @Composable
 private fun ReviewModifierBadge(text: String) {
     Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        shape = CircleShape,
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
         )
     }
 }

@@ -1,17 +1,16 @@
 package com.devil.phoenixproject.presentation.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -145,8 +144,9 @@ fun CreateExerciseDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(Spacing.medium),
+                        .padding(bottom = Spacing.medium),
                 ) {
+                    // The header brings its own insets; the fields and buttons line up with its title.
                     PhoenixSheetHeader(
                         title = stringResource(if (isEditMode) Res.string.create_exercise_edit_title else Res.string.create_exercise),
                         onClose = onDismiss,
@@ -161,24 +161,21 @@ fun CreateExerciseDialog(
                             .weight(1f, fill = false)
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
-                            .padding(top = Spacing.medium),
+                            .padding(start = 20.dp, end = 20.dp, top = Spacing.medium),
                     ) {
 
                     // Exercise Name
+                    val nameLabel = stringResource(Res.string.exercise_name_label)
+                    FieldHeading(nameLabel)
                     ConfirmEditTextField(
                         value = name,
                         onValueChange = {
                             name = it
                             showError = false
                         },
-                        label = { Text(stringResource(Res.string.exercise_name_label)) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = nameLabel },
                         singleLine = true,
                         isError = showError && name.isBlank(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                        ),
                     )
 
                     if (showError && name.isBlank()) {
@@ -196,13 +193,7 @@ fun CreateExerciseDialog(
                     Spacer(modifier = Modifier.height(Spacing.medium))
 
                     // Muscle Group Dropdown
-                    Text(
-                        stringResource(Res.string.create_exercise_muscle_group_required),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.height(Spacing.extraSmall))
+                    FieldHeading(stringResource(Res.string.create_exercise_muscle_group_required))
 
                     Box {
                         OutlinedTextField(
@@ -217,10 +208,8 @@ fun CreateExerciseDialog(
                                 )
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                            ),
+                            shape = PhoenixActionShape,
+                            colors = phoenixTextFieldColors(),
                         )
 
                         // Transparent clickable overlay
@@ -249,13 +238,7 @@ fun CreateExerciseDialog(
                     Spacer(modifier = Modifier.height(Spacing.medium))
 
                     // Resistance Type
-                    Text(
-                        stringResource(Res.string.create_exercise_resistance_type),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.height(Spacing.extraSmall))
+                    FieldHeading(stringResource(Res.string.create_exercise_resistance_type))
 
                     // Issue #1358 visual QA F1: chips size to their labels and wrap as
                     // whole items (never mid-word) at accessibility text scales.
@@ -270,6 +253,7 @@ fun CreateExerciseDialog(
                     if (usesCables) {
                         Spacer(modifier = Modifier.height(Spacing.medium))
 
+                        FieldHeading(stringResource(Res.string.label_equipment))
                         Box {
                             OutlinedTextField(
                                 value = equipmentFieldLabel,
@@ -283,10 +267,8 @@ fun CreateExerciseDialog(
                                     )
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                                ),
+                                shape = PhoenixActionShape,
+                            colors = phoenixTextFieldColors(),
                             )
 
                             // Transparent clickable overlay
@@ -364,6 +346,17 @@ fun CreateExerciseDialog(
                         Spacer(modifier = Modifier.height(Spacing.small))
                     }
 
+                    if (isEditMode && onDelete != null) {
+                        PhoenixButton(
+                            label = stringResource(Res.string.action_delete),
+                            onClick = { showDeleteConfirmation = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            style = PhoenixButtonStyle.Destructive,
+                            icon = Icons.Default.Delete,
+                            height = 56.dp,
+                        )
+                    }
+
                     // Issue #1358: inline save/delete error (retryable draft; SD6)
                     saveErrorText?.let { message ->
                         Spacer(modifier = Modifier.height(Spacing.small))
@@ -378,119 +371,78 @@ fun CreateExerciseDialog(
                     Spacer(modifier = Modifier.height(Spacing.small))
 
                     // Buttons
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Max),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-                    ) {
-                        // Delete button (only for edit mode)
-                        if (isEditMode && onDelete != null) {
-                            OutlinedButton(
-                                onClick = { showDeleteConfirmation = true },
-                                modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 56.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.error,
-                                ),
-                                border = BorderStroke(
-                                    width = 1.dp,
-                                    color = MaterialTheme.colorScheme.error,
-                                ),
-                            ) {
-                                Text(stringResource(Res.string.action_delete))
-                            }
-                        } else {
-                            OutlinedButton(
-                                onClick = onDismiss,
-                                modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 56.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                ),
-                            ) {
-                                Text(stringResource(Res.string.action_cancel))
-                            }
-                        }
-
-                        Button(
-                            onClick = {
-                                if (name.isBlank()) {
-                                    showError = true
-                                } else {
-                                    // Issue #970: BODYWEIGHT when Bodyweight is selected; otherwise
-                                    // the picked accessory token, or the preserved unrecognized
-                                    // existing token on save-without-change (never coerced).
-                                    val equipmentValue = equipmentTokenForCustomSave(
-                                        usesCables = usesCables,
-                                        selectedOrPreservedToken = selectedOrPreservedEquipmentToken,
+                    PhoenixDialogActions(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        confirmLabel = stringResource(if (isEditMode) Res.string.action_save else Res.string.action_create),
+                        onConfirm = {
+                            if (name.isBlank()) {
+                                showError = true
+                            } else {
+                                // Issue #970: BODYWEIGHT when Bodyweight is selected; otherwise
+                                // the picked accessory token, or the preserved unrecognized
+                                // existing token on save-without-change (never coerced).
+                                val equipmentValue = equipmentTokenForCustomSave(
+                                    usesCables = usesCables,
+                                    selectedOrPreservedToken = selectedOrPreservedEquipmentToken,
+                                )
+                                val exercise = Exercise(
+                                    id = existingExercise?.id,
+                                    name = name.trim(),
+                                    muscleGroup = selectedMuscleGroup.displayName,
+                                    muscleGroups = selectedMuscleGroup.displayName,
+                                    equipment = equipmentValue,
+                                    isFavorite = existingExercise?.isFavorite ?: false,
+                                    isCustom = true,
+                                )
+                                // Issue #1358 (SD5/SD6): the shared coordinator runs the
+                                // create/update -> files -> rows -> cleanup tail for BOTH
+                                // entry points. A media failure keeps the minted id and the
+                                // draft retryable; only success closes the dialog.
+                                val coordinator = mediaCoordinator
+                                val repo = exerciseRepository
+                                if (coordinator != null && repo != null) {
+                                    val delta = ExerciseMediaDelta(
+                                        pendingAdditions = coordinator.stagedAdditions.toList(),
+                                        pendingRemovals = coordinator.queuedRemovals.toList(),
                                     )
-                                    val exercise = Exercise(
-                                        id = existingExercise?.id,
-                                        name = name.trim(),
-                                        muscleGroup = selectedMuscleGroup.displayName,
-                                        muscleGroups = selectedMuscleGroup.displayName,
-                                        equipment = equipmentValue,
-                                        isFavorite = existingExercise?.isFavorite ?: false,
-                                        isCustom = true,
-                                    )
-                                    // Issue #1358 (SD5/SD6): the shared coordinator runs the
-                                    // create/update -> files -> rows -> cleanup tail for BOTH
-                                    // entry points. A media failure keeps the minted id and the
-                                    // draft retryable; only success closes the dialog.
-                                    val coordinator = mediaCoordinator
-                                    val repo = exerciseRepository
-                                    if (coordinator != null && repo != null) {
-                                        val delta = ExerciseMediaDelta(
-                                            pendingAdditions = coordinator.stagedAdditions.toList(),
-                                            pendingRemovals = coordinator.queuedRemovals.toList(),
+                                    isSavingExercise = true
+                                    saveErrorText = null
+                                    coroutineScope.launch {
+                                        val outcome = coordinator.saveWithMedia(
+                                            draftExercise = exercise,
+                                            editingExerciseId = existingExercise?.id,
+                                            repository = repo,
                                         )
-                                        isSavingExercise = true
-                                        saveErrorText = null
-                                        coroutineScope.launch {
-                                            val outcome = coordinator.saveWithMedia(
-                                                draftExercise = exercise,
-                                                editingExerciseId = existingExercise?.id,
-                                                repository = repo,
-                                            )
-                                            isSavingExercise = false
-                                            when (outcome) {
-                                                is CustomExerciseSaveOutcome.Saved -> {
-                                                    onSave(outcome.exercise, delta)
-                                                }
-                                                is CustomExerciseSaveOutcome.MediaFailed -> {
-                                                    // SD6: exercise kept; retry adds media only.
-                                                    // Finding C: surface the specific message
-                                                    // (e.g. which photos need re-selection).
-                                                    saveErrorText = coordinator.errorMessage
-                                                        ?: mediaSaveFailedMessage
-                                                }
-                                                is CustomExerciseSaveOutcome.Failed -> {
-                                                    saveErrorText = coordinator.errorMessage
-                                                        ?: mediaSaveFailedGenericMessage
-                                                }
+                                        isSavingExercise = false
+                                        when (outcome) {
+                                            is CustomExerciseSaveOutcome.Saved -> {
+                                                onSave(outcome.exercise, delta)
+                                            }
+                                            is CustomExerciseSaveOutcome.MediaFailed -> {
+                                                // SD6: exercise kept; retry adds media only.
+                                                // Finding C: surface the specific message
+                                                // (e.g. which photos need re-selection).
+                                                saveErrorText = coordinator.errorMessage
+                                                    ?: mediaSaveFailedMessage
+                                            }
+                                            is CustomExerciseSaveOutcome.Failed -> {
+                                                saveErrorText = coordinator.errorMessage
+                                                    ?: mediaSaveFailedGenericMessage
                                             }
                                         }
-                                    } else {
-                                        onSave(exercise, ExerciseMediaDelta.EMPTY)
                                     }
+                                } else {
+                                    onSave(exercise, ExerciseMediaDelta.EMPTY)
                                 }
-                            },
-                            enabled = !isSavingExercise &&
+                            }
+                        },
+                        dismissLabel = stringResource(Res.string.action_cancel),
+                        onDismiss = onDismiss,
+                        confirmEnabled = !isSavingExercise &&
                                 !showMediaPicker &&
                                 mediaCoordinator?.phase !is MediaPhase.Copying &&
                                 mediaCoordinator?.phase !is MediaPhase.Picking,
-                            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 56.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                            ),
-                            shape = MaterialTheme.shapes.medium,
-                        ) {
-                            Text(
-                                stringResource(if (isEditMode) Res.string.action_save else Res.string.action_create),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
+                    )
                 }
             }
         }
@@ -498,54 +450,41 @@ fun CreateExerciseDialog(
 
     // Delete Confirmation Dialog (issue #1358: photo-aware copy)
     if (showDeleteConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirmation = false },
-            title = { Text(stringResource(Res.string.delete_exercise_title)) },
-            text = {
-                Text(stringResource(Res.string.delete_exercise_media_message))
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteConfirmation = false
-                        // Issue #1358 (P4/SD7): shared delete tail — rows cascade
-                        // first, then managed files; a DB failure preserves files.
-                        val deleteId = existingExercise?.id
-                        val coordinator = mediaCoordinator
-                        val repo = exerciseRepository
-                        if (deleteId != null && coordinator != null && repo != null) {
-                            coroutineScope.launch {
-                                when (coordinator.deleteExerciseWithMedia(deleteId, repo)) {
-                                    is CustomExerciseSaveOutcome.Saved -> onDelete?.invoke()
-                                    else -> saveErrorText = mediaDeleteFailedMessage
-                                }
-                            }
-                        } else {
-                            onDelete?.invoke()
+        PhoenixModalDialogFrame(
+            title = stringResource(Res.string.delete_exercise_title),
+            onDismiss = { showDeleteConfirmation = false },
+            confirmLabel = stringResource(Res.string.action_delete),
+            onConfirm = {
+                showDeleteConfirmation = false
+                // Issue #1358 (P4/SD7): shared delete tail — rows cascade
+                // first, then managed files; a DB failure preserves files.
+                val deleteId = existingExercise?.id
+                val coordinator = mediaCoordinator
+                val repo = exerciseRepository
+                if (deleteId != null && coordinator != null && repo != null) {
+                    coroutineScope.launch {
+                        when (coordinator.deleteExerciseWithMedia(deleteId, repo)) {
+                            is CustomExerciseSaveOutcome.Saved -> onDelete?.invoke()
+                            else -> saveErrorText = mediaDeleteFailedMessage
                         }
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                    ),
-                ) {
-                    Text(stringResource(Res.string.action_delete))
+                    }
+                } else {
+                    onDelete?.invoke()
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirmation = false }) {
-                    Text(stringResource(Res.string.action_cancel))
-                }
-            },
-        )
+            dismissLabel = stringResource(Res.string.action_cancel),
+            isDestructive = true,
+        ) {
+            Text(stringResource(Res.string.delete_exercise_media_message))
+        }
     }
 }
 
 /**
- * Issue #1358 visual QA F1: the Cables/Bodyweight choice. Chips size to their
- * label's intrinsic width and the row wraps whole chips to the next line
+ * Issue #1358 visual QA F1: the Cables/Bodyweight choice. Pills size to their
+ * label's intrinsic width and the row wraps whole pills to the next line
  * (FlowRow) instead of forcing 50/50 slots, so "Bodyweight" never breaks
- * mid-word at accessibility text scales. [ResistanceTypeChipMinWidth] keeps
- * the pair looking like balanced buttons at default text size.
+ * mid-word at accessibility text scales.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -557,19 +496,27 @@ internal fun ResistanceTypeSelector(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Spacing.small),
     ) {
-        FilterChip(
+        PhoenixFilterPill(
+            label = stringResource(Res.string.label_cables),
             selected = usesCables,
             onClick = { onUsesCablesChange(true) },
-            label = { Text(stringResource(Res.string.label_cables)) },
-            modifier = Modifier.defaultMinSize(minWidth = ResistanceTypeChipMinWidth),
+            role = Role.RadioButton,
         )
-        FilterChip(
+        PhoenixFilterPill(
+            label = stringResource(Res.string.label_bodyweight),
             selected = !usesCables,
             onClick = { onUsesCablesChange(false) },
-            label = { Text(stringResource(Res.string.label_bodyweight)) },
-            modifier = Modifier.defaultMinSize(minWidth = ResistanceTypeChipMinWidth),
+            role = Role.RadioButton,
         )
     }
 }
 
-private val ResistanceTypeChipMinWidth = 120.dp
+@Composable
+private fun FieldHeading(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(bottom = 6.dp),
+    )
+}

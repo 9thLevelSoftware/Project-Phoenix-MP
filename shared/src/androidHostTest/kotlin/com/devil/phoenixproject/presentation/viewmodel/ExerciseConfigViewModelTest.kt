@@ -293,22 +293,145 @@ class ExerciseConfigViewModelTest {
                 assertEquals(listOf(45f, 40f, 40f), viewModel.sets.value.map { it.weightPerCable })
 
                 viewModel.onWeightPercentOfPRChange(85)
-                assertEquals(listOf(45f, 40f, 40f), viewModel.sets.value.map { it.weightPerCable })
+                assertEquals(listOf(45f, 42.5f, 42.5f), viewModel.sets.value.map { it.weightPerCable })
 
                 viewModel.addSet()
-                assertEquals(listOf(45f, 40f, 40f, 42.5f), viewModel.sets.value.map { it.weightPerCable })
+                assertEquals(listOf(45f, 42.5f, 42.5f, 42.5f), viewModel.sets.value.map { it.weightPerCable })
 
                 var saved: RoutineExercise? = null
                 viewModel.onSave { updated -> saved = updated }
 
                 assertNotNull(saved)
                 assertEquals(85, saved.weightPercentOfPR)
-                assertEquals(listOf(90, 80, 80, 85), saved.setWeightsPercentOfPR)
-                assertEquals(listOf(45f, 40f, 40f, 42.5f), saved.setWeightsPerCableKg)
+                assertEquals(listOf(90, 85, 85, 85), saved.setWeightsPercentOfPR)
+                assertEquals(listOf(45f, 42.5f, 42.5f, 42.5f), saved.setWeightsPerCableKg)
             } finally {
                 viewModel.clear()
             }
         } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `row percentage state tracks pending edits and row identity`() = runTest {
+        val repository = FakePersonalRecordRepository()
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = createViewModel(personalRecordRepository = repository)
+        try {
+            viewModel.initialize(
+                exercise = benchRoutineExercise(id = "row-percent", setReps = listOf(10, 10), weightPerCableKg = 5f,
+                    usePercentOfPR = true, weightPercentOfPR = 80, setWeightsPercentOfPR = listOf(80, 81)),
+                unit = WeightUnit.KG, toDisplay = { value, _ -> value }, toKg = { value, _ -> value },
+            )
+            advanceUntilIdle()
+            val ids = viewModel.sets.value.map { it.id }
+            assertEquals(listOf(80, 81), ids.map { viewModel.rowPercentages.value[it] })
+            viewModel.updateWeight(ids[1], 9f)
+            assertEquals(null, viewModel.rowPercentages.value[ids[1]])
+            repository.addRecord(weightPR(weight = 10f))
+            viewModel.loadPRForExercise("bench-1", "Old School")
+            advanceUntilIdle()
+            assertEquals(90, viewModel.rowPercentages.value[ids[1]])
+            viewModel.deleteSet(0)
+            assertEquals(mapOf(ids[1] to 90), viewModel.rowPercentages.value)
+            viewModel.addSet()
+            assertEquals(listOf(90, 80), viewModel.sets.value.map { viewModel.rowPercentages.value[it.id] })
+        } finally {
+            viewModel.clear()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `distinct row percentages remain visible when resolved weights round equally`() = runTest {
+        val repository = FakePersonalRecordRepository()
+        repository.addRecord(weightPR(weight = 10f))
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = createViewModel(personalRecordRepository = repository)
+        try {
+            viewModel.initialize(
+                exercise = benchRoutineExercise(id = "rounded-row-percent", setReps = listOf(10, 10),
+                    weightPerCableKg = 5f, usePercentOfPR = true, weightPercentOfPR = 80,
+                    setWeightsPercentOfPR = listOf(80, 81)),
+                unit = WeightUnit.KG, toDisplay = { value, _ -> value }, toKg = { value, _ -> value },
+            )
+            advanceUntilIdle()
+            assertEquals(listOf(8f, 8f), viewModel.sets.value.map { it.weightPerCable })
+            assertEquals(listOf(80, 81), viewModel.sets.value.map { viewModel.rowPercentages.value[it.id] })
+        } finally {
+            viewModel.clear()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `default percent changes preserve pending weight edits until baseline arrives`() = runTest {
+        val repository = FakePersonalRecordRepository()
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = createViewModel(personalRecordRepository = repository)
+        try {
+            viewModel.initialize(
+                exercise = benchRoutineExercise(
+                    id = "rex-pending-default-change",
+                    setReps = listOf(10, 10, 10),
+                    weightPerCableKg = 5f,
+                    usePercentOfPR = true,
+                    weightPercentOfPR = 80,
+                    setWeightsPercentOfPR = listOf(80, 80, 90),
+                ),
+                unit = WeightUnit.KG,
+                toDisplay = { value, _ -> value },
+                toKg = { value, _ -> value },
+            )
+            advanceUntilIdle()
+            viewModel.updateWeight(viewModel.sets.value.first().id, 35f)
+            viewModel.onWeightPercentOfPRChange(85)
+            assertEquals(listOf(35f, 5f, 5f), viewModel.sets.value.map { it.weightPerCable })
+
+            repository.addRecord(weightPR(weight = 50f))
+            viewModel.loadPRForExercise("bench-1", "Old School")
+            advanceUntilIdle()
+            assertEquals(listOf(35f, 42.5f, 45f), viewModel.sets.value.map { it.weightPerCable })
+            var saved: RoutineExercise? = null
+            viewModel.onSave { saved = it }
+            assertEquals(listOf(70, 85, 90), requireNotNull(saved).setWeightsPercentOfPR)
+        } finally {
+            viewModel.clear()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `pending edit survives default change when every stored row matches the default`() = runTest {
+        val repository = FakePersonalRecordRepository()
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = createViewModel(personalRecordRepository = repository)
+        try {
+            viewModel.initialize(
+                exercise = benchRoutineExercise(
+                    id = "rex-pending-uniform-default",
+                    setReps = listOf(10, 10),
+                    weightPerCableKg = 5f,
+                    usePercentOfPR = true,
+                    setWeightsPercentOfPR = listOf(80, 80),
+                ),
+                unit = WeightUnit.KG,
+                toDisplay = { value, _ -> value },
+                toKg = { value, _ -> value },
+            )
+            advanceUntilIdle()
+            viewModel.updateWeight(viewModel.sets.value.first().id, 35f)
+            viewModel.onWeightPercentOfPRChange(85)
+            repository.addRecord(weightPR(weight = 50f))
+            viewModel.loadPRForExercise("bench-1", "Old School")
+            advanceUntilIdle()
+            assertEquals(listOf(35f, 42.5f), viewModel.sets.value.map { it.weightPerCable })
+            var saved: RoutineExercise? = null
+            viewModel.onSave { saved = it }
+            assertEquals(listOf(70, 85), requireNotNull(saved).setWeightsPercentOfPR)
+        } finally {
+            viewModel.clear()
             Dispatchers.resetMain()
         }
     }

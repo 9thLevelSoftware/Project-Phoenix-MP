@@ -1,5 +1,12 @@
 package com.devil.phoenixproject.presentation.components.cycle
 
+import androidx.compose.ui.text.style.TextAlign
+import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.PhoenixMutedText
+import com.devil.phoenixproject.presentation.components.PhoenixDialogActions
+import com.devil.phoenixproject.presentation.components.PhoenixButton
+import com.devil.phoenixproject.presentation.components.PhoenixActionShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,17 +32,11 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SelfImprovement
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -117,7 +117,7 @@ fun TemplatePreviewEditSheet(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest),
     ) {
         Box(
             modifier = Modifier
@@ -128,8 +128,8 @@ fun TemplatePreviewEditSheet(
             LazyColumn(
                 modifier = widthModifier.fillMaxHeight(),
                 contentPadding = PaddingValues(
-                    start = Spacing.medium,
-                    end = Spacing.medium,
+                    start = PhoenixScreenDefaults.HorizontalPadding,
+                    end = PhoenixScreenDefaults.HorizontalPadding,
                     top = Spacing.medium,
                     bottom = Spacing.medium,
                 ),
@@ -138,15 +138,12 @@ fun TemplatePreviewEditSheet(
             item {
                 Text(
                     text = template.name,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
                 )
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    text = stringResource(Res.string.template_preview_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                PhoenixMutedText(stringResource(Res.string.template_preview_subtitle))
                 Spacer(Modifier.height(Spacing.small))
             }
 
@@ -212,31 +209,20 @@ fun TemplatePreviewEditSheet(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 3.dp,
         ) {
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                Row(
+                PhoenixDialogActions(
+                    confirmLabel = stringResource(Res.string.action_continue),
+                    onConfirm = { onContinue(template.copy(days = editedDays)) },
                     modifier = widthModifier
                         .navigationBarsPadding()
-                        .padding(Spacing.medium),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-                ) {
-                    OutlinedButton(
-                        onClick = onCancel,
-                        modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                    ) {
-                        Text(stringResource(Res.string.action_back), maxLines = 2)
-                    }
-                    Button(
-                        onClick = { onContinue(template.copy(days = editedDays)) },
-                        modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                    ) {
-                        Text(stringResource(Res.string.action_continue), maxLines = 2)
-                    }
-                }
+                        .padding(horizontal = PhoenixScreenDefaults.HorizontalPadding, vertical = 12.dp),
+                    dismissLabel = stringResource(Res.string.action_back),
+                    onDismiss = onCancel,
+                )
             }
         }
     }
@@ -278,22 +264,29 @@ fun TemplatePreviewEditSheet(
 
 @Composable
 private fun RestDayRow(day: CycleDayTemplate) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = MaterialTheme.shapes.small,
     ) {
-        Icon(
-            Icons.Default.SelfImprovement,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            stringResource(Res.string.template_preview_day_rest, day.dayNumber),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Default.SelfImprovement,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                stringResource(Res.string.template_preview_day_rest, day.dayNumber),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
     }
 }
 
@@ -308,54 +301,46 @@ private fun TrainingDayCard(
 ) {
     val exercises = day.routine?.exercises ?: emptyList()
 
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shape = MaterialTheme.shapes.medium,
     ) {
-        Column(modifier = Modifier.padding(Spacing.medium)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 stringResource(Res.string.template_preview_day_title, day.dayNumber, day.name),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.height(Spacing.small))
 
-            exercises.forEachIndexed { index, exercise ->
-                ExerciseEditRow(
-                    exercise = exercise,
-                    canMoveUp = index > 0,
-                    canMoveDown = index < exercises.lastIndex,
-                    onMoveUp = { onMoveExercise(index, -1) },
-                    onMoveDown = { onMoveExercise(index, +1) },
-                    onRemove = { onRemoveExercise(index) },
-                    onAdjustSets = { delta -> onAdjustSets(index, delta) },
-                    onAdjustReps = { delta -> onAdjustReps(index, delta) },
-                )
-                if (index < exercises.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 4.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                exercises.forEachIndexed { index, exercise ->
+                    ExerciseEditRow(
+                        exercise = exercise,
+                        canMoveUp = index > 0,
+                        canMoveDown = index < exercises.lastIndex,
+                        onMoveUp = { onMoveExercise(index, -1) },
+                        onMoveDown = { onMoveExercise(index, +1) },
+                        onRemove = { onRemoveExercise(index) },
+                        onAdjustSets = { delta -> onAdjustSets(index, delta) },
+                        onAdjustReps = { delta -> onAdjustReps(index, delta) },
                     )
                 }
             }
 
             if (exercises.isEmpty()) {
-                Text(
-                    stringResource(Res.string.template_preview_no_exercises),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                PhoenixMutedText(stringResource(Res.string.template_preview_no_exercises))
             }
 
-            Spacer(Modifier.height(4.dp))
-            TextButton(onClick = onAddExercise) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(Res.string.add_exercise))
-            }
+            Spacer(Modifier.height(12.dp))
+            PhoenixButton(
+                label = stringResource(Res.string.add_exercise),
+                onClick = onAddExercise,
+                modifier = Modifier.fillMaxWidth(),
+                icon = Icons.Default.Add,
+            )
         }
     }
 }
@@ -380,8 +365,9 @@ private fun ExerciseEditRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         exercise.exerciseName,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     if (exercise.isPercentageBased) {
                         Spacer(Modifier.width(8.dp))
@@ -413,19 +399,19 @@ private fun ExerciseEditRow(
                 )
             }
 
-            IconButton(onClick = onMoveUp, enabled = canMoveUp) {
+            IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = ReorderButtonSize) {
                 Icon(
                     Icons.Default.KeyboardArrowUp,
                     contentDescription = stringResource(Res.string.template_preview_cd_move_up),
                 )
             }
-            IconButton(onClick = onMoveDown, enabled = canMoveDown) {
+            IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = ReorderButtonSize) {
                 Icon(
                     Icons.Default.KeyboardArrowDown,
                     contentDescription = stringResource(Res.string.template_preview_cd_move_down),
                 )
             }
-            IconButton(onClick = onRemove) {
+            IconButton(onClick = onRemove, modifier = ReorderButtonSize) {
                 Icon(
                     Icons.Default.Close,
                     contentDescription = stringResource(Res.string.template_preview_cd_remove_exercise),
@@ -436,23 +422,37 @@ private fun ExerciseEditRow(
 
         // Sets/reps steppers — not applicable to percentage-based lifts
         if (!exercise.isPercentageBased) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-            ) {
+            Spacer(Modifier.height(Spacing.small))
+            val sets: @Composable (Modifier) -> Unit = { stepperModifier ->
                 StepperControl(
                     label = stringResource(Res.string.insights_col_sets),
                     value = exercise.sets.toString(),
                     onDecrement = { onAdjustSets(-1) },
                     onIncrement = { onAdjustSets(+1) },
+                    modifier = stepperModifier,
                 )
-                if (exercise.reps != null) {
+            }
+            val reps: (@Composable (Modifier) -> Unit)? = exercise.reps?.let { count ->
+                { stepperModifier ->
                     StepperControl(
                         label = stringResource(Res.string.label_reps),
-                        value = exercise.reps.toString(),
+                        value = count.toString(),
                         onDecrement = { onAdjustReps(-1) },
                         onIncrement = { onAdjustReps(+1) },
+                        modifier = stepperModifier,
                     )
+                }
+            }
+            if (isCompactAccessibilityLayout()) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                    sets(Modifier.fillMaxWidth())
+                    reps?.invoke(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                    sets(Modifier.weight(1f))
+                    // A timed exercise keeps the sets box at half width.
+                    reps?.invoke(Modifier.weight(1f)) ?: Spacer(Modifier.weight(1f))
                 }
             }
         }
@@ -465,37 +465,54 @@ private fun StepperControl(
     value: String,
     onDecrement: () -> Unit,
     onIncrement: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        IconButton(
-            onClick = onDecrement,
-            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = PhoenixActionShape,
+    ) {
+        Column(
+            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(
-                Icons.Default.Remove,
-                contentDescription = stringResource(Res.string.template_preview_cd_adjust_minus_one, label),
-                modifier = Modifier.size(18.dp),
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
-        IconButton(
-            onClick = onIncrement,
-            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-        ) {
-            Icon(
-                Icons.Default.Add,
-                contentDescription = stringResource(Res.string.template_preview_cd_adjust_plus_one, label),
-                modifier = Modifier.size(18.dp),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onDecrement,
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
+                    Icon(
+                        Icons.Default.Remove,
+                        contentDescription = stringResource(Res.string.template_preview_cd_adjust_minus_one, label),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Text(
+                    value,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(min = 28.dp),
+                )
+                IconButton(
+                    onClick = onIncrement,
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = stringResource(Res.string.template_preview_cd_adjust_plus_one, label),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
         }
     }
 }
+
+private val ReorderButtonSize = Modifier.size(width = 40.dp, height = 48.dp)

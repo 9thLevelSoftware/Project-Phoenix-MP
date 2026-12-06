@@ -29,6 +29,9 @@ object AchievedLoadPresentation {
 
     private fun unitLabel(weightUnit: WeightUnit): String = if (weightUnit == WeightUnit.LB) "lbs" else "kg"
 
+    /** A bodyweight row's recorded figure is effective body load, not a cable load. */
+    private fun perCableSuffix(isBodyweight: Boolean): String = if (isBodyweight) "" else "/cable"
+
     /**
      * Recent Sessions / quick-history row text - the primary load cell.
      *
@@ -43,12 +46,12 @@ object AchievedLoadPresentation {
         ?.let { formatWeight(it, weightUnit) }
         ?: LOAD_UNAVAILABLE
 
-    /** Home "recent activity" secondary line: `9 reps • 176.4 lbs` or `9 reps • Load unavailable`. */
-    fun homeRecentActivityLine(session: WorkoutSession, weightUnit: WeightUnit): String {
+    /** Home "recent activity" secondary line: `9 reps • 176.4 lbs/cable` or `9 reps • Load unavailable`. */
+    fun homeRecentActivityLine(session: WorkoutSession, weightUnit: WeightUnit, isBodyweight: Boolean = false): String {
         val reps = session.workingReps
         val achievedLoadKg = EchoAchievedLoadResolver.primaryLoadKg(session) ?: return "$reps reps • $LOAD_UNAVAILABLE"
         val displayWeight = WeightDisplayFormatter.formatDisplayWeight(achievedLoadKg, weightUnit)
-        return "$reps reps • $displayWeight ${unitLabel(weightUnit)}"
+        return "$reps reps • $displayWeight ${unitLabel(weightUnit)}${perCableSuffix(isBodyweight)}"
     }
 
     /** The Set Summary's primary weight stat: label, value and unit suffix. */
@@ -88,7 +91,7 @@ object AchievedLoadPresentation {
     }
 
     /**
-     * History completed-set row text: `9 x 176.4 lb`, or `9 x Load unavailable` for an Echo
+     * History completed-set row text: `9 x 176.4 lb/cable`, or `9 x Load unavailable` for an Echo
      * set with no measurement. Echo rows resolve through the associated session at read time.
      *
      * Note the unit suffix here is `weightUnit.name.lowercase()` ("lb"), which is what this
@@ -99,11 +102,12 @@ object AchievedLoadPresentation {
         set: CompletedSet,
         session: WorkoutSession,
         weightUnit: WeightUnit,
+        isBodyweight: Boolean = false,
     ): String {
         val resolvedLoadKg = EchoAchievedLoadResolver.completedSetLoadKg(set, session)
             ?: return "${set.actualReps} x $LOAD_UNAVAILABLE"
         val unitLabel = weightUnit.name.lowercase()
         val displayWeight = WeightDisplayFormatter.formatDisplayWeight(resolvedLoadKg, weightUnit)
-        return "${set.actualReps} x $displayWeight $unitLabel"
+        return "${set.actualReps} x $displayWeight $unitLabel${perCableSuffix(isBodyweight)}"
     }
 }

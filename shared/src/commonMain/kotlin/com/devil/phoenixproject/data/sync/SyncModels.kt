@@ -118,6 +118,13 @@ data class PersonalRecordSyncDto(
     val deletedAt: Long? = null,
     val createdAt: Long,
     val updatedAt: Long,
+    /**
+     * False when a pulled record carried no workout mode (rows written before the
+     * portal stored one). [workoutMode] then holds only a placeholder, so the pull
+     * merge keeps the mode the device already has instead of trusting it.
+     */
+    @kotlinx.serialization.Transient
+    val workoutModeFromWire: Boolean = true,
 )
 
 @Serializable

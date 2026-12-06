@@ -1,5 +1,6 @@
 package com.devil.phoenixproject.presentation.tv
 
+import com.devil.phoenixproject.data.repository.ScannedDevice
 import com.devil.phoenixproject.domain.model.ConnectionState
 import com.devil.phoenixproject.domain.model.Routine
 import com.devil.phoenixproject.domain.model.RoutineFlowState
@@ -84,15 +85,15 @@ class TvSessionController(
             coordinator.workoutState.value is WorkoutState.SetSummary ||
             coordinator.workoutState.value is WorkoutState.Resting
 
-    fun connectSelectedTrainer(address: String): Boolean {
+    fun connectSelectedTrainer(device: ScannedDevice): Boolean {
         if (machineMayBeRunning || session.machineTeardownState.value !is MachineTeardownState.Ready) {
             return fail("Stop the set and complete recovery before changing trainers.")
         }
-        if (connection.scannedDevices.value.none { it.address == address }) {
+        if (connection.scannedDevices.value.none { it.address == device.address && it.scanGeneration == device.scanGeneration }) {
             return fail("Select a trainer shown in the current scan results.")
         }
         error = null
-        connection.connectToDevice(address)
+        connection.connectToDevice(device)
         return true
     }
 

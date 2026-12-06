@@ -1,5 +1,6 @@
 package com.devil.phoenixproject.presentation.components
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -37,7 +38,6 @@ import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutSession
 import com.devil.phoenixproject.presentation.util.AchievedLoadPresentation
 import com.devil.phoenixproject.presentation.util.DurationFormatter
-import com.devil.phoenixproject.ui.theme.Spacing
 import com.devil.phoenixproject.ui.theme.labelAllCaps
 import com.devil.phoenixproject.util.KmpUtils
 import org.jetbrains.compose.resources.stringResource
@@ -47,6 +47,7 @@ import projectphoenix.shared.generated.resources.cd_expand
 import projectphoenix.shared.generated.resources.external_cd_collapsed
 import projectphoenix.shared.generated.resources.external_cd_expanded
 import projectphoenix.shared.generated.resources.label_reps
+import projectphoenix.shared.generated.resources.label_weight
 import projectphoenix.shared.generated.resources.recent_sessions_cd
 import projectphoenix.shared.generated.resources.recent_sessions_col_date
 import projectphoenix.shared.generated.resources.recent_sessions_col_time
@@ -70,6 +71,7 @@ fun ExerciseQuickHistoryCard(
     weightUnit: WeightUnit,
     formatWeight: (Float, WeightUnit) -> String,
     modifier: Modifier = Modifier,
+    isBodyweight: Boolean = false,
 ) {
     if (sessions.isEmpty()) return
 
@@ -84,7 +86,7 @@ fun ExerciseQuickHistoryCard(
         ),
         shape = MaterialTheme.shapes.medium,
     ) {
-        Column(modifier = Modifier.padding(Spacing.small)) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             val headerStateText = stringResource(
                 if (expanded.value) Res.string.recent_sessions_state_expanded else Res.string.recent_sessions_state_collapsed,
             )
@@ -110,7 +112,7 @@ fun ExerciseQuickHistoryCard(
                             toggleableState = ToggleableState(expanded.value)
                         }
                     }
-                    .padding(vertical = 4.dp),
+                    .heightIn(min = if (canExpand) 48.dp else 32.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -146,7 +148,7 @@ fun ExerciseQuickHistoryCard(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = stringResource(Res.string.recent_sessions_col_weight),
+                    text = stringResource(if (isBodyweight) Res.string.label_weight else Res.string.recent_sessions_col_weight),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),

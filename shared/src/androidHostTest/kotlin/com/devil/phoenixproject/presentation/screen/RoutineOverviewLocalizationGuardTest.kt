@@ -69,16 +69,12 @@ class RoutineOverviewLocalizationGuardTest {
             "EccentricLoadSlider label must use the Compose resource system.",
         )
         assertTrue(
-            componentSource.contains("percentLabel(percent)"),
+            componentSource.contains("percentLabel(load.percentage)"),
             "EccentricLoadSlider value must use the locale-aware percent formatter.",
         )
         assertTrue(
-            componentSource.contains("valueRange = 0f..150f"),
-            "EccentricLoadSlider must keep the 0–150% range.",
-        )
-        assertTrue(
-            componentSource.contains("steps = 29"),
-            "EccentricLoadSlider must keep 5% steps.",
+            componentSource.contains("EccentricLoad.entries"),
+            "EccentricLoadSlider must stop only at the loads the trainer runs.",
         )
         assertFalse(
             componentSource.contains("text = \"ECCENTRIC LOAD\""),

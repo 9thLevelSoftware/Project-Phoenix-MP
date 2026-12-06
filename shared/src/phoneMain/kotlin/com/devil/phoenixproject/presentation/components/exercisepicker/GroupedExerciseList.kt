@@ -1,10 +1,19 @@
 package com.devil.phoenixproject.presentation.components.exercisepicker
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ColumnScope
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.PhoenixRowSurface
+import com.devil.phoenixproject.presentation.components.PhoenixMutedText
+import com.devil.phoenixproject.presentation.components.PhoenixButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,11 +22,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.Button
 import com.devil.phoenixproject.presentation.components.LoadingIndicator
 import com.devil.phoenixproject.presentation.components.LoadingIndicatorSize
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -113,14 +119,14 @@ fun GroupedExerciseList(
                 exercise.isCustom && onEditExercise != null -> null
                 else -> exerciseDetailLabel
             },
+            // The history button only appears where holding the row already opens history.
+            onViewHistory = onViewExerciseDetail
+                ?.takeUnless { exercise.isCustom && onEditExercise != null }
+                ?.let { view -> { view(exercise) } },
             isRevealed = exercise.id == revealedExerciseId,
             onRevealChange = { revealed ->
                 revealedExerciseId = if (revealed) exercise.id else null
             },
-        )
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant,
         )
     }
 
@@ -128,7 +134,12 @@ fun GroupedExerciseList(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(end = if (grouped) 52.dp else 0.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(
+                start = PhoenixScreenDefaults.HorizontalPadding,
+                end = if (grouped) 52.dp else PhoenixScreenDefaults.HorizontalPadding,
+                bottom = 24.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
         ) {
             if (grouped) {
                 groupedExercises.forEach { (letter: Char, exerciseList: List<Exercise>) ->
@@ -184,6 +195,7 @@ private fun ExerciseItemWithImage(
     onLongPressLabel: String? = null,
     isRevealed: Boolean = false,
     onRevealChange: (Boolean) -> Unit = {},
+    onViewHistory: (() -> Unit)? = null,
 ) {
     var images by remember { mutableStateOf<List<ExerciseImageEntity>>(emptyList()) }
     var isLoadingImage by remember { mutableStateOf(enableVideoPlayback) }
@@ -220,6 +232,7 @@ private fun ExerciseItemWithImage(
         onToggleFavorite = onToggleFavorite,
         onLongPress = onLongPress,
         onLongPressLabel = onLongPressLabel,
+        onViewHistory = onViewHistory,
         onThumbnailClick = if (enableVideoPlayback && images.isNotEmpty()) {
             { onShowVideo(images) }
         } else {
@@ -245,77 +258,84 @@ fun ExerciseListEmptyState(
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().padding(horizontal = PhoenixScreenDefaults.HorizontalPadding),
         contentAlignment = Alignment.Center,
     ) {
         when {
             showCustomOnly && customExerciseCount == 0 -> {
                 Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.SectionSpacing),
                 ) {
-                    Text(
-                        text = stringResource(Res.string.empty_custom_exercises_title),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    // Issue #1225 (ADR-5): the create affordance only belongs to hosts that
-                    // can actually create. A create-disabled host (Tag exercise, Profile's
-                    // picker) shows the title alone instead of telling users to create.
-                    if (enableCustomExercises) {
-                        Text(
-                            text = stringResource(Res.string.empty_custom_exercises_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        )
-                        Button(onClick = onCreateExercise) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Spacer(modifier = androidx.compose.ui.Modifier.padding(4.dp))
-                            Text(stringResource(Res.string.create_exercise))
+                    EmptyMessageCard {
+                        EmptyTitle(stringResource(Res.string.empty_custom_exercises_title))
+                        // Issue #1225 (ADR-5): the create affordance only belongs to hosts that
+                        // can actually create. A create-disabled host (Tag exercise, Profile's
+                        // picker) shows the title alone instead of telling users to create.
+                        if (enableCustomExercises) {
+                            PhoenixMutedText(
+                                stringResource(Res.string.empty_custom_exercises_subtitle),
+                                textAlign = TextAlign.Center,
+                            )
                         }
+                    }
+                    if (enableCustomExercises) {
+                        PhoenixButton(
+                            label = stringResource(Res.string.create_exercise),
+                            onClick = onCreateExercise,
+                            modifier = Modifier.fillMaxWidth(),
+                            icon = Icons.Default.Add,
+                            height = 60.dp,
+                        )
                     }
                 }
             }
 
             hasActiveFilters -> {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = stringResource(Res.string.empty_no_exercises_found),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Column(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.SectionSpacing)) {
+                    EmptyMessageCard { EmptyTitle(stringResource(Res.string.empty_no_exercises_found)) }
+                    PhoenixButton(
+                        label = stringResource(Res.string.clear_filters),
+                        onClick = onClearFilters,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    Button(onClick = onClearFilters) {
-                        Text(stringResource(Res.string.clear_filters))
-                    }
                 }
             }
 
             else -> {
                 if (isLoading) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
+                    EmptyMessageCard {
                         LoadingIndicator(LoadingIndicatorSize.Medium)
-                        Text(
-                            text = stringResource(Res.string.loading_exercises),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        EmptyTitle(stringResource(Res.string.loading_exercises))
                     }
                 } else {
-                    Text(
-                        text = stringResource(Res.string.empty_no_exercises_found),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    EmptyMessageCard { EmptyTitle(stringResource(Res.string.empty_no_exercises_found)) }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun EmptyMessageCard(content: @Composable ColumnScope.() -> Unit) {
+    PhoenixRowSurface(shape = MaterialTheme.shapes.medium) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun EmptyTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center,
+    )
 }
 
 /** Section key for exercises whose name has no first character (#774). */

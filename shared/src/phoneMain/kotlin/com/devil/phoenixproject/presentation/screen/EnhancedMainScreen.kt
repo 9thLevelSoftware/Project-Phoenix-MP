@@ -1,5 +1,6 @@
 package com.devil.phoenixproject.presentation.screen
 
+import com.devil.phoenixproject.presentation.components.ShellScreenActions
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -11,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,6 +46,8 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -101,10 +106,12 @@ import com.devil.phoenixproject.domain.model.WorkoutState
 import com.devil.phoenixproject.presentation.components.ConnectionErrorDialog
 import com.devil.phoenixproject.presentation.components.ConnectionLostDialog
 import com.devil.phoenixproject.presentation.components.HapticFeedbackEffect
+import com.devil.phoenixproject.presentation.components.LocalTopBarActions
 import com.devil.phoenixproject.presentation.components.ProfileAddDialog
 import com.devil.phoenixproject.presentation.components.ProfileColors
 import com.devil.phoenixproject.presentation.components.ProfileRecoveryDialog
 import com.devil.phoenixproject.presentation.components.ProfileSwitcherSheet
+import com.devil.phoenixproject.presentation.components.TopBarActionsState
 import com.devil.phoenixproject.presentation.components.normalizedProfileColorIndex
 import com.devil.phoenixproject.presentation.navigation.BottomNavItem
 import com.devil.phoenixproject.presentation.manager.MachineSafetyUiState
@@ -232,8 +239,10 @@ fun EnhancedMainScreen(
     val workoutState by viewModel.workoutState.collectAsState()
     val connectionState by viewModel.connectionState.collectAsState()
     val connectionError by viewModel.connectionError.collectAsState()
+    val scannedDevices by viewModel.scannedDevices.collectAsState()
     val connectionLostDuringWorkout by viewModel.connectionLostDuringWorkout.collectAsState()
     val machineSafetyUiState by viewModel.machineSafetyUiState.collectAsState()
+    val machineSafetyRecoveryInProgress by viewModel.machineSafetyRecoveryInProgress.collectAsState()
     val topBarTitle by viewModel.topBarTitle.collectAsState()
     val topBarBackAction by viewModel.topBarBackAction.collectAsState()
 
@@ -435,8 +444,10 @@ fun EnhancedMainScreen(
         // initialized synchronously from the loaded preferences, so the saved choice is
         // applied before first paint (SD10 — no Standard flash on cold start).
         val globalSettings by viewModel.globalSettings.collectAsState()
+        val topBarActions = remember { TopBarActionsState() }
 
         CompositionLocalProvider(
+            LocalTopBarActions provides topBarActions,
             LocalWindowSizeClass provides windowSizeClass,
             LocalPlatformAccessibilitySettings provides platformAccessibilitySettings,
             LocalWeightTextScale provides globalSettings.weightTextScale,
@@ -486,6 +497,7 @@ fun EnhancedMainScreen(
                 },
                 topBar = {
                     if (shouldShowTopBar) {
+                        val hasScreenActions = topBarActions.current != null
                         TopAppBar(
                             title = {
                                 Column(
@@ -494,7 +506,7 @@ fun EnhancedMainScreen(
                                 ) {
                                     Text(
                                         text = visibleTopBarTitle,
-                                        style = if (hideTopBarSubtitle) {
+                                        style = if (hideTopBarSubtitle || hasScreenActions) {
                                             MaterialTheme.typography.titleMedium
                                         } else {
                                             MaterialTheme.typography.titleLarge
@@ -562,22 +574,26 @@ fun EnhancedMainScreen(
                                 actionIconContentColor = MaterialTheme.colorScheme.onSurface,
                             ),
                             actions = {
-                                // Cloud sync status icon
-                                SyncStatusIcon(
-                                    syncState = syncState,
-                                    isAuthenticated = isAuthenticated,
-                                    lastSyncTime = lastSyncTime,
-                                    onErrorTap = {
-                                        navController.navigate(NavigationRoutes.LinkAccount.route) {
-                                            launchSingleTop = true
-                                        }
-                                    },
-                                )
+                                val screenActions = topBarActions.current
+                                // A screen's own actions take the sync icon's room unless they ask to share it.
+                                ShellScreenActions(topBarActions) {
+                                    // Cloud sync status icon
+                                    SyncStatusIcon(
+                                        syncState = syncState,
+                                        isAuthenticated = isAuthenticated,
+                                        lastSyncTime = lastSyncTime,
+                                        onErrorTap = {
+                                            navController.navigate(NavigationRoutes.LinkAccount.route) {
+                                                launchSingleTop = true
+                                            }
+                                        },
+                                    )
+                                }
 
                                 // Connection status icon with text label
                                 ConnectionStatusIndicator(
                                     connectionState = connectionState,
-                                    compact = useCompactTopBar,
+                                    compact = useCompactTopBar || screenActions != null,
                                     onToggleConnection = {
                                         if (connectionState is ConnectionState.Connected) {
                                             viewModel.disconnect()
@@ -709,6 +725,34 @@ fun EnhancedMainScreen(
                             viewModel.acknowledgeMachineSafetyUnloaded(visible.identity)
                             viewModel.dismissConnectionLostAlert()
                         }
+                    },
+                )
+            }
+
+            val selectionCandidates = scannedDevices.filter {
+                it.name.startsWith("Vee_", ignoreCase = true) ||
+                    it.name.startsWith("VIT", ignoreCase = true) ||
+                    it.name.startsWith("Phoenix", ignoreCase = true)
+            }
+            if (!machineSafetyRecoveryInProgress && connectionState is ConnectionState.Scanning && selectionCandidates.isNotEmpty()) {
+                AlertDialog(
+                    onDismissRequest = { viewModel.cancelScanOrConnection() },
+                    title = { Text("Select your trainer") },
+                    text = {
+                        Column(modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                            Text("A trainer may be nearby. Select it to connect.")
+                            selectionCandidates.forEach { device ->
+                                TextButton(onClick = {
+                                    if (!viewModel.machineSafetyRecoveryInProgress.value) viewModel.connectToDevice(device)
+                                }) {
+                                    Text("${device.name} (${device.address})")
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = {
+                        TextButton(onClick = { viewModel.cancelScanOrConnection() }) { Text("Cancel") }
                     },
                 )
             }

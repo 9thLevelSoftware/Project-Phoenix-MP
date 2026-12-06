@@ -1,31 +1,24 @@
 package com.devil.phoenixproject.presentation.screen
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -37,34 +30,40 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.devil.phoenixproject.domain.model.currentTimeMillis
+import com.devil.phoenixproject.domain.model.generateUUID
 import com.devil.phoenixproject.domain.model.RackItem
 import com.devil.phoenixproject.domain.model.RackItemBehavior
 import com.devil.phoenixproject.domain.model.RackItemCategory
 import com.devil.phoenixproject.domain.model.WeightUnit
-import com.devil.phoenixproject.domain.model.currentTimeMillis
-import com.devil.phoenixproject.domain.model.generateUUID
 import com.devil.phoenixproject.presentation.components.DestructiveConfirmDialog
+import com.devil.phoenixproject.presentation.components.PhoenixButton
+import com.devil.phoenixproject.presentation.components.PhoenixGroupCard
 import com.devil.phoenixproject.presentation.components.PhoenixModalDialogFrame
-import com.devil.phoenixproject.presentation.components.PhoenixSectionCard
-import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
+import com.devil.phoenixproject.presentation.components.PhoenixMutedText
+import com.devil.phoenixproject.presentation.components.PhoenixScreenBackground
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
+import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
 import com.devil.phoenixproject.presentation.viewmodel.MainViewModel
 import com.devil.phoenixproject.ui.theme.Spacing
 import org.jetbrains.compose.resources.stringResource
-import projectphoenix.shared.generated.resources.Res
 import projectphoenix.shared.generated.resources.action_add
 import projectphoenix.shared.generated.resources.action_cancel
 import projectphoenix.shared.generated.resources.action_delete
@@ -95,6 +94,7 @@ import projectphoenix.shared.generated.resources.label_kg
 import projectphoenix.shared.generated.resources.label_lb
 import projectphoenix.shared.generated.resources.rack_delete_message
 import projectphoenix.shared.generated.resources.rack_delete_title
+import projectphoenix.shared.generated.resources.Res
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,82 +113,23 @@ fun EquipmentRackScreen(viewModel: MainViewModel) {
         viewModel.updateTopBarTitle(title)
     }
 
-    val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Column(
-            modifier = Modifier
-                .then(if (contentMaxWidth != null) Modifier.widthIn(max = contentMaxWidth) else Modifier)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(Spacing.medium)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(Spacing.medium),
-        ) {
-            Text(
-                text = stringResource(Res.string.equipment_rack_description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            Button(
-                onClick = {
-                    editingItem = null
-                    showEditor = true
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-                shape = MaterialTheme.shapes.small,
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(Spacing.small))
-                Text(stringResource(Res.string.equipment_rack_add_item))
-            }
-
-            if (rackItems.isEmpty()) {
-                PhoenixSectionCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Default.FitnessCenter,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.width(Spacing.small))
-                        Text(
-                            stringResource(Res.string.equipment_rack_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            } else {
-                sortedRackItems.forEach { item ->
-                    EquipmentRackItemCard(
-                        item = item,
-                        weightUnit = weightUnit,
-                        formatWeight = viewModel::formatWeight,
-                        onEdit = {
-                            editingItem = item
-                            showEditor = true
-                        },
-                        onDelete = { deleteTarget = item },
-                        onEnabledChange = { enabled ->
-                            viewModel.saveRackItem(item.copy(enabled = enabled, updatedAt = currentTimeMillis()))
-                        },
-                    )
-                }
-            }
-        }
-    }
+    EquipmentRackContent(
+        items = sortedRackItems,
+        weightUnit = weightUnit,
+        formatWeight = viewModel::formatWeight,
+        onAdd = {
+            editingItem = null
+            showEditor = true
+        },
+        onEdit = { item ->
+            editingItem = item
+            showEditor = true
+        },
+        onDelete = { deleteTarget = it },
+        onEnabledChange = { item, enabled ->
+            viewModel.saveRackItem(item.copy(enabled = enabled, updatedAt = currentTimeMillis()))
+        },
+    )
 
     if (showEditor) {
         EquipmentRackEditorDialog(
@@ -220,6 +161,56 @@ fun EquipmentRackScreen(viewModel: MainViewModel) {
 }
 
 @Composable
+internal fun EquipmentRackContent(
+    items: List<RackItem>,
+    weightUnit: WeightUnit,
+    formatWeight: (Float, WeightUnit) -> String,
+    onAdd: () -> Unit,
+    onEdit: (RackItem) -> Unit,
+    onDelete: (RackItem) -> Unit,
+    onEnabledChange: (RackItem, Boolean) -> Unit,
+) {
+    PhoenixScreenBackground {
+        Column(
+            modifier = Modifier
+                .widthIn(max = PhoenixScreenDefaults.MaxContentWidth)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(PhoenixScreenDefaults.ContentPadding)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.SectionSpacing),
+        ) {
+            PhoenixMutedText(stringResource(Res.string.equipment_rack_description))
+
+            PhoenixButton(
+                label = stringResource(Res.string.equipment_rack_add_item),
+                onClick = onAdd,
+                modifier = Modifier.fillMaxWidth(),
+                icon = Icons.Default.Add,
+                height = 60.dp,
+            )
+
+            if (items.isEmpty()) {
+                PhoenixMutedText(stringResource(Res.string.equipment_rack_empty))
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+                    items.forEach { item ->
+                        EquipmentRackItemCard(
+                            item = item,
+                            weightUnit = weightUnit,
+                            formatWeight = formatWeight,
+                            onEdit = { onEdit(item) },
+                            onDelete = { onDelete(item) },
+                            onEnabledChange = { enabled -> onEnabledChange(item, enabled) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun EquipmentRackItemCard(
     item: RackItem,
     weightUnit: WeightUnit,
@@ -228,75 +219,78 @@ private fun EquipmentRackItemCard(
     onDelete: () -> Unit,
     onEnabledChange: (Boolean) -> Unit,
 ) {
-    PhoenixSectionCard(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+    // Controls move to their own line when the name would be squeezed.
+    val wrapControls = isCompactAccessibilityLayout() || LocalWindowSizeClass.current.widthDp < 380.dp
+    val enabledLabel = stringResource(Res.string.equipment_rack_enabled)
+
+    PhoenixGroupCard(
+        contentPadding = PaddingValues(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    item.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    "${rackCategoryLabel(item.category)} - ${rackBehaviorLabel(item.behavior)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text(item.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                PhoenixMutedText("${rackCategoryLabel(item.category)} - ${rackBehaviorLabel(item.behavior)}")
             }
             Text(
                 formatWeight(item.weightKg, weightUnit),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(end = if (wrapControls) 6.dp else 0.dp),
             )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .toggleable(
-                        value = item.enabled,
-                        role = Role.Switch,
-                        onValueChange = onEnabledChange,
+            if (!wrapControls) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RackItemActions(onEdit, onDelete)
+                    Switch(
+                        checked = item.enabled,
+                        onCheckedChange = onEnabledChange,
+                        modifier = Modifier.semantics { contentDescription = "$enabledLabel: ${item.name}" },
                     )
-                    .padding(end = Spacing.small),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    stringResource(Res.string.equipment_rack_enabled),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Switch(checked = item.enabled, onCheckedChange = null)
-            }
-            IconButton(
-                onClick = onEdit,
-                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-            ) {
-                Icon(Icons.Default.Edit, contentDescription = stringResource(Res.string.equipment_rack_edit_item))
-            }
-            IconButton(
-                onClick = onDelete,
-                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-            ) {
-                Icon(
-                    Icons.Default.Delete,
-                    contentDescription = stringResource(Res.string.action_delete),
-                    tint = MaterialTheme.colorScheme.error,
-                )
+                }
             }
         }
+        if (wrapControls) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .toggleable(value = item.enabled, role = Role.Switch, onValueChange = onEnabledChange)
+                        .padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    PhoenixMutedText(enabledLabel)
+                    Switch(checked = item.enabled, onCheckedChange = null)
+                }
+                RackItemActions(onEdit, onDelete)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RackItemActions(onEdit: () -> Unit, onDelete: () -> Unit) {
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant
+    IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
+        Icon(
+            Icons.Default.Edit,
+            contentDescription = stringResource(Res.string.equipment_rack_edit_item),
+            tint = tint,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+    IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+        Icon(
+            Icons.Default.Delete,
+            contentDescription = stringResource(Res.string.action_delete),
+            tint = tint,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 

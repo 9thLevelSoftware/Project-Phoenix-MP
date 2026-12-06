@@ -146,6 +146,8 @@ sealed class WorkoutState {
         val totalSets: Int,
         val isSupersetTransition: Boolean = false,
         val supersetLabel: String? = null,
+        /** Index in the loaded routine of the exercise whose next set the rest screen configures. */
+        val nextExerciseIndex: Int? = null,
     ) : WorkoutState()
 }
 
@@ -327,6 +329,12 @@ enum class EccentricLoad(val percentage: Int, val displayName: String) {
     LOAD_130(130, "130%"),
     LOAD_140(140, "140%"),
     LOAD_150(150, "150%"),
+    ;
+
+    companion object {
+        /** The load the trainer runs for [percent]; a tie goes to the lower load. */
+        fun nearest(percent: Int): EccentricLoad = entries.minBy { kotlin.math.abs(it.percentage - percent) }
+    }
 }
 
 /**
@@ -543,7 +551,10 @@ sealed class HapticEvent {
     /** Strong haptic + random PR celebration sound */
     data object PERSONAL_RECORD : HapticEvent()
 
-    /** Issue #313: Velocity loss threshold reached — strong haptic + alert sound */
+    /**
+     * Issue #313 / #1442: Velocity loss threshold reached while VBT auto-end is enabled —
+     * strong haptic only (no audio cue, so it is never mistaken for FINAL_REP / set completion).
+     */
     data object VELOCITY_THRESHOLD_REACHED : HapticEvent()
 
     /** Issue #100: Distinct transition sound from warmup to working sets */
@@ -769,4 +780,6 @@ data class PRCelebrationEvent(
     val reps: Int,
     val workoutMode: String,
     val phaseLabel: String = "Combined",
+    // A bodyweight PR's weight is effective body load, not a per-cable load
+    val isBodyweight: Boolean = false,
 )

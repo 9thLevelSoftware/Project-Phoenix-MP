@@ -6,7 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -93,7 +91,7 @@ fun GaugeChart(
             contentAlignment = Alignment.Center,
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val strokeWidth = 24.dp.toPx()
+                val strokeWidth = 18.dp.toPx()
                 val maxRx = (size.width - strokeWidth) / 2f
                 val maxRy = size.height - strokeWidth
                 val radius = minOf(maxRx, maxRy).coerceAtLeast(1f)
@@ -128,27 +126,6 @@ fun GaugeChart(
                             cap = StrokeCap.Round,
                         ),
                     )
-
-                    // Gradient highlight overlay
-                    drawArc(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                gaugeColor.copy(alpha = 0.8f),
-                                gaugeColor.copy(alpha = 0.4f),
-                            ),
-                            start = Offset(centerX - radius, centerY),
-                            end = Offset(centerX + radius, centerY),
-                        ),
-                        startAngle = 180f,
-                        sweepAngle = 180f * animatedProgress,
-                        useCenter = false,
-                        topLeft = Offset(centerX - radius, centerY - radius),
-                        size = Size(radius * 2, radius * 2),
-                        style = Stroke(
-                            width = 8.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        ),
-                    )
                 }
             }
         }
@@ -162,16 +139,14 @@ fun GaugeChart(
         ) {
             Text(
                 text = if (showPercentage) "$percentage%" else "${currentValue.toInt()}/${targetValue.toInt()}",
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Medium,
-                ),
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
@@ -181,36 +156,12 @@ fun GaugeChart(
 
 @Composable
 private fun EmptyGaugeState(message: String, modifier: Modifier = Modifier) {
-    val chartHeight = ResponsiveDimensions.chartHeight(baseHeight = 200.dp)
-
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(chartHeight)
-                .padding(16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.TrendingUp,
-                    contentDescription = stringResource(Res.string.chart_invalid_gauge),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.size(48.dp),
-                )
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
-    }
+    ChartEmptyState(
+        icon = Icons.AutoMirrored.Filled.TrendingUp,
+        iconDescription = stringResource(Res.string.chart_invalid_gauge),
+        message = message,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(ResponsiveDimensions.chartHeight(baseHeight = 200.dp)),
+    )
 }

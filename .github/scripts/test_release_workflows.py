@@ -218,6 +218,39 @@ class ReleaseWorkflowContracts(unittest.TestCase):
                     build_section,
                 )
 
+    def test_kotlin_native_release_links_fit_the_free_arm64_runner(self) -> None:
+        # Kotlin 2.5.0 dropped the Intel macOS host, and Gradle skips the link
+        # while reporting BUILD SUCCESSFUL. gradlew splits GRADLE_OPTS on spaces,
+        # so the heap flags must travel through the user-home gradle.properties.
+        for name in (
+            "ios-release-ipa.yml",
+            "ios-release-link.yml",
+            "ios-testflight.yml",
+            "ios-testflight-internal.yml",
+            "tvos-build.yml",
+            "tvos-testflight.yml",
+        ):
+            with self.subTest(workflow=name):
+                text = workflow(name)
+                self.assertNotIn("macos-26-intel", text)
+                self.assertNotIn("-Dorg.gradle.jvmargs=-Xmx8g", text)
+                self.assertIn(
+                    "org.gradle.jvmargs=-Xmx5g -XX:+UseSerialGC -XX:MinHeapFreeRatio=10 "
+                    "-XX:MaxHeapFreeRatio=20 -Dfile.encoding=UTF-8",
+                    text,
+                )
+                self.assertIn("kotlin.native.disableCompilerDaemon=false", text)
+        for name in (
+            "ios-release-ipa.yml",
+            "ios-release-link.yml",
+            "ios-testflight.yml",
+            "ios-testflight-internal.yml",
+        ):
+            with self.subTest(workflow=name):
+                text = workflow(name)
+                self.assertRegex(text, r"(?m)^    runs-on: macos-26$")
+                self.assertIn("releaseFramework/shared.framework/shared ]]", text)
+
     def test_ios_archives_free_gradle_memory_before_xcodebuild(self) -> None:
         # Release #98 (v1.1.0) lost its macos-26-intel runner 46 minutes into
         # the iOS build. Daemons hold their heap into xcodebuild archive otherwise.
@@ -228,7 +261,7 @@ class ReleaseWorkflowContracts(unittest.TestCase):
         ):
             with self.subTest(workflow=name):
                 text = workflow(name)
-                gradle = text.index("./gradlew :shared:linkReleaseFrameworkIosArm64")
+                gradle = text.index("./gradlew --no-daemon :shared:linkReleaseFrameworkIosArm64")
                 stop = text.index("./gradlew --stop")
                 archive = text.index("- name: Archive app")
                 self.assertLess(gradle, stop)

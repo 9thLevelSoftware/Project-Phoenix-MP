@@ -70,7 +70,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: zulu
           java-version: '17'
@@ -197,22 +197,14 @@ jobs:
           retention-days: 7
 
   native-tv-device:
-    runs-on: macos-26-intel
+    # Kotlin/Native 2.5 runs only on arm64 Macs; this is the free 7 GB standard image.
+    runs-on: macos-26
     timeout-minutes: 120
     defaults:
       run:
         shell: bash
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
-      # Kotlin/Native linking uses the Gradle JVM by default with KGP 2.4.0;
-      # kotlin.native.jvmArgs only sizes a separate exec-mode JVM. Give the one
-      # compiler JVM 10 GiB and retain headroom on the standard 14 GB x64 runner.
-      GRADLE_OPTS: >-
-        -Dorg.gradle.jvmargs=-Xmx10g
-        -Dorg.gradle.workers.max=1
-        -Dorg.gradle.parallel=false
-        -Dorg.gradle.project.kotlin.native.disableCompilerDaemon=false
-        -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process
       CODE_SIGNING_ALLOWED: 'NO'
       CODE_SIGNING_REQUIRED: 'NO'
       PYTHONDONTWRITEBYTECODE: '1'
@@ -232,13 +224,27 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: zulu
           java-version: '17'
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-read-only: true
+      # gradlew splits GRADLE_OPTS on spaces, so a multi-flag org.gradle.jvmargs
+      # cannot travel through it. The user-home file overrides the project one and
+      # also reaches any gradlew that an Xcode build phase starts.
+      - name: Size the Gradle JVM for the 7 GB runner
+        run: |
+          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}"
+          cat >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" <<'PROPS'
+
+          org.gradle.jvmargs=-Xmx5g -XX:+UseSerialGC -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=20 -Dfile.encoding=UTF-8
+          org.gradle.parallel=false
+          org.gradle.workers.max=1
+          kotlin.compiler.execution.strategy=in-process
+          kotlin.native.disableCompilerDaemon=false
+          PROPS
       - name: Verify the established TV device toolchain (no global Xcode selection)
         run: |
           set -euo pipefail

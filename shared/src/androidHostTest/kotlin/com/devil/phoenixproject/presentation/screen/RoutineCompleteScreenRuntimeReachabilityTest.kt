@@ -178,7 +178,7 @@ class RoutineCompleteScreenRuntimeReachabilityTest {
             scenario = "shortRoot_longContent",
             routineName = "Marathon Preparation Block Sixteen — Extended Grinder Series Week Twelve",
             setsValue = "1234",
-            durationValue = "9999m 59s",
+            durationValue = "166h 39m",
         )
         assertBodyScrollsAndFooterNeverMoves(
             scenario = "shortRoot_longContent",

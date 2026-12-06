@@ -28,6 +28,7 @@ import com.devil.phoenixproject.testutil.createTestDatabase
 import com.devil.phoenixproject.testutil.seedExercise
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -3786,6 +3787,61 @@ class SqlDelightSyncRepositoryTest {
             )
             assertEquals(2, queries.selectPersonalRecordsByExerciseId(exerciseId).executeAsList().size)
         }
+    }
+
+    @Test
+    fun `mode-less pull of a known UUID keeps its local mode and leaves the Old School slot alone`() = runTest {
+        val queries = database.phoenixDatabaseQueries
+        queries.insertPRFromMergeIgnore(
+            "mode-less-known", "Bench", 80.0, 5L, 90.0, 100L, "Echo", "MAX_WEIGHT", 400.0,
+            "COMBINED", 100L, "echo-uuid", null, "active-profile", 2L, "echo-uuid",
+        )
+        queries.insertPRFromMergeIgnore(
+            "mode-less-known", "Bench", 100.0, 5L, 112.5, 100L, "Old School", "MAX_WEIGHT", 500.0,
+            "COMBINED", 100L, "old-school-uuid", null, "active-profile", 2L, "old-school-uuid",
+        )
+        val oldSchoolBefore = queries.selectPersonalRecordByUuid("old-school-uuid", "active-profile").executeAsOne()
+        val pulled = PortalPullAdapter.toPersonalRecordSyncDto(PullPersonalRecordDto(
+            id = "echo-uuid", exerciseId = "mode-less-known", recordType = "MAX_WEIGHT",
+            value = 90.0, weightKg = 90.0, reps = 5, workoutMode = null,
+            achievedAt = "1970-01-01T00:00:00.200Z", updatedAt = "1970-01-01T00:00:00.200Z",
+        ))
+        assertFalse(pulled.workoutModeFromWire)
+
+        repository.mergePersonalRecords(listOf(pulled), "active-profile")
+
+        val echo = queries.selectPersonalRecordByUuid("echo-uuid", "active-profile").executeAsOne()
+        assertEquals("Echo", echo.workoutMode)
+        assertEquals(90.0, echo.weight)
+        assertEquals(oldSchoolBefore, queries.selectPersonalRecordByUuid("old-school-uuid", "active-profile").executeAsOne())
+        assertEquals(2, queries.selectPersonalRecordsByExerciseId("mode-less-known").executeAsList().size)
+    }
+
+    @Test
+    fun `mode-less pull of an unknown UUID never overwrites an existing Old School slot`() = runTest {
+        val queries = database.phoenixDatabaseQueries
+        queries.insertPRFromMergeIgnore(
+            "mode-less-unknown", "Bench", 100.0, 5L, 112.5, 100L, "Old School", "MAX_WEIGHT", 500.0,
+            "COMBINED", 100L, "old-school-uuid-2", null, "active-profile", 2L, "old-school-uuid-2",
+        )
+        val oldSchoolBefore = queries.selectPersonalRecordByUuid("old-school-uuid-2", "active-profile").executeAsOne()
+        fun modeLess(id: String, exerciseId: String) = PortalPullAdapter.toPersonalRecordSyncDto(PullPersonalRecordDto(
+            id = id, exerciseId = exerciseId, recordType = "MAX_WEIGHT",
+            value = 120.0, weightKg = 120.0, reps = 5, workoutMode = null,
+            achievedAt = "1970-01-01T00:00:00.200Z", updatedAt = "1970-01-01T00:00:00.200Z",
+        ))
+
+        repository.mergePersonalRecords(
+            listOf(modeLess("orphan-uuid", "mode-less-unknown"), modeLess("fresh-uuid", "mode-less-fresh")),
+            "active-profile",
+        )
+
+        assertEquals(oldSchoolBefore, queries.selectPersonalRecordByUuid("old-school-uuid-2", "active-profile").executeAsOne())
+        assertNull(queries.selectPersonalRecordByUuid("orphan-uuid", "active-profile").executeAsOneOrNull())
+        // With nothing local to collide with, a mode-less record still lands under the fallback mode.
+        val fresh = queries.selectPersonalRecordByUuid("fresh-uuid", "active-profile").executeAsOne()
+        assertEquals("Old School", fresh.workoutMode)
+        assertEquals(120.0, fresh.weight)
     }
 
     @Test

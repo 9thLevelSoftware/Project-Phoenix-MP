@@ -7,19 +7,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Timer
@@ -28,7 +25,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.domain.model.Superset
@@ -72,91 +67,68 @@ fun SupersetHeader(
     val color = SupersetTheme.colorForIndex(superset.colorIndex)
     var showMenu by remember { mutableStateOf(false) }
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraSmall,
-        color = SupersetTheme.backgroundTint(superset.colorIndex, MaterialTheme.colorScheme.background.luminance() < 0.5f),
-        tonalElevation = 1.dp,
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        if (showDragHandle) {
+            EditorDragHandle(stringResource(Res.string.cd_reorder_superset), dragModifier)
+        }
+
+        // Name, count, and rest time
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .weight(1f)
+                .clickable { onRename() }
+                .padding(start = if (showDragHandle) 0.dp else 12.dp, top = 4.dp, bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            // Name, count, and rest time chip
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable { onRename() },
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+            Text(
+                text = superset.name.uppercase(),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = color,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = superset.name,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = color,
+                    text = if (superset.exerciseCount == 1) {
+                        stringResource(Res.string.superset_exercise_count_one)
+                    } else {
+                        stringResource(Res.string.exercise_count_other, superset.exerciseCount)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = if (superset.exerciseCount == 1) {
-                            stringResource(Res.string.superset_exercise_count_one)
-                        } else {
-                            stringResource(Res.string.exercise_count_other, superset.exerciseCount)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (onEditRestTime != null) {
-                        Surface(
-                            shape = MaterialTheme.shapes.extraSmall,
-                            color = color.copy(alpha = 0.14f),
-                            modifier = Modifier
-                                .clip(MaterialTheme.shapes.extraSmall)
-                                .clickable { onEditRestTime() },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Timer,
-                                    contentDescription = stringResource(Res.string.rest_between_exercises),
-                                    tint = color,
-                                    modifier = Modifier.size(12.dp),
-                                )
-                                Text(
-                                    text = stringResource(Res.string.superset_rest_short, superset.restBetweenSeconds),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = color,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                            }
-                        }
+                if (onEditRestTime != null) {
+                    Row(
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.extraSmall)
+                            .clickable { onEditRestTime() },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Timer,
+                            contentDescription = stringResource(Res.string.rest_between_exercises),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = stringResource(Res.string.superset_rest_short, superset.restBetweenSeconds),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
+        }
 
-            if (showDragHandle) {
-                Box(
-                    modifier = Modifier
-                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                        .then(dragModifier),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Default.DragHandle,
-                        contentDescription = stringResource(Res.string.cd_reorder_superset),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-
+        Box {
             // Overflow menu (48dp touch target)
             IconButton(
                 onClick = { showMenu = true },
@@ -216,7 +188,7 @@ fun SupersetHeader(
                     leadingIcon = { Icon(Icons.Default.ContentCopy, null) },
                 )
                 DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.delete_superset)) },
+                    text = { Text(stringResource(Res.string.delete_superset), color = MaterialTheme.colorScheme.error) },
                     onClick = {
                         showMenu = false
                         onDelete()

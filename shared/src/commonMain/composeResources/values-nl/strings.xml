@@ -228,6 +228,8 @@
     <string name="delete_routine_message">Weet je zeker dat je '%1$s' wilt verwijderen?</string>
     <!-- #772: routine CSV import and export -->
     <string name="routine_csv_import">Routines importeren uit CSV</string>
+    <string name="routine_import_button">Importeren</string>
+    <string name="routines_ungrouped">Zonder groep</string>
     <string name="routine_csv_export">Exporteren als CSV</string>
     <string name="routine_csv_import_title">Routines importeren</string>
     <string name="routine_csv_unreadable_title">Dit bestand kan niet worden geïmporteerd</string>
@@ -451,7 +453,6 @@
 
     <!-- ==================== Issue 1: AnalyticsScreen ==================== -->
     <string name="analytics_progress">Voortgang</string>
-    <string name="analytics_progress_subtitle">Volg je krachtwinst over tijd</string>
     <string name="analytics_personal_records">Persoonlijke records</string>
     <string name="analytics_no_prs_title">Nog geen PR's</string>
     <string name="analytics_no_prs_message">Voltooi trainingen om persoonlijke records te vestigen!</string>
@@ -460,7 +461,6 @@
 
     <!-- ==================== Issue 2: SmartInsightsTab ==================== -->
     <string name="insights_title">Slimme inzichten</string>
-    <string name="insights_subtitle">Gepersonaliseerde trainingsaanbevelingen</string>
     <string name="insights_weekly_volume">Volume deze week</string>
     <string name="insights_training_balance">Trainingsbalans</string>
     <string name="insights_exercise_variety">Oefeningsvariatie</string>
@@ -525,9 +525,6 @@
     <string name="cd_bluetooth_lost">Bluetooth-verbinding verloren</string>
     <string name="cd_connection_error">Verbindingsfout</string>
     <string name="cd_connection_lost">Verbinding verloren</string>
-    <string name="cd_connection_logs">Verbindingslogs</string>
-    <string name="cd_sync_error">Synchronisatiefout</string>
-    <string name="cd_link_portal">Portal-account koppelen</string>
 
     <!-- Navigation / Actions -->
     <string name="cd_back">Terug</string>
@@ -537,7 +534,6 @@
     <string name="cd_menu">Menu</string>
     <string name="cd_expand">Uitvouwen</string>
     <string name="cd_collapse">Samenvouwen</string>
-    <string name="cd_selected">Geselecteerd</string>
     <string name="cd_decrease">Verlagen</string>
     <string name="cd_increase">Verhogen</string>
     <string name="cd_drag">Slepen</string>
@@ -557,7 +553,6 @@
     <string name="cd_hands_off_handles">Handen van de handgrepen</string>
     <string name="cd_workout_completed">Training voltooid</string>
     <string name="cd_workout_error">Trainingsfout</string>
-    <string name="cd_workout_history">Trainingsgeschiedenis</string>
 
     <!-- Exercises -->
     <string name="cd_previous_exercise">Vorige oefening</string>
@@ -572,12 +567,7 @@
 
     <!-- Settings / Preferences -->
     <string name="cd_settings">Instellingen</string>
-    <string name="cd_appearance">Uiterlijk-instellingen</string>
-    <string name="cd_developer_tools">Ontwikkelaarshulpmiddelen</string>
-    <string name="cd_app_info">App-informatie</string>
-    <string name="cd_support_developer">Steun de ontwikkelaar</string>
     <string name="cd_led_scheme">LED-kleurenschema</string>
-    <string name="cd_test_sounds">Geluiden testen</string>
 
     <!-- Weight -->
     <string name="cd_decrease_weight">Gewicht verlagen</string>
@@ -588,16 +578,11 @@
     <string name="weight_total_two_cables">Totaal: %1$s kg (beide kabels)</string>
 
     <!-- Data / Export -->
-    <string name="cd_backup_data">Gegevens back-uppen</string>
-    <string name="cd_restore_data">Gegevens herstellen</string>
     <string name="cd_export_data">Gegevens exporteren</string>
     <string name="cd_export_logs">Logs exporteren</string>
     <string name="cd_clear_logs">Logs wissen</string>
-    <string name="cd_open_backup_folder">Back-upmap openen</string>
-    <string name="cd_delete_workouts">Trainingsgeschiedenis wissen</string>
 
     <!-- Routines / Cycles -->
-    <string name="cd_add_routine">Nieuwe routine toevoegen</string>
     <string name="cd_delete_routine">Routinesessie verwijderen</string>
     <string name="cd_cancel_selection">Selectie annuleren</string>
     <string name="cd_copy_selected">Geselecteerde kopiëren</string>
@@ -611,7 +596,6 @@
     <string name="cd_select_template">Sjabloon selecteren</string>
 
     <!-- Sets -->
-    <string name="cd_add_set">Set toevoegen</string>
     <string name="cd_delete_set">Set verwijderen</string>
     <string name="cd_add_30_seconds">30 seconden toevoegen</string>
     <string name="cd_reset_timer">Timer resetten</string>
@@ -620,8 +604,6 @@
 
     <!-- Stats / Analytics -->
     <string name="cd_analytics">Analyse</string>
-    <string name="cd_dashboard">Dashboard-overzicht</string>
-    <string name="cd_progress_tracking">Voortgang bijhouden</string>
     <string name="cd_achievements">Prestaties</string>
     <string name="cd_earned">Verdiend</string>
     <string name="cd_streak">Reeks</string>
@@ -719,7 +701,6 @@
     <string name="custom_equipment_title">Aangepaste apparatuur</string>
     <string name="custom_equipment_description">Voeg je eigen apparatuurnamen (bijvoorbeeld EZ-bar) toe aan het keuzemenu en de filterchips van oefeningen.</string>
     <string name="custom_equipment_manage">Beheren</string>
-    <string name="cd_custom_equipment">Aangepaste apparatuur</string>
     <string name="custom_equipment_add_hint">Naam apparatuur</string>
     <string name="custom_equipment_empty">Nog geen aangepaste apparatuur. Voeg een naam toe om deze beschikbaar te maken in de apparatuurlijst van oefeningen.</string>
     <string name="custom_equipment_rename">Hernoemen</string>
@@ -729,6 +710,7 @@
     <string name="custom_equipment_remove_title">Apparatuur verwijderen?</string>
     <string name="custom_equipment_remove_message">Oefeningen die deze gebruiken houden een leesbare naam. Het item is geen filter of keuzeoptie meer. Dezelfde naam opnieuw toevoegen hergebruikt hem voor die oefeningen.</string>
     <string name="custom_equipment_official_title">Officiële apparatuur</string>
+    <string name="custom_equipment_your_title">Jouw apparatuur</string>
     <string name="custom_equipment_official_body">De officiële lijst staat vast. Je aangepaste namen verschijnen daarna in het keuzemenu en na de filterchips van oefeningen.</string>
     <string name="custom_equipment_error_empty">Voer een naam in met letters of cijfers.</string>
     <string name="custom_equipment_error_too_long">Namen kunnen maximaal 32 tekens lang zijn.</string>
@@ -760,7 +742,6 @@
     <string name="equipment_rack_save_override_message">Deze gedragsconfiguratie als standaard opslaan voor %1$s in deze routine?</string>
     <string name="equipment_rack_save_override_confirm">Opslaan</string>
     <string name="equipment_rack_save_override_dismiss">Alleen deze keer</string>
-    <string name="cd_equipment_rack">Uitrustingsrek</string>
 
     <!-- ==================== Accessibility: profile color picker (task-1.2) ==================== -->
     <string name="color_blue">Blauw</string>
@@ -838,7 +819,6 @@
     <string name="profile_pr_max_volume">Maximaal volume</string>
     <string name="profile_recent_history">Recente geschiedenis</string>
     <string name="profile_view_full_history">Volledige geschiedenis bekijken</string>
-    <string name="profile_preferences_title">Voorkeuren</string>
     <string name="profile_measurements">Metingen</string>
     <string name="profile_workout_behavior">Trainingsgedrag</string>
     <string name="profile_led">LED</string>
@@ -1026,7 +1006,6 @@
     <string name="settings_connection_logs_description">Bekijk Bluetooth-debuglogs om verbindingsproblemen op te sporen</string>
     <string name="settings_test_sounds">Geluiden testen</string>
     <string name="settings_test_sounds_description">Test de huidige trainingsgeluiden; voor de gesproken teller is Profiel &gt; Trainingsgedrag &gt; Gesproken herhalingsteller vereist.</string>
-    <string name="settings_app_info">App-info</string>
     <string name="settings_app_info_description">Open-source communityproject om Phoenix Trainer-machines lokaal aan te sturen.</string>
     <string name="settings_unknown_error">Onbekende fout</string>
     <string name="settings_unknown_database_error">Onbekende databasefout</string>
@@ -1211,6 +1190,7 @@
     <!-- Workout HUD -->
     <string name="hud_weight_per_cable_label">Gewicht/kabel</string>
     <string name="hud_adaptive">Adaptief</string>
+    <string name="echo_level_eccentric_summary">%1$s · %2$s exc.</string>
     <string name="hud_set_of">Set %1$d / %2$d</string>
     <string name="hud_time_label">TIJD</string>
     <string name="hud_reps_label">HERHALINGEN</string>
@@ -1288,57 +1268,27 @@
     <string name="insights_days_since_first">Dagen sinds eerste</string>
     <string name="insights_favorite_exercise">Favoriete oefening</string>
     <string name="insights_favorite_mode">Favoriete modus</string>
-    <string name="insights_dashboard">Dashboard</string>
-    <string name="insights_training_overview">Je trainingsoverzicht</string>
-    <string name="insights_weekly_snapshot">Weekoverzicht</string>
-    <string name="insights_weekly_snapshot_subtitle">Hoe deze week zich verhoudt tot de vorige 7 dagen</string>
-    <string name="insights_weekly_snapshot_def">Voltooide sessies, volume en persoonlijke records.</string>
     <string name="insights_weekly_snapshot_time">Afgelopen 7 dagen vs. voorafgaande 7 dagen</string>
     <string name="insights_weekly_snapshot_so_what">Bekijk het wekelijkse verloop voordat je volume of gewicht aanpast.</string>
-    <string name="insights_performance_trends">Prestatietrends</string>
-    <string name="insights_performance_trends_subtitle">Spierfocus en krachtdekking</string>
-    <string name="insights_performance_trends_def">Spreiding van persoonlijke records over grote spiergroepen.</string>
     <string name="insights_performance_trends_time">PR's aller tijden</string>
     <string name="insights_performance_trends_so_what">Herken goed getrainde en onderbelichte spiergroepen voor balans.</string>
-    <string name="insights_consistency_title">Consistentie</string>
-    <string name="insights_consistency_subtitle">Trainingsritme in de afgelopen 30 dagen</string>
-    <string name="insights_consistency_def">Je aantal trainingen vergeleken met een doel van 3 sessies per week.</string>
     <string name="insights_consistency_time">Afgelopen 30 dagen</string>
     <string name="insights_consistency_so_what">Regelmatige wekelijkse sessies zorgen voor gestage langetermijnprogressie.</string>
-    <string name="insights_training_load_balance">Trainingsbelasting &amp; balans</string>
-    <string name="insights_training_load_balance_subtitle">Verdeling van volume, intensiteit en modi</string>
-    <string name="insights_workload_intensity_def">Hoe totale belasting (volume) en piekbelasting (intensiteit) samengaan.</string>
     <string name="insights_workload_intensity_so_what">Als het piekgewicht stijgt terwijl het volume daalt, overweeg dan een lichtere herstelsessie.</string>
-    <string name="insights_volume_history_def">Totaal getilde belasting per trainingsperiode.</string>
     <string name="insights_volume_history_so_what">Bouw het volume geleidelijk op (5–10% per week) om overbelasting te voorkomen.</string>
-    <string name="insights_mode_dist_def">Verdeling van sessies over verschillende trainingsmodi.</string>
     <string name="insights_mode_dist_so_what">Gebruik de modusverdeling om afwisseling tussen Echo, Old School en speciale modi te controleren.</string>
     <string name="insights_no_insights_title">Nog geen inzichten</string>
     <string name="insights_no_insights_message">Voltooi trainingen om inzichten te ontgrendelen</string>
-    <string name="smart_insights_weekly_volume_title">Wekelijks volume</string>
-    <string name="smart_insights_weekly_volume_subtitle">Belasting per spiergroep in de afgelopen 7 dagen</string>
-    <string name="smart_insights_training_balance_title">Trainingsbalans</string>
-    <string name="smart_insights_training_balance_subtitle">Verdeling tussen duw-, trek- en onderlichaamsoefeningen</string>
-    <string name="smart_insights_recovery_plateaus_title">Herstel &amp; plateaus</string>
-    <string name="smart_insights_recovery_plateaus_subtitle">Onderbelichte bewegingen en gewichtsplateaus</string>
-    <string name="smart_insights_readiness_schedule_title">Paraatheid &amp; planning</string>
-    <string name="smart_insights_readiness_schedule_subtitle">Wanneer je het best presteert en belastingadvies voor vandaag</string>
     <string name="smart_insights_readiness_title">Trainingsparaatheid</string>
-    <string name="smart_insights_readiness_def">Vergelijkt je laatste 7 dagen training met je 28-daagse basislijn.</string>
     <string name="smart_insights_readiness_time">Acuut 7d vs. Chronisch 28d</string>
     <string name="smart_insights_readiness_so_what">Pas intensiteit aan of kies voor herstel wanneer je paraatheid daalt.</string>
-    <string name="smart_insights_weekly_volume_def">Wekelijkse belasting per spiergroep.</string>
     <string name="smart_insights_last_7_days">Afgelopen 7 dagen</string>
     <string name="smart_insights_weekly_volume_so_what">Zorg dat je belangrijkste doelspiergroepen wekelijks consistent volume krijgen.</string>
-    <string name="smart_insights_balance_def">Aandeel duwen/trekken/benen in je recente volume.</string>
     <string name="smart_insights_last_28_days">Afgelopen 28 dagen</string>
     <string name="smart_insights_balance_so_what">Verschuif komende sessies naar de ondervertegenwoordigde categorie.</string>
-    <string name="smart_insights_variety_def">Oefeningen die recent niet zijn getraind.</string>
     <string name="smart_insights_variety_so_what">Neem deze week een verwaarloosde beweging weer op om je capaciteit te behouden.</string>
-    <string name="smart_insights_plateau_def">Bewegingen met stagnerende piekbelasting.</string>
     <string name="smart_insights_recent_sessions">Recente vergelijkbare sessies</string>
     <string name="smart_insights_plateau_so_what">Varieer in herhalingen, tempo of oefeningsvariant om progressie te hervatten.</string>
-    <string name="smart_insights_best_window_def">Tijdvensters die samenvallen met je sterkste sessies.</string>
     <string name="smart_insights_best_window_so_what">Plan belangrijke sessies in je best presterende tijdvenster.</string>
     <string name="smart_insights_sets_reps">%1$d sets · %2$d herhalingen</string>
     <string name="smart_insights_plateau_at">%1$s op %2$s</string>
@@ -1406,7 +1356,6 @@
     <string name="integrations_data_empty_subtitle">Blader door geïmporteerde providergegevens</string>
     <string name="integrations_data_count_subtitle_one">1 training plus providergegevens</string>
     <string name="integrations_data_count_subtitle_other">%1$d trainingen plus providergegevens</string>
-    <string name="integrations_cd_view_data">Integratiegegevens bekijken</string>
     <string name="integrations_cd_hide_api_key">API-sleutel verbergen</string>
     <string name="integrations_cd_show_api_key">API-sleutel tonen</string>
     <string name="external_workouts">Trainingen</string>
@@ -1544,10 +1493,10 @@
     <string name="link_session_expired">Sessie verlopen: %1$s</string>
     <string name="link_connection_issue">Verbindingsprobleem. Probeer het opnieuw.</string>
     <string name="link_sign_in_again">Log opnieuw in.</string>
-    <string name="link_sync_workouts_subtitle">Synchroniseer je trainingen op al je apparaten</string>
     <string name="link_this_portal_account">dit Phoenix Portal-account</string>
     <string name="link_unlink_confirm_message">%1$s ontkoppelen van dit apparaat? Je lokale trainingsgeschiedenis blijft op dit apparaat bewaard.</string>
     <string name="link_linked_account">Gekoppeld account</string>
+    <string name="link_account_section">Account</string>
     <string name="link_syncing_progress">Synchroniseren… (%1$d pagina's, %2$d items)</string>
     <string name="link_sync_error">Synchronisatiefout: %1$s</string>
     <string name="link_auth_failed">Authenticatie mislukt — log uit en opnieuw in</string>
@@ -1582,7 +1531,10 @@
     <string name="routine_editor_new_routine">Nieuwe routine</string>
     <string name="routine_editor_more_actions">Meer acties</string>
     <string name="routine_editor_adjust_all_weights">Alle gewichten aanpassen</string>
-    <string name="routine_editor_empty_prompt">Tik op + om je eerste oefening toe te voegen</string>
+    <string name="routine_editor_empty_prompt">Voeg je eerste oefening toe.</string>
+    <string name="routine_editor_batch_superset">Superset</string>
+    <string name="routine_editor_batch_unlink">Ontkoppelen</string>
+    <string name="routine_editor_batch_weights">Gewichten</string>
     <string name="routine_editor_copy_suffix">%1$s (Kopie)</string>
     <string name="routine_editor_reorder_exercise">Oefening herschikken</string>
     <string name="routine_editor_add_to_routine">Aan routine toevoegen</string>
@@ -1604,6 +1556,7 @@
     <string name="cycles_rotation_complete_week">Rotatie voltooid! Door naar week %1$d.</string>
     <string name="cycles_cycle_complete_rotation">Cyclus voltooid! Rotatie %1$d wordt gestart</string>
     <string name="cycles_day_completed">%1$s voltooid!</string>
+    <string name="cycles_repeat_workout">Training herhalen</string>
     <string name="cycles_title">Trainingscycli</string>
     <string name="cycles_all_cycles">Alle cycli</string>
     <string name="cycles_up_next">VOLGENDE</string>
@@ -1618,7 +1571,6 @@
     <string name="cycles_activate">Activeren</string>
     <string name="cycles_deactivate">Deactiveren</string>
     <string name="cycle_editor_save_failed">Opslaan mislukt: %1$s</string>
-    <string name="cycle_editor_add_day">Dag toevoegen</string>
     <string name="cycle_editor_length">CYCLUSDUUR: %1$s</string>
     <string name="cycle_editor_empty_title">Nog geen dagen toegevoegd.</string>
     <string name="cycle_editor_empty_subtitle">Bouw je cyclus op door trainings- of rustdagen toe te voegen.</string>
@@ -1686,8 +1638,7 @@
     <string name="logs_copied_to_clipboard">Logboeken gekopieerd naar klembord</string>
     <string name="logs_filter_hrm">HRM</string>
     <string name="logs_count">%1$d logboeken</string>
-    <string name="logs_logging_on">Loggen AAN</string>
-    <string name="logs_logging_off">Loggen UIT</string>
+    <string name="logs_logging">Loggen</string>
     <string name="logs_empty_title">Nog geen logboeken</string>
     <string name="logs_empty_subtitle">Verbindingsgebeurtenissen verschijnen hier</string>
     <string name="logs_content_preview">Voorbeeld van loginhoud:</string>
@@ -1705,7 +1656,7 @@
     <string name="recent_sessions_state_collapsed">ingevouwen</string>
     <string name="recent_sessions_header">RECENTE SESSIES</string>
     <string name="recent_sessions_col_date">Datum</string>
-    <string name="recent_sessions_col_weight">Gewicht</string>
+    <string name="recent_sessions_col_weight">Gewicht/kabel</string>
     <string name="recent_sessions_col_time">Tijd</string>
     <string name="recent_sessions_duration_suffix">, duur %1$s</string>
     <string name="recent_sessions_row_cd">%1$s, %2$s, %3$s%4$s</string>
@@ -1716,27 +1667,28 @@
     <string name="readiness_rec_green">Je trainingsbelasting is in balans. Ga vandaag voor vooruitgang.</string>
     <string name="readiness_rec_yellow">Je recente volume is licht uit balans. Overweeg een matige sessie.</string>
     <string name="readiness_rec_red">Je acute belasting is hoog ten opzichte van je basislijn. Een lichtere sessie of rustdag wordt aanbevolen.</string>
-    <string name="readiness_acwr_value">ACWR: %1$s</string>
+    <string name="readiness_acwr_label">ACWR</string>
     <string name="readiness_acute_7d">Acuut (7d)</string>
     <string name="readiness_chronic_avg">Chronisch (gem./wk)</string>
     <string name="biomech_strength_ascending">Oplopend</string>
     <string name="biomech_strength_descending">Aflopend</string>
     <string name="biomech_strength_bell_shaped">Klokvormig</string>
     <string name="biomech_strength_flat">Vlak</string>
+    <string name="biomech_strength_profile_value">Krachtprofiel: %1$s</string>
     <string name="biomech_title">Biomechanica</string>
     <string name="biomech_avg_mcv_value">Gem. MCV: %1$s mm/s</string>
     <string name="biomech_avg_mcv_empty">Gem. MCV: —</string>
     <string name="biomech_side_cable_a">Kabel A</string>
     <string name="biomech_side_cable_b">Kabel B</string>
     <string name="biomech_side_balanced">Gebalanceerd</string>
-    <string name="biomech_asymmetry_value">Asymmetrie: %1$s%% (%2$s)</string>
-    <string name="biomech_vel_loss_value">Snelh.-verl.: %1$s%%</string>
+    <string name="biomech_asymmetry_value">Asymmetrie: %1$s% (%2$s)</string>
+    <string name="biomech_vel_loss_value">Snelh.-verl.: %1$s%</string>
     <string name="biomech_vel_loss_empty">Snelh.-verl.: —</string>
     <string name="biomech_view_per_rep_details">Details per herh. bekijken</string>
     <string name="biomech_no_per_rep_data">Geen biomechanische gegevens per herhaling</string>
     <string name="biomech_rep_number">Herh. %1$d</string>
     <string name="biomech_velocity_mms">%1$s mm/s</string>
-    <string name="biomech_sticking_point_rom">Knelpunt: %1$s%% ROM</string>
+    <string name="biomech_sticking_point_rom">Knelpunt: %1$s% ROM</string>
     <string name="hrm_card_sensor_cd">Hartslagsensor</string>
     <string name="hrm_card_analytics_header">HARTSLAGANALYSE</string>
     <string name="hrm_card_cooldown_active_title">Herstel-cooldown actief</string>
@@ -1835,6 +1787,8 @@
     <string name="exercise_edit_stop_at_top_title">Bovenaan stoppen</string>
     <string name="exercise_edit_stop_at_top_desc">Laatste herhaling stopt in aangespannen positie (boven)</string>
     <string name="exercise_edit_stop_at_bottom_desc">Laatste herhaling stopt in gestrekte positie (onder)</string>
+    <string name="exercise_edit_section_options">Opties</string>
+    <string name="exercise_edit_section_rest">Rust en progressie</string>
     <string name="exercise_edit_set_mode">Setmodus</string>
     <string name="exercise_edit_sets_and_target">Sets &amp; %1$s</string>
     <string name="exercise_edit_total_sets_expanded">Totaal aantal sets na uitvouwen: %1$d</string>
@@ -1852,15 +1806,15 @@
     <string name="exercise_edit_selected_1rm_baseline">de geselecteerde 1RM-basislijn</string>
     <string name="exercise_edit_scale_from_max_volume">Gewicht schalen op basis van je max-volume PR</string>
     <string name="exercise_edit_scale_from_max_weight">Gewicht schalen op basis van je max-gewicht PR</string>
-    <string name="exercise_edit_scale_from_phase_pr">Gewicht schalen op basis van je %1$s PR</string>
+    <string name="exercise_edit_basis_and_source">Schalen vanaf %1$s met %2$s</string>
+    <string name="exercise_edit_differs_from_default">Aangepast percentage</string>
+    <string name="exercise_edit_exercise_default">Standaardwaarde oefening</string>
     <string name="exercise_edit_no_baseline_selected">Geen basislijn beschikbaar voor het geselecteerde schaaltype</string>
     <string name="exercise_edit_scale_from">Schalen vanaf</string>
     <string name="exercise_edit_basis_max_weight">Max-gewicht PR</string>
     <string name="exercise_edit_basis_max_volume">Max-volume PR</string>
     <string name="exercise_edit_basis_est_1rm">Gesch. 1RM</string>
     <string name="exercise_edit_percent_of_basis">%1$d%% van %2$s</string>
-    <string name="exercise_edit_percent_of_phase_pr">%1$d%% van %2$s PR</string>
-    <string name="exercise_edit_max_weight_short">Max-gewicht</string>
     <string name="exercise_edit_resolved_per_cable">= %1$s/kabel</string>
     <string name="exercise_edit_no_data_for_basis">Nog geen gegevens voor deze basis. Kies een basis met een vastgelegde waarde.</string>
     <string name="exercise_edit_complete_workout_for_scaling">Voltooi een training om gegevens vast te leggen en percentageschaling in te schakelen</string>
@@ -1917,7 +1871,7 @@
     <string name="summary_stat_energy">Energie</string>
     <string name="summary_unit_kcal">(kcal)</string>
     <string name="summary_echo_phase_breakdown">Echo-faseoverzicht</string>
-    <string name="summary_echo_peak_per_cable">Piek: %1$s %2$s/kabel</string>
+    <string name="summary_echo_peak_per_cable">Hoogste piek op één kabel: %1$s %2$s</string>
     <string name="summary_unit_per_cable">%1$s/kabel</string>
     <string name="summary_burnout_phase">Burnout</string>
     <string name="summary_rpe_label">RPE</string>
@@ -2015,7 +1969,7 @@
     <string name="countdown_start_now">Nu starten</string>
     <string name="detail_assess_1rm">1RM testen</string>
     <string name="detail_assess_1rm_connect">1RM testen (Verbind eerst met trainer)</string>
-    <string name="detail_history_header">GESCHIEDENIS</string>
+    <string name="detail_history_header">Geschiedenis</string>
     <string name="detail_no_workout_history">Geen trainingsgeschiedenis voor deze oefening.</string>
     <string name="detail_estimated_1rm_header">GESCHATTE 1RM</string>
     <string name="detail_source_velocity">Snelheidsprofiel</string>
@@ -2024,10 +1978,10 @@
     <string name="detail_delta_from_last">%1$s t.o.v. vorige</string>
     <string name="detail_unable_to_load_1rm">Kan 1RM niet laden</string>
     <string name="detail_loading_ellipsis">Laden…</string>
-    <string name="detail_chart_1rm_progression">1RM-PROGRESSIE</string>
-    <string name="detail_chart_weight_trend">GEWICHTSTREND</string>
-    <string name="detail_chart_volume">VOLUME</string>
-    <string name="detail_session_data_header">SESSIEGEGEVENS</string>
+    <string name="detail_chart_1rm_progression">1RM-progressie</string>
+    <string name="detail_chart_weight_trend">Gewichtstrend</string>
+    <string name="detail_chart_volume">Volume</string>
+    <string name="detail_session_data_header">Sessiegegevens</string>
     <string name="detail_table_weight_unit">Gewicht (%1$s)</string>
     <string name="detail_table_volume_unit">Volume (%1$s)</string>
     <string name="detail_table_1rm_unit">1RM (%1$s)</string>
@@ -2053,7 +2007,7 @@
     <string name="just_lift_resting_seconds">Rust: %1$ds</string>
     <string name="just_lift_workout_complete">Training voltooid</string>
     <string name="just_lift_workout_status">Trainingsstatus</string>
-    <string name="just_lift_load_label">Belasting</string>
+    <string name="just_lift_load_label">Totale belasting</string>
     <string name="just_lift_finish_set">Set voltooien</string>
     <string name="just_lift_starting_ellipsis">STARTEN...</string>
     <string name="just_lift_release_handles_stop">Laat handgrepen los om te stoppen</string>
@@ -2139,4 +2093,47 @@
     <string name="assessment_suggested_weight_per_cable">Aanbevolen gewicht (Per kabel)</string>
     <string name="assessment_load_total">Totaal</string>
     <string name="assessment_load_per_cable">Per kabel</string>
+    <!-- Issue #1425: Telemetrie-opslag opruimen -->
+    <string name="telemetry_cleanup_row_title">Telemetrie-opslag opruimen</string>
+    <string name="telemetry_cleanup_row_subtitle">Verwijdert rustige kabelgegevens die zijn vastgelegd voordat je sets begonnen</string>
+    <string name="telemetry_cleanup_sheet_title">Telemetrie-opslag opruimen</string>
+    <string name="telemetry_cleanup_checking">Controleren…</string>
+    <string name="telemetry_cleanup_checking_progress">%1$d van %2$d sets gecontroleerd</string>
+    <string name="telemetry_cleanup_summary_checked_one">1 set gecontroleerd</string>
+    <string name="telemetry_cleanup_summary_checked_other">%1$d sets gecontroleerd</string>
+    <string name="telemetry_cleanup_summary_cleanable_one">1 kan worden opgeruimd</string>
+    <string name="telemetry_cleanup_summary_cleanable_other">%1$d kunnen worden opgeruimd</string>
+    <string name="telemetry_cleanup_summary_kept_one">1 blijft zoals die is</string>
+    <string name="telemetry_cleanup_summary_kept_other">%1$d blijven zoals ze zijn</string>
+    <string name="telemetry_cleanup_estimate_db">Ongeveer %1$s MB opslag op het apparaat</string>
+    <string name="telemetry_cleanup_estimate_backup">Back-ups met ruwe telemetrie</string>
+    <string name="telemetry_cleanup_estimate_backup_value">~%1$s MB kleiner</string>
+    <string name="telemetry_cleanup_backup_unaffected">Je back-ups bevatten geen ruwe telemetrie en worden dus niet beïnvloed.</string>
+    <string name="telemetry_cleanup_why_kept">Waarom sommige sets blijven</string>
+    <string name="telemetry_cleanup_kept_bodyweight">Lichaamsgewichts- tijd- en AMRAP-sets blijven zoals ze zijn</string>
+    <string name="telemetry_cleanup_kept_no_onset">Sets waarvan de bewegingsstart niet bevestigd kon worden blijven behouden</string>
+    <string name="telemetry_cleanup_kept_legacy">Oudere gegevensformaten blijven behouden</string>
+    <string name="telemetry_cleanup_kept_clean">Sets die al schoon zijn blijven onaangeroerd</string>
+    <string name="telemetry_cleanup_safety_note">Sets met veiligheidsgebeurtenissen blijven zoals ze zijn en elke veiligheidsgebeurtenis wordt bewaard.</string>
+    <string name="telemetry_cleanup_cleaning_progress">Set %1$d van %2$d · je kunt tussen sets stoppen</string>
+    <string name="telemetry_cleanup_stop_after_set">Stop na deze set</string>
+    <string name="telemetry_cleanup_clean_action">Opruimen</string>
+    <string name="telemetry_cleanup_done_removed_one">1 monster verwijderd</string>
+    <string name="telemetry_cleanup_done_removed_other">%1$d monsters verwijderd</string>
+    <string name="telemetry_cleanup_done_sets_one">uit 1 set.</string>
+    <string name="telemetry_cleanup_done_sets_other">uit %1$d sets.</string>
+    <string name="telemetry_cleanup_done_db">Database: %1$s MB → %2$s MB</string>
+    <string name="telemetry_cleanup_done_reusable">De vrijgekomen ruimte wordt hergebruikt door nieuwe workouts.</string>
+    <string name="telemetry_cleanup_done_restart">De vrijgekomen ruimte wordt vrijgegeven wanneer de app opnieuw start.</string>
+    <string name="telemetry_cleanup_done_noop">Niets om te verwijderen — je gegevens zijn al schoon.</string>
+    <string name="telemetry_cleanup_done_stopped">Opschonen gestopt. Sommige sets moeten mogelijk nog worden opgeschoond.</string>
+    <string name="telemetry_cleanup_done_workout">Opschonen gestopt omdat een training is gestart. Rond je training af en probeer het opnieuw.</string>
+    <string name="telemetry_cleanup_blocked_workout">Rond eerst je workout af</string>
+    <string name="telemetry_cleanup_blocked_backup">Wacht tot de back-up of herstel klaar is</string>
+    <string name="telemetry_cleanup_reassurance">Herhalingen gewichten samenvattingen en veiligheidsgebeurtenissen worden nooit gewijzigd.</string>
+    <string name="telemetry_cleanup_backup_switch_title">Eerst telemetrie opruimen (aanbevolen)</string>
+    <string name="telemetry_cleanup_failed">Het opruimen kon niet worden voltooid. Er is niets gewijzigd.</string>
+    <string name="assessment_empty_catalog">Geen oefeningen beschikbaar.</string>
+    <string name="assessment_no_matches">Geen oefeningen komen overeen met de zoekopdracht en filters.</string>
+    <string name="assessment_reset_search_filters">Zoekopdracht en filters resetten</string>
 </resources>

@@ -15,6 +15,7 @@ import com.devil.phoenixproject.data.repository.MachineSafetyWorkoutKind
 import com.devil.phoenixproject.data.repository.MachineSafetyWriteResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
@@ -26,6 +27,30 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
+
+/** Ordinary cancellation and explicit recovery share the app's single trainer radio. */
+internal object TrainerRadioOwnership {
+    class OrdinaryEpoch
+    private val epoch = MutableStateFlow<OrdinaryEpoch?>(OrdinaryEpoch())
+    private val radio = Mutex()
+
+    fun ordinaryEpoch() = epoch.value
+
+    fun claimRecovery(): Boolean {
+        val ordinary = epoch.value ?: return false
+        return epoch.compareAndSet(ordinary, null)
+    }
+
+    fun releaseRecovery() { epoch.value = OrdinaryEpoch() }
+
+    suspend fun teardownIfCurrent(request: OrdinaryEpoch, teardown: suspend () -> Unit) = radio.withLock {
+        if (epoch.value === request) teardown()
+    }
+
+    // A teardown that already entered the repository can suspend between stopScanning and
+    // cancelConnection. Let it finish before recovery touches the transport.
+    suspend fun awaitStartedTeardown() { radio.withLock { } }
+}
 
 interface MachineSafetyTransport {
     val connectedTrainerAddress: String?
@@ -81,6 +106,8 @@ class MachineSafetyCoordinator(
     private val mutex = Mutex()
     private val _uiState = MutableStateFlow<MachineSafetyUiState>(MachineSafetyUiState.Hidden)
     val uiState: StateFlow<MachineSafetyUiState> = _uiState.asStateFlow()
+    private val _recoveryInProgress = MutableStateFlow(false)
+    val recoveryInProgress: StateFlow<Boolean> = _recoveryInProgress.asStateFlow()
     private var recoveryJob: Job? = null
     private var acknowledgementInProgress: MachineSafetyHazardIdentity? = null
     private var nextGeneration = 0L
@@ -326,8 +353,20 @@ class MachineSafetyCoordinator(
         if (acknowledgementInProgress == identity) {
             return MachineSafetyRecoveryRequestResult.ALREADY_IN_PROGRESS
         }
-        if (recoveryJob?.isActive == true) return MachineSafetyRecoveryRequestResult.ALREADY_IN_PROGRESS
-        recoveryJob = scope.launch { recoverVisibleHazard(identity) }
+        if (_recoveryInProgress.value || !TrainerRadioOwnership.claimRecovery()) {
+            return MachineSafetyRecoveryRequestResult.ALREADY_IN_PROGRESS
+        }
+        _recoveryInProgress.value = true
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            TrainerRadioOwnership.awaitStartedTeardown()
+            recoverVisibleHazard(identity)
+        }
+        recoveryJob = job
+        job.invokeOnCompletion {
+            TrainerRadioOwnership.releaseRecovery()
+            _recoveryInProgress.value = false
+        }
+        job.start()
         return MachineSafetyRecoveryRequestResult.STARTED
     }
 

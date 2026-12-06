@@ -140,12 +140,17 @@ fun NavGraph(
     ) {
         // Home screen - workout type selection
         composable(NavigationRoutes.Home.route) {
+            val assessmentProfileId = readyAssessmentProfileId()
             HomeScreen(
                 navController = navController,
                 viewModel = viewModel,
                 onPartnerSetup = if (partnerSetupEnabled) {
                     { navController.navigate(PARTNER_SETUP_ROUTE) { launchSingleTop = true } }
                 } else null,
+                assessmentProfileId = assessmentProfileId,
+                onNavigateToStrengthAssessment = { profileId ->
+                    navController.navigate(NavigationRoutes.StrengthAssessmentPicker.createRoute(profileId))
+                },
             )
         }
 

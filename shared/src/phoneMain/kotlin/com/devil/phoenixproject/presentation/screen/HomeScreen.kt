@@ -56,8 +56,12 @@ import com.devil.phoenixproject.presentation.manager.GroupedRoutineHistoryItem
 import com.devil.phoenixproject.presentation.manager.HistoryItem
 import com.devil.phoenixproject.presentation.manager.SingleSessionHistoryItem
 import com.devil.phoenixproject.presentation.util.AchievedLoadPresentation
+import com.devil.phoenixproject.presentation.util.rememberBodyweightExerciseIds
 import com.devil.phoenixproject.presentation.components.AnimatedActionButton
 import com.devil.phoenixproject.presentation.components.IconAnimation
+import com.devil.phoenixproject.presentation.components.PhoenixActivityRow
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.PhoenixSectionTitle
 import com.devil.phoenixproject.presentation.navigation.NavigationRoutes
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
 import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
@@ -76,6 +80,8 @@ import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import projectphoenix.shared.generated.resources.Res
+import projectphoenix.shared.generated.resources.cd_strength_assessment_cta
+import projectphoenix.shared.generated.resources.strength_assessment_cta_title
 import projectphoenix.shared.generated.resources.cd_start_workout
 import projectphoenix.shared.generated.resources.cd_streak
 import projectphoenix.shared.generated.resources.cycles_day_numbered
@@ -111,10 +117,16 @@ import projectphoenix.shared.generated.resources.weekday_initial_thu
 import projectphoenix.shared.generated.resources.weekday_initial_tue
 import projectphoenix.shared.generated.resources.weekday_initial_wed
 
-private const val HOME_CONTENT_MAX_WIDTH = 720
+private val HOME_CONTENT_MAX_WIDTH = PhoenixScreenDefaults.MaxContentWidth
 
 @Composable
-fun HomeScreen(navController: NavController, viewModel: MainViewModel, onPartnerSetup: (() -> Unit)? = null) {
+fun HomeScreen(
+    navController: NavController,
+    viewModel: MainViewModel,
+    assessmentProfileId: String?,
+    onNavigateToStrengthAssessment: (String) -> Unit,
+    onPartnerSetup: (() -> Unit)? = null,
+) {
     val routines by viewModel.routines.collectAsState()
     val workoutStreak by viewModel.workoutStreak.collectAsState()
     val recentSessions by viewModel.allWorkoutSessions.collectAsState()
@@ -207,12 +219,14 @@ fun HomeScreen(navController: NavController, viewModel: MainViewModel, onPartner
                     compactVerticalSpace = compactVerticalSpace,
                     onStartCycleWorkout = ::startCycleWorkout,
                     onJustLift = { navController.navigate(NavigationRoutes.JustLift.route) },
+                    assessmentProfileId = assessmentProfileId,
+                    onNavigateToStrengthAssessment = onNavigateToStrengthAssessment,
                     onSingleExercise = { navController.navigate(NavigationRoutes.SingleExercise.route) },
                     onRoutines = { navController.navigate(NavigationRoutes.DailyRoutines.route) },
                     onCycles = { navController.navigate(NavigationRoutes.TrainingCycles.route) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = HOME_CONTENT_MAX_WIDTH.dp),
+                        .widthIn(max = HOME_CONTENT_MAX_WIDTH),
                 )
             }
 
@@ -231,7 +245,7 @@ fun HomeScreen(navController: NavController, viewModel: MainViewModel, onPartner
                     compact = compactVerticalSpace,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = HOME_CONTENT_MAX_WIDTH.dp),
+                        .widthIn(max = HOME_CONTENT_MAX_WIDTH),
                 )
             }
 
@@ -239,17 +253,17 @@ fun HomeScreen(navController: NavController, viewModel: MainViewModel, onPartner
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = HOME_CONTENT_MAX_WIDTH.dp),
+                        .widthIn(max = HOME_CONTENT_MAX_WIDTH),
                 ) {
-                    Text(
-                        stringResource(Res.string.home_recent_activity),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
+                    PhoenixSectionTitle(stringResource(Res.string.home_recent_activity))
                     HomeRecentActivityContent(
                         history = recentActivityHistory,
+                        bodyweightExerciseIds = rememberBodyweightExerciseIds(
+                            viewModel.exerciseRepository,
+                            projectHomeRecentActivities(recentActivityHistory)
+                                .filterIsInstance<SingleSessionHistoryItem>()
+                                .mapNotNull { it.session.exerciseId },
+                        ),
                         weightUnit = weightUnit,
                         onExerciseClick = { exerciseId ->
                             navController.navigate(NavigationRoutes.SingleExerciseForExercise.createRoute(exerciseId))
@@ -285,6 +299,8 @@ private fun HomeLaunchPad(
     compactVerticalSpace: Boolean,
     onStartCycleWorkout: (CycleStartRequest) -> Unit,
     onJustLift: () -> Unit,
+    assessmentProfileId: String?,
+    onNavigateToStrengthAssessment: (String) -> Unit,
     onSingleExercise: () -> Unit,
     onRoutines: () -> Unit,
     onCycles: () -> Unit,
@@ -352,6 +368,8 @@ private fun HomeLaunchPad(
             allowTwoLineLabel = true,
         )
 
+        HomeAssessmentShortcut(assessmentProfileId, onNavigateToStrengthAssessment)
+
         if (activeCycle != null) {
             CycleContextRow(
                 cycle = activeCycle,
@@ -362,6 +380,19 @@ private fun HomeLaunchPad(
             )
         }
     }
+}
+
+@Composable
+internal fun HomeAssessmentShortcut(profileId: String?, onNavigate: (String) -> Unit) {
+    AnimatedActionButton(
+        label = stringResource(Res.string.strength_assessment_cta_title),
+        icon = Icons.Outlined.FitnessCenter,
+        onClick = { profileId?.takeIf { it.isNotBlank() }?.let(onNavigate) },
+        enabled = !profileId.isNullOrBlank(),
+        isPrimary = false,
+        contentDescription = stringResource(Res.string.cd_strength_assessment_cta),
+        allowTwoLineLabel = true,
+    )
 }
 
 @Composable
@@ -610,9 +641,11 @@ internal fun HomeRecentActivityContent(
     history: List<HistoryItem>,
     weightUnit: WeightUnit = WeightUnit.KG,
     onExerciseClick: (String) -> Unit,
+    bodyweightExerciseIds: Set<String> = emptySet(),
 ) {
     RecentActivitySummary(
         history = projectHomeRecentActivities(history),
+        bodyweightExerciseIds = bodyweightExerciseIds,
         weightUnit = weightUnit,
         onExerciseClick = onExerciseClick,
     )
@@ -621,6 +654,7 @@ internal fun HomeRecentActivityContent(
 @Composable
 private fun RecentActivitySummary(
     history: List<HistoryItem>,
+    bodyweightExerciseIds: Set<String>,
     weightUnit: WeightUnit = WeightUnit.KG,
     onExerciseClick: (String) -> Unit,
 ) {
@@ -651,30 +685,29 @@ private fun RecentActivitySummary(
                             setCountLabel,
                             repCountLabel,
                         )
-                        RecentActivityRowSurface {
-                            RecentActivityRowContent(
-                                title = item.routineName,
-                                detail = detail,
-                                timestamp = item.timestamp,
-                                showChevron = false,
-                            )
-                        }
+                        PhoenixActivityRow(
+                            title = item.routineName,
+                            details = listOf(detail, recentActivityTimestamp(item.timestamp)),
+                        )
                     }
                     is SingleSessionHistoryItem -> {
                         val session = item.session
                         val replayExerciseId = session.replayExerciseId()
-                        RecentActivityRowSurface(
+                        PhoenixActivityRow(
+                            title = session.exerciseName ?: stringResource(Res.string.home_workout_session_fallback),
+                            details = listOf(
+                                AchievedLoadPresentation.homeRecentActivityLine(
+                                    session,
+                                    weightUnit,
+                                    isBodyweight = session.exerciseId in bodyweightExerciseIds,
+                                ),
+                                recentActivityTimestamp(session.timestamp),
+                            ),
+                            showChevron = replayExerciseId != null,
                             onClick = replayExerciseId?.let { exerciseId ->
                                 { onExerciseClick(exerciseId) }
                             },
-                        ) {
-                            RecentActivityRowContent(
-                                title = session.exerciseName ?: stringResource(Res.string.home_workout_session_fallback),
-                                detail = AchievedLoadPresentation.homeRecentActivityLine(session, weightUnit),
-                                timestamp = session.timestamp,
-                                showChevron = replayExerciseId != null,
-                            )
-                        }
+                        )
                     }
                 }
             }
@@ -683,76 +716,12 @@ private fun RecentActivitySummary(
 }
 
 @Composable
-private fun RecentActivityRowSurface(
-    onClick: (() -> Unit)? = null,
-    content: @Composable () -> Unit,
-) {
-    val color = MaterialTheme.colorScheme.surfaceContainer
-    val shape = MaterialTheme.shapes.small
-    val modifier = Modifier.fillMaxWidth()
-    if (onClick == null) {
-        Surface(color = color, shape = shape, modifier = modifier, content = content)
-    } else {
-        Surface(onClick = onClick, color = color, shape = shape, modifier = modifier, content = content)
-    }
-}
-
-@Composable
-private fun RecentActivityRowContent(title: String, detail: String, timestamp: Long, showChevron: Boolean) {
-    val datePattern = stringResource(Res.string.home_recent_activity_date_pattern)
-    val timePattern = stringResource(Res.string.home_recent_activity_time_pattern)
-    val dateTimeSeparator = stringResource(Res.string.home_recent_activity_date_time_separator)
-
-    Row(
-        modifier = Modifier.padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                formatRecentActivityDateTime(
-                    timestamp = timestamp,
-                    datePattern = datePattern,
-                    timePattern = timePattern,
-                    separator = dateTimeSeparator,
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (showChevron) {
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                Icons.Default.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
-}
+private fun recentActivityTimestamp(timestamp: Long): String = formatRecentActivityDateTime(
+    timestamp = timestamp,
+    datePattern = stringResource(Res.string.home_recent_activity_date_pattern),
+    timePattern = stringResource(Res.string.home_recent_activity_time_pattern),
+    separator = stringResource(Res.string.home_recent_activity_date_time_separator),
+)
 
 internal fun formatRecentActivityDateTime(
     timestamp: Long,

@@ -1,5 +1,8 @@
 package com.devil.phoenixproject.presentation.components.charts
 
+import com.devil.phoenixproject.presentation.components.PhoenixFilterPill
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -15,8 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -150,47 +151,21 @@ fun VolumeTrendChart(
     val periodSelectorScrollState = rememberScrollState()
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Period selector chips — scrollable for Bold Text accessibility
+        // Period selector — scrollable for Bold Text accessibility
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(periodSelectorScrollState)
+                .selectableGroup()
                 .padding(bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             VolumePeriod.entries.forEach { period ->
-                FilterChip(
+                PhoenixFilterPill(
+                    label = stringResource(period.labelRes),
                     selected = selectedPeriod == period,
                     onClick = { selectedPeriod = period },
-                    label = {
-                        Text(
-                            stringResource(period.labelRes),
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                )
-            }
-        }
-
-        // Selected bar detail tooltip
-        selectedBarIndex?.let { index ->
-            if (index in volumeData.indices) {
-                val data = volumeData[index]
-                val unit = stringResource(if (weightUnit == WeightUnit.KG) Res.string.label_kg else Res.string.label_lbs)
-                Text(
-                    text = stringResource(
-                        Res.string.chart_volume_tooltip,
-                        data.dateLabel,
-                        formatVolumeLabel(data.volume),
-                        unit,
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(bottom = 4.dp),
+                    role = Role.RadioButton,
                 )
             }
         }
@@ -325,6 +300,25 @@ fun VolumeTrendChart(
                         )
                     }
                 }
+            }
+        }
+
+        // Selected bar detail, under the plot
+        selectedBarIndex?.let { index ->
+            if (index in volumeData.indices) {
+                val data = volumeData[index]
+                val unit = stringResource(if (weightUnit == WeightUnit.KG) Res.string.label_kg else Res.string.label_lbs)
+                Text(
+                    text = stringResource(
+                        Res.string.chart_volume_tooltip,
+                        data.dateLabel,
+                        formatVolumeLabel(data.volume),
+                        unit,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = labelColor,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
             }
         }
     }

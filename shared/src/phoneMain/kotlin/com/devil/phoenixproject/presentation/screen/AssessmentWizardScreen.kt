@@ -3,6 +3,8 @@ package com.devil.phoenixproject.presentation.screen
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -11,25 +13,49 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material3.*
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutMetric
+import com.devil.phoenixproject.presentation.components.AnimatedActionButton
 import com.devil.phoenixproject.presentation.components.ExerciseDemoImage
-import com.devil.phoenixproject.presentation.components.ExpressiveCard
+import com.devil.phoenixproject.presentation.components.IconAnimation
 import com.devil.phoenixproject.presentation.components.LoadingIndicator
 import com.devil.phoenixproject.presentation.components.LoadingIndicatorSize
+import com.devil.phoenixproject.presentation.components.PhoenixActionShape
+import com.devil.phoenixproject.presentation.components.PhoenixActivityRow
+import com.devil.phoenixproject.presentation.components.PhoenixButton
+import com.devil.phoenixproject.presentation.components.PhoenixButtonStyle
+import com.devil.phoenixproject.presentation.components.PhoenixFlatCard
+import com.devil.phoenixproject.presentation.components.PhoenixMutedText
+import com.devil.phoenixproject.presentation.components.PhoenixRowSurface
+import com.devil.phoenixproject.presentation.components.PhoenixScreenBackground
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.PhoenixSectionTitle
+import com.devil.phoenixproject.presentation.components.PhoenixStatusDot
+import com.devil.phoenixproject.presentation.components.exercisepicker.ExerciseFilterShelf
+import com.devil.phoenixproject.presentation.components.exercisepicker.filterAssessmentCandidates
+import com.devil.phoenixproject.presentation.components.phoenixTextFieldColors
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
 import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
 import com.devil.phoenixproject.presentation.viewmodel.AssessmentStep
@@ -39,7 +65,6 @@ import com.devil.phoenixproject.ui.theme.AccessibilityTheme
 import com.devil.phoenixproject.ui.theme.ExpressiveMotion
 import com.devil.phoenixproject.ui.theme.Spacing
 import com.devil.phoenixproject.ui.theme.celebrationBackgroundBrush
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import com.devil.phoenixproject.util.KmpUtils
 import com.devil.phoenixproject.util.UnitConverter
 import kotlinx.coroutines.flow.StateFlow
@@ -93,7 +118,6 @@ fun AssessmentWizardScreen(
         }
     }
 
-    val backgroundGradient = screenBackgroundBrush()
     val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
     val widthModifier = if (contentMaxWidth != null) {
         Modifier.widthIn(max = contentMaxWidth).fillMaxWidth()
@@ -101,11 +125,7 @@ fun AssessmentWizardScreen(
         Modifier.fillMaxWidth()
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(backgroundGradient),
-    ) {
+    PhoenixScreenBackground {
         val stepNumber = when (currentStep) {
             is AssessmentStep.ExerciseSelection -> 1
             is AssessmentStep.Instruction -> 2
@@ -132,8 +152,11 @@ fun AssessmentWizardScreen(
                     when (val step = currentStep) {
                         is AssessmentStep.ExerciseSelection -> ExerciseSelectionContent(
                             step = step,
-                            exercises = exercises,
                             onSearchQueryChange = viewModel::updateSearchQuery,
+                            onToggleFavorites = viewModel::toggleFavorites,
+                            onToggleEssentials = viewModel::toggleEssentials,
+                            onToggleCustom = viewModel::toggleCustom,
+                            onResetFilters = viewModel::resetSearchAndFilters,
                             onExerciseSelected = viewModel::selectExercise,
                         )
 
@@ -188,12 +211,11 @@ fun AssessmentWizardScreen(
 /**
  * Compact step-progress indicator for the 4 user-visible assessment steps.
  *
- * Shows a localized "Step N of 4" label and a row of 4 dots.
- * Active dot = primary, completed = primary @ 0.6 alpha, upcoming = outlineVariant.
+ * Shows a localized "Step N of 4" label over one bar per step, filled up to the current one.
  * Hidden on Saving/Complete (transient/terminal steps).
  */
 @Composable
-private fun WizardStepIndicator(
+internal fun WizardStepIndicator(
     currentStep: Int,
     totalSteps: Int,
     modifier: Modifier = Modifier,
@@ -202,7 +224,7 @@ private fun WizardStepIndicator(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = Spacing.medium, vertical = Spacing.small)
+            .padding(horizontal = PhoenixScreenDefaults.HorizontalPadding, vertical = Spacing.small)
             .semantics(mergeDescendants = true) { contentDescription = stepLabel },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
@@ -213,20 +235,22 @@ private fun WizardStepIndicator(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(
-            horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
-            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             repeat(totalSteps) { index ->
-                val dotStep = index + 1
-                val dotColor = when {
-                    dotStep < currentStep -> MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                    dotStep == currentStep -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.outlineVariant
-                }
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
-                        .background(color = dotColor, shape = CircleShape),
+                        .weight(1f)
+                        .height(6.dp)
+                        .background(
+                            color = if (index < currentStep) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            shape = CircleShape,
+                        ),
                 )
             }
         }
@@ -236,41 +260,31 @@ private fun WizardStepIndicator(
 // ---------- Step 1: Exercise Selection ----------
 
 @Composable
-private fun ExerciseSelectionContent(
+internal fun ExerciseSelectionContent(
     step: AssessmentStep.ExerciseSelection,
-    exercises: List<com.devil.phoenixproject.domain.model.Exercise>,
     onSearchQueryChange: (String) -> Unit,
+    onToggleFavorites: () -> Unit,
+    onToggleEssentials: () -> Unit,
+    onToggleCustom: () -> Unit,
+    onResetFilters: () -> Unit,
     onExerciseSelected: (com.devil.phoenixproject.domain.model.Exercise) -> Unit,
 ) {
-    val filteredExercises = remember(exercises, step.searchQuery) {
-        if (step.searchQuery.isBlank()) {
-            exercises
-        } else {
-            exercises.filter { it.name.contains(step.searchQuery, ignoreCase = true) }
-        }
-    }
+    val filteredExercises = remember(step) { filterAssessmentCandidates(step) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = Spacing.medium, vertical = Spacing.medium),
+            .padding(horizontal = PhoenixScreenDefaults.HorizontalPadding)
+            .padding(top = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.small),
     ) {
         Text(
             text = stringResource(Res.string.strength_assessment_cta_title),
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
+            color = MaterialTheme.colorScheme.onSurface,
         )
-
-        Spacer(modifier = Modifier.height(Spacing.extraSmall))
-
-        Text(
-            text = stringResource(Res.string.assessment_select_exercise_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Spacer(modifier = Modifier.height(Spacing.medium))
+        PhoenixMutedText(stringResource(Res.string.assessment_select_exercise_subtitle))
 
         // Search field
         OutlinedTextField(
@@ -280,53 +294,55 @@ private fun ExerciseSelectionContent(
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = stringResource(Res.string.cd_search)) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            shape = MaterialTheme.shapes.small,
+            shape = PhoenixActionShape,
+            colors = phoenixTextFieldColors(),
         )
 
-        Spacer(modifier = Modifier.height(Spacing.small))
+        ExerciseFilterShelf(
+            showFavoritesOnly = step.showFavoritesOnly,
+            onToggleFavorites = onToggleFavorites,
+            showCustomOnly = step.showCustomOnly,
+            onToggleCustom = onToggleCustom,
+            enableEssentialsFilter = true,
+            showEssentialsOnly = step.showEssentialsOnly,
+            onToggleEssentials = onToggleEssentials,
+            selectedMuscles = emptySet(),
+            onToggleMuscle = {},
+            selectedEquipment = emptySet(),
+            onToggleEquipment = {},
+            onClearAll = onResetFilters,
+            showMuscleAndEquipmentFilters = false,
+            showClearFilter = false,
+            showSelectedCheckmark = true,
+        )
+
+        if (filteredExercises.isEmpty()) {
+            PhoenixMutedText(
+                stringResource(if (step.exercises.isEmpty()) Res.string.assessment_empty_catalog else Res.string.assessment_no_matches),
+            )
+            if (step.exercises.isNotEmpty()) {
+                PhoenixButton(
+                    label = stringResource(Res.string.assessment_reset_search_filters),
+                    onClick = onResetFilters,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
 
         // Exercise list
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(Spacing.small),
+            verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
+            contentPadding = PaddingValues(bottom = 24.dp),
         ) {
             items(filteredExercises, key = { it.id ?: it.name }) { exercise ->
-                ExpressiveCard(
+                PhoenixActivityRow(
+                    title = exercise.displayName,
+                    details = listOf(exercise.muscleGroup),
+                    leadingIcon = Icons.Outlined.FitnessCenter,
+                    showChevron = true,
                     onClick = { onExerciseSelected(exercise) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.small,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(Spacing.medium),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Default.FitnessCenter,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp),
-                        )
-                        Spacer(modifier = Modifier.width(Spacing.medium))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = exercise.displayName,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = exercise.muscleGroup,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+                )
             }
         }
     }
@@ -335,117 +351,118 @@ private fun ExerciseSelectionContent(
 // ---------- Step 2: Instruction ----------
 
 @Composable
-private fun InstructionContent(step: AssessmentStep.Instruction, onStartAssessment: () -> Unit, onBack: () -> Unit) {
+internal fun InstructionContent(step: AssessmentStep.Instruction, onStartAssessment: () -> Unit, onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(Spacing.medium),
+            .padding(horizontal = PhoenixScreenDefaults.HorizontalPadding, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
     ) {
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
                 text = step.exercise.displayName,
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
+                color = MaterialTheme.colorScheme.onSurface,
             )
-
-            Spacer(modifier = Modifier.height(Spacing.medium))
 
             if (step.images.isNotEmpty()) {
-                Card(
+                ExerciseDemoImage(
+                    imageUrls = step.images.map { it.url },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(220.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    ExerciseDemoImage(
-                        imageUrls = step.images.map { it.url },
-                        modifier = Modifier.fillMaxSize(),
-                        contentDescription = step.exercise.displayName,
-                    )
-                }
-                Spacer(modifier = Modifier.height(Spacing.medium))
+                        .height(200.dp)
+                        .clip(MaterialTheme.shapes.medium),
+                    contentDescription = step.exercise.displayName,
+                )
             }
 
-            // Instructions card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ),
-            ) {
-                Column(
-                    modifier = Modifier.padding(Spacing.medium),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.small),
-                ) {
-                    Text(
-                        text = stringResource(Res.string.assessment_protocol_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-
-                    val instructions = listOf(
-                        stringResource(Res.string.assessment_instruction_1),
-                        stringResource(Res.string.assessment_instruction_2),
-                        stringResource(Res.string.assessment_instruction_3),
-                        stringResource(Res.string.assessment_instruction_4),
-                    )
-
-                    instructions.forEachIndexed { index, instruction ->
-                        Row(verticalAlignment = Alignment.Top) {
-                            Text(
-                                text = "${index + 1}.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.width(24.dp),
-                            )
-                            Text(
-                                text = instruction,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+                PhoenixSectionTitle(stringResource(Res.string.assessment_protocol_title))
+                listOf(
+                    stringResource(Res.string.assessment_instruction_1),
+                    stringResource(Res.string.assessment_instruction_2),
+                    stringResource(Res.string.assessment_instruction_3),
+                    stringResource(Res.string.assessment_instruction_4),
+                ).forEach { instruction -> NoteRow(instruction) }
             }
         }
-
-        Spacer(modifier = Modifier.height(Spacing.medium))
 
         // Buttons anchored cleanly outside the scroll viewport
-        Button(
+        PhoenixButton(
+            label = stringResource(Res.string.assessment_begin),
             onClick = onStartAssessment,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp),
-            shape = MaterialTheme.shapes.medium,
-        ) {
-            Text(
-                stringResource(Res.string.assessment_begin),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(Spacing.small))
-
-        TextButton(
+            modifier = Modifier.fillMaxWidth(),
+            style = PhoenixButtonStyle.Primary,
+            height = 72.dp,
+        )
+        PhoenixButton(
+            label = stringResource(Res.string.action_back),
             onClick = onBack,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** A full-width row for a sentence that may wrap, marked by a dot or an icon. */
+@Composable
+private fun NoteRow(text: String, icon: ImageVector? = null, tint: Color = MaterialTheme.colorScheme.primary) {
+    PhoenixRowSurface {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(Res.string.action_back))
+            if (icon == null) {
+                PhoenixStatusDot(tint)
+            } else {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+            }
+            Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         }
     }
+}
+
+/** One measured set: what it was on the left, its velocity on the right. */
+@Composable
+private fun VelocityRow(title: String, detail: String?, velocity: String, dotColor: Color) {
+    PhoenixActivityRow(
+        title = title,
+        details = listOfNotNull(detail),
+        dotColor = dotColor,
+        trailing = {
+            Text(velocity, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        },
+    )
+}
+
+/**
+ * A numeric entry. Filled, so its name floats inside the block instead of cutting a notch out of
+ * an outline, and stays the field's accessible name.
+ */
+@Composable
+private fun AssessmentField(value: String, onValueChange: (String) -> Unit, label: String, suffix: String? = null) {
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        suffix = suffix?.let { { Text(it) } },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        shape = PhoenixActionShape,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+    )
 }
 
 // ---------- Step 3: Progressive Loading ----------
@@ -470,127 +487,67 @@ internal fun ProgressiveLoadingContent(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(Spacing.medium),
+            .padding(horizontal = PhoenixScreenDefaults.HorizontalPadding, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Step indicator
-        Text(
-            text = stringResource(Res.string.assessment_set_progress, step.currentSetNumber),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-
-        Spacer(modifier = Modifier.height(Spacing.medium))
-
-        // Suggested weight card (total weight = both cables combined)
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-            ),
-        ) {
+        // Which set this is, and the suggested weight
+        PhoenixFlatCard(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(Spacing.large),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
+                    text = stringResource(Res.string.assessment_set_progress, step.currentSetNumber),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
                     text = stringResource(if (step.isTotalLoad) Res.string.assessment_suggested_weight_total else Res.string.assessment_suggested_weight_per_cable),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
                 )
                 Text(
                     text = formatAssessmentWeight(step.suggestedWeightKg, weightUnit),
-                    style = MaterialTheme.typography.displaySmall,
+                    style = MaterialTheme.typography.displayMedium,
                     fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    textAlign = TextAlign.Center,
                 )
             }
         }
-
-        Spacer(modifier = Modifier.height(Spacing.medium))
 
         // Completed sets list
         if (step.recordedSets.isNotEmpty()) {
-            Text(
-                text = stringResource(Res.string.assessment_completed_sets),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Spacer(modifier = Modifier.height(Spacing.small))
-
-            step.recordedSets.forEach { set ->
-                val assessColors = AccessibilityTheme.colors
-                val velocityColor = when {
-                    set.meanVelocityMs > 0.8f -> assessColors.success
-                    set.meanVelocityMs > 0.5f -> assessColors.warning
-                    set.meanVelocityMs > 0.3f -> assessColors.qualityBelowAverage
-                    else -> assessColors.error
-                }
-
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp),
-                    shape = MaterialTheme.shapes.extraSmall,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Spacing.medium, vertical = Spacing.small),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(Res.string.set_ready_set_numbered, set.setNumber),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.width(60.dp),
-                        )
-                        Text(
-                            text = formatAssessmentWeight(set.loadKg, weightUnit),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = stringResource(
-                                Res.string.assessment_velocity_ms,
-                                KmpUtils.formatFloat(set.meanVelocityMs, 2),
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = velocityColor,
-                        )
+            Column(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+                PhoenixSectionTitle(stringResource(Res.string.assessment_completed_sets))
+                step.recordedSets.forEach { set ->
+                    val assessColors = AccessibilityTheme.colors
+                    val velocityColor = when {
+                        set.meanVelocityMs > 0.8f -> assessColors.success
+                        set.meanVelocityMs > 0.5f -> assessColors.warning
+                        set.meanVelocityMs > 0.3f -> assessColors.qualityBelowAverage
+                        else -> assessColors.error
                     }
+                    VelocityRow(
+                        title = stringResource(Res.string.set_ready_set_numbered, set.setNumber),
+                        detail = formatAssessmentWeight(set.loadKg, weightUnit),
+                        velocity = stringResource(
+                            Res.string.assessment_velocity_ms,
+                            KmpUtils.formatFloat(set.meanVelocityMs, 2),
+                        ),
+                        dotColor = velocityColor,
+                    )
                 }
             }
-
-            Spacer(modifier = Modifier.height(Spacing.medium))
         }
 
-        // Should-stop warning
+        // Velocity threshold reached: no more sets are needed
         if (step.shouldStop) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.small,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                ),
-            ) {
-                Text(
-                    text = stringResource(Res.string.assessment_velocity_threshold_stop),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.padding(Spacing.medium),
-                )
-            }
-            Spacer(modifier = Modifier.height(Spacing.medium))
+            NoteRow(
+                text = stringResource(Res.string.assessment_velocity_threshold_stop),
+                icon = Icons.Default.CheckCircle,
+                tint = AccessibilityTheme.colors.success,
+            )
         }
 
         // Input section (when not stopped)
@@ -620,17 +577,13 @@ internal fun ProgressiveLoadingContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(Spacing.medium))
-
-        TextButton(
+        PhoenixButton(
+            label = stringResource(Res.string.cancel_assessment),
             onClick = onCancel,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
+            modifier = Modifier.fillMaxWidth(),
+            style = PhoenixButtonStyle.Destructive,
             enabled = !step.isCapturing,
-        ) {
-            Text(stringResource(Res.string.cancel_assessment))
-        }
+        )
     }
 }
 
@@ -647,106 +600,62 @@ private fun BleVelocityCaptureSection(
     onStartCapture: () -> Unit,
     onStopCapture: () -> Unit,
 ) {
-    Card(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
+        verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Spacing.medium),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (!isCapturing) {
-                // Pre-set instructions
-                Text(
-                    text = stringResource(
-                        Res.string.assessment_set_machine_to,
-                        formatAssessmentWeight(suggestedWeight, weightUnit),
-                        stringResource(if (isTotalLoad) Res.string.assessment_load_total else Res.string.assessment_load_per_cable),
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(modifier = Modifier.height(Spacing.extraSmall))
-                Text(
-                    text = stringResource(Res.string.assessment_capture_instructions),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(Spacing.medium))
-
-                Button(
-                    onClick = onStartCapture,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp),
-                    shape = MaterialTheme.shapes.medium,
+        if (!isCapturing) {
+            // Pre-set instructions
+            Text(
+                text = stringResource(
+                    Res.string.assessment_set_machine_to,
+                    formatAssessmentWeight(suggestedWeight, weightUnit),
+                    stringResource(if (isTotalLoad) Res.string.assessment_load_total else Res.string.assessment_load_per_cable),
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            PhoenixMutedText(stringResource(Res.string.assessment_capture_instructions))
+            AnimatedActionButton(
+                label = stringResource(Res.string.assessment_start_set),
+                icon = Icons.Default.PlayArrow,
+                onClick = onStartCapture,
+                isPrimary = true,
+                iconAnimation = IconAnimation.PULSE,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            // Capturing: show live velocity
+            PhoenixFlatCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    PhoenixMutedText(stringResource(Res.string.assessment_capturing_velocity))
+                    val displayVelocity = liveVelocityMs?.let { KmpUtils.formatFloat(it, 2) } ?: "--"
                     Text(
-                        stringResource(Res.string.assessment_start_set),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        text = stringResource(Res.string.assessment_velocity_ms, displayVelocity),
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Black,
                     )
-                }
-            } else {
-                // Capturing: show live velocity
-                Text(
-                    text = stringResource(Res.string.assessment_capturing_velocity),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold,
-                )
-
-                Spacer(modifier = Modifier.height(Spacing.small))
-
-                // Live velocity display
-                val displayVelocity = liveVelocityMs?.let { KmpUtils.formatFloat(it, 2) } ?: "--"
-                Text(
-                    text = stringResource(Res.string.assessment_velocity_ms, displayVelocity),
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-
-                Text(
-                    text = stringResource(Res.string.assessment_mean_concentric_velocity),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                Spacer(modifier = Modifier.height(Spacing.small))
-
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-
-                Spacer(modifier = Modifier.height(Spacing.medium))
-
-                Button(
-                    onClick = onStopCapture,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp),
-                    shape = MaterialTheme.shapes.medium,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.tertiary,
-                    ),
-                ) {
-                    Text(
-                        stringResource(Res.string.assessment_end_set),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                    PhoenixMutedText(stringResource(Res.string.assessment_mean_concentric_velocity))
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
                     )
                 }
             }
+            PhoenixButton(
+                label = stringResource(Res.string.assessment_end_set),
+                onClick = onStopCapture,
+                modifier = Modifier.fillMaxWidth(),
+                height = 60.dp,
+            )
         }
     }
 }
@@ -765,64 +674,44 @@ private fun ManualInputSection(
     onRecordSet: (Float, Float) -> Unit,
 ) {
     val unitSuffix = stringResource(if (weightUnit == WeightUnit.LB) Res.string.label_lbs else Res.string.label_kg)
-    Text(
-        text = stringResource(Res.string.assessment_log_this_set),
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onBackground,
-    )
-    Spacer(modifier = Modifier.height(Spacing.small))
-
-    OutlinedTextField(
-        value = weightInput,
-        onValueChange = onWeightChange,
-        label = {
-            Text(stringResource(
-                Res.string.actual_weight_label,
-                stringResource(if (isTotalLoad) Res.string.assessment_load_total else Res.string.assessment_load_per_cable),
-            ))
-        },
-        suffix = { Text(unitSuffix) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        shape = MaterialTheme.shapes.small,
-    )
-
-    Spacer(modifier = Modifier.height(Spacing.small))
-
-    OutlinedTextField(
-        value = velocityInput,
-        onValueChange = onVelocityChange,
-        label = { Text(stringResource(Res.string.mean_velocity_label)) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        shape = MaterialTheme.shapes.small,
-    )
-
-    Spacer(modifier = Modifier.height(Spacing.medium))
-
-    val enteredWeight = weightInput.toFloatOrNull()
-    val velocity = velocityInput.toFloatOrNull()
-    val canLog = enteredWeight != null && enteredWeight > 0f && velocity != null && velocity > 0f
-
-    Button(
-        onClick = {
-            if (enteredWeight != null && velocity != null) {
-                onRecordSet(parseDisplayWeightToKg(enteredWeight, weightUnit), velocity)
+    Column(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+        PhoenixSectionTitle(stringResource(Res.string.assessment_log_this_set))
+        PhoenixRowSurface(shape = MaterialTheme.shapes.medium) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AssessmentField(
+                    value = weightInput,
+                    onValueChange = onWeightChange,
+                    label = stringResource(
+                        Res.string.actual_weight_label,
+                        stringResource(if (isTotalLoad) Res.string.assessment_load_total else Res.string.assessment_load_per_cable),
+                    ),
+                    suffix = unitSuffix,
+                )
+                AssessmentField(
+                    value = velocityInput,
+                    onValueChange = onVelocityChange,
+                    label = stringResource(Res.string.mean_velocity_label),
+                )
             }
-        },
-        enabled = canLog,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp),
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Text(
-            stringResource(Res.string.assessment_log_set),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+        }
+
+        val enteredWeight = weightInput.toFloatOrNull()
+        val velocity = velocityInput.toFloatOrNull()
+        val canLog = enteredWeight != null && enteredWeight > 0f && velocity != null && velocity > 0f
+        PhoenixButton(
+            label = stringResource(Res.string.assessment_log_set),
+            onClick = {
+                if (enteredWeight != null && velocity != null) {
+                    onRecordSet(parseDisplayWeightToKg(enteredWeight, weightUnit), velocity)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            style = PhoenixButtonStyle.Primary,
+            enabled = canLog,
+            height = 60.dp,
         )
     }
 }
@@ -831,7 +720,7 @@ private fun ManualInputSection(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ResultsContent(
+internal fun ResultsContent(
     step: AssessmentStep.Results,
     weightUnit: WeightUnit,
     onAccept: (Float?) -> Unit,
@@ -846,221 +735,137 @@ private fun ResultsContent(
     }
     val unitSuffix = stringResource(if (weightUnit == WeightUnit.LB) Res.string.label_lbs else Res.string.label_kg)
 
+    val confidenceText = stringResource(
+        when {
+            step.r2 > 0.9f -> Res.string.assessment_confidence_high
+            step.r2 > 0.7f -> Res.string.assessment_confidence_moderate
+            else -> Res.string.assessment_confidence_low
+        },
+    )
+    val confidenceColor = when {
+        step.r2 > 0.9f -> AccessibilityTheme.colors.success
+        step.r2 > 0.7f -> AccessibilityTheme.colors.warning
+        else -> AccessibilityTheme.colors.error
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(Spacing.medium),
+            .padding(horizontal = PhoenixScreenDefaults.HorizontalPadding, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(
             text = stringResource(Res.string.assessment_complete_title),
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
+            color = MaterialTheme.colorScheme.onSurface,
         )
 
-        Spacer(modifier = Modifier.height(Spacing.medium))
-
-        // Estimated 1RM card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-            ),
-        ) {
+        // Estimated 1RM and how far the regression can be trusted
+        PhoenixFlatCard(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(Spacing.large),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
                     text = stringResource(Res.string.assessment_estimated_1rm),
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
                     text = formatAssessmentWeight(step.estimatedOneRepMaxKg, weightUnit),
                     style = MaterialTheme.typography.displayMedium,
                     fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    textAlign = TextAlign.Center,
                 )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(Spacing.medium))
-
-        // Confidence indicator
-        val confidenceText = stringResource(
-            when {
-                step.r2 > 0.9f -> Res.string.assessment_confidence_high
-                step.r2 > 0.7f -> Res.string.assessment_confidence_moderate
-                else -> Res.string.assessment_confidence_low
-            },
-        )
-        val confidenceColor = when {
-            step.r2 > 0.9f -> AccessibilityTheme.colors.success
-            step.r2 > 0.7f -> AccessibilityTheme.colors.warning
-            else -> AccessibilityTheme.colors.error
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.small,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ),
-        ) {
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(Spacing.medium),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = stringResource(Res.string.assessment_regression_quality),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                PhoenixMutedText(stringResource(Res.string.assessment_regression_quality), textAlign = TextAlign.Center)
                 Text(
                     text = stringResource(
                         Res.string.assessment_confidence_r2,
                         confidenceText,
                         KmpUtils.formatFloat(step.r2, 2),
                     ),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = confidenceColor,
+                    textAlign = TextAlign.Center,
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(Spacing.medium))
-
         // Load-velocity data points
-        Text(
-            text = stringResource(Res.string.assessment_load_velocity_profile),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Spacer(modifier = Modifier.height(Spacing.small))
-
-        step.loadVelocityPoints.forEach { point ->
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                shape = MaterialTheme.shapes.extraSmall,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.medium, vertical = Spacing.small),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = formatAssessmentWeight(point.loadKg, weightUnit),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = stringResource(
-                            Res.string.assessment_velocity_ms,
-                            point.meanVelocityMs.toString(),
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        Column(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+            PhoenixSectionTitle(stringResource(Res.string.assessment_load_velocity_profile))
+            step.loadVelocityPoints.forEach { point ->
+                VelocityRow(
+                    title = formatAssessmentWeight(point.loadKg, weightUnit),
+                    detail = null,
+                    velocity = stringResource(Res.string.assessment_velocity_ms, point.meanVelocityMs.toString()),
+                    dotColor = AccessibilityTheme.colors.info,
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height(Spacing.medium))
-
         // Override section
-        Text(
-            text = stringResource(Res.string.assessment_override_1rm),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Spacer(modifier = Modifier.height(Spacing.extraSmall))
+        Column(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+            PhoenixSectionTitle(stringResource(Res.string.assessment_override_1rm))
+            AssessmentField(
+                value = overrideText,
+                onValueChange = { overrideText = it },
+                label = stringResource(Res.string.enter_estimate_label),
+                suffix = unitSuffix,
+            )
+            PhoenixMutedText(stringResource(Res.string.leave_empty_hint), Modifier.padding(horizontal = 4.dp))
+        }
 
-        OutlinedTextField(
-            value = overrideText,
-            onValueChange = { overrideText = it },
-            label = { Text(stringResource(Res.string.enter_estimate_label)) },
-            supportingText = { Text(stringResource(Res.string.leave_empty_hint)) },
-            suffix = { Text(unitSuffix) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            shape = MaterialTheme.shapes.small,
-        )
-
-        Spacer(modifier = Modifier.height(Spacing.medium))
-
-        // Accept button
-        Button(
+        PhoenixButton(
+            label = stringResource(Res.string.assessment_accept_and_save),
             onClick = {
                 val overrideKg = overrideText.toFloatOrNull()?.let {
                     parseDisplayWeightToKg(it, weightUnit)
                 }
                 onAccept(overrideKg)
             },
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp),
-            shape = MaterialTheme.shapes.medium,
-        ) {
-            Text(
-                stringResource(Res.string.assessment_accept_and_save),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(Spacing.small))
-
-        // Discard button
-        OutlinedButton(
+            modifier = Modifier.fillMaxWidth(),
+            style = PhoenixButtonStyle.Primary,
+            height = 60.dp,
+        )
+        PhoenixButton(
+            label = stringResource(Res.string.action_discard),
             onClick = onDiscard,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
-        ) {
-            Text(stringResource(Res.string.action_discard))
-        }
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
 // ---------- Step 5: Saving ----------
 
 @Composable
-private fun SavingContent() {
+internal fun SavingContent() {
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = PhoenixScreenDefaults.HorizontalPadding),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Spacing.medium),
-        ) {
-            LoadingIndicator(
-                size = LoadingIndicatorSize.Large,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = stringResource(Res.string.assessment_saving),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
+        PhoenixRowSurface {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LoadingIndicator(
+                    size = LoadingIndicatorSize.Small,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = stringResource(Res.string.assessment_saving),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }
@@ -1068,7 +873,7 @@ private fun SavingContent() {
 // ---------- Step 6: Complete ----------
 
 @Composable
-private fun CompleteContent(step: AssessmentStep.Complete, weightUnit: WeightUnit, onDone: () -> Unit) {
+internal fun CompleteContent(step: AssessmentStep.Complete, weightUnit: WeightUnit, onDone: () -> Unit) {
     // exercise-library-13: SpringBouncy entrance on icon + celebrationBackgroundBrush +
     // hero metric at displayMedium. reduceMotion: iconReady OR reduceMotion = 1f immediately.
     val reduceMotion = LocalPlatformAccessibilitySettings.current.reduceMotion
@@ -1080,66 +885,65 @@ private fun CompleteContent(step: AssessmentStep.Complete, weightUnit: WeightUni
     )
     LaunchedEffect(Unit) { iconReady = true }
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(celebrationBackgroundBrush()),
-        contentAlignment = Alignment.Center,
+            .background(celebrationBackgroundBrush())
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = PhoenixScreenDefaults.HorizontalPadding, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Spacing.medium),
-            modifier = Modifier.padding(Spacing.large),
-        ) {
-            // Success icon with SpringBouncy scale entrance
-            Icon(
-                Icons.Default.Check,
-                contentDescription = stringResource(Res.string.cd_success),
-                tint = AccessibilityTheme.colors.success,
-                modifier = Modifier
-                    .size(72.dp)
-                    .scale(iconScale),
-            )
-
-            Text(
-                text = stringResource(Res.string.assessment_1rm_updated),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-
-            // Exercise name: headlineLarge with overflow guard for 360dp screens
-            Text(
-                text = step.exerciseName,
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            // Hero metric: displayMedium per charter (was titleLarge) — 1RM value on its own line
-            Text(
-                text = formatAssessmentWeight(step.finalOneRepMaxKg, weightUnit),
-                style = MaterialTheme.typography.displayMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-
-            Spacer(modifier = Modifier.height(Spacing.large))
-
-            Button(
-                onClick = onDone,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-                shape = MaterialTheme.shapes.medium,
+        PhoenixFlatCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(Spacing.large)) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                // Success mark with SpringBouncy scale entrance
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .scale(iconScale)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Default.Check,
+                        contentDescription = stringResource(Res.string.cd_success),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
                 Text(
-                    stringResource(Res.string.assessment_done),
-                    style = MaterialTheme.typography.titleMedium,
+                    text = stringResource(Res.string.assessment_1rm_updated),
+                    style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = step.exerciseName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                // The new value stays the largest thing on the screen
+                Text(
+                    text = formatAssessmentWeight(step.finalOneRepMaxKg, weightUnit),
+                    style = MaterialTheme.typography.displayMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
                 )
             }
         }
+        PhoenixButton(
+            label = stringResource(Res.string.assessment_done),
+            onClick = onDone,
+            modifier = Modifier.fillMaxWidth(),
+            style = PhoenixButtonStyle.Primary,
+            height = 60.dp,
+        )
     }
 }
 

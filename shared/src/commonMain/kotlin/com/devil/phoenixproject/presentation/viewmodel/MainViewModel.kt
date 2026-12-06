@@ -28,6 +28,7 @@ import com.devil.phoenixproject.data.repository.UserProfileRepository
 import com.devil.phoenixproject.data.repository.VelocityOneRepMaxRepository
 import com.devil.phoenixproject.data.repository.WorkoutRepository
 import com.devil.phoenixproject.data.sync.SyncTriggerManager
+import com.devil.phoenixproject.domain.model.EccentricLoad
 import com.devil.phoenixproject.domain.model.AppliedRoutineModifier
 import com.devil.phoenixproject.domain.model.Badge
 import com.devil.phoenixproject.domain.model.BleCompatibilitySetting
@@ -770,6 +771,12 @@ class MainViewModel(
     val isInWorkoutSession get() = workoutSessionManager.coordinator.isInWorkoutSession
 
     /** Live, synchronous read of [isInWorkoutSession] for the profile-switch guard. */
+    init {
+        // Issue #1425 I3: the telemetry-compaction G0 guard resolves the live session signal
+        // lazily; WorkoutCoordinator is owned here and is not reachable from Koin.
+        com.devil.phoenixproject.data.maintenance.WorkoutSessionGuardBinding.bind(::isInWorkoutSessionNow)
+    }
+
     fun isInWorkoutSessionNow(): Boolean = workoutSessionManager.coordinator.isInWorkoutSessionNow()
     val currentMetric: StateFlow<WorkoutMetric?> get() = workoutSessionManager.coordinator.currentMetric
     val currentHeuristicKgMax: StateFlow<Float> get() = workoutSessionManager.coordinator.currentHeuristicKgMax
@@ -847,11 +854,15 @@ class MainViewModel(
     val connectionError: StateFlow<String?> get() = bleConnectionManager.connectionError
     val connectionLostDuringWorkout: StateFlow<Boolean> get() = bleConnectionManager.connectionLostDuringWorkout
     val machineSafetyUiState: StateFlow<MachineSafetyUiState> = machineSafetyCoordinator.uiState
+    val machineSafetyRecoveryInProgress: StateFlow<Boolean> = machineSafetyCoordinator.recoveryInProgress
 
     fun startScanning() = bleConnectionManager.startScanning()
     fun stopScanning() = bleConnectionManager.stopScanning()
-    fun cancelScanOrConnection() = bleConnectionManager.cancelScanOrConnection()
+    fun cancelScanOrConnection() {
+        if (!machineSafetyRecoveryInProgress.value) bleConnectionManager.cancelScanOrConnection()
+    }
     fun connectToDevice(deviceAddress: String) = bleConnectionManager.connectToDevice(deviceAddress)
+    fun connectToDevice(device: ScannedDevice) = bleConnectionManager.connectToDevice(device)
     fun disconnect() = bleConnectionManager.disconnect()
     fun clearConnectionError() = bleConnectionManager.clearConnectionError()
     fun dismissConnectionLostAlert() = bleConnectionManager.dismissConnectionLostAlert()
@@ -1167,8 +1178,33 @@ class MainViewModel(
     fun enterRoutineOverview(routine: Routine) = workoutSessionManager.enterRoutineOverview(routine)
     fun enterRoutineOverview(routine: Routine, modifier: AppliedRoutineModifier) = workoutSessionManager.enterRoutineOverview(routine, modifier)
     fun selectExerciseInOverview(index: Int) = workoutSessionManager.selectExerciseInOverview(index)
+    fun launchOverviewExercise(
+        expectedRoutine: Routine,
+        exerciseIndex: Int,
+        adjustedWeight: Float,
+        adjustedReps: Int,
+        adjustedEchoLevel: EchoLevel? = null,
+        adjustedEccentricLoad: EccentricLoad? = null,
+        autoStart: Boolean = false,
+    ) = workoutSessionManager.launchOverviewExercise(
+        expectedRoutine, exerciseIndex, adjustedWeight, adjustedReps, adjustedEchoLevel, adjustedEccentricLoad, autoStart,
+    )
     fun enterSetReady(exerciseIndex: Int, setIndex: Int) = workoutSessionManager.enterSetReady(exerciseIndex, setIndex)
-    fun enterSetReadyWithAdjustments(exerciseIndex: Int, setIndex: Int, adjustedWeight: Float, adjustedReps: Int) = workoutSessionManager.enterSetReadyWithAdjustments(exerciseIndex, setIndex, adjustedWeight, adjustedReps)
+    fun enterSetReadyWithAdjustments(
+        exerciseIndex: Int,
+        setIndex: Int,
+        adjustedWeight: Float,
+        adjustedReps: Int,
+        adjustedEchoLevel: EchoLevel? = null,
+        adjustedEccentricLoad: EccentricLoad? = null,
+    ) = workoutSessionManager.enterSetReadyWithAdjustments(
+        exerciseIndex,
+        setIndex,
+        adjustedWeight,
+        adjustedReps,
+        adjustedEchoLevel,
+        adjustedEccentricLoad,
+    )
     fun updateSetReadyWeight(weight: Float) = workoutSessionManager.updateSetReadyWeight(weight)
     fun updateSetReadyReps(reps: Int) = workoutSessionManager.updateSetReadyReps(reps)
     fun updateSetReadyProgressionKg(valueKg: Float) = workoutSessionManager.updateSetReadyProgressionKg(valueKg)
