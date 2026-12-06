@@ -11,6 +11,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
@@ -29,6 +31,164 @@ import kotlinx.coroutines.test.runTest
  * Tests for KableBleConnectionManager callback routing and state management.
  */
 class KableBleConnectionManagerTest {
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `new scan during polling loss disconnect suppresses stale reconnect`() = pollingLossReconnect(newScan = true)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `polling loss reconnects when lifecycle remains owned`() = pollingLossReconnect(newScan = false)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `restarted monitor suppresses queued polling diagnostic`() = pollingLossReconnect(newScan = false, restartMonitor = true)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `peripheral loss while polling loss callback is queued reconnects once`() =
+        pollingLossReconnect(newScan = false, peripheralDuringCallback = true)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `independent peripheral loss records its own origin and reconnects once`() =
+        pollingLossReconnect(newScan = false, independentPeripheral = true)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `timeout polling loss tears down and reconnects once`() =
+        pollingLossReconnect(newScan = false, fault = "timeout")
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `mixed polling loss tears down and reconnects once`() =
+        pollingLossReconnect(newScan = false, fault = "mixed")
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun pollingLossReconnect(
+        newScan: Boolean,
+        restartMonitor: Boolean = false,
+        peripheralDuringCallback: Boolean = false,
+        independentPeripheral: Boolean = false,
+        fault: String = "exception",
+    ) = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val advertisement = CompositionAdvertisement()
+        val fake = CompositionGattFake(advertisement, dispatcher)
+        val requests = mutableListOf<ReconnectionRequest>()
+        var devices = emptyList<ScannedDevice>()
+        var state: ConnectionState = ConnectionState.Disconnected
+        val stateChanges = mutableListOf<ConnectionState>()
+        lateinit var manager: KableBleConnectionManager
+        val callbackGate = CompletableDeferred<Unit>()
+        val callbackEntered = CompletableDeferred<Unit>()
+        val diagnostics = ConnectionLogRepository.instance.firstLossDiagnostics
+        diagnostics.clear()
+        val engine = MetricPollingEngine(
+            scope = scope, bleQueue = BleOperationQueue(), monitorProcessor = MonitorDataProcessor(),
+            handleDetector = HandleStateDetector(), onMetricEmit = { true }, onHeuristicData = {},
+            onConnectionLost = { p, attempt, generation ->
+                callbackEntered.complete(Unit)
+                if (restartMonitor || peripheralDuringCallback) callbackGate.await()
+                manager.handleUnexpectedConnectionLost(p, attempt, generation)
+            },
+            isDebugBuild = { false },
+        )
+        manager = KableBleConnectionManager(
+            scope = scope, logRepo = ConnectionLogRepository.instance, bleQueue = BleOperationQueue(),
+            pollingEngine = engine, discoMode = DiscoMode(scope = scope, sendCommand = { Result.success(Unit) }),
+            handleDetector = HandleStateDetector(), onConnectionStateChanged = { state = it; stateChanges.add(it) },
+            onScannedDevicesChanged = { devices = it }, onReconnectionRequested = { requests.add(it) },
+            onRepEventFromCharacteristic = {}, advertisements = { flow { emit(advertisement); awaitCancellation() } },
+            createPeripheral = { fake }, isCompatibilityPath = { false },
+        )
+        try {
+            manager.startScanning()
+            runCurrent()
+            val connecting = async { manager.connect(devices.single()) }
+            advanceTimeBy(5000)
+            runCurrent()
+            assertTrue(connecting.await().isSuccess)
+            assertTrue(state is ConnectionState.Connected)
+            stateChanges.clear()
+            if (independentPeripheral) {
+                fake.dropConnection()
+                runCurrent()
+                val loss = diagnostics.export().single()
+                assertEquals(BleLossSource.PERIPHERAL, loss.source)
+                assertEquals(0, loss.errors)
+                assertEquals(0, loss.timeouts)
+                assertEquals(1, stateChanges.count { it is ConnectionState.Disconnected })
+                assertEquals(1, requests.size)
+                assertFalse(callbackEntered.isCompleted)
+                return@runTest
+            }
+            fake.disconnectReturnGate = CompletableDeferred()
+            when (fault) {
+                "timeout" -> {
+                    fake.readGate = CompletableDeferred()
+                    advanceTimeBy(8_000)
+                }
+                "mixed" -> {
+                    fake.readGate = CompletableDeferred()
+                    advanceTimeBy(3_101)
+                    fake.monitorReadFailure = IllegalStateException("monitor failure")
+                    advanceTimeBy(1_000)
+                }
+                else -> {
+                    fake.monitorReadFailure = IllegalStateException("monitor failure")
+                    advanceTimeBy(1_000)
+                }
+            }
+            runCurrent()
+            assertTrue(callbackEntered.isCompleted)
+            if (peripheralDuringCallback) {
+                fake.dropConnection()
+                runCurrent()
+                callbackGate.complete(Unit)
+                runCurrent()
+                assertEquals(1, diagnostics.export().size)
+                assertEquals(BleLossSource.POLLING, diagnostics.export().single().source)
+                assertEquals(5, diagnostics.export().single().errors)
+                assertEquals(1, stateChanges.count { it is ConnectionState.Disconnected })
+                assertEquals(1, requests.size)
+                return@runTest
+            }
+            if (restartMonitor) {
+                fake.monitorReadFailure = null
+                engine.startMonitorPolling(fake)
+                callbackGate.complete(Unit)
+                runCurrent()
+                assertTrue(diagnostics.export().isEmpty(), "stale callback must not record loss")
+                assertEquals(0, fake.disconnectCalls)
+                return@runTest
+            }
+            assertEquals(BleLossSource.POLLING, diagnostics.latest()?.source)
+            val loss = diagnostics.export().single()
+            assertEquals(5, loss.timeouts + loss.errors)
+            if (fault == "timeout") assertEquals(5, loss.timeouts)
+            if (fault == "mixed") {
+                assertEquals(2, loss.timeouts)
+                assertEquals(3, loss.errors)
+            }
+            assertEquals(1, stateChanges.count { it is ConnectionState.Disconnected })
+            assertEquals(1, fake.disconnectCalls)
+            assertTrue(requests.isEmpty())
+            if (newScan) {
+                manager.startScanning()
+                runCurrent()
+            }
+            fake.disconnectReturnGate!!.complete(Unit)
+            runCurrent()
+            assertEquals(1, diagnostics.export().size)
+            assertEquals(1, stateChanges.count { it is ConnectionState.Disconnected })
+            assertEquals(if (newScan) 0 else 1, requests.size)
+        } finally {
+            scope.cancel()
+            fake.close()
+        }
+    }
 
     /**
      * Create a test manager with tracking callbacks.
@@ -51,7 +211,7 @@ class KableBleConnectionManagerTest {
                 handleDetector = HandleStateDetector(),
                 onMetricEmit = { true },
                 onHeuristicData = {},
-                onConnectionLost = {},
+                onConnectionLost = { _, _, _ -> },
             ),
             discoMode = DiscoMode(scope = scope, sendCommand = { Result.success(Unit) }),
             handleDetector = HandleStateDetector(),

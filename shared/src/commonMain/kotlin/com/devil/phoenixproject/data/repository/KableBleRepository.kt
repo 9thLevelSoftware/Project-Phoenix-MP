@@ -156,7 +156,7 @@ class KableBleRepository internal constructor(
             emitted
         },
         onHeuristicData = { stats -> _heuristicData.value = stats },
-        onConnectionLost = { connectionManager.handleUnexpectedConnectionLost("monitor_polling_timeout") },
+        onConnectionLost = { peripheral, attempt, generation -> connectionManager.handleUnexpectedConnectionLost(peripheral, attempt, generation, "monitor_polling_timeout") },
         onDiagnosticData = { packet -> publishDiagnostics(packet) },
     )
 

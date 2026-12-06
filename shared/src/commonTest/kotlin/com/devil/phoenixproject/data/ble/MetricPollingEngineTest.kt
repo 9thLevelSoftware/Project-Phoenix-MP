@@ -11,19 +11,49 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Tests for MetricPollingEngine job lifecycle and timeout handling using [CompositionGattFake].
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MetricPollingEngineTest {
+
+    @Test
+    fun `stop during monitor dispatch cannot leave an unowned polling job`() = runTest {
+        val delegate = StandardTestDispatcher(testScheduler)
+        var onDispatch: (() -> Unit)? = null
+        val dispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                onDispatch?.also { onDispatch = null; it() }
+                delegate.dispatch(context, block)
+            }
+        }
+        val (engine, scope) = createTestEngine(dispatcher)
+        val fake = CompositionGattFake(CompositionAdvertisement(), delegate)
+        fake.connect()
+        runCurrent()
+        try {
+            onDispatch = { engine.stopAll() }
+            engine.startMonitorPolling(fake)
+            runCurrent()
+            assertFalse(engine.isJobActive(MetricPollingEngine.PollingType.MONITOR))
+        } finally {
+            engine.stopAll()
+            fake.close()
+            scope.cancel()
+        }
+    }
 
     private fun createTestEngine(
         dispatcher: CoroutineDispatcher,
@@ -38,7 +68,10 @@ class MetricPollingEngineTest {
             handleDetector = HandleStateDetector(),
             onMetricEmit = { true },
             onHeuristicData = {},
-            onConnectionLost = onConnectionLost,
+            onConnectionLost = { _, notice, _ ->
+                (notice as? PollingLossNotice)?.let { pending -> pending.snapshot?.let { pending.attempt?.accept(it) } }
+                onConnectionLost()
+            },
             onDiagnosticData = onDiagnosticData,
             isDebugBuild = { false },
         )
@@ -297,9 +330,37 @@ class MetricPollingEngineTest {
     // =========================================================================
 
     @Test
+    fun `queued loss from old monitor does not fire after restart on same peripheral`() = runTest {
+        var losses = 0
+        withConnectedEngine(onConnectionLost = { losses++ }) { engine, fake ->
+            val diagnostics = BleFirstLossDiagnostics()
+            val attempt = diagnostics.beginAttempt()
+            engine.lossAttempt = attempt
+            fake.readGate = CompletableDeferred()
+            engine.startMonitorPolling(fake)
+            // Enter the fifth read; its timeout is already queued at t=7700.
+            advanceTimeBy(6201)
+            runCurrent()
+            launch {
+                delay(1499)
+                engine.startMonitorPolling(fake)
+                attempt.loss(BleLossSource.PERIPHERAL, 7701)
+            }
+            runCurrent() // queue restart after the fifth timeout, before its loss callback
+            advanceTimeBy(1499)
+            runCurrent()
+            assertEquals(BleLossSource.PERIPHERAL, diagnostics.latest()?.source)
+            assertEquals(0, losses, "A restarted monitor owns the connection, not the queued old loss")
+            assertTrue(engine.isJobActive(MetricPollingEngine.PollingType.MONITOR))
+        }
+    }
+
+    @Test
     fun `consecutive timeouts trigger disconnect after MAX_CONSECUTIVE_TIMEOUTS`() = runTest {
         var connectionLostCalled = false
         withConnectedEngine(onConnectionLost = { connectionLostCalled = true }) { engine, fake ->
+            val diagnostics = BleFirstLossDiagnostics()
+            engine.lossAttempt = diagnostics.beginAttempt()
             fake.readGate = CompletableDeferred()
             engine.startMonitorPolling(fake)
 
@@ -310,6 +371,9 @@ class MetricPollingEngineTest {
                 connectionLostCalled,
                 "onConnectionLost should be called after MAX_CONSECUTIVE_TIMEOUTS",
             )
+            assertEquals(BleLossSource.POLLING, diagnostics.latest()?.source)
+            assertEquals(5, diagnostics.latest()?.timeouts)
+            assertEquals(0, diagnostics.latest()?.errors)
         }
     }
 
@@ -358,6 +422,27 @@ class MetricPollingEngineTest {
     }
 
     @Test
+    fun `mixed timeouts and errors report the real monitor streak`() = runTest {
+        var losses = 0
+        withConnectedEngine(onConnectionLost = { losses++ }) { engine, fake ->
+            val diagnostics = BleFirstLossDiagnostics()
+            engine.lossAttempt = diagnostics.beginAttempt()
+            fake.readGate = CompletableDeferred()
+            engine.startMonitorPolling(fake)
+            advanceTimeBy(3101)
+            fake.monitorReadFailure = IllegalStateException("private address")
+            advanceTimeBy(300)
+            runCurrent()
+            assertEquals(1, losses)
+            val loss = assertNotNull(diagnostics.latest())
+            assertEquals(2, loss.timeouts)
+            assertEquals(3, loss.errors)
+            assertEquals("other", loss.errorCategory)
+            assertFalse(loss.toString().contains("private"))
+        }
+    }
+
+    @Test
     fun `parseDiagnosticData emits parsed diagnostic packet`() = runTest {
         var emitted: DiagnosticPacket? = null
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -396,7 +481,7 @@ class MetricPollingEngineTest {
             handleDetector = handleDetector,
             onMetricEmit = { true },
             onHeuristicData = {},
-            onConnectionLost = {},
+            onConnectionLost = { _, _, _ -> },
             isDebugBuild = { false },
         )
         val fake = CompositionGattFake(CompositionAdvertisement(), dispatcher)

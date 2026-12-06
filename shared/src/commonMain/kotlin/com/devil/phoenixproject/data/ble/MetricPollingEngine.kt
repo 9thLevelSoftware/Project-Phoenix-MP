@@ -11,10 +11,14 @@ import com.juul.kable.Peripheral
 import kotlin.concurrent.Volatile
 import com.juul.kable.WriteType
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.atomicfu.locks.reentrantLock
+import kotlinx.atomicfu.locks.withLock
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -35,6 +39,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Timeout disconnect (POLL-03): After [BleConstants.Timing.MAX_CONSECUTIVE_TIMEOUTS] consecutive
  * monitor read timeouts, [onConnectionLost] is invoked to trigger a full disconnect.
  */
+internal data class PollingLossNotice(
+    val attempt: BleFirstLossDiagnostics.Attempt?,
+    val snapshot: BleFirstLossDiagnostics.PendingLoss?,
+)
+
 class MetricPollingEngine(
     private val scope: CoroutineScope,
     private val bleQueue: BleOperationQueue,
@@ -42,11 +51,23 @@ class MetricPollingEngine(
     private val handleDetector: HandleStateDetector,
     private val onMetricEmit: (WorkoutMetric) -> Boolean,
     private val onHeuristicData: (HeuristicStatistics) -> Unit,
-    private val onConnectionLost: suspend () -> Unit,
+    private val onConnectionLost: suspend (Peripheral, Any?, Any) -> Unit,
     private val onDiagnosticData: (DiagnosticPacket) -> Unit = {},
     private val isDebugBuild: () -> Boolean = { DeviceInfo.isDebugBuild },
 ) {
     private val log = Logger.withTag("MetricPollingEngine")
+    private val monitorOwnershipLock = reentrantLock()
+    private var monitorGeneration: Any? = null
+
+    internal fun <T> withMonitorOwnership(generation: Any, block: () -> T): T? =
+        monitorOwnershipLock.withLock {
+            if (monitorGeneration !== generation) null else block()
+        }
+
+    private var currentLossAttempt: BleFirstLossDiagnostics.Attempt? = null
+    internal var lossAttempt: BleFirstLossDiagnostics.Attempt?
+        get() = monitorOwnershipLock.withLock { currentLossAttempt }
+        set(value) = monitorOwnershipLock.withLock { currentLossAttempt = value }
 
     // Characteristic references from BleConstants
     private val txCharacteristic = BleConstants.txCharacteristic
@@ -127,11 +148,15 @@ class MetricPollingEngine(
      * @param forAutoStart If true, enables handle detection for Just Lift auto-start.
      */
     fun startMonitorPolling(peripheral: Peripheral, forAutoStart: Boolean = false) {
-        // Cancel existing job before launching the mutex-guarded reset/start sequence.
-        monitorPollingJob?.cancel()
+        val generation = Any()
         val startDisableEpoch = if (forAutoStart) handleDetector.currentDisableEpoch() else 0L
 
-        monitorPollingJob = scope.launch {
+        val (previous, job) = monitorOwnershipLock.withLock {
+            val attempt = lossAttempt
+            attempt?.discardPending()
+            val previous = monitorPollingJob
+            monitorGeneration = generation
+            val job = scope.launch(start = CoroutineStart.LAZY) {
             // Mutex ensures only one polling loop runs at a time.
             // Do NOT add `if (mutex.isLocked) return` — causes race condition (pitfall #4).
             monitorPollingMutex.withLock {
@@ -149,6 +174,7 @@ class MetricPollingEngine(
 
                 var failCount = 0
                 var successCount = 0L
+                attempt?.resetStreak()
                 consecutiveTimeouts = 0
                 log.i {
                     "Starting SEQUENTIAL monitor polling (timeout=${BleConstants.Timing.HEARTBEAT_READ_TIMEOUT_MS}ms, forAutoStart=$forAutoStart)"
@@ -160,6 +186,24 @@ class MetricPollingEngine(
                     log.i { "BlePacketCapture auto-started (debug build). Use adb logcat | grep CAPTURE_HEX to view." }
                 }
 
+                // Ownership precedes the collector lock; failure, threshold check and
+                // reservation are indivisible relative to peripheral-loss capture.
+                fun recordFailure(error: Throwable?): Pair<Boolean, PollingLossNotice?>? =
+                    withMonitorOwnership(generation) {
+                        fun observe(): Pair<Boolean, PollingLossNotice?> {
+                            if (error == null) {
+                                attempt?.timeout()
+                                consecutiveTimeouts++
+                            } else {
+                                attempt?.error(error)
+                                failCount++
+                            }
+                            val reached = consecutiveTimeouts + failCount >= BleConstants.Timing.MAX_CONSECUTIVE_TIMEOUTS
+                            return reached to if (reached) PollingLossNotice(attempt, attempt?.snapshot(currentTimeMillis())) else null
+                        }
+                        if (attempt != null) attempt.observePolling { observe() } else observe()
+                    }
+
                 try {
                     while (isActive) {
                         try {
@@ -168,6 +212,7 @@ class MetricPollingEngine(
                             }
 
                             if (data != null) {
+                                attempt?.success(currentTimeMillis())
                                 successCount++
                                 consecutiveTimeouts = 0
                                 if (successCount == 1L || successCount % 500 == 0L) {
@@ -177,38 +222,41 @@ class MetricPollingEngine(
                                 failCount = 0
                                 // NO DELAY on success — BLE response time naturally rate-limits
                             } else {
-                                consecutiveTimeouts++
-                                if (consecutiveTimeouts <= 3 || consecutiveTimeouts % 10 == 0) {
-                                    log.w {
-                                        "Monitor read timed out (${BleConstants.Timing.HEARTBEAT_READ_TIMEOUT_MS}ms) - consecutive: $consecutiveTimeouts"
-                                    }
-                                }
-                                // POLL-03: Disconnect after too many consecutive failures/timeouts
-                                if (consecutiveTimeouts + failCount >= BleConstants.Timing.MAX_CONSECUTIVE_TIMEOUTS) {
+                                val (reached, notice) = recordFailure(null) ?: return@withLock
+                                if (reached) {
                                     log.e { "Too many consecutive monitor failures (timeouts=$consecutiveTimeouts, errors=$failCount), triggering connection lost" }
-                                    scope.launch { onConnectionLost() }
+                                    scope.launch {
+                                        if (withMonitorOwnership(generation) { true } == true) {
+                                            onConnectionLost(peripheral, notice, generation)
+                                        }
+                                    }
                                     return@withLock
                                 }
                                 delay(50)
                             }
                         } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
-                            consecutiveTimeouts++
-                            log.w { "Monitor read timeout exception - consecutive: $consecutiveTimeouts" }
-                            if (consecutiveTimeouts + failCount >= BleConstants.Timing.MAX_CONSECUTIVE_TIMEOUTS) {
+                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                            val (reached, notice) = recordFailure(null) ?: return@withLock
+                            if (reached) {
                                 log.e { "Too many consecutive monitor failures (timeouts=$consecutiveTimeouts, errors=$failCount), triggering connection lost" }
-                                scope.launch { onConnectionLost() }
+                                scope.launch {
+                                    if (withMonitorOwnership(generation) { true } == true) {
+                                        onConnectionLost(peripheral, notice, generation)
+                                    }
+                                }
                                 return@withLock
                             }
                             delay(50)
                         } catch (e: Exception) {
                             e.rethrowIfCancellation()
-                            failCount++
-                            if (failCount <= 5 || failCount % 50 == 0) {
-                                log.w { "Monitor poll FAILED #$failCount: ${e.message}" }
-                            }
-                            if (consecutiveTimeouts + failCount >= BleConstants.Timing.MAX_CONSECUTIVE_TIMEOUTS) {
+                            val (reached, notice) = recordFailure(e) ?: return@withLock
+                            if (reached) {
                                 log.e { "Too many consecutive monitor failures (timeouts=$consecutiveTimeouts, errors=$failCount), triggering connection lost" }
-                                scope.launch { onConnectionLost() }
+                                scope.launch {
+                                    if (withMonitorOwnership(generation) { true } == true) {
+                                        onConnectionLost(peripheral, notice, generation)
+                                    }
+                                }
                                 return@withLock
                             }
                             delay(50)
@@ -220,7 +268,12 @@ class MetricPollingEngine(
                 }
                 log.i { "Monitor polling ended (reads: $successCount, failures: $failCount, timeouts: $consecutiveTimeouts)" }
             }
+            }
+            monitorPollingJob = job
+            previous to job
         }
+        previous?.cancel()
+        job.start()
     }
 
     /**
@@ -358,12 +411,16 @@ class MetricPollingEngine(
                 "heartbeat=${heartbeatJob?.isActive}"
         }
 
-        monitorPollingJob?.cancel()
+        val monitorToCancel = monitorOwnershipLock.withLock {
+            monitorGeneration = null
+            lossAttempt?.discardPending()
+            monitorPollingJob.also { monitorPollingJob = null }
+        }
+        monitorToCancel?.cancel()
         diagnosticPollingJob?.cancel()
         heuristicPollingJob?.cancel()
         heartbeatJob?.cancel()
 
-        monitorPollingJob = null
         diagnosticPollingJob = null
         heuristicPollingJob = null
         heartbeatJob = null
