@@ -10,7 +10,13 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * Scanned BLE device
  */
-data class ScannedDevice(val name: String, val address: String, val rssi: Int = 0)
+data class ScannedDevice(
+    val name: String,
+    val address: String,
+    val rssi: Int = 0,
+    /** Opaque Kable candidate identity; null for devices supplied by other BLE backends. */
+    val scanGeneration: Long? = null,
+)
 
 /**
  * Handle detection state (left/right cable detection)

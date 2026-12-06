@@ -35,13 +35,13 @@ internal class CompositionAdvertisement(
     override val name: String? = "Vee_Composition",
     override val rssi: Int = -45,
     override val uuids: List<Uuid> = listOf(BleConstants.NUS_SERVICE_UUID),
+    override val peripheralName: String? = name,
 ) : Advertisement {
     // Identifier is Uuid on Apple and String on Android. Validate UUIDs on both,
     // but do not call Android's MAC validator: this is not a radio advertisement.
     private val uuid: Any = Uuid.parse(id)
     @Suppress("USELESS_CAST")
     override val identifier: Identifier = if (uuid is Identifier) uuid else id as Identifier
-    override val peripheralName: String? = name
     override val isConnectable: Boolean = true
     override val txPower: Int? = null
 

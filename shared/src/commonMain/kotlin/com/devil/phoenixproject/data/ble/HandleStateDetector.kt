@@ -101,7 +101,7 @@ class HandleStateDetector(
      * Process a workout metric and update handle state.
      * Called from MetricPollingEngine.parseMonitorData().
      */
-    fun processMetric(metric: WorkoutMetric) = stateLock.withLock {
+    fun processMetric(metric: WorkoutMetric): Unit = stateLock.withLock {
         if (!isEnabled) return
 
         // Simple handle detection (left/right boolean)

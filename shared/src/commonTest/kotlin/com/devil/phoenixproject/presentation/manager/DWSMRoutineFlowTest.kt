@@ -57,6 +57,63 @@ import kotlinx.coroutines.test.runTest
  * re-dispatch loop that causes advanceUntilIdle() to hang forever.
  */
 class DWSMRoutineFlowTest {
+    @Test
+    fun exitingWhileModifiedOverviewIsPendingPreventsLatePublication() = runTest {
+        val harness = DWSMTestHarness(this)
+        try {
+            advanceUntilIdle()
+            val routine = WorkoutStateFixtures.createTestRoutine()
+            routine.exercises.forEach { harness.fakeExerciseRepo.addExercise(it.exercise) }
+            harness.dwsm.enterRoutineOverview(routine, AppliedRoutineModifier(RoutineModifierType.ACTIVE_RECOVERY, 50))
+            harness.dwsm.exitRoutineFlow()
+            runCurrent()
+            assertIs<RoutineFlowState.NotInRoutine>(harness.coordinator.routineFlowState.value)
+            assertNull(harness.coordinator.loadedRoutine.value)
+        } finally {
+            harness.cleanup()
+        }
+    }
+
+    @Test
+    fun selectedOverviewLaunchRejectsStaleConnectionAndRequestsAgainOnlyAtSetStart() = runTest {
+        var requests = 0
+        val harness = DWSMTestHarness(this, onRoutineBoundary = { requests++ })
+        try {
+            advanceUntilIdle()
+            val routine = WorkoutStateFixtures.createTestRoutine()
+            routine.exercises.forEach { harness.fakeExerciseRepo.addExercise(it.exercise) }
+            harness.dwsm.enterRoutineOverview(routine)
+            runCurrent()
+            val original = assertIs<RoutineFlowState.Overview>(harness.coordinator.routineFlowState.value).routine
+            assertFalse(harness.dwsm.launchOverviewExercise(original, 0, 25f, 10))
+            harness.fakeBleRepo.simulateConnect("Vee_Test")
+            runCurrent()
+            harness.dwsm.enterRoutineOverview(routine.copy(id = "replacement"))
+            assertFalse(harness.dwsm.launchOverviewExercise(original, 0, 25f, 10))
+            assertFalse(harness.dwsm.launchOverviewExercise(original, 0, 25f, 10, autoStart = true))
+            assertEquals(0, requests)
+            runCurrent()
+            harness.dwsm.selectExerciseInOverview(1)
+            val selected = assertIs<RoutineFlowState.Overview>(harness.coordinator.routineFlowState.value).routine
+            assertFalse(harness.dwsm.launchOverviewExercise(original, 1, 25f, 10))
+            assertEquals(0, requests)
+            assertTrue(harness.dwsm.launchOverviewExercise(selected, 1, 25f, 10))
+            assertFalse(harness.dwsm.launchOverviewExercise(selected, 1, 25f, 10))
+            assertEquals(1, assertIs<RoutineFlowState.SetReady>(harness.coordinator.routineFlowState.value).exerciseIndex)
+            harness.dwsm.updateSetReadyWeight(30f)
+            assertEquals(1, requests)
+            harness.dwsm.startSetFromReady()
+            harness.dwsm.startSetFromReady() // Second tap before dispatch must not start a second set.
+            runCurrent()
+            assertIs<WorkoutState.Active>(harness.coordinator.workoutState.value)
+            harness.dwsm.startSetFromReady()
+            runCurrent()
+            assertEquals(2, requests)
+        } finally {
+            harness.cleanup()
+        }
+    }
+
 
     // ===== A. loadRoutine =====
 
@@ -2556,7 +2613,8 @@ class DWSMRoutineFlowTest {
 
     @Test
     fun timedCableExerciseDoesNotStartTimerDuringVariableWarmup() = runTest {
-        val harness = DWSMTestHarness(this)
+        var requests = 0
+        val harness = DWSMTestHarness(this, onRoutineBoundary = { requests++ })
         try {
             harness.fakeBleRepo.simulateConnect("Vee_Test")
             val routine = Routine(
@@ -2588,6 +2646,7 @@ class DWSMRoutineFlowTest {
 
             assertFalse(harness.coordinator.isCurrentTimedCableExercise)
             assertNull(harness.coordinator.timedExerciseRemainingSeconds.value)
+            assertEquals(1, requests)
             val warmupPacket = harness.fakeBleRepo.commandsReceived.first { it.firstOrNull() == 0x04.toByte() }
             assertEquals(
                 8.toByte(),
@@ -2603,6 +2662,7 @@ class DWSMRoutineFlowTest {
             assertTrue(harness.coordinator.isCurrentTimedCableExercise)
 
             // Timed cable timer starts once the working set's 3 firmware warmup reps complete.
+            assertEquals(2, requests)
             harness.fakeBleRepo.emitRepNotification(
                 harness.modernRepPacket(
                     repsSetCount = 0,

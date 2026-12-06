@@ -139,9 +139,14 @@ fun NavGraph(
     ) {
         // Home screen - workout type selection
         composable(NavigationRoutes.Home.route) {
+            val assessmentProfileId = readyAssessmentProfileId()
             HomeScreen(
                 navController = navController,
                 viewModel = viewModel,
+                assessmentProfileId = assessmentProfileId,
+                onNavigateToStrengthAssessment = { profileId ->
+                    navController.navigate(NavigationRoutes.StrengthAssessmentPicker.createRoute(profileId))
+                },
             )
         }
 

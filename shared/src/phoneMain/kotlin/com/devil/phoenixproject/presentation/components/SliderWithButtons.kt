@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
@@ -161,12 +160,12 @@ fun SliderWithButtons(
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ),
-                shape = CircleShape,
+                shape = PhoenixActionShape,
             ) {
                 Icon(
                     Icons.Default.Remove,
                     contentDescription = stringResource(Res.string.cd_decrease),
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
 
@@ -198,12 +197,12 @@ fun SliderWithButtons(
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ),
-                shape = CircleShape,
+                shape = PhoenixActionShape,
             ) {
                 Icon(
                     Icons.Default.Add,
                     contentDescription = stringResource(Res.string.cd_increase),
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
         }

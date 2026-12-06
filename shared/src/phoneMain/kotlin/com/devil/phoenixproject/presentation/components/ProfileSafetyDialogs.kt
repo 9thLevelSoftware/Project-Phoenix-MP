@@ -16,29 +16,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.BasicAlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,9 +45,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -141,18 +126,20 @@ fun SafeWordCalibrationDialog(
         title = stringResource(Res.string.settings_calibration_title),
         onDismiss = onDismiss,
         actions = {
-            OutlinedButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .heightIn(min = 56.dp),
-                shape = MaterialTheme.shapes.extraLarge,
-            ) {
-                Text(
-                    text = stringResource(Res.string.action_cancel),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+            if (micError) {
+                PhoenixDialogActions(
+                    confirmLabel = stringResource(Res.string.settings_calibration_open_settings),
+                    onConfirm = { openAppSettings() },
+                    modifier = Modifier.weight(1f),
+                    dismissLabel = stringResource(Res.string.action_cancel),
+                    onDismiss = onDismiss,
+                )
+            } else {
+                PhoenixDialogButton(
+                    label = stringResource(Res.string.action_cancel),
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                    style = PhoenixDialogButtonStyle.Secondary,
                 )
             }
         },
@@ -169,13 +156,6 @@ fun SafeWordCalibrationDialog(
                     color = MaterialTheme.colorScheme.error,
                     textAlign = TextAlign.Center,
                 )
-                OutlinedButton(
-                    onClick = { openAppSettings() },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    shape = MaterialTheme.shapes.small,
-                ) {
-                    Text(stringResource(Res.string.settings_calibration_open_settings))
-                }
             } else {
                 Text(
                     stringResource(Res.string.settings_calibration_prompt),
@@ -253,7 +233,6 @@ private fun CalibrationProgress(detectionCount: Int) {
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdultsOnlyConfirmDialog(
     isSubmitting: Boolean,
@@ -262,106 +241,53 @@ fun AdultsOnlyConfirmDialog(
     onDecline: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    BasicAlertDialog(
-        onDismissRequest = { if (!isSubmitting) onDismiss() },
-        properties = DialogProperties(
-            dismissOnBackPress = !isSubmitting,
-            dismissOnClickOutside = !isSubmitting,
-            usePlatformDefaultWidth = false,
-        ),
+    PhoenixModalDialogFrame(
+        title = stringResource(Res.string.settings_adults_only_title),
+        onDismiss = { if (!isSubmitting) onDismiss() },
+        dismissOnClickOutside = !isSubmitting,
+        actions = {
+            PhoenixDialogActions(
+                confirmLabel = stringResource(Res.string.settings_adults_only_confirm),
+                onConfirm = onConfirm,
+                modifier = Modifier.weight(1f),
+                dismissLabel = stringResource(Res.string.settings_adults_only_decline),
+                onDismiss = onDecline,
+                confirmEnabled = !isSubmitting,
+                dismissEnabled = !isSubmitting,
+            )
+        },
     ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(
+                Icons.Default.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+            )
+            Text(
+                stringResource(Res.string.settings_adults_only_body),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+        }
         Surface(
-            modifier = Modifier
-                .padding(horizontal = Spacing.medium, vertical = Spacing.large)
-                .widthIn(max = 560.dp)
-                .fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.surfaceContainer,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(Spacing.large),
-                verticalArrangement = Arrangement.spacedBy(Spacing.medium),
-            ) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.errorContainer,
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth()
-                            .padding(horizontal = Spacing.medium, vertical = Spacing.small),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(modifier = Modifier.width(Spacing.small))
-                        Text(
-                            stringResource(Res.string.settings_adults_only_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                    }
-                }
-                Text(
-                    stringResource(Res.string.settings_adults_only_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                ) {
-                    Text(
-                        stringResource(Res.string.settings_adults_only_compliance_footer),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(Spacing.medium),
-                    )
-                }
-                errorMessage?.let { message ->
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                }
-                Button(
-                    onClick = onConfirm,
-                    enabled = !isSubmitting,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                    shape = MaterialTheme.shapes.extraLarge,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                ) {
-                    Text(
-                        stringResource(Res.string.settings_adults_only_confirm),
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                OutlinedButton(
-                    onClick = onDecline,
-                    enabled = !isSubmitting,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                    shape = MaterialTheme.shapes.extraLarge,
-                ) {
-                    Text(
-                        stringResource(Res.string.settings_adults_only_decline),
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
+            Text(
+                stringResource(Res.string.settings_adults_only_compliance_footer),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(Spacing.medium),
+            )
+        }
+        errorMessage?.let { message ->
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
     }
 }
@@ -389,21 +315,11 @@ fun DominatrixUnlockDialog(onDismiss: () -> Unit) {
         onDismiss = onDismiss,
         modifier = Modifier.scale(scale),
         actions = {
-            Button(
+            PhoenixDialogButton(
+                label = stringResource(Res.string.action_ok),
                 onClick = onDismiss,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .heightIn(min = 56.dp),
-                shape = MaterialTheme.shapes.extraLarge,
-            ) {
-                Text(
-                    text = stringResource(Res.string.action_ok),
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+                modifier = Modifier.weight(1f),
+            )
         },
     ) {
         Column(
@@ -482,21 +398,11 @@ fun DiscoModeUnlockDialog(onDismiss: () -> Unit) {
         onDismiss = onDismiss,
         modifier = Modifier.scale(scale),
         actions = {
-            Button(
+            PhoenixDialogButton(
+                label = stringResource(Res.string.profile_disco_unlocked_action),
                 onClick = onDismiss,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .heightIn(min = 56.dp),
-                shape = MaterialTheme.shapes.extraLarge,
-            ) {
-                Text(
-                    text = stringResource(Res.string.profile_disco_unlocked_action),
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+                modifier = Modifier.weight(1f),
+            )
         },
     ) {
         Column(

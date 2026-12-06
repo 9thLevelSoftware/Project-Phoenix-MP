@@ -1,6 +1,11 @@
 package com.devil.phoenixproject.presentation.components
 
-import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -12,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
@@ -67,18 +71,46 @@ fun ProfileSwitcherSheet(
         sheetState = sheetState,
         sheetGesturesEnabled = !switchingInFlight,
         modifier = Modifier.testTag(TestTags.PROFILE_SWITCHER_SHEET),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
+        ProfileSwitcherContent(
+            profiles = profiles,
+            activeProfileId = activeProfileId,
+            switchingInFlight = switchingInFlight,
+            switchingTargetProfileId = switchingTargetProfileId,
+            errorMessage = errorMessage,
+            onSelectProfile = onSelectProfile,
+            onAddProfile = onAddProfile,
+        )
+    }
+}
+
+/** The switcher sheet's title, profile rows and add row. */
+@Composable
+internal fun ProfileSwitcherContent(
+    profiles: List<UserProfile>,
+    activeProfileId: String?,
+    switchingInFlight: Boolean,
+    switchingTargetProfileId: String?,
+    errorMessage: String?,
+    onSelectProfile: (UserProfile) -> Unit,
+    onAddProfile: () -> Unit,
+) {
+    val sides = PhoenixScreenDefaults.HorizontalPadding
+    Column {
         Text(
             text = stringResource(Res.string.profiles_title),
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = sides, vertical = 8.dp),
         )
         errorMessage?.let { message ->
             Text(
                 text = message,
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier
-                    .padding(horizontal = 24.dp, vertical = 4.dp)
+                    .padding(horizontal = sides, vertical = 4.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
@@ -86,7 +118,8 @@ fun ProfileSwitcherSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(start = sides, end = sides, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
         ) {
             items(
                 items = profiles,
@@ -101,25 +134,33 @@ fun ProfileSwitcherSheet(
                 )
             }
             item {
-                ListItem(
-                    headlineContent = { Text(stringResource(Res.string.add_profile)) },
-                    leadingContent = {
+                PhoenixRowSurface(
+                    modifier = Modifier
+                        .alpha(if (switchingInFlight) 0.38f else 1f)
+                        .testTag(TestTags.ACTION_ADD_PROFILE)
+                        .semantics { role = Role.Button },
+                    onClick = onAddProfile,
+                    enabled = !switchingInFlight,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 56.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .alpha(if (switchingInFlight) 0.38f else 1f)
-                        .clickable(
-                            enabled = !switchingInFlight,
-                            role = Role.Button,
-                            onClick = onAddProfile,
+                        Text(
+                            stringResource(Res.string.add_profile),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
                         )
-                        .testTag(TestTags.ACTION_ADD_PROFILE),
-                )
+                    }
+                }
             }
         }
     }

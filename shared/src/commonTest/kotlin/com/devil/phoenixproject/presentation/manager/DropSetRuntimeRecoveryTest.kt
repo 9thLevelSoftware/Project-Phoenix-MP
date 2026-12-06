@@ -2264,7 +2264,8 @@ class DropSetRuntimeRecoveryTest {
 
     @Test
     fun `accepted restored Skip waits for exact RESET and durability then starts once`() = runTest {
-        val harness = enabledRecoveryHarness()
+        var requests = 0
+        val harness = enabledRecoveryHarness { requests++ }
         val stopEntered = CompletableDeferred<Unit>()
         val releaseStop = CompletableDeferred<Unit>()
         val durabilityEntered = CompletableDeferred<Unit>()
@@ -2328,6 +2329,7 @@ class DropSetRuntimeRecoveryTest {
             assertNull(harness.activeSessionEngine.currentExecutionLeaseOrNull())
 
             releaseDurability.complete(Unit)
+            assertEquals(0, requests, "Restore, duplicate taps and pending retry are not set starts")
             runCurrent()
 
             assertEquals(configurationsBefore + 1, harness.fakeBleRepo.commandsReceived.size)
@@ -2345,6 +2347,7 @@ class DropSetRuntimeRecoveryTest {
             runCurrent()
             assertEquals(configurationsBefore + 1, harness.fakeBleRepo.commandsReceived.size)
             assertEquals(1, harness.fakeBleRepo.stopWorkoutCallCount)
+            assertEquals(1, requests, "Only the committed post-resume execution requests reconnect")
         } finally {
             releaseStop.complete(Unit)
             releaseDurability.complete(Unit)
@@ -4123,8 +4126,9 @@ class DropSetRuntimeRecoveryTest {
         val handle: RoutineResumeHandle.Persisted,
     )
 
-    private fun kotlinx.coroutines.test.TestScope.enabledRecoveryHarness(): DWSMTestHarness = DWSMTestHarness(
+    private fun kotlinx.coroutines.test.TestScope.enabledRecoveryHarness(onRoutineBoundary: () -> Unit = {}): DWSMTestHarness = DWSMTestHarness(
         testScope = this,
+        onRoutineBoundary = onRoutineBoundary,
         dropSetEligibilityPolicy = DropSetEligibilityPolicy(
             DropSetFeatureGate { true },
             DropSetCandidateResolver(),

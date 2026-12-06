@@ -1,39 +1,31 @@
 package com.devil.phoenixproject.presentation.screen
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,20 +39,26 @@ import com.devil.phoenixproject.data.preferences.CustomEquipmentContract
 import com.devil.phoenixproject.data.preferences.CustomEquipmentEdit
 import com.devil.phoenixproject.data.preferences.ProfilePreferencesValidator
 import com.devil.phoenixproject.data.repository.StaleProfileContextException
+import com.devil.phoenixproject.domain.model.currentTimeMillis
 import com.devil.phoenixproject.domain.model.CustomEquipmentItem
 import com.devil.phoenixproject.domain.model.CustomEquipmentPreferences
-import com.devil.phoenixproject.domain.model.currentTimeMillis
-import com.devil.phoenixproject.presentation.components.DestructiveConfirmDialog
-import com.devil.phoenixproject.presentation.components.PhoenixModalDialogFrame
-import com.devil.phoenixproject.presentation.components.PhoenixSectionCard
 import com.devil.phoenixproject.presentation.components.customCableEquipmentOptions
-import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
+import com.devil.phoenixproject.presentation.components.DestructiveConfirmDialog
+import com.devil.phoenixproject.presentation.components.PhoenixActionShape
+import com.devil.phoenixproject.presentation.components.PhoenixButton
+import com.devil.phoenixproject.presentation.components.PhoenixButtonStyle
+import com.devil.phoenixproject.presentation.components.PhoenixModalDialogFrame
+import com.devil.phoenixproject.presentation.components.PhoenixMutedText
+import com.devil.phoenixproject.presentation.components.PhoenixRowSurface
+import com.devil.phoenixproject.presentation.components.PhoenixScreenBackground
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.PhoenixSectionTitle
+import com.devil.phoenixproject.presentation.components.phoenixTextFieldColors
+import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.presentation.viewmodel.MainViewModel
-import com.devil.phoenixproject.ui.theme.Spacing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-import projectphoenix.shared.generated.resources.Res
 import projectphoenix.shared.generated.resources.action_add
 import projectphoenix.shared.generated.resources.action_cancel
 import projectphoenix.shared.generated.resources.action_save
@@ -84,6 +82,8 @@ import projectphoenix.shared.generated.resources.custom_equipment_rename
 import projectphoenix.shared.generated.resources.custom_equipment_rename_message
 import projectphoenix.shared.generated.resources.custom_equipment_rename_title
 import projectphoenix.shared.generated.resources.custom_equipment_title
+import projectphoenix.shared.generated.resources.custom_equipment_your_title
+import projectphoenix.shared.generated.resources.Res
 
 /**
  * Issue #1227: profile-scoped custom equipment management (prototype images 2-5, 8).
@@ -139,194 +139,25 @@ fun CustomEquipmentScreen(viewModel: MainViewModel) {
         }
     }
 
-    val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
-    val atItemCap = items.size >= CustomEquipmentContract.MAX_ITEMS
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Column(
-            modifier = Modifier
-                .then(if (contentMaxWidth != null) Modifier.widthIn(max = contentMaxWidth) else Modifier)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(Spacing.medium)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(Spacing.medium),
-        ) {
-            Text(
-                text = stringResource(Res.string.custom_equipment_description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            // Proactively surface the 24-item cap notice when reached so users see why adding is blocked.
-            if (atItemCap) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(Spacing.small),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Info,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            text = stringResource(Res.string.custom_equipment_error_limit),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-            }
-
-            // Add row: the Add button stays disabled until the shared validator accepts the
-            // candidate document, with a plain-language rejection reason underneath.
-            val trimmedName = newName.trim()
-            val trialItem = CustomEquipmentContract.tokenFor(trimmedName)?.let { token ->
-                CustomEquipmentItem(
-                    token = token,
-                    label = trimmedName,
-                    createdAt = currentTimeMillis(),
-                )
-            }
-            val trialDocument = trialItem
-                ?.let { customEquipment.copy(items = items + it) }
-                ?: customEquipment
-            val addBlockedReason = if (trimmedName.isEmpty()) {
-                null
-            } else {
-                rejectionMessage(trialDocument)
-            }
-
-            OutlinedTextField(
-                value = newName,
-                onValueChange = { newName = it },
-                enabled = !atItemCap,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(Res.string.custom_equipment_add_hint)) },
-                singleLine = true,
-                isError = trimmedName.isNotEmpty() && addBlockedReason != null,
-            )
-            if (trimmedName.isNotEmpty() && addBlockedReason != null) {
-                Text(
-                    text = addBlockedReason,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            } else if (writeFailed) {
-                Text(
-                    text = stringResource(Res.string.custom_equipment_error_generic),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-            Button(
-                onClick = {
-                    if (trialItem != null && ProfilePreferencesValidator.customEquipment(trialDocument).isEmpty()) {
-                        editOriginProfileId = activeProfileId
-                        applyEdit(CustomEquipmentEdit.Add(trialItem.label, trialItem.createdAt))
-                        newName = ""
-                    }
-                },
-                enabled = trialItem != null && addBlockedReason == null && !atItemCap,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-                shape = MaterialTheme.shapes.small,
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(Modifier.width(Spacing.small))
-                Text(stringResource(Res.string.action_add))
-            }
-
-            Text(
-                text = "${items.size}/${CustomEquipmentContract.MAX_ITEMS}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            if (items.isEmpty()) {
-                Text(
-                    text = stringResource(Res.string.custom_equipment_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            items.forEach { item ->
-                PhoenixSectionCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = item.label,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                editOriginProfileId = activeProfileId
-                                renameTarget = item
-                            },
-                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                        ) {
-                            Icon(
-                                Icons.Default.Edit,
-                                contentDescription = stringResource(Res.string.custom_equipment_rename),
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                editOriginProfileId = activeProfileId
-                                removeTarget = item
-                            },
-                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                        ) {
-                            Icon(
-                                Icons.Default.Delete,
-                                contentDescription = stringResource(Res.string.custom_equipment_remove),
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Read-only explanatory card: the official vocabulary is frozen (signoff B9).
-            PhoenixSectionCard(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                verticalArrangement = Arrangement.spacedBy(Spacing.small),
-            ) {
-                Text(
-                    text = stringResource(Res.string.custom_equipment_official_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = customCableEquipmentOptions().joinToString(" • ") { (_, label) -> label },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    text = stringResource(Res.string.custom_equipment_official_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
+    CustomEquipmentContent(
+        customEquipment = customEquipment,
+        newName = newName,
+        onNewNameChange = { newName = it },
+        writeFailed = writeFailed,
+        onAdd = { label, createdAt ->
+            editOriginProfileId = activeProfileId
+            applyEdit(CustomEquipmentEdit.Add(label, createdAt))
+            newName = ""
+        },
+        onRename = { item ->
+            editOriginProfileId = activeProfileId
+            renameTarget = item
+        },
+        onRemove = { item ->
+            editOriginProfileId = activeProfileId
+            removeTarget = item
+        },
+    )
 
     renameTarget?.let { target ->
         var editedLabel by remember(target) { mutableStateOf(target.label) }
@@ -386,6 +217,182 @@ fun CustomEquipmentScreen(viewModel: MainViewModel) {
             onDismiss = { removeTarget = null },
             icon = Icons.Default.Delete,
         )
+    }
+}
+
+@Composable
+internal fun CustomEquipmentContent(
+    customEquipment: CustomEquipmentPreferences,
+    newName: String,
+    onNewNameChange: (String) -> Unit,
+    writeFailed: Boolean,
+    onAdd: (label: String, createdAt: Long) -> Unit,
+    onRename: (CustomEquipmentItem) -> Unit,
+    onRemove: (CustomEquipmentItem) -> Unit,
+) {
+    val items = customEquipment.items
+    val atItemCap = items.size >= CustomEquipmentContract.MAX_ITEMS
+
+        // Add row: the Add button stays disabled until the shared validator accepts the
+        // candidate document, with a plain-language rejection reason underneath.
+        val trimmedName = newName.trim()
+        val trialItem = CustomEquipmentContract.tokenFor(trimmedName)?.let { token ->
+            CustomEquipmentItem(
+                token = token,
+                label = trimmedName,
+                createdAt = currentTimeMillis(),
+            )
+        }
+        val trialDocument = trialItem
+            ?.let { customEquipment.copy(items = items + it) }
+            ?: customEquipment
+        val addBlockedReason = if (trimmedName.isEmpty()) {
+            null
+        } else {
+            rejectionMessage(trialDocument)
+        }
+
+    val rejection = when {
+        trimmedName.isNotEmpty() && addBlockedReason != null -> addBlockedReason
+        writeFailed -> stringResource(Res.string.custom_equipment_error_generic)
+        else -> null
+    }
+    val canAdd = trialItem != null && addBlockedReason == null && !atItemCap
+    val add = {
+        if (trialItem != null && ProfilePreferencesValidator.customEquipment(trialDocument).isEmpty()) {
+            onAdd(trialItem.label, trialItem.createdAt)
+        }
+    }
+
+    PhoenixScreenBackground {
+        Column(
+            modifier = Modifier
+                .widthIn(max = PhoenixScreenDefaults.MaxContentWidth)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(PhoenixScreenDefaults.ContentPadding)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.SectionSpacing),
+        ) {
+            PhoenixMutedText(stringResource(Res.string.custom_equipment_description))
+
+            // Add row: the Add button stays disabled until the shared validator accepts the
+            // candidate document, with a plain-language rejection reason underneath.
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val field: @Composable (Modifier) -> Unit = { modifier ->
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = onNewNameChange,
+                        enabled = !atItemCap,
+                        modifier = modifier.heightIn(min = 56.dp),
+                        shape = PhoenixActionShape,
+                        colors = phoenixTextFieldColors(),
+                        label = { Text(stringResource(Res.string.custom_equipment_add_hint)) },
+                        singleLine = true,
+                        isError = trimmedName.isNotEmpty() && addBlockedReason != null,
+                    )
+                }
+                val button: @Composable (Modifier) -> Unit = { modifier ->
+                    PhoenixButton(
+                        label = stringResource(Res.string.action_add),
+                        onClick = add,
+                        modifier = modifier,
+                        style = PhoenixButtonStyle.Primary,
+                        icon = Icons.Default.Add,
+                        enabled = canAdd,
+                        height = 56.dp,
+                    )
+                }
+                if (isCompactAccessibilityLayout()) {
+                    field(Modifier.fillMaxWidth())
+                    button(Modifier.fillMaxWidth())
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+                        field(Modifier.weight(1f))
+                        // The field reserves 8dp above its outline for the floating label.
+                        button(Modifier.padding(top = 8.dp))
+                    }
+                }
+                if (rejection != null) {
+                    Text(
+                        text = rejection,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+                // The count carries the cap rule, so users see why adding is blocked.
+                Text(
+                    text = "${items.size}/${CustomEquipmentContract.MAX_ITEMS} • " +
+                        stringResource(Res.string.custom_equipment_error_limit),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (atItemCap) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+
+            Column {
+                PhoenixSectionTitle(stringResource(Res.string.custom_equipment_your_title))
+                if (items.isEmpty()) {
+                    PhoenixMutedText(stringResource(Res.string.custom_equipment_empty))
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+                        items.forEach { item ->
+                            CustomEquipmentRow(item, onRename = { onRename(item) }, onRemove = { onRemove(item) })
+                        }
+                    }
+                }
+            }
+
+            // Read-only explanation: the official vocabulary is frozen (signoff B9).
+            Column {
+                PhoenixSectionTitle(stringResource(Res.string.custom_equipment_official_title))
+                Text(
+                    text = customCableEquipmentOptions().joinToString(" • ") { (_, label) -> label },
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+                PhoenixMutedText(stringResource(Res.string.custom_equipment_official_body))
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomEquipmentRow(item: CustomEquipmentItem, onRename: () -> Unit, onRemove: () -> Unit) {
+    PhoenixRowSurface {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = item.label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            val tint = MaterialTheme.colorScheme.onSurfaceVariant
+            IconButton(onClick = onRename, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    Icons.Default.Edit,
+                    contentDescription = stringResource(Res.string.custom_equipment_rename),
+                    tint = tint,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            IconButton(onClick = onRemove, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = stringResource(Res.string.custom_equipment_remove),
+                    tint = tint,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
     }
 }
 

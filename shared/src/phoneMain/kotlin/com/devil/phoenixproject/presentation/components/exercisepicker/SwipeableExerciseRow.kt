@@ -1,5 +1,8 @@
 package com.devil.phoenixproject.presentation.components.exercisepicker
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -65,6 +68,7 @@ fun SwipeableExerciseRow(
     rowNameStyle: TextStyle = MaterialTheme.typography.titleMedium,
     customEquipmentOverlay: Map<String, String> = emptyMap(),
     modifier: Modifier = Modifier,
+    onViewHistory: (() -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val revealWidthPx = with(density) { REVEAL_WIDTH.toPx() }
@@ -109,13 +113,18 @@ fun SwipeableExerciseRow(
         }
     }
 
+    // The reveal button only exists while the row is moved, so it cannot peek past the corners.
+    val showReveal by remember { derivedStateOf { offsetX.value > 0f } }
+
     Box(
-        modifier = modifier.semantics {
-            customActions = accessibilityActions
-        },
+        modifier = modifier
+            .clip(MaterialTheme.shapes.small)
+            .semantics {
+                customActions = accessibilityActions
+            },
     ) {
         // Background with star button on LEFT side
-        Box(
+        if (showReveal || isRevealed) Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .width(REVEAL_WIDTH)
@@ -192,6 +201,8 @@ fun SwipeableExerciseRow(
                 thumbnailUrl = thumbnailUrl,
                 isLoadingThumbnail = isLoadingThumbnail,
                 rowNameStyle = rowNameStyle,
+                onToggleFavorite = onToggleFavorite,
+                onViewHistory = onViewHistory,
                 onClick = {
                     if (offsetX.value > 0f) {
                         scope.launch {

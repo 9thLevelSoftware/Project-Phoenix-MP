@@ -1,20 +1,16 @@
 package com.devil.phoenixproject.presentation.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import com.devil.phoenixproject.ui.theme.AccessibilityTheme
+import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -128,7 +124,7 @@ private fun VisibleProfileRecoverySettings(
 }
 
 @Composable
-private fun ProfileRecoveryCard(
+internal fun ProfileRecoveryCard(
     pending: List<PendingProfileRecoveryGroup>,
     profiles: List<UserProfile>,
     cloudPending: List<OwnershipTransferMutation>,
@@ -137,24 +133,14 @@ private fun ProfileRecoveryCard(
     onKeepDefault: (String) -> Unit,
     onMove: (String, String) -> Unit,
 ) {
-    Card(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        ),
+        verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(stringResource(Res.string.recovery_section_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(
-                stringResource(Res.string.recovery_section_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            pending.forEach { recovery ->
+        PhoenixSectionTitle(stringResource(Res.string.recovery_section_title))
+        PhoenixMutedText(stringResource(Res.string.recovery_section_subtitle))
+        pending.forEach { recovery ->
+            PhoenixGroupCard {
                 RecoveryDecision(
                     recovery = recovery,
                     profiles = profiles,
@@ -163,23 +149,30 @@ private fun ProfileRecoveryCard(
                     onMove = onMove,
                 )
             }
-            if (cloudPending.isNotEmpty()) {
-                Text(
-                    if (cloudPending.size == 1) {
-                        stringResource(Res.string.recovery_cloud_transfers_pending_one)
-                    } else {
-                        stringResource(Res.string.recovery_cloud_transfers_pending_other, cloudPending.size)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    stringResource(Res.string.recovery_cloud_retry_note),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            resultMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
+        if (cloudPending.isNotEmpty()) {
+            PhoenixGroupCard {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PhoenixStatusDot(AccessibilityTheme.colors.warning)
+                    Column {
+                        Text(
+                            if (cloudPending.size == 1) {
+                                stringResource(Res.string.recovery_cloud_transfers_pending_one)
+                            } else {
+                                stringResource(Res.string.recovery_cloud_transfers_pending_other, cloudPending.size)
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        PhoenixMutedText(stringResource(Res.string.recovery_cloud_retry_note))
+                    }
+                }
+            }
+        }
+        resultMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
     }
 }
 
@@ -191,8 +184,15 @@ private fun RecoveryDecision(
     onKeepDefault: (String) -> Unit,
     onMove: (String, String) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(recovery.sourceProfileName, fontWeight = FontWeight.SemiBold)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            recovery.sourceProfileName,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
         val nonZeroEntries = recovery.counts.tableCounts
             .filterValues { it > 0 }
             .entries
@@ -200,56 +200,47 @@ private fun RecoveryDecision(
         val summaryText = nonZeroEntries
             .map { (table, count) -> friendlyRecoveryTableCount(table, count) }
             .joinToString()
-        Text(
-            summaryText,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        PhoenixMutedText(summaryText)
         if (recovery.ownerUserId == null && recovery.counts.cloudOriginRowCount > 0) {
             Text(
                 stringResource(Res.string.recovery_relink_required),
-                color = MaterialTheme.colorScheme.onErrorContainer,
+                color = MaterialTheme.colorScheme.error,
                 fontWeight = FontWeight.Medium,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        Spacer(Modifier.height(8.dp))
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedButton(
+        val targets = profiles.filter { it.id != recovery.sourceProfileId && it.id != "default" }
+        val keep: @Composable (Modifier) -> Unit = { modifier ->
+            PhoenixButton(
+                label = stringResource(Res.string.recovery_keep_with_default),
                 onClick = { onKeepDefault(recovery.recoveryId) },
                 enabled = enabled,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                ),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.6f),
-                ),
+                modifier = modifier,
+                height = 56.dp,
+            )
+        }
+        val move: @Composable (UserProfile, Modifier) -> Unit = { profile, modifier ->
+            PhoenixButton(
+                label = stringResource(Res.string.recovery_move_to_profile, profile.name),
+                onClick = { onMove(recovery.recoveryId, profile.id) },
+                enabled = enabled,
+                modifier = modifier,
+                style = PhoenixButtonStyle.Primary,
+                height = 56.dp,
+            )
+        }
+        // One target fits beside "keep"; more, or large text, stack.
+        if (targets.size == 1 && !isCompactAccessibilityLayout()) {
+            Row(
+                modifier = Modifier.height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(stringResource(Res.string.recovery_keep_with_default))
+                keep(Modifier.weight(1f).fillMaxHeight())
+                move(targets.single(), Modifier.weight(1f).fillMaxHeight())
             }
-            profiles
-                .filter { it.id != recovery.sourceProfileId && it.id != "default" }
-                .forEach { profile ->
-                    Button(
-                        onClick = { onMove(recovery.recoveryId, profile.id) },
-                        enabled = enabled,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError,
-                        ),
-                    ) {
-                        Text(stringResource(Res.string.recovery_move_to_profile, profile.name))
-                    }
-                }
+        } else {
+            keep(Modifier.fillMaxWidth())
+            targets.forEach { move(it, Modifier.fillMaxWidth()) }
         }
     }
 }

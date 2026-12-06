@@ -1,19 +1,16 @@
 package com.devil.phoenixproject.presentation.components
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.domain.model.AppliedRoutineModifier
 import com.devil.phoenixproject.domain.model.RoutineModifierType
@@ -27,6 +24,7 @@ import projectphoenix.shared.generated.resources.routine_modifier_heavy_deload_d
 import projectphoenix.shared.generated.resources.routine_modifier_percent_label
 import projectphoenix.shared.generated.resources.routine_modifier_start
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RoutineModifierDialog(
     type: RoutineModifierType,
@@ -43,36 +41,30 @@ fun RoutineModifierDialog(
         RoutineModifierType.HEAVY_DELOAD -> stringResource(Res.string.routine_modifier_heavy_deload_description)
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(description)
-                Text(stringResource(Res.string.routine_modifier_percent_label))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AppliedRoutineModifier.selectablePercents.forEach { percent ->
-                        FilterChip(
-                            selected = selectedPercent == percent,
-                            onClick = { selectedPercent = percent },
-                            label = { Text("$percent%") },
-                        )
-                    }
-                }
+    PhoenixModalDialogFrame(
+        title = title,
+        onDismiss = onDismiss,
+        confirmLabel = stringResource(Res.string.routine_modifier_start),
+        onConfirm = { onConfirm(AppliedRoutineModifier(type, selectedPercent)) },
+        dismissLabel = stringResource(Res.string.routine_modifier_cancel),
+    ) {
+        Text(description, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            stringResource(Res.string.routine_modifier_percent_label),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AppliedRoutineModifier.selectablePercents.forEach { percent ->
+                DialogChoicePill(
+                    label = "$percent%",
+                    selected = selectedPercent == percent,
+                    onClick = { selectedPercent = percent },
+                )
             }
-        },
-        confirmButton = {
-            Button(onClick = { onConfirm(AppliedRoutineModifier(type, selectedPercent)) }) {
-                Text(stringResource(Res.string.routine_modifier_start))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(Res.string.routine_modifier_cancel))
-            }
-        },
-    )
+        }
+    }
 }

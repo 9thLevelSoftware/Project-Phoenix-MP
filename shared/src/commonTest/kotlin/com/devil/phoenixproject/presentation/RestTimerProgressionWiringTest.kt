@@ -31,9 +31,10 @@ class RestTimerProgressionWiringTest {
             "WorkoutTab.kt must guard Rest Timer progression for non-Echo next sets only.",
         )
         assertTrue(
-            src.contains("nextExercise?.exercise?.isBodyweight != false"),
+            src.contains("nextExercise?.exercise?.isBodyweight == true"),
             "WorkoutTab.kt must use the canonical Exercise.isBodyweight guard (explicit stored flag, #635) " +
-                "before showing Rest Timer progression — never re-derive from hasCableAccessory/equipment.",
+                "before showing Rest Timer progression — never re-derive from hasCableAccessory/equipment, " +
+                "and never treat an unknown next exercise as bodyweight.",
         )
         assertFalse(
             src.contains("nextEquipment.isEmpty()") || src.contains("nextEquipment.equals(\"bodyweight\""),

@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -69,11 +68,7 @@ fun ModeSelector(selectedMode: ProgramMode, onModeSelected: (ProgramMode) -> Uni
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup()
-                .background(
-                    MaterialTheme.colorScheme.surfaceContainerLowest,
-                    RoundedCornerShape(Spacing.medium),
-                )
-                .padding(Spacing.extraSmall),
+                .phoenixSegmentTrack(),
             horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
         ) {
             modes.forEach { mode ->
@@ -84,14 +79,8 @@ fun ModeSelector(selectedMode: ProgramMode, onModeSelected: (ProgramMode) -> Uni
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(Spacing.small))
-                        .background(
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLowest
-                            },
-                        )
+                        .clip(PhoenixSegmentShape)
+                        .background(phoenixSegmentFill(isSelected))
                         .semantics(mergeDescendants = true) {
                             role = Role.RadioButton
                             selected = isSelected

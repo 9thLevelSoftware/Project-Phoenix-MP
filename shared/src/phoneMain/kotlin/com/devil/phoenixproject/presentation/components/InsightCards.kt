@@ -1,5 +1,9 @@
 package com.devil.phoenixproject.presentation.components
 
+import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +17,6 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -103,6 +106,25 @@ import kotlin.math.roundToInt
  * Insight card components for workout analytics
  * These components display various analytics and insights about workout data
  */
+
+/** An insight block: a Home section title over one flat card that opens with what it measures. */
+@Composable
+private fun InsightFrame(
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    cardModifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        PhoenixSectionTitle(title)
+        PhoenixFlatCard(modifier = cardModifier.fillMaxWidth()) {
+            PhoenixMutedText(subtitle)
+            Spacer(modifier = Modifier.height(12.dp))
+            content()
+        }
+    }
+}
 
 /**
  * Week-over-week summary data
@@ -228,55 +250,37 @@ fun ThisWeekSummaryCard(
         thisWeek.totalReps,
         thisWeek.prsHit,
     )
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics {
-                contentDescription = weekSummaryDescription
-            },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-        shape = MaterialTheme.shapes.medium,
+    InsightFrame(
+        title = stringResource(Res.string.insights_this_week),
+        subtitle = stringResource(Res.string.insights_compared_last_7_days),
+        modifier = modifier,
+        cardModifier = Modifier.semantics { contentDescription = weekSummaryDescription },
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                stringResource(Res.string.insights_this_week),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                stringResource(Res.string.insights_compared_last_7_days),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        // Stat rows
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            WeekStatRow(
+                label = stringResource(Res.string.badges_workouts_label),
+                value = "${thisWeek.workouts}",
+                comparison = workoutsComparison,
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            WeekStatRow(
+                label = stringResource(Res.string.insights_total_volume),
+                value = volumeText,
+                comparison = volumeComparison,
+            )
 
-            // Stat rows
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                WeekStatRow(
-                    label = stringResource(Res.string.badges_workouts_label),
-                    value = "${thisWeek.workouts}",
-                    comparison = workoutsComparison,
-                )
+            WeekStatRow(
+                label = stringResource(Res.string.insights_total_reps),
+                value = "${thisWeek.totalReps}",
+                comparison = repsComparison,
+            )
 
-                WeekStatRow(
-                    label = stringResource(Res.string.insights_total_volume),
-                    value = volumeText,
-                    comparison = volumeComparison,
-                )
-
-                WeekStatRow(
-                    label = stringResource(Res.string.insights_total_reps),
-                    value = "${thisWeek.totalReps}",
-                    comparison = repsComparison,
-                )
-
-                WeekStatRow(
-                    label = stringResource(Res.string.insights_prs_hit),
-                    value = "${thisWeek.prsHit}",
-                    comparison = prsComparison,
-                )
-            }
+            WeekStatRow(
+                label = stringResource(Res.string.insights_prs_hit),
+                value = "${thisWeek.prsHit}",
+                comparison = prsComparison,
+            )
         }
     }
 }
@@ -433,38 +437,24 @@ fun MuscleBalanceRadarCard(personalRecords: List<PersonalRecord>, exerciseReposi
         }
     }
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-        shape = MaterialTheme.shapes.medium,
+    InsightFrame(
+        title = stringResource(Res.string.insights_muscle_balance),
+        subtitle = stringResource(Res.string.insights_muscle_balance_subtitle),
+        modifier = modifier,
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                stringResource(Res.string.insights_muscle_balance),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+        if (radarData.isNotEmpty() && radarData.any { it.second > 0 }) {
+            RadarChart(
+                data = radarData,
+                maxValue = 1.0f,
+                modifier = Modifier.fillMaxWidth(),
             )
+        } else {
             Text(
-                stringResource(Res.string.insights_muscle_balance_subtitle),
-                style = MaterialTheme.typography.bodySmall,
+                stringResource(Res.string.insights_muscle_balance_empty),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 32.dp),
             )
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (radarData.isNotEmpty() && radarData.any { it.second > 0 }) {
-                RadarChart(
-                    data = radarData,
-                    maxValue = 1.0f,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                Text(
-                    stringResource(Res.string.insights_muscle_balance_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 32.dp),
-                )
-            }
         }
     }
 }
@@ -485,36 +475,18 @@ fun ConsistencyGaugeCard(workoutSessions: List<WorkoutSession>, modifier: Modifi
         stats,
         target.toInt(),
     )
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics {
-                contentDescription = consistencyCd
-            },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-        shape = MaterialTheme.shapes.medium,
+    InsightFrame(
+        title = stringResource(Res.string.insights_monthly_consistency),
+        subtitle = stringResource(Res.string.insights_workouts_last_30_days),
+        modifier = modifier,
+        cardModifier = Modifier.semantics { contentDescription = consistencyCd },
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                stringResource(Res.string.insights_monthly_consistency),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                stringResource(Res.string.insights_workouts_last_30_days),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            GaugeChart(
-                currentValue = stats.toFloat(),
-                targetValue = target,
-                label = stringResource(Res.string.badges_workouts_label),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        GaugeChart(
+            currentValue = stats.toFloat(),
+            targetValue = target,
+            label = stringResource(Res.string.badges_workouts_label),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -552,46 +524,31 @@ fun VolumeVsIntensityCard(workoutSessions: List<WorkoutSession>, weightUnit: Wei
         }
     }
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-        shape = MaterialTheme.shapes.medium,
+    InsightFrame(
+        title = stringResource(Res.string.insights_volume_vs_intensity),
+        subtitle = stringResource(Res.string.insights_last_7_sessions),
+        modifier = modifier,
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                stringResource(Res.string.insights_volume_vs_intensity),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+        if (columnData.isNotEmpty()) {
+            val weightSuffix = stringResource(
+                if (weightUnit == WeightUnit.KG) Res.string.label_kg else Res.string.label_lbs,
             )
+            ComboChart(
+                columnData = columnData,
+                lineData = lineData,
+                columnLabel = stringResource(Res.string.insights_volume_unit_label, weightSuffix),
+                lineLabel = stringResource(Res.string.insights_max_weight_unit_label, weightSuffix),
+                columnUnit = weightSuffix,
+                lineUnit = weightSuffix,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
             Text(
-                stringResource(Res.string.insights_last_7_sessions),
-                style = MaterialTheme.typography.bodySmall,
+                stringResource(Res.string.insights_no_workout_data),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 32.dp),
             )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (columnData.isNotEmpty()) {
-                val weightSuffix = stringResource(
-                    if (weightUnit == WeightUnit.KG) Res.string.label_kg else Res.string.label_lbs,
-                )
-                ComboChart(
-                    columnData = columnData,
-                    lineData = lineData,
-                    columnLabel = stringResource(Res.string.insights_volume_unit_label, weightSuffix),
-                    lineLabel = stringResource(Res.string.insights_max_weight_unit_label, weightSuffix),
-                    columnUnit = weightSuffix,
-                    lineUnit = weightSuffix,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                Text(
-                    stringResource(Res.string.insights_no_workout_data),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 32.dp),
-                )
-            }
         }
     }
 }
@@ -606,40 +563,25 @@ fun WorkoutModeDistributionCard(workoutSessions: List<WorkoutSession>, modifier:
             .sortedByDescending { it.second }
     }
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-        shape = MaterialTheme.shapes.medium,
+    InsightFrame(
+        title = stringResource(Res.string.insights_mode_distribution),
+        subtitle = stringResource(Res.string.insights_based_on_sessions),
+        modifier = modifier,
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                stringResource(Res.string.insights_mode_distribution),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+        if (modeData.isNotEmpty()) {
+            // Using MuscleGroupCircleChart as a donut chart
+            // Chart is now responsive and self-sizing for tablet support
+            MuscleGroupCircleChart(
+                data = modeData,
+                modifier = Modifier.fillMaxWidth(),
             )
+        } else {
             Text(
-                stringResource(Res.string.insights_based_on_sessions),
-                style = MaterialTheme.typography.bodySmall,
+                stringResource(Res.string.insights_no_mode_data),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 32.dp),
             )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (modeData.isNotEmpty()) {
-                // Using MuscleGroupCircleChart as a donut chart
-                // Chart is now responsive and self-sizing for tablet support
-                MuscleGroupCircleChart(
-                    data = modeData,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                Text(
-                    stringResource(Res.string.insights_no_mode_data),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 32.dp),
-                )
-            }
         }
     }
 }
@@ -650,39 +592,24 @@ fun TotalVolumeCard(
     weightUnit: WeightUnit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-        shape = MaterialTheme.shapes.medium,
+    InsightFrame(
+        title = stringResource(Res.string.insights_total_volume_history),
+        subtitle = stringResource(Res.string.insights_volume_per_session),
+        modifier = modifier,
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                stringResource(Res.string.insights_total_volume_history),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+        if (workoutSessions.isNotEmpty()) {
+            VolumeTrendChart(
+                workoutSessions = workoutSessions,
+                weightUnit = weightUnit,
+                modifier = Modifier.fillMaxWidth(),
             )
+        } else {
             Text(
-                stringResource(Res.string.insights_volume_per_session),
-                style = MaterialTheme.typography.bodySmall,
+                stringResource(Res.string.insights_no_workout_data),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 32.dp),
             )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (workoutSessions.isNotEmpty()) {
-                VolumeTrendChart(
-                    workoutSessions = workoutSessions,
-                    weightUnit = weightUnit,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                Text(
-                    stringResource(Res.string.insights_no_workout_data),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 32.dp),
-                )
-            }
         }
     }
 }
@@ -864,94 +791,79 @@ fun LifetimeStatsCard(
         }
     }
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-        shape = MaterialTheme.shapes.medium,
+    InsightFrame(
+        title = stringResource(Res.string.insights_lifetime_stats),
+        subtitle = stringResource(Res.string.insights_all_time_achievements),
+        modifier = modifier,
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        if (workoutSessions.isEmpty()) {
             Text(
-                stringResource(Res.string.insights_lifetime_stats),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                stringResource(Res.string.insights_all_time_achievements),
-                style = MaterialTheme.typography.bodySmall,
+                stringResource(Res.string.insights_lifetime_empty),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 32.dp),
             )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (workoutSessions.isEmpty()) {
-                Text(
-                    stringResource(Res.string.insights_lifetime_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 32.dp),
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Total Workouts
+                LifetimeStatRow(
+                    label = stringResource(Res.string.insights_total_workouts),
+                    value = "${stats.totalWorkouts}",
+                    subtext = null,
                 )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    // Total Workouts
+
+                // Total Volume with fun comparison
+                if (stats.totalVolumeKg >= 10_000) {
+                    // Show fun comparison prominently
                     LifetimeStatRow(
-                        label = stringResource(Res.string.insights_total_workouts),
-                        value = "${stats.totalWorkouts}",
+                        label = stringResource(Res.string.insights_total_volume),
+                        value = "${volumeComparison.funValue} ${stringResource(volumeComparison.funLabelRes)}",
+                        subtext = actualVolumeDisplay,
+                        isFunStat = true,
+                    )
+                } else {
+                    LifetimeStatRow(
+                        label = stringResource(Res.string.insights_total_volume),
+                        value = actualVolumeDisplay,
                         subtext = null,
                     )
+                }
 
-                    // Total Volume with fun comparison
-                    if (stats.totalVolumeKg >= 10_000) {
-                        // Show fun comparison prominently
-                        LifetimeStatRow(
-                            label = stringResource(Res.string.insights_total_volume),
-                            value = "${volumeComparison.funValue} ${stringResource(volumeComparison.funLabelRes)}",
-                            subtext = actualVolumeDisplay,
-                            isFunStat = true,
-                        )
-                    } else {
-                        LifetimeStatRow(
-                            label = stringResource(Res.string.insights_total_volume),
-                            value = actualVolumeDisplay,
-                            subtext = null,
-                        )
-                    }
+                // Total Reps
+                LifetimeStatRow(
+                    label = stringResource(Res.string.insights_total_reps),
+                    value = when {
+                        stats.totalReps >= 1000 -> "${formatOneDecimal(stats.totalReps / 1000f)}k"
+                        else -> "${stats.totalReps}"
+                    },
+                    subtext = null,
+                )
 
-                    // Total Reps
+                // Days Since First Workout
+                if (stats.daysSinceFirst > 0) {
                     LifetimeStatRow(
-                        label = stringResource(Res.string.insights_total_reps),
-                        value = when {
-                            stats.totalReps >= 1000 -> "${formatOneDecimal(stats.totalReps / 1000f)}k"
-                            else -> "${stats.totalReps}"
-                        },
-                        subtext = null,
+                        label = stringResource(Res.string.insights_days_since_first),
+                        value = "${stats.daysSinceFirst}",
+                        subtext = stringResource(Res.string.insights_days_of_gains),
                     )
+                }
 
-                    // Days Since First Workout
-                    if (stats.daysSinceFirst > 0) {
-                        LifetimeStatRow(
-                            label = stringResource(Res.string.insights_days_since_first),
-                            value = "${stats.daysSinceFirst}",
-                            subtext = stringResource(Res.string.insights_days_of_gains),
-                        )
-                    }
+                // Favorite Exercise
+                stats.favoriteExercise?.let { exercise ->
+                    LifetimeStatRow(
+                        label = stringResource(Res.string.insights_favorite_exercise),
+                        value = exercise,
+                        subtext = stringResource(Res.string.insights_workouts_count, stats.favoriteExerciseCount),
+                    )
+                }
 
-                    // Favorite Exercise
-                    stats.favoriteExercise?.let { exercise ->
-                        LifetimeStatRow(
-                            label = stringResource(Res.string.insights_favorite_exercise),
-                            value = exercise,
-                            subtext = stringResource(Res.string.insights_workouts_count, stats.favoriteExerciseCount),
-                        )
-                    }
-
-                    // Favorite Mode
-                    stats.favoriteMode?.let { mode ->
-                        LifetimeStatRow(
-                            label = stringResource(Res.string.insights_favorite_mode),
-                            value = mode,
-                            subtext = stringResource(Res.string.insights_workouts_count, stats.favoriteModeCount),
-                        )
-                    }
+                // Favorite Mode
+                stats.favoriteMode?.let { mode ->
+                    LifetimeStatRow(
+                        label = stringResource(Res.string.insights_favorite_mode),
+                        value = mode,
+                        subtext = stringResource(Res.string.insights_workouts_count, stats.favoriteModeCount),
+                    )
                 }
             }
         }
@@ -963,31 +875,46 @@ fun LifetimeStatsCard(
  */
 @Composable
 private fun LifetimeStatRow(label: String, value: String, subtext: String?, isFunStat: Boolean = false, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val labelText: @Composable (Modifier) -> Unit = { textModifier ->
         Text(
             text = label,
+            modifier = textModifier,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-
-        Column(horizontalAlignment = Alignment.End) {
+    }
+    val valueColumn: @Composable (Modifier, Alignment.Horizontal, TextAlign) -> Unit = { columnModifier, alignment, textAlign ->
+        Column(modifier = columnModifier, horizontalAlignment = alignment) {
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = if (isFunStat) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                textAlign = textAlign,
             )
             subtext?.let {
                 Text(
                     text = it,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = textAlign,
                 )
             }
+        }
+    }
+    if (isCompactAccessibilityLayout()) {
+        // Side by side, long labels and values break mid-word at large text sizes.
+        Column(modifier = modifier.fillMaxWidth()) {
+            labelText(Modifier)
+            valueColumn(Modifier, Alignment.Start, TextAlign.Start)
+        }
+    } else {
+        Row(
+            modifier = modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            labelText(Modifier.weight(1f).padding(end = 12.dp))
+            valueColumn(Modifier.widthIn(max = 200.dp), Alignment.End, TextAlign.End)
         }
     }
 }

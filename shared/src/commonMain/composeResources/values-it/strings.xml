@@ -223,6 +223,8 @@
     <string name="delete_routine_message">Vuoi davvero eliminare '%1$s'?</string>
     <!-- #772: routine CSV import and export -->
     <string name="routine_csv_import">Importa routine da CSV</string>
+    <string name="routine_import_button">Importa</string>
+    <string name="routines_ungrouped">Senza gruppo</string>
     <string name="routine_csv_export">Esporta CSV</string>
     <string name="routine_csv_import_title">Importa routine</string>
     <string name="routine_csv_unreadable_title">Impossibile importare questo file</string>
@@ -447,7 +449,6 @@
 
     <!-- ==================== Issue 1: AnalyticsScreen ==================== -->
     <string name="analytics_progress">Progressi</string>
-    <string name="analytics_progress_subtitle">Monitora i tuoi guadagni di forza nel tempo</string>
     <string name="analytics_personal_records">Record personali</string>
     <string name="analytics_no_prs_title">Nessun PR ancora</string>
     <string name="analytics_no_prs_message">Completa gli allenamenti per stabilire i tuoi record personali!</string>
@@ -456,7 +457,6 @@
 
     <!-- ==================== Issue 2: SmartInsightsTab ==================== -->
     <string name="insights_title">Consigli smart</string>
-    <string name="insights_subtitle">Suggerimenti di allenamento personalizzati</string>
     <string name="insights_weekly_volume">Volume della settimana</string>
     <string name="insights_training_balance">Equilibrio dell’allenamento</string>
     <string name="insights_exercise_variety">Varietà degli esercizi</string>
@@ -521,9 +521,6 @@
     <string name="cd_bluetooth_lost">Connessione Bluetooth persa</string>
     <string name="cd_connection_error">Errore di connessione</string>
     <string name="cd_connection_lost">Connessione persa</string>
-    <string name="cd_connection_logs">Log di connessione</string>
-    <string name="cd_sync_error">Errore di sincronizzazione</string>
-    <string name="cd_link_portal">Collega account del portale</string>
     <!-- Navigation / Actions -->
     <string name="cd_back">Indietro</string>
     <string name="cd_close">Chiudi</string>
@@ -532,7 +529,6 @@
     <string name="cd_menu">Menu</string>
     <string name="cd_expand">Espandi</string>
     <string name="cd_collapse">Comprimi</string>
-    <string name="cd_selected">Selezionato</string>
     <string name="cd_decrease">Diminuisci</string>
     <string name="cd_increase">Aumenta</string>
     <string name="cd_drag">Trascina</string>
@@ -551,7 +547,6 @@
     <string name="cd_hands_off_handles">Lascia le impugnature</string>
     <string name="cd_workout_completed">Allenamento completato</string>
     <string name="cd_workout_error">Errore allenamento</string>
-    <string name="cd_workout_history">Cronologia allenamenti</string>
     <!-- Exercises -->
     <string name="cd_previous_exercise">Esercizio precedente</string>
     <string name="cd_next_exercise">Esercizio successivo</string>
@@ -563,12 +558,7 @@
     <string name="cd_active">Attivo</string>
     <!-- Settings / Preferences -->
     <string name="cd_settings">Impostazioni</string>
-    <string name="cd_appearance">Impostazioni aspetto</string>
-    <string name="cd_developer_tools">Strumenti sviluppatore</string>
-    <string name="cd_app_info">Informazioni sull’app</string>
-    <string name="cd_support_developer">Supporta lo sviluppatore</string>
     <string name="cd_led_scheme">Schema colori LED</string>
-    <string name="cd_test_sounds">Prova suoni</string>
     <!-- Weight -->
     <string name="cd_decrease_weight">Riduci peso</string>
     <string name="cd_increase_weight">Aumenta peso</string>
@@ -576,15 +566,10 @@
     <string name="weight_kg_per_cable">kg per cavo</string>
     <string name="weight_total_two_cables">Totale: %1$s kg (entrambi i cavi)</string>
     <!-- Data / Export -->
-    <string name="cd_backup_data">Backup dei dati</string>
-    <string name="cd_restore_data">Ripristina dati</string>
     <string name="cd_export_data">Esporta dati</string>
     <string name="cd_export_logs">Esporta log</string>
     <string name="cd_clear_logs">Svuota log</string>
-    <string name="cd_open_backup_folder">Apri cartella backup</string>
-    <string name="cd_delete_workouts">Cancella cronologia allenamenti</string>
     <!-- Routines / Cycles -->
-    <string name="cd_add_routine">Aggiungi nuova routine</string>
     <string name="cd_delete_routine">Elimina sessione della routine</string>
     <string name="cd_cancel_selection">Annulla selezione</string>
     <string name="cd_copy_selected">Copia selezionati</string>
@@ -597,7 +582,6 @@
     <string name="progression_eccentric_load_increase_by">Aumenta il carico eccentrico di</string>
     <string name="cd_select_template">Seleziona modello</string>
     <!-- Sets -->
-    <string name="cd_add_set">Aggiungi serie</string>
     <string name="cd_delete_set">Elimina serie</string>
     <string name="cd_add_30_seconds">Aggiungi 30 secondi</string>
     <string name="cd_reset_timer">Azzera timer</string>
@@ -605,8 +589,6 @@
     <string name="cd_rest_day">Giorno di riposo</string>
     <!-- Stats / Analytics -->
     <string name="cd_analytics">Analisi</string>
-    <string name="cd_dashboard">Panoramica dashboard</string>
-    <string name="cd_progress_tracking">Monitoraggio progressi</string>
     <string name="cd_achievements">Obiettivi</string>
     <string name="cd_earned">Ottenuto</string>
     <string name="cd_streak">Serie consecutiva</string>
@@ -703,7 +685,6 @@
     <string name="custom_equipment_title">Attrezzatura personalizzata</string>
     <string name="custom_equipment_description">Aggiungi i nomi della tua attrezzatura (ad esempio Bilanciere EZ) al menu Attrezzatura degli esercizi e ai filtri.</string>
     <string name="custom_equipment_manage">Gestisci</string>
-    <string name="cd_custom_equipment">Attrezzatura personalizzata</string>
     <string name="custom_equipment_add_hint">Nome attrezzatura</string>
     <string name="custom_equipment_empty">Nessuna attrezzatura personalizzata. Aggiungi un nome per renderlo disponibile nell’elenco dell’attrezzatura degli esercizi.</string>
     <string name="custom_equipment_rename">Rinomina</string>
@@ -713,6 +694,7 @@
     <string name="custom_equipment_remove_title">Rimuovere l’attrezzatura?</string>
     <string name="custom_equipment_remove_message">Gli esercizi che la usano mantengono un nome leggibile. La voce non sarà più un’opzione nei filtri o nei menu. Aggiungere di nuovo lo stesso nome la riutilizzerà per quegli esercizi.</string>
     <string name="custom_equipment_official_title">Attrezzatura ufficiale</string>
+    <string name="custom_equipment_your_title">La tua attrezzatura</string>
     <string name="custom_equipment_official_body">L’elenco ufficiale è fisso. I tuoi nomi personalizzati compaiono dopo di esso nel menu dell’esercizio e dopo i chip di filtro.</string>
     <string name="custom_equipment_error_empty">Inserisci un nome usando lettere o numeri.</string>
     <string name="custom_equipment_error_too_long">I nomi possono avere fino a 32 caratteri.</string>
@@ -745,7 +727,6 @@
     <string name="equipment_rack_save_override_message">Salvare questa configurazione come predefinita per %1$s in questa routine?</string>
     <string name="equipment_rack_save_override_confirm">Salva</string>
     <string name="equipment_rack_save_override_dismiss">Solo questa volta</string>
-    <string name="cd_equipment_rack">Rack attrezzatura</string>
 
     <!-- ==================== Accessibility: profile color picker (task-1.2) ==================== -->
     <string name="color_blue">Blu</string>
@@ -823,7 +804,6 @@
     <string name="profile_pr_max_volume">Volume massimo</string>
     <string name="profile_recent_history">Cronologia recente</string>
     <string name="profile_view_full_history">Vedi cronologia completa</string>
-    <string name="profile_preferences_title">Preferenze</string>
     <string name="profile_measurements">Misurazioni</string>
     <string name="profile_workout_behavior">Comportamento allenamento</string>
     <string name="profile_led">LED</string>
@@ -1009,7 +989,6 @@
     <string name="settings_connection_logs_description">Visualizza i log di debug della connessione Bluetooth per diagnosticare i problemi di connettività</string>
     <string name="settings_test_sounds">Prova suoni</string>
     <string name="settings_test_sounds_description">Prova i suoni di allenamento attuali; il conteggio numerato delle ripetizioni richiede Profilo &gt; Allenamento &gt; Conteggio vocale ripetizioni.</string>
-    <string name="settings_app_info">Info app</string>
     <string name="settings_app_info_description">Progetto open source della community per controllare localmente i macchinari Phoenix Trainer.</string>
     <string name="settings_unknown_error">Errore sconosciuto</string>
     <string name="settings_unknown_database_error">Errore sconosciuto del database</string>
@@ -1188,6 +1167,7 @@
     <!-- Workout HUD -->
     <string name="hud_weight_per_cable_label">Peso/cavo</string>
     <string name="hud_adaptive">Adattivo</string>
+    <string name="echo_level_eccentric_summary">%1$s · %2$s ecc.</string>
     <string name="hud_set_of">Serie %1$d / %2$d</string>
     <string name="hud_time_label">TEMPO</string>
     <string name="hud_reps_label">RIP.</string>
@@ -1264,57 +1244,27 @@
     <string name="insights_days_since_first">Giorni dal primo</string>
     <string name="insights_favorite_exercise">Esercizio preferito</string>
     <string name="insights_favorite_mode">Modalità preferita</string>
-    <string name="insights_dashboard">Panoramica</string>
-    <string name="insights_training_overview">Il riepilogo del tuo allenamento</string>
-    <string name="insights_weekly_snapshot">Istantanea settimanale</string>
-    <string name="insights_weekly_snapshot_subtitle">Confronto tra questa settimana e i 7 giorni precedenti</string>
-    <string name="insights_weekly_snapshot_def">Sessioni completate, volume e record personali.</string>
     <string name="insights_weekly_snapshot_time">Ultimi 7 giorni vs 7 giorni precedenti</string>
     <string name="insights_weekly_snapshot_so_what">Valuta il ritmo settimanale prima di modificare volume o carico.</string>
-    <string name="insights_performance_trends">Andamento prestazioni</string>
-    <string name="insights_performance_trends_subtitle">Focus muscolare e copertura di forza</string>
-    <string name="insights_performance_trends_def">Distribuzione dei record personali nei principali gruppi muscolari.</string>
     <string name="insights_performance_trends_time">PR di sempre</string>
     <string name="insights_performance_trends_so_what">Individua le aree ben allenate e quelle trascurate per mantenere l’equilibrio.</string>
-    <string name="insights_consistency_title">Costanza</string>
-    <string name="insights_consistency_subtitle">Frequenza delle sessioni negli ultimi 30 giorni</string>
-    <string name="insights_consistency_def">Numero di allenamenti confrontato con un obiettivo di 3 sessioni/settimana.</string>
     <string name="insights_consistency_time">Ultimi 30 giorni</string>
     <string name="insights_consistency_so_what">Sessioni settimanali regolari favoriscono una progressione costante nel lungo periodo.</string>
-    <string name="insights_training_load_balance">Carico ed equilibrio</string>
-    <string name="insights_training_load_balance_subtitle">Ripartizione di volume, intensità e modalità</string>
-    <string name="insights_workload_intensity_def">Come evolvono insieme il carico di lavoro totale (volume) e il picco di carico (intensità).</string>
     <string name="insights_workload_intensity_so_what">Quando il peso massimo sale mentre il volume cala, valuta una sessione di recupero più leggera.</string>
-    <string name="insights_volume_history_def">Carico totale sollevato per periodo di allenamento.</string>
     <string name="insights_volume_history_so_what">Aumenta il volume gradualmente (5–10% a settimana) per evitare affaticamento eccessivo.</string>
-    <string name="insights_mode_dist_def">Ripartizione delle sessioni tra le varie modalità di allenamento.</string>
     <string name="insights_mode_dist_so_what">Usa la distribuzione delle modalità per verificare la varietà tra Echo, Old School e modalità speciali.</string>
     <string name="insights_no_insights_title">Nessun consiglio ancora</string>
     <string name="insights_no_insights_message">Completa gli allenamenti per sbloccare i consigli</string>
-    <string name="smart_insights_weekly_volume_title">Volume settimanale</string>
-    <string name="smart_insights_weekly_volume_subtitle">Carico per gruppo muscolare negli ultimi 7 giorni</string>
-    <string name="smart_insights_training_balance_title">Equilibrio dell’allenamento</string>
-    <string name="smart_insights_training_balance_subtitle">Distribuzione tra spinta, tirata e parte inferiore</string>
-    <string name="smart_insights_recovery_plateaus_title">Recupero e stalli</string>
-    <string name="smart_insights_recovery_plateaus_subtitle">Movimenti poco allenati e stalli di carico</string>
-    <string name="smart_insights_readiness_schedule_title">Prontezza e orari</string>
-    <string name="smart_insights_readiness_schedule_subtitle">Quando rendi al meglio e indicazioni sul carico di oggi</string>
     <string name="smart_insights_readiness_title">Prontezza all’allenamento</string>
-    <string name="smart_insights_readiness_def">Confronta gli ultimi 7 giorni di allenamento con la tua media su 28 giorni.</string>
     <string name="smart_insights_readiness_time">Acuto 7g vs Cronico 28g</string>
     <string name="smart_insights_readiness_so_what">Regola l’intensità o dai priorità al recupero quando la prontezza cala.</string>
-    <string name="smart_insights_weekly_volume_def">Ripartizione settimanale del carico per gruppo muscolare.</string>
     <string name="smart_insights_last_7_days">Ultimi 7 giorni</string>
     <string name="smart_insights_weekly_volume_so_what">Assicurati che i gruppi muscolari principali ricevano un volume settimanale costante.</string>
-    <string name="smart_insights_balance_def">Quota di spinta, tirata e gambe nel tuo volume recente.</string>
     <string name="smart_insights_last_28_days">Ultimi 28 giorni</string>
     <string name="smart_insights_balance_so_what">Orienta le prossime sessioni verso il gruppo meno rappresentato.</string>
-    <string name="smart_insights_variety_def">Esercizi non eseguiti di recente.</string>
     <string name="smart_insights_variety_so_what">Reintroduci un movimento trascurato questa settimana per mantenere la capacità.</string>
-    <string name="smart_insights_plateau_def">Movimenti con progressione del carico massimo in stallo.</string>
     <string name="smart_insights_recent_sessions">Sessioni recenti confrontabili</string>
     <string name="smart_insights_plateau_so_what">Cambia ripetizioni, ritmo o variante dell’esercizio per riavviare il sovraccarico.</string>
-    <string name="smart_insights_best_window_def">Fasce orarie associate alle tue sessioni migliori.</string>
     <string name="smart_insights_best_window_so_what">Programma le sessioni chiave nella fascia oraria in cui rendi di più.</string>
     <string name="smart_insights_sets_reps">%1$d serie · %2$d rip.</string>
     <string name="smart_insights_plateau_at">%1$s a %2$s</string>
@@ -1381,7 +1331,6 @@
     <string name="integrations_data_empty_subtitle">Sfoglia i dati importati dai provider</string>
     <string name="integrations_data_count_subtitle_one">1 allenamento più i record del provider</string>
     <string name="integrations_data_count_subtitle_other">%1$d allenamenti più i record del provider</string>
-    <string name="integrations_cd_view_data">Visualizza dati integrazioni</string>
     <string name="integrations_cd_hide_api_key">Nascondi chiave API</string>
     <string name="integrations_cd_show_api_key">Mostra chiave API</string>
     <string name="external_workouts">Allenamenti</string>
@@ -1517,10 +1466,10 @@
     <string name="link_session_expired">Sessione scaduta: %1$s</string>
     <string name="link_connection_issue">Problema di connessione. Riprova.</string>
     <string name="link_sign_in_again">Effettua di nuovo l’accesso.</string>
-    <string name="link_sync_workouts_subtitle">Sincronizza i tuoi allenamenti tra dispositivi</string>
     <string name="link_this_portal_account">questo account Phoenix Portal</string>
     <string name="link_unlink_confirm_message">Scollegare %1$s da questo dispositivo? La cronologia locale degli allenamenti resterà su questo dispositivo.</string>
     <string name="link_linked_account">Account collegato</string>
+    <string name="link_account_section">Account</string>
     <string name="link_syncing_progress">Sincronizzazione… (%1$d pagine, %2$d elementi)</string>
     <string name="link_sync_error">Errore di sincronizzazione: %1$s</string>
     <string name="link_auth_failed">Autenticazione non riuscita — esci e accedi di nuovo</string>
@@ -1554,7 +1503,10 @@
     <string name="routine_editor_new_routine">Nuova routine</string>
     <string name="routine_editor_more_actions">Altre azioni</string>
     <string name="routine_editor_adjust_all_weights">Regola tutti i pesi</string>
-    <string name="routine_editor_empty_prompt">Tocca + per aggiungere il primo esercizio</string>
+    <string name="routine_editor_empty_prompt">Aggiungi il tuo primo esercizio.</string>
+    <string name="routine_editor_batch_superset">Superserie</string>
+    <string name="routine_editor_batch_unlink">Scollega</string>
+    <string name="routine_editor_batch_weights">Pesi</string>
     <string name="routine_editor_copy_suffix">%1$s (Copia)</string>
     <string name="routine_editor_reorder_exercise">Riordina esercizio</string>
     <string name="routine_editor_add_to_routine">Aggiungi alla routine</string>
@@ -1576,6 +1528,7 @@
     <string name="cycles_rotation_complete_week">Rotazione completata! Passaggio alla settimana %1$d.</string>
     <string name="cycles_cycle_complete_rotation">Ciclo completato! Avvio rotazione %1$d</string>
     <string name="cycles_day_completed">%1$s completato!</string>
+    <string name="cycles_repeat_workout">Ripeti allenamento</string>
     <string name="cycles_title">Cicli di allenamento</string>
     <string name="cycles_all_cycles">Tutti i cicli</string>
     <string name="cycles_up_next">PROSSIMO</string>
@@ -1590,7 +1543,6 @@
     <string name="cycles_activate">Attiva</string>
     <string name="cycles_deactivate">Disattiva</string>
     <string name="cycle_editor_save_failed">Salvataggio non riuscito: %1$s</string>
-    <string name="cycle_editor_add_day">Aggiungi giorno</string>
     <string name="cycle_editor_length">DURATA CICLO: %1$s</string>
     <string name="cycle_editor_empty_title">Nessun giorno aggiunto ancora.</string>
     <string name="cycle_editor_empty_subtitle">Costruisci il ciclo aggiungendo giorni di allenamento o di riposo.</string>
@@ -1698,8 +1650,7 @@
     <string name="logs_copied_to_clipboard">Log copiati negli appunti</string>
     <string name="logs_filter_hrm">HRM</string>
     <string name="logs_count">%1$d log</string>
-    <string name="logs_logging_on">Registrazione ON</string>
-    <string name="logs_logging_off">Registrazione OFF</string>
+    <string name="logs_logging">Registrazione</string>
     <string name="logs_empty_title">Nessun log disponibile</string>
     <string name="logs_empty_subtitle">Gli eventi di connessione appariranno qui</string>
     <string name="logs_content_preview">Anteprima contenuto log:</string>
@@ -1717,7 +1668,7 @@
     <string name="recent_sessions_state_collapsed">compresso</string>
     <string name="recent_sessions_header">SESSIONI RECENTI</string>
     <string name="recent_sessions_col_date">Data</string>
-    <string name="recent_sessions_col_weight">Peso</string>
+    <string name="recent_sessions_col_weight">Peso/cavo</string>
     <string name="recent_sessions_col_time">Tempo</string>
     <string name="recent_sessions_duration_suffix">, durata %1$s</string>
     <string name="recent_sessions_row_cd">%1$s, %2$s, %3$s%4$s</string>
@@ -1728,27 +1679,28 @@
     <string name="readiness_rec_green">Il tuo carico di allenamento è ben bilanciato. Spingi per migliorare oggi.</string>
     <string name="readiness_rec_yellow">Il tuo volume recente è leggermente sbilanciato. Valuta una sessione moderata.</string>
     <string name="readiness_rec_red">Il carico acuto è alto rispetto alla tua base. Si consiglia una sessione leggera o un giorno di riposo.</string>
-    <string name="readiness_acwr_value">ACWR: %1$s</string>
+    <string name="readiness_acwr_label">ACWR</string>
     <string name="readiness_acute_7d">Acuto (7g)</string>
     <string name="readiness_chronic_avg">Cronico (media/sett.)</string>
     <string name="biomech_strength_ascending">Ascendente</string>
     <string name="biomech_strength_descending">Discendente</string>
     <string name="biomech_strength_bell_shaped">A campana</string>
     <string name="biomech_strength_flat">Piatto</string>
+    <string name="biomech_strength_profile_value">Profilo di forza: %1$s</string>
     <string name="biomech_title">Biomeccanica</string>
     <string name="biomech_avg_mcv_value">MCV media: %1$s mm/s</string>
     <string name="biomech_avg_mcv_empty">MCV media: —</string>
     <string name="biomech_side_cable_a">Cavo A</string>
     <string name="biomech_side_cable_b">Cavo B</string>
     <string name="biomech_side_balanced">Bilanciato</string>
-    <string name="biomech_asymmetry_value">Asimmetria: %1$s%% (%2$s)</string>
-    <string name="biomech_vel_loss_value">Perd. vel.: %1$s%%</string>
+    <string name="biomech_asymmetry_value">Asimmetria: %1$s% (%2$s)</string>
+    <string name="biomech_vel_loss_value">Perd. vel.: %1$s%</string>
     <string name="biomech_vel_loss_empty">Perd. vel.: —</string>
     <string name="biomech_view_per_rep_details">Vedi dettagli per rip.</string>
     <string name="biomech_no_per_rep_data">Nessun dato biomeccanico per ripetizione</string>
     <string name="biomech_rep_number">Rip. %1$d</string>
     <string name="biomech_velocity_mms">%1$s mm/s</string>
-    <string name="biomech_sticking_point_rom">Punto critico: %1$s%% ROM</string>
+    <string name="biomech_sticking_point_rom">Punto critico: %1$s% ROM</string>
     <string name="hrm_card_sensor_cd">Sensore frequenza cardiaca</string>
     <string name="hrm_card_analytics_header">ANALISI FREQUENZA CARDIACA</string>
     <string name="hrm_card_cooldown_active_title">Recupero attivo in corso</string>
@@ -1847,6 +1799,8 @@
     <string name="exercise_edit_stop_at_top_title">Ferma in alto</string>
     <string name="exercise_edit_stop_at_top_desc">L'ultima rip. si ferma in contrazione (in alto)</string>
     <string name="exercise_edit_stop_at_bottom_desc">L'ultima rip. si ferma in estensione (in basso)</string>
+    <string name="exercise_edit_section_options">Opzioni</string>
+    <string name="exercise_edit_section_rest">Recupero e progressione</string>
     <string name="exercise_edit_set_mode">Modalità serie</string>
     <string name="exercise_edit_sets_and_target">Serie e %1$s</string>
     <string name="exercise_edit_total_sets_expanded">Serie totali dopo espansione: %1$d</string>
@@ -1864,15 +1818,15 @@
     <string name="exercise_edit_selected_1rm_baseline">la base 1RM selezionata</string>
     <string name="exercise_edit_scale_from_max_volume">Scala il peso in base al record di volume massimo</string>
     <string name="exercise_edit_scale_from_max_weight">Scala il peso in base al record di peso massimo</string>
-    <string name="exercise_edit_scale_from_phase_pr">Scala il peso in base al tuo record %1$s</string>
+    <string name="exercise_edit_basis_and_source">Scala da %1$s usando %2$s</string>
+    <string name="exercise_edit_differs_from_default">Percentuale personalizzata</string>
+    <string name="exercise_edit_exercise_default">Valore predefinito esercizio</string>
     <string name="exercise_edit_no_baseline_selected">Nessuna base disponibile per il tipo di scalatura selezionato</string>
     <string name="exercise_edit_scale_from">Scala da</string>
     <string name="exercise_edit_basis_max_weight">PR peso max</string>
     <string name="exercise_edit_basis_max_volume">PR volume max</string>
     <string name="exercise_edit_basis_est_1rm">1RM stim.</string>
     <string name="exercise_edit_percent_of_basis">%1$d%% di %2$s</string>
-    <string name="exercise_edit_percent_of_phase_pr">%1$d%% di PR %2$s</string>
-    <string name="exercise_edit_max_weight_short">Peso max</string>
     <string name="exercise_edit_resolved_per_cable">= %1$s/cavo</string>
     <string name="exercise_edit_no_data_for_basis">Nessun dato per la base selezionata. Scegli una base con un valore registrato.</string>
     <string name="exercise_edit_complete_workout_for_scaling">Completa un allenamento per registrare dati e attivare la scalatura percentuale</string>
@@ -1929,7 +1883,7 @@
     <string name="summary_stat_energy">Energia</string>
     <string name="summary_unit_kcal">(kcal)</string>
     <string name="summary_echo_phase_breakdown">Dettaglio fasi Echo</string>
-    <string name="summary_echo_peak_per_cable">Picco: %1$s %2$s/cavo</string>
+    <string name="summary_echo_peak_per_cable">Picco massimo su un cavo: %1$s %2$s</string>
     <string name="summary_unit_per_cable">%1$s/cavo</string>
     <string name="summary_burnout_phase">Cedimento</string>
     <string name="summary_rpe_label">RPE</string>
@@ -2027,7 +1981,7 @@
     <string name="countdown_start_now">Inizia ora</string>
     <string name="detail_assess_1rm">Valuta 1RM</string>
     <string name="detail_assess_1rm_connect">Valuta 1RM (Connetti prima il trainer)</string>
-    <string name="detail_history_header">CRONOLOGIA</string>
+    <string name="detail_history_header">Cronologia</string>
     <string name="detail_no_workout_history">Nessuna cronologia per questo esercizio.</string>
     <string name="detail_estimated_1rm_header">1RM STIMATO</string>
     <string name="detail_source_velocity">Profilo velocità</string>
@@ -2036,10 +1990,10 @@
     <string name="detail_delta_from_last">%1$s rispetto all'ultima</string>
     <string name="detail_unable_to_load_1rm">Impossibile caricare 1RM</string>
     <string name="detail_loading_ellipsis">Caricamento…</string>
-    <string name="detail_chart_1rm_progression">PROGRESSIONE 1RM</string>
-    <string name="detail_chart_weight_trend">ANDAMENTO PESO</string>
-    <string name="detail_chart_volume">VOLUME</string>
-    <string name="detail_session_data_header">DATI SESSIONE</string>
+    <string name="detail_chart_1rm_progression">Progressione 1RM</string>
+    <string name="detail_chart_weight_trend">Andamento peso</string>
+    <string name="detail_chart_volume">Volume</string>
+    <string name="detail_session_data_header">Dati sessione</string>
     <string name="detail_table_weight_unit">Peso (%1$s)</string>
     <string name="detail_table_volume_unit">Volume (%1$s)</string>
     <string name="detail_table_1rm_unit">1RM (%1$s)</string>
@@ -2065,7 +2019,7 @@
     <string name="just_lift_resting_seconds">Recupero: %1$ds</string>
     <string name="just_lift_workout_complete">Allenamento completato</string>
     <string name="just_lift_workout_status">Stato allenamento</string>
-    <string name="just_lift_load_label">Carico</string>
+    <string name="just_lift_load_label">Carico totale</string>
     <string name="just_lift_finish_set">Termina serie</string>
     <string name="just_lift_starting_ellipsis">AVVIO...</string>
     <string name="just_lift_release_handles_stop">Rilascia le maniglie per fermare</string>
@@ -2151,4 +2105,7 @@
     <string name="assessment_suggested_weight_per_cable">Peso suggerito (Per cavo)</string>
     <string name="assessment_load_total">Totale</string>
     <string name="assessment_load_per_cable">Per cavo</string>
+    <string name="assessment_empty_catalog">Nessun esercizio disponibile.</string>
+    <string name="assessment_no_matches">Nessun esercizio corrisponde alla ricerca e ai filtri.</string>
+    <string name="assessment_reset_search_filters">Reimposta ricerca e filtri</string>
 </resources>

@@ -1,24 +1,19 @@
 package com.devil.phoenixproject.presentation.components
 
-import androidx.compose.foundation.clickable
+import com.devil.phoenixproject.ui.theme.DataColors
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -26,7 +21,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.domain.model.Exercise
 import com.devil.phoenixproject.domain.model.WeightUnit
@@ -89,21 +83,15 @@ fun ProfileExerciseInsights(
 ) {
     val chooseLabel = stringResource(Res.string.profile_choose_exercise)
     val exerciseLabel = selectedExercise?.displayName ?: chooseLabel
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = stringResource(Res.string.profile_exercise_insights),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-        )
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clickable(role = Role.Button, onClick = onChooseExercise)
-                .clearAndSetSemantics {
+    Column(modifier = modifier.fillMaxWidth()) {
+        PhoenixSectionTitle(stringResource(Res.string.profile_exercise_insights))
+        Column(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+            PhoenixNavRow(
+                title = exerciseLabel,
+                detail = chooseLabel.takeIf { selectedExercise != null },
+                leadingIcon = Icons.Default.Search,
+                onClick = onChooseExercise,
+                modifier = Modifier.clearAndSetSemantics {
                     contentDescription = exerciseLabel
                     role = Role.Button
                     onClick(label = exerciseLabel) {
@@ -111,43 +99,28 @@ fun ProfileExerciseInsights(
                         true
                     }
                 },
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = exerciseLabel,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = null,
-                )
+            )
+
+            if (selectedExercise == null) {
+                val message = when {
+                    selectionFailure != null -> Res.string.profile_insights_load_failed
+                    missingExerciseId != null -> Res.string.profile_missing_exercise
+                    else -> Res.string.profile_no_exercise_history
+                }
+                PhoenixMutedText(stringResource(message), modifier = Modifier.padding(vertical = 8.dp))
+            } else {
+                PhoenixFlatCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    CurrentOneRepMaxBlock(currentOneRepMax, weightUnit)
+                    ProfilePrHighlightsBlock(prHighlights, weightUnit)
+                }
             }
         }
-
-        if (selectedExercise == null) {
-            val message = when {
-                selectionFailure != null -> Res.string.profile_insights_load_failed
-                missingExerciseId != null -> Res.string.profile_missing_exercise
-                else -> Res.string.profile_no_exercise_history
-            }
-            Text(
-                text = stringResource(message),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-        } else {
-            CurrentOneRepMaxCard(currentOneRepMax, weightUnit)
-            ProfilePrHighlightsCard(prHighlights, weightUnit)
-            ProfileRecentHistoryCard(
+        if (selectedExercise != null) {
+            Spacer(Modifier.height(PhoenixScreenDefaults.SectionSpacing))
+            ProfileRecentHistorySection(
                 recentSessions = recentSessions,
                 selectedExerciseId = selectedExercise.id.orEmpty(),
                 weightUnit = weightUnit,
@@ -158,11 +131,12 @@ fun ProfileExerciseInsights(
 }
 
 @Composable
-private fun CurrentOneRepMaxCard(
+private fun CurrentOneRepMaxBlock(
     loadable: ProfileLoadable<CurrentOneRepMax>,
     weightUnit: WeightUnit,
 ) {
-    InsightCard(title = stringResource(Res.string.profile_current_one_rep_max)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        InsightLabel(stringResource(Res.string.profile_current_one_rep_max))
         when (loadable) {
             ProfileLoadable.Empty -> Text(
                 stringResource(Res.string.profile_one_rep_max_source_none),
@@ -172,11 +146,11 @@ private fun CurrentOneRepMaxCard(
             is ProfileLoadable.Ready -> {
                 Text(
                     text = weightValue(loadable.value.perCableKg, weightUnit),
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                 )
-                Text(
-                    text = stringResource(
+                PhoenixMutedText(
+                    stringResource(
                         when (loadable.value.source) {
                             CurrentOneRepMaxSource.VELOCITY ->
                                 Res.string.profile_one_rep_max_source_velocity
@@ -186,8 +160,6 @@ private fun CurrentOneRepMaxCard(
                                 Res.string.profile_one_rep_max_source_session
                         },
                     ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -195,11 +167,12 @@ private fun CurrentOneRepMaxCard(
 }
 
 @Composable
-fun ProfilePrHighlightsCard(
+private fun ProfilePrHighlightsBlock(
     loadable: ProfileLoadable<ProfilePrHighlights>,
     weightUnit: WeightUnit,
 ) {
-    InsightCard(title = stringResource(Res.string.profile_pr_highlights)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        InsightLabel(stringResource(Res.string.profile_pr_highlights))
         when (loadable) {
             ProfileLoadable.Empty -> PrHighlightsRow(ProfilePrHighlights(null, null, null), weightUnit)
             ProfileLoadable.Loading -> LoadingIndicator(LoadingIndicatorSize.Medium)
@@ -268,73 +241,66 @@ private fun PrCell(label: String, value: String, modifier: Modifier = Modifier) 
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
         )
     }
 }
 
 @Composable
-fun ProfileRecentHistoryCard(
+private fun ProfileRecentHistorySection(
     recentSessions: ProfileLoadable<List<WorkoutSession>>,
     selectedExerciseId: String,
     weightUnit: WeightUnit,
     onViewFullHistory: (String) -> Unit,
 ) {
-    InsightCard(title = stringResource(Res.string.profile_recent_history)) {
-        when (recentSessions) {
-            ProfileLoadable.Empty -> Text(stringResource(Res.string.profile_no_exercise_history))
-            ProfileLoadable.Loading -> LoadingIndicator(LoadingIndicatorSize.Medium)
-            is ProfileLoadable.Failed -> InsightFailure()
-            is ProfileLoadable.Ready -> {
-                val repsLabel = stringResource(Res.string.label_reps)
-                val history = buildProfileRecentHistory(recentSessions.value) { timestamp ->
-                    KmpUtils.formatTimestamp(timestamp, "MMM d")
-                }
-                if (history.sessionsNewestFirst.isEmpty()) {
-                    Text(stringResource(Res.string.profile_no_exercise_history))
-                } else {
-                    if (history.chartPointsOldestFirst.isNotEmpty()) {
-                        VolumeHistoryChart(
-                            data = history.chartPointsOldestFirst,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(112.dp)
-                                .clearAndSetSemantics { },
-                        )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        PhoenixSectionTitle(stringResource(Res.string.profile_recent_history))
+        Column(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
+            when (recentSessions) {
+                ProfileLoadable.Empty -> PhoenixMutedText(stringResource(Res.string.profile_no_exercise_history))
+                ProfileLoadable.Loading -> LoadingIndicator(LoadingIndicatorSize.Medium)
+                is ProfileLoadable.Failed -> InsightFailure()
+                is ProfileLoadable.Ready -> {
+                    val repsLabel = stringResource(Res.string.label_reps)
+                    val history = buildProfileRecentHistory(recentSessions.value) { timestamp ->
+                        KmpUtils.formatTimestamp(timestamp, "MMM d")
                     }
-                    history.sessionsNewestFirst.forEachIndexed { index, session ->
-                        if (index > 0) HorizontalDivider()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = KmpUtils.formatTimestamp(session.timestamp, "MMM d"),
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f),
+                    if (history.sessionsNewestFirst.isEmpty()) {
+                        PhoenixMutedText(stringResource(Res.string.profile_no_exercise_history))
+                    } else {
+                        if (history.chartPointsOldestFirst.isNotEmpty()) {
+                            VolumeHistoryChart(
+                                data = history.chartPointsOldestFirst,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(112.dp)
+                                    .clearAndSetSemantics { },
                             )
+                        }
+                        history.sessionsNewestFirst.forEach { session ->
                             val volume = session.effectiveTotalVolumeKg()
-                            Text(
-                                text = if (volume.isFinite() && volume > 0f) {
+                            PhoenixActivityRow(
+                                title = if (volume.isFinite() && volume > 0f) {
                                     "${formatTotalVolume(volume, weightUnit)} " +
                                         "${unitSuffix(weightUnit)} × $repsLabel"
                                 } else {
                                     "—"
                                 },
-                                style = MaterialTheme.typography.bodySmall,
+                                dotColor = DataColors.Volume,
+                                trailing = {
+                                    PhoenixMutedText(KmpUtils.formatTimestamp(session.timestamp, "MMM d"))
+                                },
                             )
                         }
-                    }
-                    if (selectedExerciseId.isNotBlank()) {
-                        TextButton(
-                            onClick = { onViewFullHistory(selectedExerciseId) },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(Res.string.profile_view_full_history))
+                        if (selectedExerciseId.isNotBlank()) {
+                            PhoenixButton(
+                                label = stringResource(Res.string.profile_view_full_history),
+                                onClick = { onViewFullHistory(selectedExerciseId) },
+                                icon = Icons.Default.BarChart,
+                                height = 56.dp,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                 }
@@ -344,11 +310,13 @@ fun ProfileRecentHistoryCard(
 }
 
 @Composable
-private fun InsightCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    PhoenixSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        content()
-    }
+private fun InsightLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable

@@ -24,6 +24,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
 import com.devil.phoenixproject.ui.theme.ExpressiveMotion
+import com.devil.phoenixproject.ui.theme.FlameYellow
 import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.*
 import projectphoenix.shared.generated.resources.Res
@@ -98,7 +99,7 @@ fun PRCelebrationDialog(
 }
 
 @Composable
-private fun PRCelebrationContent(
+internal fun PRCelebrationContent(
     exerciseName: String,
     weight: String,
     workoutMode: String? = null,
@@ -134,10 +135,7 @@ private fun PRCelebrationContent(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
-            .background(
-                MaterialTheme.colorScheme.surface,
-                shape = MaterialTheme.shapes.large,
-            )
+            .background(celebrationBrush())
             .clickable(
                 role = Role.Button,
                 onClickLabel = dismissLabel,
@@ -169,7 +167,7 @@ private fun PRCelebrationContent(
                 Icon(
                     imageVector = Icons.Default.EmojiEvents,
                     contentDescription = stringResource(Res.string.cd_trophy),
-                    tint = MaterialTheme.colorScheme.secondary,
+                    tint = FlameYellow,
                     modifier = Modifier.size(80.dp),
                 )
             } else {
@@ -181,13 +179,11 @@ private fun PRCelebrationContent(
             }
 
             // "NEW [MODE] PR!" text with mode context
-            // workout-widgets-15: secondary (EmberYellow gold) instead of tertiary (AshBlue)
-            // — gold is the universal trophy colour, and aligns with the charter's fire palette.
             Text(
                 text = celebrationTitle,
-                style = MaterialTheme.typography.headlineLarge,
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.secondary,
+                color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.scale(pulseScale),
             )
@@ -195,34 +191,26 @@ private fun PRCelebrationContent(
             // Exercise name
             Text(
                 text = exerciseName,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+
+            // Weight achieved
+            Text(
+                text = weight,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
                 textAlign = TextAlign.Center,
             )
 
             phaseLabel?.takeIf { it.isNotBlank() }?.let { label ->
                 Text(
                     text = stringResource(Res.string.pr_phase_label, label),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                )
-            }
-
-            // Weight achieved
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
-                shape = MaterialTheme.shapes.medium,
-            ) {
-                Text(
-                    text = weight,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
                 )
             }
 
@@ -234,7 +222,6 @@ private fun PRCelebrationContent(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.alpha(0.75f),
             )
         }
     }

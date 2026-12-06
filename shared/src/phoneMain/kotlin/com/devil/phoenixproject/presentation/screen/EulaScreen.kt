@@ -1,7 +1,7 @@
 package com.devil.phoenixproject.presentation.screen
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -10,18 +10,24 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.devil.phoenixproject.presentation.components.PhoenixButton
+import com.devil.phoenixproject.presentation.components.PhoenixButtonStyle
+import com.devil.phoenixproject.presentation.components.PhoenixFlatCard
+import com.devil.phoenixproject.presentation.components.PhoenixMutedText
+import com.devil.phoenixproject.presentation.components.PhoenixScreenBackground
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.ui.theme.AccessibilityTheme
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import org.jetbrains.compose.resources.stringResource
-import projectphoenix.shared.generated.resources.Res
 import projectphoenix.shared.generated.resources.eula_accept_button
 import projectphoenix.shared.generated.resources.eula_age_certification
 import projectphoenix.shared.generated.resources.eula_app_name_label
@@ -55,6 +61,9 @@ import projectphoenix.shared.generated.resources.eula_section_warranty_body
 import projectphoenix.shared.generated.resources.eula_section_warranty_title
 import projectphoenix.shared.generated.resources.eula_title
 import projectphoenix.shared.generated.resources.nav_app_fallback
+import projectphoenix.shared.generated.resources.Res
+
+internal const val EULA_SCROLL_TAG = "eula-scroll"
 
 /**
  * Full-screen EULA acceptance screen.
@@ -88,154 +97,123 @@ fun EulaScreen(
 
     val canAccept = ageConfirmed && hasScrolledToBottom
 
-    val bgBrush = screenBackgroundBrush()
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
-    ) {
-        Box(
+    // The title string is the agreement name, a line break, then what it covers.
+    val title = stringResource(Res.string.eula_title)
+
+    PhoenixScreenBackground(modifier = modifier) {
+        BoxWithConstraints(
             modifier = Modifier
+                .widthIn(max = PhoenixScreenDefaults.MaxContentWidth)
                 .fillMaxSize()
-                .background(bgBrush),
-            contentAlignment = Alignment.TopCenter,
+                .systemBarsPadding()
+                .padding(horizontal = PhoenixScreenDefaults.HorizontalPadding),
         ) {
+            val isShort = maxHeight < 520.dp
+            // Give the agreement the room on short screens and with large text.
+            val isTight = isShort || isCompactAccessibilityLayout()
             Column(
                 modifier = Modifier
-                    .widthIn(max = 720.dp)
                     .fillMaxSize()
-                    .systemBarsPadding()
-                    .padding(16.dp),
-            ) {
-            // Title
-            Text(
-                text = stringResource(Res.string.eula_title),
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 28.sp,
+                    .padding(vertical = if (isTight) 8.dp else 24.dp),
+                verticalArrangement = Arrangement.spacedBy(
+                    if (isTight) 8.dp else PhoenixScreenDefaults.SectionSpacing,
                 ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 16.dp),
-            )
-
-            // Scrollable EULA content
-            Card(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                shape = MaterialTheme.shapes.small,
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(scrollState)
-                        .padding(16.dp),
-                ) {
-                    EulaContent()
-
-                    // Scroll indicator at bottom
-                    Spacer(modifier = Modifier.height(16.dp))
+                Column {
                     Text(
-                        text = stringResource(Res.string.eula_end_of_agreement),
-                        style = MaterialTheme.typography.bodySmall.copy(
+                        text = title.substringBefore('\n').trim(),
+                        style = if (isTight) {
+                            MaterialTheme.typography.titleMedium
+                        } else {
+                            MaterialTheme.typography.titleLarge
+                        },
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if ('\n' in title) {
+                        PhoenixMutedText(title.substringAfter('\n').trim())
+                    }
+                }
+
+                // Scrollable EULA content, with the scroll hint pinned under it
+                PhoenixFlatCard(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(if (isTight) 12.dp else 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(scrollState)
+                            .testTag(EULA_SCROLL_TAG),
+                    ) {
+                        EulaContent()
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        PhoenixMutedText(
+                            stringResource(Res.string.eula_end_of_agreement),
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+
+                    // Shown until the user scrolls to the bottom
+                    if (!hasScrolledToBottom) {
+                        Text(
+                            text = stringResource(Res.string.eula_scroll_down_prompt),
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
-            }
 
-            // Scroll hint (shown until user scrolls to bottom)
-            if (!hasScrolledToBottom) {
-                Text(
-                    text = stringResource(Res.string.eula_scroll_down_prompt),
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = MaterialTheme.colorScheme.primary,
-                        textAlign = TextAlign.Center,
-                    ),
+                // Age confirmation: the whole row is the checkbox target
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Age confirmation checkbox — full Row is clickable per M3 labeled-checkbox pattern
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .toggleable(
-                        value = ageConfirmed,
-                        role = Role.Checkbox,
-                        onValueChange = { ageConfirmed = it },
+                        .toggleable(
+                            value = ageConfirmed,
+                            role = Role.Checkbox,
+                            onValueChange = { ageConfirmed = it },
+                        )
+                        .heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Checkbox(
+                        checked = ageConfirmed,
+                        onCheckedChange = null, // Row's toggleable handles semantics and clicks
                     )
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(
-                    checked = ageConfirmed,
-                    onCheckedChange = null, // Row's toggleable handles semantics and clicks
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = MaterialTheme.colorScheme.primary,
-                        uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(Res.string.eula_age_certification),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                )
-            }
+                    Text(
+                        text = stringResource(Res.string.eula_age_certification),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
 
-            Spacer(modifier = Modifier.height(16.dp))
+                PhoenixButton(
+                    label = stringResource(
+                        when {
+                            canAccept -> Res.string.eula_accept_button
+                            !hasScrolledToBottom -> Res.string.eula_scroll_to_continue
+                            else -> Res.string.eula_confirm_age_to_continue
+                        },
+                    ),
+                    onClick = onAccept,
+                    enabled = canAccept,
+                    style = PhoenixButtonStyle.Primary,
+                    height = if (isTight) 56.dp else null,
+                    modifier = Modifier.fillMaxWidth(),
+                )
 
-            // Accept button
-            Button(
-                onClick = onAccept,
-                enabled = canAccept,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-                shape = MaterialTheme.shapes.small,
-            ) {
-                Text(
-                    text = if (canAccept) {
-                        stringResource(Res.string.eula_accept_button)
-                    } else {
-                        if (!hasScrolledToBottom) {
-                            stringResource(Res.string.eula_scroll_to_continue)
-                        } else {
-                            stringResource(Res.string.eula_confirm_age_to_continue)
-                        }
-                    },
+                PhoenixMutedText(
+                    stringResource(Res.string.eula_must_accept),
+                    modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                    ),
                 )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Cannot proceed without accepting
-            Text(
-                text = stringResource(Res.string.eula_must_accept),
-                style = MaterialTheme.typography.bodySmall.copy(
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
             }
         }
     }
@@ -249,7 +227,6 @@ private fun EulaContent() {
     // Capture theme colors here — needed inside buildAnnotatedString lambdas (non-@Composable scope)
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     val onSurface = MaterialTheme.colorScheme.onSurface
-    val primary = MaterialTheme.colorScheme.primary
     val errorColor = AccessibilityTheme.colors.error
 
     val appNameLabel = stringResource(Res.string.eula_app_name_label)
@@ -278,7 +255,7 @@ private fun EulaContent() {
                     append(developerName)
                 }
             },
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
         )
 
         HorizontalDivider(color = onSurfaceVariant.copy(alpha = 0.3f))
@@ -300,20 +277,20 @@ private fun EulaContent() {
         )
         Text(
             text = stringResource(Res.string.eula_section_risk_highlight),
-            style = MaterialTheme.typography.bodyMedium.copy(
+            style = MaterialTheme.typography.bodySmall.copy(
                 color = errorColor,
                 fontWeight = FontWeight.Bold,
             ),
         )
         Text(
             text = stringResource(Res.string.eula_section_risk_intro),
-            style = MaterialTheme.typography.bodyMedium.copy(color = onSurface),
+            style = MaterialTheme.typography.bodySmall.copy(color = onSurface),
         )
         BulletPoint(stringResource(Res.string.eula_section_risk_bullet_1))
         BulletPoint(stringResource(Res.string.eula_section_risk_bullet_2))
         Text(
             text = stringResource(Res.string.eula_section_risk_assumption),
-            style = MaterialTheme.typography.bodyMedium.copy(
+            style = MaterialTheme.typography.bodySmall.copy(
                 color = errorColor,
                 fontWeight = FontWeight.Bold,
             ),
@@ -327,7 +304,7 @@ private fun EulaContent() {
         )
         Text(
             text = stringResource(Res.string.eula_section_affiliation_body),
-            style = MaterialTheme.typography.bodyMedium.copy(
+            style = MaterialTheme.typography.bodySmall.copy(
                 color = onSurface,
                 fontWeight = FontWeight.Bold,
             ),
@@ -366,11 +343,11 @@ private fun EulaContent() {
         )
         Text(
             text = stringResource(Res.string.eula_section_arbitration_body),
-            style = MaterialTheme.typography.bodyMedium.copy(color = onSurface),
+            style = MaterialTheme.typography.bodySmall.copy(color = onSurface),
         )
         Text(
             text = stringResource(Res.string.eula_section_arbitration_waiver),
-            style = MaterialTheme.typography.bodyMedium.copy(
+            style = MaterialTheme.typography.bodySmall.copy(
                 color = errorColor,
                 fontWeight = FontWeight.Bold,
             ),
@@ -391,17 +368,18 @@ private fun EulaSection(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = "$number. $title",
-            style = MaterialTheme.typography.titleSmall.copy(
+            text = "$number. $title".uppercase(),
+            style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = FontWeight.Bold,
-                color = if (isWarning) AccessibilityTheme.colors.error else MaterialTheme.colorScheme.primary,
+                letterSpacing = 1.sp,
+                color = if (isWarning) AccessibilityTheme.colors.error else MaterialTheme.colorScheme.onSurface,
             ),
         )
         if (content != null) {
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = content,
-                style = MaterialTheme.typography.bodyMedium.copy(
+                style = MaterialTheme.typography.bodySmall.copy(
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = if (isAllCaps) FontWeight.Medium else FontWeight.Normal,
                 ),
@@ -415,22 +393,15 @@ private fun EulaSection(
  */
 @Composable
 private fun BulletPoint(text: String) {
+    val style = MaterialTheme.typography.bodySmall
+    val color = MaterialTheme.colorScheme.onSurface
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = "•",
-            style = MaterialTheme.typography.bodyMedium.copy(
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-            ),
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-        )
+        Text(text = "•", style = style, color = color)
+        Text(text = text, style = style, color = color)
     }
 }

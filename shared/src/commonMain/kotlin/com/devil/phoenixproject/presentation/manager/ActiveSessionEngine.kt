@@ -623,6 +623,7 @@ class ActiveSessionEngine(
     private val elapsedRealtimeProvider: () -> Long = ::elapsedRealtimeMillis,
     private val wallClockMillisProvider: () -> Long = ::currentTimeMillis,
     private val hrmBleManager: HrmBleManager? = null,
+    private val onAcceptedRoutineSetStart: () -> Unit = {},
 ) {
     private data class PendingRestRackSelection(
         val itemIds: List<String>,
@@ -1674,6 +1675,7 @@ class ActiveSessionEngine(
             isLastExercise = false,
             currentSet = document.sourceSetIndex + 1,
             totalSets = preparation.sourceExercise.setReps.size,
+            nextExerciseIndex = document.sourceExerciseIndex,
         )
         beforeRestoredRoutineFlowPublicationForTest?.invoke()
         coordinator._routineFlowState.value = RoutineFlowState.SetReady(
@@ -8381,6 +8383,8 @@ class ActiveSessionEngine(
         hrmBleManager?.startSessionRecording(
             sessionId = lease.sessionId,
             phase = if (coordinator._repCount.value.warmupReps > 0 && !coordinator._repCount.value.isWarmupComplete) "WARMUP" else "WORKING_SET",
+            // Routine reconnect belongs to the validated boundary below, not recording setup.
+            reconnectIfDisconnected = executionSeed.isJustLift || currentExercise == null || isSingleExerciseMode(coordinator),
         )
         if (!installBiomechanicsContext(lease)) return null
         retryRetainedWorkoutExitPersistence()
@@ -8620,6 +8624,25 @@ class ActiveSessionEngine(
                 if (!executionGuard.isCurrent(lease)) return@launch
                 executionContext = startedContext
 
+                // Ordinary starts commit to their countdown; queued/retry and direct starts
+                // can still lose their configuration claim. Notify those only on activation.
+                var boundaryRequested = false
+                fun requestSetBoundary() {
+                    if (!boundaryRequested && !executionSeed.isJustLift && routineIdentityAtStart != null &&
+                        !routineIdentityAtStart.routineId.startsWith(DefaultWorkoutSessionManager.TEMP_SINGLE_EXERCISE_PREFIX) &&
+                        executionGuard.isCurrent(lease)
+                    ) {
+                        boundaryRequested = true
+                        onAcceptedRoutineSetStart()
+                    }
+                }
+                fun requestCountdownBoundary() {
+                    if (queuedStartCandidate == null && retryRequest == null &&
+                        ordinaryConfigurationInputEpoch == executionGuard.captureConfigurationInputEpoch() &&
+                        captureExternalCommandInputStamp() == expectedExternalCommandInputStamp
+                    ) requestSetBoundary()
+                }
+
                 val isVariableWarmupActive = warmupSetIndexAtStart >= 0 &&
                     currentExercise?.warmupSets?.getOrNull(warmupSetIndexAtStart) != null
                 val isTimedCableExercise = !isBodyweight && exerciseDuration != null && !isVariableWarmupActive
@@ -8654,6 +8677,7 @@ class ActiveSessionEngine(
                     coordinator.warmupCompleteTimeMs = 0
 
                     if (!coordinator.skipCountdownRequested) {
+                        requestCountdownBoundary()
                         startMotionStartDetection(lease)
                         for (i in 5 downTo 1) {
                             if (coordinator.skipCountdownRequested) break
@@ -8691,6 +8715,7 @@ class ActiveSessionEngine(
                     repFreshnessGate.resetFor(activeLease)
                     if (!executionGuard.isCurrent(activeLease)) return@launch
                     coordinator._workoutState.value = WorkoutState.Active
+                    requestSetBoundary()
                     coordinator.workoutStartTime = currentTimeMillis()
                     if (coordinator._loadedRoutine.value != null && coordinator.routineStartTime == 0L) {
                         coordinator.routineStartTime = coordinator.workoutStartTime
@@ -8910,6 +8935,7 @@ class ActiveSessionEngine(
                 }
 
                 if (!coordinator.skipCountdownRequested && !isJustLiftMode) {
+                    requestCountdownBoundary()
                     startMotionStartDetection(lease)
                     for (i in 5 downTo 1) {
                         if (coordinator.skipCountdownRequested) break
@@ -9185,6 +9211,7 @@ class ActiveSessionEngine(
 
                 val activeLease = (configurationCompletion as? MachineConfigurationCompletion.Activated)?.lease
                     ?: return@launch
+                requestSetBoundary()
                 retryRequest?.let(::clearAcceptedRetryStartClaim)
                 if (retryRequest != null) {
                     afterAcceptedRetryActivatedForTest?.invoke()
@@ -12468,6 +12495,7 @@ class ActiveSessionEngine(
             val nextExercise = nextExerciseFromStep
 
             val exerciseForNextSet = nextExerciseFromStep ?: currentExercise
+            val nextExerciseIndex = if (nextExerciseFromStep != null) nextStep?.first else coordinator._currentExerciseIndex.value
             val nextExerciseIsBodyweight = exerciseForNextSet?.exercise?.isBodyweight ?: false
 
             if (persistedTimerClaim == null && !deferredTransition && exerciseForNextSet != null && !nextExerciseIsBodyweight) {
@@ -12547,6 +12575,7 @@ class ActiveSessionEngine(
                         totalSets = displayTotalSets,
                         isSupersetTransition = isSupersetTransition,
                         supersetLabel = supersetLabel,
+                        nextExerciseIndex = nextExerciseIndex,
                     )
                 } else {
                     return@launch
@@ -12653,6 +12682,7 @@ class ActiveSessionEngine(
                             totalSets = displayTotalSets,
                             isSupersetTransition = isSupersetTransition,
                             supersetLabel = supersetLabel,
+                            nextExerciseIndex = nextExerciseIndex,
                         )
                     }
 
@@ -12942,6 +12972,7 @@ class ActiveSessionEngine(
                 totalSets = displayTotalSets,
                 isSupersetTransition = isSupersetTransition,
                 supersetLabel = supersetLabel,
+                nextExerciseIndex = if (nextExercise != null) nextStep?.first else document.sourceExerciseIndex,
             ),
             navigationParameters = navigationParameters,
         )

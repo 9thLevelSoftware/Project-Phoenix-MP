@@ -1,26 +1,22 @@
 package com.devil.phoenixproject.presentation.components.exercisepicker
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.PhoenixFilterPill
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.InputChipDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,8 +60,7 @@ internal val EQUIPMENT_FILTER_CHIPS: List<String> = listOf(
 )
 
 /**
- * Unified horizontal filter shelf combining favorites, custom, muscle, and equipment filters.
- * Replaces the previous 4-row filter UI with a single scrollable row.
+ * Filter shelf: a scrolling row of list filters, then one row each for muscle groups and equipment.
  */
 @Composable
 fun ExerciseFilterShelf(
@@ -90,6 +85,9 @@ fun ExerciseFilterShelf(
     onClearAll: () -> Unit,
     customEquipmentOverlay: Map<String, String> = emptyMap(),
     modifier: Modifier = Modifier,
+    showMuscleAndEquipmentFilters: Boolean = true,
+    showClearFilter: Boolean = true,
+    showSelectedCheckmark: Boolean = false,
 ) {
     val muscleGroups = listOf("Chest", "Back", "Legs", "Shoulders", "Arms", "Core")
     // Issue #883: see EQUIPMENT_FILTER_CHIPS for the chip contract and retired chips.
@@ -104,178 +102,103 @@ fun ExerciseFilterShelf(
     val hasActiveFilters = showFavoritesOnly || showCustomOnly || showPreviouslyCompletedOnly || showEssentialsOnly ||
         (enableRecentFilter && showRecentOnly) || selectedMuscles.isNotEmpty() || selectedEquipment.isNotEmpty()
 
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.height(48.dp),
-    ) {
-        // Clear button (only when filters active)
-        if (hasActiveFilters) {
-            item {
-                InputChip(
-                    selected = false,
-                    onClick = onClearAll,
-                    label = { Text(stringResource(Res.string.action_clear)) },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = stringResource(Res.string.cd_clear_filters),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    colors = InputChipDefaults.inputChipColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        labelColor = MaterialTheme.colorScheme.onErrorContainer,
-                    ),
-                )
-            }
-        }
+    val sides = PhoenixScreenDefaults.HorizontalPadding
 
-        // Favorites chip
-        item {
-            FilterChip(
-                selected = showFavoritesOnly,
-                onClick = onToggleFavorites,
-                label = { Text(stringResource(Res.string.label_favorites)) },
-                leadingIcon = {
-                    Icon(
-                        Icons.Default.Star,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = sides),
+            horizontalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            // Clear button (only when filters active)
+            if (showClearFilter && hasActiveFilters) {
+                item {
+                    PhoenixFilterPill(
+                        label = stringResource(Res.string.action_clear),
+                        selected = false,
+                        onClick = onClearAll,
+                        icon = Icons.Default.Close,
+                        iconContentDescription = stringResource(Res.string.cd_clear_filters),
+                        role = Role.Button,
                     )
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ),
-            )
-        }
+                }
+            }
 
-        // Recent chip (#850): exercises most recently used to tag Just Lift sets
-        if (enableRecentFilter) {
+            // Favorites chip
             item {
-                FilterChip(
-                    selected = showRecentOnly,
-                    onClick = onToggleRecent,
-                    label = { Text(stringResource(Res.string.label_recent)) },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.History,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
+                PhoenixFilterPill(
+                    label = stringResource(Res.string.label_favorites),
+                    selected = showFavoritesOnly,
+                    onClick = onToggleFavorites,
+                    icon = if (showSelectedCheckmark && showFavoritesOnly) Icons.Default.Check else Icons.Default.Star,
                 )
+            }
+
+            // Recent chip (#850): exercises most recently used to tag Just Lift sets
+            if (enableRecentFilter) {
+                item {
+                    PhoenixFilterPill(
+                        label = stringResource(Res.string.label_recent),
+                        selected = showRecentOnly,
+                        onClick = onToggleRecent,
+                        icon = Icons.Default.History,
+                    )
+                }
+            }
+
+            // Essentials chip (#770): opt-in, built-in common-movement set
+            if (enableEssentialsFilter) {
+                item {
+                    PhoenixFilterPill(
+                        label = stringResource(Res.string.label_essentials),
+                        selected = showEssentialsOnly,
+                        onClick = onToggleEssentials,
+                        modifier = Modifier.semantics { contentDescription = essentialsDescription },
+                        icon = if (showSelectedCheckmark && showEssentialsOnly) Icons.Default.Check else Icons.Default.FitnessCenter,
+                    )
+                }
+            }
+
+            // Custom chip
+            if (showCustomFilter) {
+                item {
+                    PhoenixFilterPill(
+                        label = stringResource(Res.string.label_custom),
+                        selected = showCustomOnly,
+                        onClick = onToggleCustom,
+                        icon = if (showSelectedCheckmark && showCustomOnly) Icons.Default.Check else Icons.Default.Person,
+                    )
+                }
+            }
+
+            if (enablePreviouslyCompletedFilter) {
+                item {
+                    PhoenixFilterPill(
+                        label = stringResource(Res.string.label_previously_completed),
+                        selected = showPreviouslyCompletedOnly,
+                        onClick = onTogglePreviouslyCompleted,
+                        modifier = Modifier.semantics { contentDescription = previouslyCompletedDescription },
+                    )
+                }
             }
         }
 
-        // Essentials chip (#770): opt-in, built-in common-movement set
-        if (enableEssentialsFilter) {
-            item {
-                FilterChip(
-                    selected = showEssentialsOnly,
-                    onClick = onToggleEssentials,
-                    label = { Text(stringResource(Res.string.label_essentials)) },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.FitnessCenter,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    modifier = Modifier.semantics { contentDescription = essentialsDescription },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                )
-            }
+        if (showMuscleAndEquipmentFilters) {
+            FilterPillRow(muscleGroups, selectedMuscles, onToggleMuscle)
+            FilterPillRow(equipmentTypes, selectedEquipment, onToggleEquipment)
         }
+    }
+}
 
-        // Custom chip
-        if (showCustomFilter) {
-            item {
-                FilterChip(
-                    selected = showCustomOnly,
-                    onClick = onToggleCustom,
-                    label = { Text(stringResource(Res.string.label_custom)) },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.Person,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                )
-            }
-        }
-
-        if (enablePreviouslyCompletedFilter) {
-            item {
-                FilterChip(
-                    selected = showPreviouslyCompletedOnly,
-                    onClick = onTogglePreviouslyCompleted,
-                    label = { Text(stringResource(Res.string.label_previously_completed)) },
-                    modifier = Modifier.semantics {
-                        contentDescription = previouslyCompletedDescription
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                )
-            }
-        }
-
-        // Divider
-        item {
-            VerticalDivider(
-                modifier = Modifier.height(24.dp).padding(horizontal = 4.dp),
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
-        }
-
-        // Muscle group chips
-        items(muscleGroups) { muscle ->
-            FilterChip(
-                selected = muscle in selectedMuscles,
-                onClick = { onToggleMuscle(muscle) },
-                label = { Text(muscle) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ),
-            )
-        }
-
-        // Divider
-        item {
-            VerticalDivider(
-                modifier = Modifier.height(24.dp).padding(horizontal = 4.dp),
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
-        }
-
-        // Equipment chips
-        items(equipmentTypes) { equipment ->
-            FilterChip(
-                selected = equipment in selectedEquipment,
-                onClick = { onToggleEquipment(equipment) },
-                label = { Text(equipment) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                ),
-            )
+@Composable
+private fun FilterPillRow(labels: List<String>, selected: Set<String>, onToggle: (String) -> Unit) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = PhoenixScreenDefaults.HorizontalPadding),
+        horizontalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
+    ) {
+        items(labels) { label ->
+            PhoenixFilterPill(label = label, selected = label in selected, onClick = { onToggle(label) })
         }
     }
 }

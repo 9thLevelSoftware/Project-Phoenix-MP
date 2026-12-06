@@ -1,56 +1,60 @@
 package com.devil.phoenixproject.presentation.screen
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.Icons
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.devil.phoenixproject.data.integration.EXTERNAL_NON_ACTIVITY_INTEGRATIONS_ENABLED
 import com.devil.phoenixproject.domain.model.ConnectionStatus
 import com.devil.phoenixproject.domain.model.IntegrationProvider
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.isIosPlatform
+import com.devil.phoenixproject.presentation.components.PhoenixDialogActions
 import com.devil.phoenixproject.presentation.components.DestructiveConfirmDialog
-import com.devil.phoenixproject.presentation.components.ExpressiveCard
 import com.devil.phoenixproject.presentation.components.LoadingIndicator
 import com.devil.phoenixproject.presentation.components.LoadingIndicatorSize
+import com.devil.phoenixproject.presentation.components.PhoenixButton
+import com.devil.phoenixproject.presentation.components.PhoenixButtonStyle
+import com.devil.phoenixproject.presentation.components.PhoenixGroupCard
 import com.devil.phoenixproject.presentation.components.PhoenixModalDialogFrame
-import com.devil.phoenixproject.presentation.components.PhoenixSectionCard
-import com.devil.phoenixproject.presentation.components.ResponsiveSegmentedSelector
-import com.devil.phoenixproject.presentation.components.SectionHeaderIconBadge
-import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
-import com.devil.phoenixproject.presentation.viewmodel.IntegrationUiEvent
+import com.devil.phoenixproject.presentation.components.PhoenixMutedText
+import com.devil.phoenixproject.presentation.components.PhoenixNavRow
+import com.devil.phoenixproject.presentation.components.PhoenixScreenBackground
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.PhoenixSectionTitle
+import com.devil.phoenixproject.presentation.components.PhoenixSegmentedControl
+import com.devil.phoenixproject.presentation.components.PhoenixStatusDot
+import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.presentation.viewmodel.IntegrationsViewModel
+import com.devil.phoenixproject.presentation.viewmodel.IntegrationUiEvent
 import com.devil.phoenixproject.ui.theme.AccessibilityTheme
 import com.devil.phoenixproject.ui.theme.Spacing
 import com.devil.phoenixproject.util.KmpUtils
-import com.devil.phoenixproject.util.UnitConverter
 import com.devil.phoenixproject.util.readUriContent
 import com.devil.phoenixproject.util.rememberFilePicker
 import com.devil.phoenixproject.util.rememberHealthPermissionRequester
 import com.devil.phoenixproject.util.rememberHealthPermissionSettingsLauncher
+import com.devil.phoenixproject.util.UnitConverter
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -185,36 +189,16 @@ fun IntegrationsScreen(
             onDismiss = { if (!uiState.isImporting) viewModel.cancelImport() },
             dismissOnClickOutside = !uiState.isImporting,
             actions = {
-                OutlinedButton(
-                    onClick = { viewModel.cancelImport() },
-                    enabled = !uiState.isImporting,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .heightIn(min = 48.dp),
-                    shape = MaterialTheme.shapes.extraLarge,
-                ) {
-                    Text(stringResource(Res.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Button(
-                    onClick = { viewModel.confirmImport() },
-                    enabled = !uiState.isImporting,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .heightIn(min = 48.dp),
-                    shape = MaterialTheme.shapes.extraLarge,
-                ) {
-                    if (uiState.isImporting) {
-                        LoadingIndicator(LoadingIndicatorSize.Small)
-                    } else {
-                        Text(
-                            stringResource(Res.string.integrations_import_count, preview.activities.size),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                PhoenixDialogActions(
+                    confirmLabel = stringResource(Res.string.integrations_import_count, preview.activities.size),
+                    onConfirm = { viewModel.confirmImport() },
+                    modifier = Modifier.weight(1f),
+                    dismissLabel = stringResource(Res.string.action_cancel),
+                    onDismiss = { viewModel.cancelImport() },
+                    confirmEnabled = !uiState.isImporting,
+                    dismissEnabled = !uiState.isImporting,
+                    loading = uiState.isImporting,
+                )
             },
         ) {
             Text(stringResource(Res.string.integrations_format, preview.format.name), style = MaterialTheme.typography.bodyMedium)
@@ -315,32 +299,19 @@ fun IntegrationsScreen(
 
     // ── Weight unit toggle for CSV export ─────────────────────────────────────
     var csvWeightUnit by remember(weightUnit) { mutableStateOf(weightUnit) }
-    val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
 
     // ── Main content ─────────────────────────────────────────────────────────
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentAlignment = Alignment.TopCenter,
-    ) {
+    PhoenixScreenBackground(modifier) {
         Column(
             modifier = Modifier
-                .then(if (contentMaxWidth != null) Modifier.widthIn(max = contentMaxWidth) else Modifier)
+                .widthIn(max = PhoenixScreenDefaults.MaxContentWidth)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(Spacing.medium)
+                .padding(PhoenixScreenDefaults.ContentPadding)
                 .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(Spacing.medium),
+            verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.SectionSpacing),
         ) {
             // ── Health Apps section ───────────────────────────────────────────
-            SectionHeader(
-                icon = Icons.Default.Favorite,
-                title = stringResource(Res.string.integrations_health_apps),
-                containerColor = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-            )
-
             val healthProvider = if (isIosPlatform) IntegrationProvider.APPLE_HEALTH else IntegrationProvider.GOOGLE_HEALTH
             val healthStatus = uiState.integrationStatuses[healthProvider]
             val healthConnected = healthStatus?.status == ConnectionStatus.CONNECTED
@@ -355,27 +326,28 @@ fun IntegrationsScreen(
                 }
             }
 
-            IntegrationCard(
-                title = stringResource(
-                    if (isIosPlatform) Res.string.integrations_apple_health else Res.string.integrations_health_connect,
-                ),
-                subtitle = when {
-                    healthError -> healthStatus.errorMessage ?: stringResource(Res.string.integrations_permissions_attention)
-                    healthConnected && latestHealthBodyWeightLabel != null ->
-                        stringResource(Res.string.integrations_connected_latest_weight, latestHealthBodyWeightLabel)
-                    healthConnected -> stringResource(Res.string.hrm_status_connected)
-                    else -> stringResource(Res.string.integrations_status_not_connected)
-                },
-                statusConnected = healthConnected,
-                badges = buildList {
-                    latestHealthBodyWeightLabel?.let {
-                        add(stringResource(Res.string.integrations_body_weight_value, it))
-                    }
-                    healthStatus?.lastSyncAt?.let {
-                        add(stringResource(Res.string.integrations_last_sync, KmpUtils.formatTimestamp(it)))
-                    }
-                },
-                toggleRow = {
+            Column {
+                PhoenixSectionTitle(stringResource(Res.string.integrations_health_apps))
+                PhoenixGroupCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    IntegrationHeader(
+                        title = stringResource(
+                            if (isIosPlatform) Res.string.integrations_apple_health else Res.string.integrations_health_connect,
+                        ),
+                        dotColor = integrationDotColor(healthConnected, healthError),
+                        status = listOfNotNull(
+                            latestHealthBodyWeightLabel?.let {
+                                stringResource(Res.string.integrations_body_weight_value, it)
+                            },
+                        ),
+                        detail = when {
+                            healthError -> healthStatus.errorMessage ?: stringResource(Res.string.integrations_permissions_attention)
+                            healthConnected && latestHealthBodyWeightLabel != null ->
+                                stringResource(Res.string.integrations_connected_latest_weight, latestHealthBodyWeightLabel)
+                            healthConnected -> stringResource(Res.string.hrm_status_connected)
+                            else -> stringResource(Res.string.integrations_status_not_connected)
+                        },
+                        isError = healthError,
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -390,372 +362,236 @@ fun IntegrationsScreen(
                             )
                             .padding(vertical = Spacing.extraSmall),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text(
-                            text = stringResource(
-                                if (healthConnected) {
-                                    Res.string.integrations_health_sync_enabled
-                                } else {
-                                    Res.string.integrations_enable_health_sync
-                                },
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(
+                                    if (healthConnected) {
+                                        Res.string.integrations_health_sync_enabled
+                                    } else {
+                                        Res.string.integrations_enable_health_sync
+                                    },
+                                ),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            healthStatus?.lastSyncAt?.let {
+                                PhoenixMutedText(stringResource(Res.string.integrations_last_sync, KmpUtils.formatTimestamp(it)))
+                            }
+                        }
                         Switch(checked = healthConnected, onCheckedChange = null)
                     }
-                },
-                actions = {
                     if (healthError) {
-                        OutlinedButton(
+                        PhoenixButton(
+                            label = stringResource(Res.string.integrations_retry_permissions),
                             onClick = { viewModel.retryHealthPermissions() },
+                            modifier = Modifier.fillMaxWidth(),
                             enabled = !healthBusy,
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(Res.string.integrations_retry_permissions), style = MaterialTheme.typography.labelMedium)
-                        }
+                        )
                     }
                     if (healthConnected || healthError) {
-                        OutlinedButton(
+                        PhoenixButton(
+                            label = stringResource(Res.string.integrations_sync_previous),
                             onClick = { viewModel.syncPreviousHealthWorkouts() },
+                            modifier = Modifier.fillMaxWidth(),
                             enabled = !healthBusy,
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            if (healthBusy) {
-                                LoadingIndicator(LoadingIndicatorSize.Small)
-                            } else {
-                                Text(stringResource(Res.string.integrations_sync_previous), style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                    }
-                },
-            )
-
-            // ── Workout Trackers section ──────────────────────────────────────
-            SectionHeader(
-                icon = Icons.Default.FitnessCenter,
-                title = stringResource(Res.string.integrations_workout_trackers),
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-
-            // Hevy card
-            val hevyStatus = uiState.integrationStatuses[IntegrationProvider.HEVY]
-            val hevyConnected = hevyStatus?.status == ConnectionStatus.CONNECTED
-            val hevyError = hevyStatus?.status == ConnectionStatus.ERROR
-            val hevyEntitlement = uiState.entitlementStateByProvider[IntegrationProvider.HEVY]
-            val hevyBusy = uiState.operationLoading.any { it.startsWith("${IntegrationProvider.HEVY.key}:") }
-            IntegrationCard(
-                title = stringResource(Res.string.integrations_hevy),
-                subtitle = hevyStatus?.takeIf { hevyError }?.errorMessage?.takeIf { it.isNotBlank() }
-                    ?: hevyEntitlement?.upgradeReason
-                    ?: hevyStatus?.errorMessage?.takeIf { it.isNotBlank() }
-                    ?: hevyEntitlement?.providerPlanName?.let {
-                        stringResource(Res.string.integrations_provider_plan, it)
-                    }
-                    ?: stringResource(Res.string.integrations_hevy_description),
-                statusConnected = hevyConnected,
-                badges = buildList {
-                    add(
-                        stringResource(
-                            Res.string.integrations_workouts_chip,
-                            uiState.externalActivities.count { it.provider == IntegrationProvider.HEVY },
-                        ),
-                    )
-                    if (EXTERNAL_NON_ACTIVITY_INTEGRATIONS_ENABLED) {
-                        add(
-                            stringResource(
-                                Res.string.integrations_routines_chip,
-                                uiState.externalRoutines.count { it.provider == IntegrationProvider.HEVY },
-                            ),
-                        )
-                        add(
-                            stringResource(
-                                Res.string.integrations_folders_chip,
-                                uiState.externalRoutineFolders.count { it.provider == IntegrationProvider.HEVY },
-                            ),
-                        )
-                        add(
-                            stringResource(
-                                Res.string.integrations_templates_chip,
-                                uiState.externalExerciseTemplateCountByProvider[IntegrationProvider.HEVY] ?: 0,
-                            ),
-                        )
-                        add(
-                            stringResource(
-                                Res.string.integrations_measurements_chip,
-                                uiState.externalMeasurements.count { it.provider == IntegrationProvider.HEVY },
-                            ),
-                        )
-                    }
-                },
-                actions = {
-                    if (hevyConnected) {
-                        OutlinedButton(
-                            onClick = { viewModel.syncProvider(IntegrationProvider.HEVY) },
-                            enabled = !hevyBusy,
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            if (hevyBusy) {
-                                LoadingIndicator(LoadingIndicatorSize.Small)
-                            } else {
-                                Text(stringResource(Res.string.integrations_action_sync), style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                        TextButton(
-                            onClick = { disconnectTarget = IntegrationProvider.HEVY },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(
-                                stringResource(Res.string.disconnect),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    } else {
-                        Button(
-                            onClick = {
-                                apiKeyInput = ""
-                                showHevyApiKeyDialog = true
-                            },
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(Res.string.hrm_action_connect), style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                },
-            )
-
-            // Liftosaur card
-            val liftosaurStatus = uiState.integrationStatuses[IntegrationProvider.LIFTOSAUR]
-            val liftosaurConnected = liftosaurStatus?.status == ConnectionStatus.CONNECTED
-            val liftosaurError = liftosaurStatus?.status == ConnectionStatus.ERROR
-            val liftosaurEntitlement = uiState.entitlementStateByProvider[IntegrationProvider.LIFTOSAUR]
-            val liftosaurBusy = uiState.operationLoading.any { it.startsWith("${IntegrationProvider.LIFTOSAUR.key}:") }
-            IntegrationCard(
-                title = stringResource(Res.string.integrations_liftosaur),
-                subtitle = liftosaurStatus?.takeIf { liftosaurError }?.errorMessage?.takeIf { it.isNotBlank() }
-                    ?: liftosaurEntitlement?.upgradeReason
-                    ?: liftosaurStatus?.errorMessage?.takeIf { it.isNotBlank() }
-                    ?: liftosaurEntitlement?.providerPlanName?.let {
-                        stringResource(Res.string.integrations_provider_plan, it)
-                    }
-                    ?: stringResource(Res.string.integrations_liftosaur_description),
-                statusConnected = liftosaurConnected,
-                badges = buildList {
-                    add(
-                        stringResource(
-                            Res.string.integrations_workouts_chip,
-                            uiState.externalActivities.count { it.provider == IntegrationProvider.LIFTOSAUR },
-                        ),
-                    )
-                    if (EXTERNAL_NON_ACTIVITY_INTEGRATIONS_ENABLED) {
-                        add(
-                            stringResource(
-                                Res.string.integrations_programs_chip,
-                                uiState.externalPrograms.count { it.provider == IntegrationProvider.LIFTOSAUR },
-                            ),
-                        )
-                        add(
-                            stringResource(
-                                Res.string.integrations_current_chip,
-                                if (uiState.activeProgram != null) 1 else 0,
-                            ),
-                        )
-                        add(
-                            stringResource(
-                                Res.string.integrations_stats_chip,
-                                uiState.externalProgramStatsByProgramId.size,
-                            ),
-                        )
-                    }
-                },
-                actions = {
-                    if (liftosaurConnected) {
-                        OutlinedButton(
-                            onClick = { viewModel.syncProvider(IntegrationProvider.LIFTOSAUR) },
-                            enabled = !liftosaurBusy,
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            if (liftosaurBusy) {
-                                LoadingIndicator(LoadingIndicatorSize.Small)
-                            } else {
-                                Text(stringResource(Res.string.integrations_action_sync), style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                        TextButton(
-                            onClick = { disconnectTarget = IntegrationProvider.LIFTOSAUR },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(
-                                stringResource(Res.string.disconnect),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    } else {
-                        Button(
-                            onClick = {
-                                apiKeyInput = ""
-                                showLiftosaurApiKeyDialog = true
-                            },
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(Res.string.hrm_action_connect), style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                },
-            )
-
-            // Strong / CSV card (no connection state — always available)
-            PhoenixSectionCard(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-                ) {
-                    SectionHeaderIconBadge(
-                        imageVector = Icons.Default.TableChart,
-                        contentDescription = null,
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(Res.string.integrations_strong_csv),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            stringResource(Res.string.integrations_strong_csv_description),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            loading = healthBusy,
                         )
                     }
                 }
+            }
 
-                Text(
-                    stringResource(Res.string.integrations_export_weight_unit),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                val kgUnitLabel = stringResource(Res.string.label_kg)
-                val lbsUnitLabel = stringResource(Res.string.label_lbs)
-                ResponsiveSegmentedSelector(
-                    options = listOf(WeightUnit.KG, WeightUnit.LB),
-                    selectedOption = csvWeightUnit,
-                    onSelect = { csvWeightUnit = it },
-                    labelForOption = { unit -> if (unit == WeightUnit.KG) kgUnitLabel else lbsUnitLabel },
-                )
+            // ── Workout Trackers section ──────────────────────────────────────
+            Column {
+                PhoenixSectionTitle(stringResource(Res.string.integrations_workout_trackers))
+                Column(verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing)) {
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    OutlinedButton(
-                        onClick = { viewModel.exportCsv(csvWeightUnit) },
-                        enabled = !uiState.isExporting,
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp),
+                    // Hevy card
+                    val hevyStatus = uiState.integrationStatuses[IntegrationProvider.HEVY]
+                    val hevyConnected = hevyStatus?.status == ConnectionStatus.CONNECTED
+                    val hevyError = hevyStatus?.status == ConnectionStatus.ERROR
+                    val hevyEntitlement = uiState.entitlementStateByProvider[IntegrationProvider.HEVY]
+                    val hevyBusy = uiState.operationLoading.any { it.startsWith("${IntegrationProvider.HEVY.key}:") }
+                    TrackerCard(
+                        title = stringResource(Res.string.integrations_hevy),
+                        detail = hevyStatus?.takeIf { hevyError }?.errorMessage?.takeIf { it.isNotBlank() }
+                            ?: hevyEntitlement?.upgradeReason
+                            ?: hevyStatus?.errorMessage?.takeIf { it.isNotBlank() }
+                            ?: hevyEntitlement?.providerPlanName?.let {
+                                stringResource(Res.string.integrations_provider_plan, it)
+                            }
+                            ?: stringResource(Res.string.integrations_hevy_description),
+                        connected = hevyConnected,
+                        isError = hevyError,
+                        busy = hevyBusy,
+                        badges = buildList {
+                            add(
+                                stringResource(
+                                    Res.string.integrations_workouts_chip,
+                                    uiState.externalActivities.count { it.provider == IntegrationProvider.HEVY },
+                                ),
+                            )
+                            if (EXTERNAL_NON_ACTIVITY_INTEGRATIONS_ENABLED) {
+                                add(
+                                    stringResource(
+                                        Res.string.integrations_routines_chip,
+                                        uiState.externalRoutines.count { it.provider == IntegrationProvider.HEVY },
+                                    ),
+                                )
+                                add(
+                                    stringResource(
+                                        Res.string.integrations_folders_chip,
+                                        uiState.externalRoutineFolders.count { it.provider == IntegrationProvider.HEVY },
+                                    ),
+                                )
+                                add(
+                                    stringResource(
+                                        Res.string.integrations_templates_chip,
+                                        uiState.externalExerciseTemplateCountByProvider[IntegrationProvider.HEVY] ?: 0,
+                                    ),
+                                )
+                                add(
+                                    stringResource(
+                                        Res.string.integrations_measurements_chip,
+                                        uiState.externalMeasurements.count { it.provider == IntegrationProvider.HEVY },
+                                    ),
+                                )
+                            }
+                        },
+                        onSync = { viewModel.syncProvider(IntegrationProvider.HEVY) },
+                        onDisconnect = { disconnectTarget = IntegrationProvider.HEVY },
+                        onConnect = {
+                            apiKeyInput = ""
+                            showHevyApiKeyDialog = true
+                        },
+                    )
+
+                    // Liftosaur card
+                    val liftosaurStatus = uiState.integrationStatuses[IntegrationProvider.LIFTOSAUR]
+                    val liftosaurConnected = liftosaurStatus?.status == ConnectionStatus.CONNECTED
+                    val liftosaurError = liftosaurStatus?.status == ConnectionStatus.ERROR
+                    val liftosaurEntitlement = uiState.entitlementStateByProvider[IntegrationProvider.LIFTOSAUR]
+                    val liftosaurBusy = uiState.operationLoading.any { it.startsWith("${IntegrationProvider.LIFTOSAUR.key}:") }
+                    TrackerCard(
+                        title = stringResource(Res.string.integrations_liftosaur),
+                        detail = liftosaurStatus?.takeIf { liftosaurError }?.errorMessage?.takeIf { it.isNotBlank() }
+                            ?: liftosaurEntitlement?.upgradeReason
+                            ?: liftosaurStatus?.errorMessage?.takeIf { it.isNotBlank() }
+                            ?: liftosaurEntitlement?.providerPlanName?.let {
+                                stringResource(Res.string.integrations_provider_plan, it)
+                            }
+                            ?: stringResource(Res.string.integrations_liftosaur_description),
+                        connected = liftosaurConnected,
+                        isError = liftosaurError,
+                        busy = liftosaurBusy,
+                        badges = buildList {
+                            add(
+                                stringResource(
+                                    Res.string.integrations_workouts_chip,
+                                    uiState.externalActivities.count { it.provider == IntegrationProvider.LIFTOSAUR },
+                                ),
+                            )
+                            if (EXTERNAL_NON_ACTIVITY_INTEGRATIONS_ENABLED) {
+                                add(
+                                    stringResource(
+                                        Res.string.integrations_programs_chip,
+                                        uiState.externalPrograms.count { it.provider == IntegrationProvider.LIFTOSAUR },
+                                    ),
+                                )
+                                add(
+                                    stringResource(
+                                        Res.string.integrations_current_chip,
+                                        if (uiState.activeProgram != null) 1 else 0,
+                                    ),
+                                )
+                                add(
+                                    stringResource(
+                                        Res.string.integrations_stats_chip,
+                                        uiState.externalProgramStatsByProgramId.size,
+                                    ),
+                                )
+                            }
+                        },
+                        onSync = { viewModel.syncProvider(IntegrationProvider.LIFTOSAUR) },
+                        onDisconnect = { disconnectTarget = IntegrationProvider.LIFTOSAUR },
+                        onConnect = {
+                            apiKeyInput = ""
+                            showLiftosaurApiKeyDialog = true
+                        },
+                    )
+
+                }
+            }
+
+            // Strong / CSV card (no connection state — always available)
+            Column {
+                PhoenixSectionTitle(stringResource(Res.string.integrations_strong_csv))
+                PhoenixGroupCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PhoenixMutedText(stringResource(Res.string.integrations_strong_csv_description))
+
+                    val kgUnitLabel = stringResource(Res.string.label_kg)
+                    val lbsUnitLabel = stringResource(Res.string.label_lbs)
+                    val stackControls = isCompactAccessibilityLayout()
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (uiState.isExporting) {
-                            LoadingIndicator(LoadingIndicatorSize.Small)
-                        } else {
-                            Icon(
-                                Icons.Default.Upload,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                stringResource(Res.string.integrations_export_csv),
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        Text(
+                            stringResource(Res.string.integrations_export_weight_unit),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        PhoenixSegmentedControl(
+                            options = listOf(WeightUnit.KG, WeightUnit.LB),
+                            selected = csvWeightUnit,
+                            onSelect = { csvWeightUnit = it },
+                            label = { unit -> if (unit == WeightUnit.KG) kgUnitLabel else lbsUnitLabel },
+                            modifier = if (stackControls) Modifier else Modifier.width(150.dp),
+                        )
                     }
-                    OutlinedButton(
-                        onClick = { triggerCsvImport = true },
-                        enabled = !uiState.isImporting,
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp),
+
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
+                        verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
+                        maxItemsInEachRow = if (stackControls) 1 else 2,
                     ) {
-                        if (uiState.isImporting) {
-                            LoadingIndicator(LoadingIndicatorSize.Small)
-                        } else {
-                            Icon(
-                                Icons.Default.Download,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                stringResource(Res.string.integrations_import_csv),
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        PhoenixButton(
+                            label = stringResource(Res.string.integrations_export_csv),
+                            onClick = { viewModel.exportCsv(csvWeightUnit) },
+                            modifier = Modifier.weight(1f),
+                            icon = Icons.Default.Upload,
+                            enabled = !uiState.isExporting,
+                            loading = uiState.isExporting,
+                        )
+                        PhoenixButton(
+                            label = stringResource(Res.string.integrations_import_csv),
+                            onClick = { triggerCsvImport = true },
+                            modifier = Modifier.weight(1f),
+                            icon = Icons.Default.Download,
+                            enabled = !uiState.isImporting,
+                            loading = uiState.isImporting,
+                        )
                     }
                 }
             }
 
             // ── External Activities navigation link ───────────────────────────
-            ExpressiveCard(
+            val count = uiState.externalActivities.size
+            PhoenixNavRow(
+                title = stringResource(Res.string.integrations_data_title),
                 onClick = onNavigateToExternalData,
-                modifier = Modifier.fillMaxWidth(),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(Spacing.medium),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-                ) {
-                    SectionHeaderIconBadge(
-                        imageVector = Icons.AutoMirrored.Filled.List,
-                        contentDescription = null,
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(Res.string.integrations_data_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        val count = uiState.externalActivities.size
-                        Text(
-                            when (count) {
-                                0 -> stringResource(Res.string.integrations_data_empty_subtitle)
-                                1 -> stringResource(Res.string.integrations_data_count_subtitle_one)
-                                else -> stringResource(Res.string.integrations_data_count_subtitle_other, count)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Icon(
-                        Icons.Default.ChevronRight,
-                        contentDescription = stringResource(Res.string.integrations_cd_view_data),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(Spacing.medium))
+                detail = when (count) {
+                    0 -> stringResource(Res.string.integrations_data_empty_subtitle)
+                    1 -> stringResource(Res.string.integrations_data_count_subtitle_one)
+                    else -> stringResource(Res.string.integrations_data_count_subtitle_other, count)
+                },
+                leadingIcon = Icons.AutoMirrored.Filled.List,
+            )
         }
 
         SnackbarHost(
@@ -770,122 +606,91 @@ fun IntegrationsScreen(
 // ─── Shared private components ──────────────────────────────────────────────
 
 @Composable
-private fun SectionHeader(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-    ) {
-        SectionHeaderIconBadge(
-            imageVector = icon,
-            contentDescription = null,
-            containerColor = containerColor,
-            contentColor = contentColor,
-        )
-        Text(
-            title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+private fun integrationDotColor(connected: Boolean, error: Boolean): Color = when {
+    error -> MaterialTheme.colorScheme.error
+    connected -> AccessibilityTheme.colors.success
+    else -> MaterialTheme.colorScheme.outline
+}
+
+/** Provider name with a status dot, a line of short status facts and a longer description or error. */
+@Composable
+private fun IntegrationHeader(title: String, dotColor: Color, status: List<String>, detail: String, isError: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        PhoenixStatusDot(dotColor)
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            if (status.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    status.forEachIndexed { index, fact ->
+                        if (index > 0) PhoenixMutedText("•")
+                        PhoenixMutedText(fact)
+                    }
+                }
+            }
+            Text(
+                detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
 @Composable
-private fun IntegrationCard(
+private fun TrackerCard(
     title: String,
-    subtitle: String,
-    statusConnected: Boolean,
-    badges: List<String> = emptyList(),
-    toggleRow: (@Composable () -> Unit)? = null,
-    actions: @Composable FlowRowScope.() -> Unit,
+    detail: String,
+    connected: Boolean,
+    isError: Boolean,
+    busy: Boolean,
+    badges: List<String>,
+    onSync: () -> Unit,
+    onDisconnect: () -> Unit,
+    onConnect: () -> Unit,
 ) {
-    val connectedGreen = AccessibilityTheme.colors.connectedGreen
-    PhoenixSectionCard(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-            verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = if (statusConnected) {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                },
-                border = if (statusConnected) {
-                    BorderStroke(1.dp, connectedGreen.copy(alpha = 0.5f))
-                } else {
-                    null
-                },
-            ) {
-                Text(
-                    if (statusConnected) {
-                        stringResource(Res.string.hrm_status_connected)
-                    } else {
-                        stringResource(Res.string.integrations_status_not_connected)
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = if (statusConnected) {
-                        connectedGreen
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                )
-            }
-        }
-
-        Text(
-            subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth(),
+    val connection = stringResource(
+        if (connected) Res.string.hrm_status_connected else Res.string.integrations_status_not_connected,
+    )
+    PhoenixGroupCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        IntegrationHeader(
+            title = title,
+            dotColor = integrationDotColor(connected, isError),
+            status = listOf(connection) + badges,
+            detail = detail,
+            isError = isError,
         )
-
-        if (badges.isNotEmpty()) {
+        if (connected) {
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
+                verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
+                maxItemsInEachRow = if (isCompactAccessibilityLayout()) 1 else 2,
             ) {
-                badges.forEach { badge ->
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                    ) {
-                        Text(
-                            badge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
-                    }
-                }
+                PhoenixButton(
+                    label = stringResource(Res.string.integrations_action_sync),
+                    onClick = onSync,
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Default.Sync,
+                    enabled = !busy,
+                    loading = busy,
+                )
+                PhoenixButton(
+                    label = stringResource(Res.string.disconnect),
+                    onClick = onDisconnect,
+                    modifier = Modifier.weight(1f),
+                    style = PhoenixButtonStyle.Destructive,
+                )
             }
+        } else {
+            PhoenixButton(
+                label = stringResource(Res.string.hrm_action_connect),
+                onClick = onConnect,
+                modifier = Modifier.fillMaxWidth(),
+                style = PhoenixButtonStyle.Primary,
+                height = 56.dp,
+            )
         }
-
-        toggleRow?.invoke()
-
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-            verticalArrangement = Arrangement.spacedBy(Spacing.small),
-            content = actions,
-        )
     }
 }
 

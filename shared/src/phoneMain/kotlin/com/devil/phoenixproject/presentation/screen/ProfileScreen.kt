@@ -1,15 +1,15 @@
 package com.devil.phoenixproject.presentation.screen
 
-import androidx.compose.foundation.BorderStroke
+import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import com.devil.phoenixproject.presentation.components.PhoenixScreenBackground
+import com.devil.phoenixproject.presentation.components.PhoenixNavRow
+import com.devil.phoenixproject.presentation.components.PhoenixButton
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -18,15 +18,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -57,14 +54,12 @@ import com.devil.phoenixproject.presentation.components.DominatrixUnlockDialog
 import com.devil.phoenixproject.presentation.components.ExercisePickerDialog
 import com.devil.phoenixproject.presentation.components.LoadingIndicator
 import com.devil.phoenixproject.presentation.components.LoadingIndicatorSize
-import com.devil.phoenixproject.presentation.components.PhoenixSectionCard
 import com.devil.phoenixproject.presentation.components.ProfileAvatar
 import com.devil.phoenixproject.presentation.components.ProfileDeleteDialog
 import com.devil.phoenixproject.presentation.components.ProfileEditDialog
 import com.devil.phoenixproject.presentation.components.ProfileExerciseInsights
 import com.devil.phoenixproject.presentation.components.ProfilePreferenceSections
 import com.devil.phoenixproject.presentation.components.canDeleteProfile
-import com.devil.phoenixproject.presentation.util.ResponsiveDimensions
 import com.devil.phoenixproject.presentation.util.TestTags
 import com.devil.phoenixproject.presentation.viewmodel.ProfileIdentityMutationKind
 import com.devil.phoenixproject.presentation.viewmodel.ProfilePreferenceMutationKind
@@ -330,16 +325,10 @@ fun ProfileScreen(
         }
     }
 
-    val contentMaxWidth = ResponsiveDimensions.contentMaxWidth()
-    val constrainedWidthModifier = if (contentMaxWidth != null) {
-        Modifier.widthIn(max = contentMaxWidth).fillMaxWidth()
-    } else {
-        Modifier.fillMaxWidth()
-    }
+    val constrainedWidthModifier = Modifier.widthIn(max = PhoenixScreenDefaults.MaxContentWidth).fillMaxWidth()
 
-    Box(
+    PhoenixScreenBackground(
         modifier = modifier
-            .fillMaxSize()
             .testTag(TestTags.SCREEN_PROFILE),
     ) {
         if (ready == null) {
@@ -360,13 +349,8 @@ fun ProfileScreen(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    top = 12.dp,
-                    end = 16.dp,
-                    bottom = 24.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PhoenixScreenDefaults.ContentPadding,
+                verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.SectionSpacing),
             ) {
                 item(key = "profile-header") {
                     ProfileHeaderCard(
@@ -393,46 +377,12 @@ fun ProfileScreen(
                     )
                 }
                 item(key = "achievements") {
-                    Card(
-                        modifier = constrainedWidthModifier
-                            .heightIn(min = 48.dp)
-                            .testTag(TestTags.ACTION_BADGES),
-                        shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                        ),
+                    PhoenixNavRow(
+                        title = stringResource(Res.string.cd_achievements),
+                        leadingIcon = Icons.Default.EmojiEvents,
+                        leadingTint = MaterialTheme.colorScheme.primary,
                         onClick = onNavigateToBadges,
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(
-                                Icons.Default.EmojiEvents,
-                                contentDescription = stringResource(Res.string.cd_achievements),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                            Text(
-                                stringResource(Res.string.cd_achievements),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-                }
-                item(key = "preferences-heading") {
-                    Text(
-                        stringResource(Res.string.profile_preferences_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        modifier = constrainedWidthModifier,
+                        modifier = constrainedWidthModifier.testTag(TestTags.ACTION_BADGES),
                     )
                 }
                 item(key = "profile-preferences") {
@@ -572,14 +522,13 @@ private fun ProfileHeaderCard(
     val switchLabel = stringResource(Res.string.switch_profile)
     val editLabel = stringResource(Res.string.action_edit)
     val deleteLabel = stringResource(Res.string.action_delete)
-    PhoenixSectionCard(
+    Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             ProfileAvatar(profile = profile, isActive = true, size = 56.dp)
             Text(
@@ -588,27 +537,8 @@ private fun ProfileHeaderCard(
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
             )
-        }
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(
-                onClick = onSwitchProfile,
-                enabled = !identityMutationInFlight,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .semantics {
-                        contentDescription = switchLabel
-                        role = Role.Button
-                    },
-            ) {
-                Text(switchLabel)
-            }
             IconButton(
                 onClick = onEdit,
                 enabled = !identityMutationInFlight,
@@ -630,5 +560,18 @@ private fun ProfileHeaderCard(
                 }
             }
         }
+        PhoenixButton(
+            label = switchLabel,
+            onClick = onSwitchProfile,
+            enabled = !identityMutationInFlight,
+            icon = Icons.Default.Person,
+            height = 60.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics {
+                    contentDescription = switchLabel
+                    role = Role.Button
+                },
+        )
     }
 }

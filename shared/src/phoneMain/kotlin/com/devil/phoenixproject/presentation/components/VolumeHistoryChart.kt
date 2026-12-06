@@ -54,6 +54,7 @@ fun VolumeHistoryChart(
     val maxLabel = if (maxVolume >= 1000f) "${(maxVolume / 1000f).roundToInt()}k $unitLabel" else "${maxVolume.roundToInt()} $unitLabel"
     val labelStyle = MaterialTheme.typography.labelSmall
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val stubColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
 
     Column(modifier = modifier) {
         Text(
@@ -80,14 +81,14 @@ fun VolumeHistoryChart(
                 val x = index * slotWidth + sideInset
                 val y = size.height - barHeight
 
-                if (barHeight > 0f) {
-                    drawRoundRect(
-                        color = barColor,
-                        topLeft = Offset(x, y),
-                        size = Size(barWidth, barHeight),
-                        cornerRadius = corner,
-                    )
-                }
+                // A day without volume keeps a short neutral stub, so the slot reads as zero.
+                val stubHeight = 3.dp.toPx()
+                drawRoundRect(
+                    color = if (barHeight > 0f) barColor else stubColor,
+                    topLeft = Offset(x, if (barHeight > 0f) y else size.height - stubHeight),
+                    size = Size(barWidth, if (barHeight > 0f) barHeight else stubHeight),
+                    cornerRadius = corner,
+                )
             }
         }
 

@@ -44,6 +44,27 @@ import kotlin.test.*
 @OptIn(ExperimentalCoroutinesApi::class)
 class TvAppBridgeBoundaryTest {
     @Test
+    fun displayedScanRowRejectsSameAddressFromLaterGeneration() = runTest {
+        withBridge { f ->
+            f.scans.value = listOf(ScannedDevice("Vee_Boundary", "boundary", -40, scanGeneration = 1L))
+            f.startReady()
+            val stale = f.bridge.snapshot().devices.single()
+            f.scans.value = listOf(ScannedDevice("Vee_Boundary", "boundary", -55, scanGeneration = 2L))
+            val current = f.bridge.snapshot().devices.single()
+            f.bridge.connectSelectedTrainer(stale)
+            runCurrent()
+            assertEquals("disconnected", f.bridge.snapshot().connectionState)
+            assertTrue(f.connectAttempts.isEmpty())
+            assertNotNull(f.bridge.snapshot().actionError)
+            f.bridge.connectSelectedTrainer(current)
+            runCurrent()
+            assertEquals("connected", f.bridge.snapshot().connectionState)
+            assertEquals(listOf(f.scans.value.single()), f.connectAttempts)
+            assertNull(f.bridge.snapshot().actionError)
+        }
+    }
+
+    @Test
     fun switchingProfileSelectionIsContainedAndExplicitReselectionSucceeds() = runTest {
         withBridge { f ->
             f.startReady()
@@ -550,11 +571,14 @@ private class BridgeFixture(private val test: TestScope) {
         private set
     val commands get() = programCommands.size + stopCalls
     var stopResult: suspend () -> Result<Unit> = { Result.success(Unit) }
+    val scans = MutableStateFlow(listOf(ScannedDevice("Vee_Boundary", "boundary", -40)))
+    val connectAttempts = mutableListOf<ScannedDevice>()
     private val ble = object : BleRepository by phantom {
         override val connectionState = connection
         override val reconnectionRequested = reconnectionRequests.asSharedFlow()
-        override val scannedDevices = MutableStateFlow(listOf(ScannedDevice("Vee_Boundary", "boundary", -40)))
+        override val scannedDevices = scans
         override suspend fun connect(device: ScannedDevice): Result<Unit> {
+            connectAttempts += device
             connection.value = ConnectionState.Connected(device.name, device.address)
             return Result.success(Unit)
         }
@@ -660,7 +684,7 @@ private class BridgeFixture(private val test: TestScope) {
 
     suspend fun startCableSet() {
         startReady()
-        bridge.connectSelectedTrainer("boundary")
+        bridge.connectSelectedTrainer(bridge.snapshot().devices.single())
         test.runCurrent()
         assertEquals("connected", bridge.snapshot().connectionState)
         bridge.selectJustLiftExercise("cable")

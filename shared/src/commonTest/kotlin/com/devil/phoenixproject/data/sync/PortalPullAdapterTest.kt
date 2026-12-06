@@ -559,6 +559,7 @@ class PortalPullAdapterTest {
         assertEquals(500f, result.volume)
         assertEquals(OneRepMaxCalculator.estimate(50f, 10), result.oneRepMax)
         assertEquals("TUT Beast", result.workoutMode)
+        assertTrue(result.workoutModeFromWire)
     }
 
     @Test
@@ -580,6 +581,7 @@ class PortalPullAdapterTest {
         assertEquals(500f, result.volume)
         assertEquals(OneRepMaxCalculator.estimate(50f, 10), result.oneRepMax)
         assertEquals("Old School", result.workoutMode)
+        assertFalse(result.workoutModeFromWire)
     }
 
     @Test

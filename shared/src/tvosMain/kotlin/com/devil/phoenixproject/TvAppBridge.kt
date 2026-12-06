@@ -2,6 +2,7 @@ package com.devil.phoenixproject
 
 import com.devil.phoenixproject.data.migration.MigrationManager
 import com.devil.phoenixproject.data.repository.ExerciseRepository
+import com.devil.phoenixproject.data.repository.ScannedDevice
 import com.devil.phoenixproject.presentation.tv.TvSessionController
 import com.devil.phoenixproject.presentation.tv.createTvMainViewModel
 import com.devil.phoenixproject.presentation.tv.TvAccountHooks
@@ -66,7 +67,7 @@ private data class TvosAppDependencies(
     val link get() = account?.link
 }
 
-data class TvDeviceRow(val name: String, val address: String, val rssi: Int)
+data class TvDeviceRow(val name: String, val address: String, val rssi: Int, val scanGeneration: Long?)
 data class TvExerciseRow(val id: String, val name: String, val isBodyweight: Boolean, val muscleGroup: String = "")
 data class TvRoutineRow(val id: String, val name: String, val description: String, val exerciseCount: Int)
 data class TvRoutineExerciseRow(val name: String, val weightPerCableKg: Float, val reps: String, val setCount: Int, val isBodyweight: Boolean)
@@ -356,7 +357,7 @@ class TvAppBridge internal constructor(
             connectionState = connectionName,
             connectionMessage = message,
             selectedTrainerAddress = (connection as? ConnectionState.Connected)?.deviceAddress,
-            devices = main?.scannedDevices?.value.orEmpty().map { TvDeviceRow(it.name, it.address, it.rssi) },
+            devices = main?.scannedDevices?.value.orEmpty().map { TvDeviceRow(it.name, it.address, it.rssi, it.scanGeneration) },
             exercises = cachedExercises.mapNotNull { exercise ->
                 exercise.id?.let {
                     TvExerciseRow(
@@ -431,9 +432,10 @@ class TvAppBridge internal constructor(
     }
     fun startScanning() { actionError = null; deps?.main?.startScanning() ?: fail("Phoenix core is unavailable.") }
 
-    fun connectSelectedTrainer(address: String) {
+    fun connectSelectedTrainer(device: TvDeviceRow) {
         actionError = null
-        controller?.connectSelectedTrainer(address) ?: fail("Phoenix core is unavailable.")
+        controller?.connectSelectedTrainer(ScannedDevice(device.name, device.address, device.rssi, device.scanGeneration))
+            ?: fail("Phoenix core is unavailable.")
     }
 
     fun disconnectTrainer() {

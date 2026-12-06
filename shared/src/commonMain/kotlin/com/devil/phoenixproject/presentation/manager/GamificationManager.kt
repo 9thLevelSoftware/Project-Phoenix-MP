@@ -229,6 +229,7 @@ class GamificationManager(
                                         reps = workingReps,
                                         workoutMode = workoutMode,
                                         phaseLabel = phaseLabel,
+                                        isBodyweight = exercise?.isBodyweight == true,
                                     ),
                                 )
                                 Logger.i {

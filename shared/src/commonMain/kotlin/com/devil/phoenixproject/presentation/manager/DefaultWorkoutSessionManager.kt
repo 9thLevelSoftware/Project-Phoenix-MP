@@ -24,6 +24,7 @@ import com.devil.phoenixproject.data.repository.WorkoutRepository
 import com.devil.phoenixproject.data.sync.SyncTriggerManager
 import com.devil.phoenixproject.domain.model.AppliedRoutineModifier
 import com.devil.phoenixproject.domain.model.BodyweightVariantOption
+import com.devil.phoenixproject.domain.model.ConnectionState
 import com.devil.phoenixproject.domain.model.DropSetConfiguration
 import com.devil.phoenixproject.domain.model.EccentricLoad
 import com.devil.phoenixproject.domain.model.EchoLevel
@@ -261,6 +262,7 @@ class DefaultWorkoutSessionManager(
     private val machineSafetyCoordinator: MachineSafetyCoordinator? = null,
     private val profileRecoveryActivityTracker: ProfileRecoveryActivityTracker? = null,
     private val hrmBleManager: HrmBleManager? = null,
+    private val onRoutineBoundary: () -> Unit = { hrmBleManager?.requestRoutineBoundaryReconnect() },
     private val recentJustLiftExerciseStore: RecentJustLiftExerciseStore? = null,
     private val biomechanicsDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val biomechanicsRepProcessor: BiomechanicsRepProcessor = BiomechanicsRepProcessor.Default,
@@ -439,6 +441,7 @@ class DefaultWorkoutSessionManager(
         elapsedRealtimeProvider = elapsedRealtimeProvider,
         wallClockMillisProvider = wallClockMillisProvider,
         hrmBleManager = hrmBleManager,
+        onAcceptedRoutineSetStart = ::requestRoutineBoundary,
     )
 
     companion object {
@@ -1002,9 +1005,48 @@ class DefaultWorkoutSessionManager(
 
     // ===== SetReady Navigation — delegated to RoutineFlowManager =====
 
+    // The sensor manager owns asynchronous work. Never couple it to the machine or recording job.
+    private fun requestRoutineBoundary() {
+        try {
+            onRoutineBoundary()
+        } catch (error: Exception) {
+            Logger.w(error) { "Routine HR check could not be requested" }
+        }
+    }
+
+    fun launchOverviewExercise(
+        expectedRoutine: Routine,
+        exerciseIndex: Int,
+        adjustedWeight: Float,
+        adjustedReps: Int,
+        adjustedEchoLevel: EchoLevel? = null,
+        adjustedEccentricLoad: EccentricLoad? = null,
+        autoStart: Boolean = false,
+    ): Boolean {
+        val accepted = routineFlowManager.launchOverviewExercise(
+            expectedRoutine, exerciseIndex, adjustedWeight, adjustedReps, adjustedEchoLevel, adjustedEccentricLoad, autoStart,
+        ) { bleRepository.connectionState.value is ConnectionState.Connected }
+        if (accepted && !expectedRoutine.id.startsWith(TEMP_SINGLE_EXERCISE_PREFIX)) requestRoutineBoundary()
+        return accepted
+    }
+
     fun selectExerciseInOverview(index: Int) = routineFlowManager.selectExerciseInOverview(index)
     fun enterSetReady(exerciseIndex: Int, setIndex: Int) = routineFlowManager.enterSetReady(exerciseIndex, setIndex)
-    fun enterSetReadyWithAdjustments(exerciseIndex: Int, setIndex: Int, adjustedWeight: Float, adjustedReps: Int) = routineFlowManager.enterSetReadyWithAdjustments(exerciseIndex, setIndex, adjustedWeight, adjustedReps)
+    fun enterSetReadyWithAdjustments(
+        exerciseIndex: Int,
+        setIndex: Int,
+        adjustedWeight: Float,
+        adjustedReps: Int,
+        adjustedEchoLevel: EchoLevel? = null,
+        adjustedEccentricLoad: EccentricLoad? = null,
+    ) = routineFlowManager.enterSetReadyWithAdjustments(
+        exerciseIndex,
+        setIndex,
+        adjustedWeight,
+        adjustedReps,
+        adjustedEchoLevel,
+        adjustedEccentricLoad,
+    )
     fun updateSetReadyWeight(weight: Float) = routineFlowManager.updateSetReadyWeight(weight)
     fun updateSetReadyReps(reps: Int) = routineFlowManager.updateSetReadyReps(reps)
     fun updateSetReadyProgressionKg(valueKg: Float) = routineFlowManager.updateSetReadyProgressionKg(valueKg)

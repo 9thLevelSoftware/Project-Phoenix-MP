@@ -1,24 +1,20 @@
 package com.devil.phoenixproject.presentation.components
 
+import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BluetoothDisabled
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -31,6 +27,9 @@ import projectphoenix.shared.generated.resources.connection_lost_confirm_load_hi
 import projectphoenix.shared.generated.resources.connection_lost_reconnect_button
 import projectphoenix.shared.generated.resources.connection_lost_reconnect_hint
 import projectphoenix.shared.generated.resources.connection_lost_remind_later
+
+/** Below this window height the actions share a line, the primary one last. */
+private const val SHORT_WINDOW_HEIGHT = 480
 
 /**
  * Critical alert dialog shown when BLE connection is lost during an active workout, or when a
@@ -54,76 +53,88 @@ fun ConnectionLostDialog(
     onAcknowledgeUnloaded: (() -> Unit)? = null,
 ) {
     val copy = localizedConnectionLostDialogCopy(hazard)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = {
+    val shortWindow = LocalWindowSizeClass.current.heightDp < SHORT_WINDOW_HEIGHT.dp
+    PhoenixModalDialogFrame(
+        title = copy.title,
+        onDismiss = onDismiss,
+        actions = {
+            val reconnect: @Composable (Modifier) -> Unit = { modifier ->
+                PhoenixDialogButton(
+                    label = stringResource(Res.string.connection_lost_reconnect_button),
+                    onClick = onReconnect,
+                    modifier = modifier,
+                    enabled = !copy.recoveryInProgress,
+                )
+            }
+            val acknowledge: @Composable (Modifier) -> Unit = { modifier ->
+                if (onAcknowledgeUnloaded != null) {
+                    PhoenixDialogButton(
+                        label = stringResource(Res.string.connection_lost_confirm_button),
+                        onClick = onAcknowledgeUnloaded,
+                        modifier = modifier,
+                        style = PhoenixDialogButtonStyle.Secondary,
+                    )
+                }
+            }
+            val remindLater: @Composable (Modifier) -> Unit = { modifier ->
+                PhoenixDialogButton(
+                    label = stringResource(Res.string.connection_lost_remind_later),
+                    onClick = onDismiss,
+                    modifier = modifier,
+                    style = PhoenixDialogButtonStyle.Secondary,
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // A landscape phone has no height for three stacked blocks and a readable warning.
+                if (shortWindow) {
+                    Row(
+                        modifier = Modifier.height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val column = Modifier.fillMaxHeight()
+                        remindLater(column.weight(1f))
+                        acknowledge(column.weight(1.6f))
+                        reconnect(column.weight(1.6f))
+                    }
+                } else {
+                    reconnect(Modifier.fillMaxWidth())
+                    acknowledge(Modifier.fillMaxWidth())
+                    remindLater(Modifier.fillMaxWidth())
+                }
+            }
+        },
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(
                 Icons.Default.BluetoothDisabled,
                 contentDescription = stringResource(Res.string.cd_bluetooth_lost),
                 tint = MaterialTheme.colorScheme.error,
             )
-        },
-        title = {
             Text(
-                copy.title,
-                style = MaterialTheme.typography.headlineSmall,
+                copy.body,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
             )
-        },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    copy.body,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    stringResource(Res.string.connection_lost_reconnect_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (onAcknowledgeUnloaded != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        stringResource(Res.string.connection_lost_confirm_load_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                copy.recoveryStatus?.let { status ->
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        status,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                if (copy.recoveryInProgress) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
-            }
-        },
-        confirmButton = {
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Button(onClick = onReconnect, enabled = !copy.recoveryInProgress) {
-                    Text(
-                        stringResource(Res.string.connection_lost_reconnect_button),
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                if (onAcknowledgeUnloaded != null) {
-                    OutlinedButton(onClick = onAcknowledgeUnloaded) {
-                        Text(stringResource(Res.string.connection_lost_confirm_button))
-                    }
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(Res.string.connection_lost_remind_later))
-            }
-        },
-    )
+        }
+        PhoenixMutedText(stringResource(Res.string.connection_lost_reconnect_hint))
+        if (onAcknowledgeUnloaded != null) {
+            Text(
+                stringResource(Res.string.connection_lost_confirm_load_hint),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        copy.recoveryStatus?.let { status ->
+            Text(
+                status,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        if (copy.recoveryInProgress) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+    }
 }
