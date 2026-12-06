@@ -1556,6 +1556,7 @@
     <string name="cycles_rotation_complete_week">Rotatie voltooid! Door naar week %1$d.</string>
     <string name="cycles_cycle_complete_rotation">Cyclus voltooid! Rotatie %1$d wordt gestart</string>
     <string name="cycles_day_completed">%1$s voltooid!</string>
+    <string name="cycles_repeat_workout">Training herhalen</string>
     <string name="cycles_title">Trainingscycli</string>
     <string name="cycles_all_cycles">Alle cycli</string>
     <string name="cycles_up_next">VOLGENDE</string>
