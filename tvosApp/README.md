@@ -235,7 +235,7 @@ Source identity is checked before building and again before signing/upload.
 
 Gates run serially: source/static checks -> fresh simulator native UI tests
 -> signed Release `generic/platform=tvOS` archive/export -> optional upload.
-The archive uses the phone's Xcode 26.2 / macos-26-intel convention; upload uses
+The archive uses the phone's Xcode 26.2 / macos-26 (arm64) convention; upload uses
 the separate Xcode 16.4 / macos-15 convention. This reuse is not proof that the
 TV upload path has been exercised. Missing runner SDKs/runtimes fail the job.
 

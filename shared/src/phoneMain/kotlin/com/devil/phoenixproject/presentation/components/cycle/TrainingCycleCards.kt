@@ -91,6 +91,9 @@ import projectphoenix.shared.generated.resources.action_edit
 import projectphoenix.shared.generated.resources.action_ok
 import projectphoenix.shared.generated.resources.assign_routine
 import projectphoenix.shared.generated.resources.cd_expand
+import projectphoenix.shared.generated.resources.cd_completed
+import projectphoenix.shared.generated.resources.detail_loading_ellipsis
+import projectphoenix.shared.generated.resources.cycles_repeat_workout
 import projectphoenix.shared.generated.resources.create_cycle
 import projectphoenix.shared.generated.resources.cycle_training_max_missing_action
 import projectphoenix.shared.generated.resources.cycle_training_max_missing_body
@@ -321,6 +324,7 @@ private fun ActiveCycleSection(
     // Use selected day for preview, or default to current day
     val displayedDayNumber = selectedDayNumber ?: currentDay
     val isViewingCurrentDay = displayedDayNumber == currentDay
+    val isCompleted = progress != null && displayedDayNumber in progress.completedDays
 
     val displayedCycleDay = cycle.days.find { it.dayNumber == displayedDayNumber }
     val routine = displayedCycleDay?.routineId?.let { routineId ->
@@ -329,12 +333,6 @@ private fun ActiveCycleSection(
     val isRestDay = displayedCycleDay?.isRestDay == true
     val hasRoutine = displayedCycleDay?.routineId != null
     val isUnassignedWorkout = displayedCycleDay != null && !isRestDay && !hasRoutine
-
-    // Create a default progress if none exists
-    val effectiveProgress = progress ?: CycleProgress.create(
-        cycleId = cycle.id,
-        currentDayNumber = 1,
-    )
 
     PhoenixFlatCard(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column {
@@ -354,7 +352,12 @@ private fun ActiveCycleSection(
                     modifier = Modifier.size(16.dp),
                 )
                 val state = stringResource(
-                    if (isViewingCurrentDay) Res.string.cycles_up_next else Res.string.cycles_previewing,
+                    when {
+                        progress == null -> Res.string.detail_loading_ellipsis
+                        !isViewingCurrentDay -> Res.string.cycles_previewing
+                        isCompleted -> Res.string.cd_completed
+                        else -> Res.string.cycles_up_next
+                    },
                 )
                 val position = stringResource(Res.string.cycles_day_of, displayedDayNumber, cycle.days.size)
                 Text(
@@ -398,14 +401,16 @@ private fun ActiveCycleSection(
             }
         }
 
-        DayStrip(
-            days = cycle.days,
-            progress = effectiveProgress,
-            currentSelection = displayedDayNumber,
-            onDaySelected = onDaySelected,
-            // The card already insets the strip; this is only room for the selected chip's ring.
-            contentPadding = PaddingValues(horizontal = SelectionRingRoom),
-        )
+        if (progress != null) {
+            DayStrip(
+                days = cycle.days,
+                progress = progress,
+                currentSelection = displayedDayNumber,
+                onDaySelected = onDaySelected,
+                // The card already insets the strip; this is only room for the selected chip's ring.
+                contentPadding = PaddingValues(horizontal = SelectionRingRoom),
+            )
+        }
     }
 
     val ready = progress != null
@@ -445,6 +450,18 @@ private fun ActiveCycleSection(
         }
 
         isRestDay -> jump(Modifier.fillMaxWidth())
+
+        hasRoutine && isViewingCurrentDay && isCompleted -> {
+            PhoenixButton(
+                label = stringResource(Res.string.cycles_repeat_workout),
+                onClick = start,
+                modifier = Modifier.fillMaxWidth(),
+                style = PhoenixButtonStyle.Secondary,
+                icon = Icons.Default.Loop,
+                height = ActionHeight,
+            )
+            edit(Modifier.fillMaxWidth())
+        }
 
         hasRoutine && isViewingCurrentDay -> {
             val startLabel = stringResource(Res.string.start_workout)
