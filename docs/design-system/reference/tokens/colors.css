@@ -1,0 +1,53 @@
+/* THEME: PHOENIX RISING — high-energy fire grounded by slate. Dark is the default; add data-theme="light" for light. */
+:root{
+/* Slate neutrals (blue-tinted) */
+--slate-950:#020617;--slate-900:#0F172A;--slate-800:#1E293B;--slate-700:#334155;--slate-400:#94A3B8;--slate-200:#E2E8F0;--slate-50:#F8FAFC;
+/* Flame triplet (Just Lift, celebrations) */
+--flame-orange:#FF6B00;--flame-yellow:#FFAB00;--flame-red:#E64A19;
+--fire-base-1:#1A0800;--fire-base-2:#331000;--fire-base-3:#4D1800;--fire-spark-hot:#FFD700;--fire-spark-mid:#FF6B00;--fire-spark-cool:#FF4500;
+--brand-grad-start:#F97316;--brand-grad-end:#EF4444;
+--forge-green:#10B981;
+/* Signal */
+--signal-success:#22C55E;--signal-error:#EF4444;--signal-warning:#F59E0B;--signal-info:#2196F3;
+/* Connection pill */
+--conn-blue:#1D4ED8;--conn-green:#15803D;--conn-red:#B91C1C;
+/* Data viz + superset cycle (do not change with theme) */
+--data-volume:#3B82F6;--data-intensity:#EAB308;
+--superset-indigo:#6366F1;--superset-pink:#EC4899;--superset-green:#10B981;--superset-amber:#F59E0B;
+/* Material 3 roles — dark */
+--primary:#FF9149;--on-primary:#4C1400;--primary-container:#702300;--on-primary-container:#FFDBCF;
+--secondary:#E2C446;--on-secondary:#373100;--secondary-container:#4F4700;--on-secondary-container:#FFE06F;
+--tertiary:#6ED2FF;--on-tertiary:#003546;--tertiary-container:#006684;--on-tertiary-container:#FFFFFF;
+--background:#0F172A;--on-background:#E2E8F0;
+--surface:#0F172A;--on-surface:#E2E8F0;--surface-variant:#1E293B;--on-surface-variant:#94A3B8;
+--surface-dim:#020617;--surface-bright:#334155;
+--surface-container-lowest:#020617;--surface-container-low:#0F172A;--surface-container:#0F172A;--surface-container-high:#1E293B;--surface-container-highest:#334155;
+--error:#EF4444;--on-error:#FFFFFF;--error-container:#7F1D1D;--on-error-container:#FECACA;
+--outline:#94A3B8;--outline-variant:#334155;
+--success:#22C55E;--on-success:#052E16;
+/* Derived */
+--primary-22:color-mix(in srgb,var(--primary) 22%,transparent);/* @kind color */
+--primary-30:color-mix(in srgb,var(--primary) 30%,transparent);/* @kind color */
+--outline-variant-65:color-mix(in srgb,var(--outline-variant) 65%,transparent);/* @kind color */
+--screen-bg:linear-gradient(180deg,var(--surface-container-lowest) 0%,color-mix(in srgb,var(--primary) 12%,var(--surface-container-lowest)) 50%,var(--surface-container-lowest) 100%);/* @kind color */
+--celebration-bg:linear-gradient(180deg,var(--surface-container-lowest) 0%,color-mix(in srgb,var(--flame-orange) 20%,var(--surface-container-lowest)) 25%,color-mix(in srgb,var(--flame-yellow) 15%,var(--surface-container-lowest)) 50%,color-mix(in srgb,var(--flame-red) 15%,var(--surface-container-lowest)) 75%,var(--surface-container-lowest) 100%);/* @kind color */
+--fire-bg:linear-gradient(180deg,var(--fire-base-1),var(--fire-base-2),var(--fire-base-3));/* @kind color */
+--brand-grad:linear-gradient(90deg,var(--brand-grad-start),var(--brand-grad-end));/* @kind color */
+/* Semantic aliases */
+--text-heading:var(--on-surface);--text-body:var(--on-surface);--text-muted:var(--on-surface-variant);
+--surface-row:var(--surface-container);--surface-card:var(--surface-container-highest);--surface-chrome-top:var(--surface);--surface-chrome-bottom:var(--surface-container-high);
+--accent:var(--primary);
+}
+[data-theme="light"]{
+--primary:#BF360C;--on-primary:#FFFFFF;--primary-container:#FFDBCF;--on-primary-container:#380D00;
+--secondary:#6A5F00;--on-secondary:#FFFFFF;--secondary-container:#FEF08A;--on-secondary-container:#373100;
+--tertiary:#006684;--on-tertiary:#FFFFFF;--tertiary-container:#DFF4FC;--on-tertiary-container:#006684;
+--background:#F1F5F9;--on-background:#0F172A;
+--surface:#FFFFFF;--on-surface:#0F172A;--surface-variant:#E2E8F0;--on-surface-variant:#334155;
+--surface-dim:#CBD5E1;--surface-bright:#FFFFFF;
+--surface-container-lowest:#FFFFFF;--surface-container-low:#F8FAFC;--surface-container:#F1F5F9;--surface-container-high:#E2E8F0;--surface-container-highest:#DCE3EC;
+--error:#B91C1C;--on-error:#FFFFFF;--error-container:#FEE2E2;--on-error-container:#7F1D1D;
+--outline:#94A3B8;--outline-variant:#E2E8F0;
+--success:#15803D;--on-success:#FFFFFF;
+--screen-bg:linear-gradient(180deg,var(--surface-container-lowest) 0%,color-mix(in srgb,var(--primary) 15%,var(--surface-container-lowest)) 50%,var(--surface) 100%);/* @kind color */
+}
