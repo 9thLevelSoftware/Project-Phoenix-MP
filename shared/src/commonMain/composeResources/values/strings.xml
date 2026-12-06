@@ -1835,15 +1835,15 @@
     <string name="exercise_edit_selected_1rm_baseline">the selected 1RM baseline</string>
     <string name="exercise_edit_scale_from_max_volume">Scale weight based on your max-volume personal record</string>
     <string name="exercise_edit_scale_from_max_weight">Scale weight based on your max-weight personal record</string>
-    <string name="exercise_edit_scale_from_phase_pr">Scale weight based on your %1$s personal record</string>
     <string name="exercise_edit_no_baseline_selected">No baseline available for the selected scaling type</string>
+    <string name="exercise_edit_basis_and_source">Scale from %1$s using %2$s</string>
+    <string name="exercise_edit_differs_from_default">Customized percentage</string>
+    <string name="exercise_edit_exercise_default">Exercise default</string>
     <string name="exercise_edit_scale_from">Scale from</string>
     <string name="exercise_edit_basis_max_weight">Max-weight PR</string>
     <string name="exercise_edit_basis_max_volume">Max-volume PR</string>
     <string name="exercise_edit_basis_est_1rm">Est. 1RM</string>
     <string name="exercise_edit_percent_of_basis">%1$d%% of %2$s</string>
-    <string name="exercise_edit_percent_of_phase_pr">%1$d%% of %2$s PR</string>
-    <string name="exercise_edit_max_weight_short">Max-weight</string>
     <string name="exercise_edit_resolved_per_cable">= %1$s/cable</string>
     <string name="exercise_edit_no_data_for_basis">No data for the selected basis yet. Pick a basis with a recorded baseline.</string>
     <string name="exercise_edit_complete_workout_for_scaling">Complete a workout to record data and enable percentage scaling</string>
