@@ -72,6 +72,7 @@ Android uses `routine.feed.repo`, `routine.feed.path`, and `routine.feed.token` 
 iOS uses `ROUTINE_FEED_REPO`, `ROUTINE_FEED_PATH`, and `ROUTINE_FEED_TOKEN` in the ignored `iosApp/PhoenixApp/Config/RoutineFeed.xcconfig`; copy the adjacent example.
 The feed is compiled into every build and stays inert unless all three values are non-blank. tvOS always disables it.
 The last processed SHA of each file path persists per profile; any change to a file, including a revert, re-imports it.
+`RoutineFeedSync.status` keeps the last check time, routines updated, files rejected (invalid, too large or unmatched; reported until the file changes or leaves the feed) and error kind (offline/GitHub, rejected token or repo, other); Settings → My integrations shows it with Sync now. Status is device-wide, not per profile.
 
 ### Fitness hub push (personal builds)
 
@@ -81,6 +82,10 @@ The exercise name sent is the name Phoenix recorded; nothing rewrites substituti
 Android uses `fitness.hub.host` and `fitness.hub.token` in `local.properties` (env `FITNESS_HUB_HOST`, `FITNESS_HUB_TOKEN`); iOS uses the same names in the ignored `iosApp/PhoenixApp/Config/FitnessHub.xcconfig` (copy the adjacent example).
 Both must be non-blank or the feature is inert; tvOS always disables it. Use the import-only hub token, never the full-access one.
 Integrations → Fitness hub shows the last send, a failure line after two consecutive failures, and Resend 7 days / Resend all buttons.
+
+### Settings in the personal build
+Settings opens with **My integrations** (`MyIntegrationsCard`): fitness hub, routine feed, Apple Health/Health Connect and, on iOS, the Apple Watch (`WatchCompanionStatusSource`, read from WatchConnectivity; Phoenix sends nothing over it, and WCSession allows one delegate per app, so route any future WatchConnectivity use through `IosWatchCompanionStatusSource`). Status copy lives in `MyIntegrationsStatus`.
+The donate card, Phoenix Portal link and the Hevy/Liftosaur cards are removed from the UI only; their code paths are untouched. Two escape hatches stay: a Phoenix Portal row appears in My integrations only while `SyncTriggerManager.hasPersistentError` is set (tap clears it and opens the Link Account screen; `SettingsTab` keeps `onNavigateToLinkAccount` for this), and Integrations shows Disconnect for a Hevy/Liftosaur link that still exists. CSV import/export and Health settings stay on the Integrations screen.
 
 ### Apple Watch workout (iOS)
 `iosApp/PhoenixApp/PhoenixWatch` is a watchOS app embedded in the iOS app, bundle ID `$(PHOENIX_APP_BUNDLE_ID).watchkitapp`.

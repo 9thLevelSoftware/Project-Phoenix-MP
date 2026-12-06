@@ -6,6 +6,8 @@ import com.devil.phoenixproject.data.auth.OAuthLauncher
 import com.devil.phoenixproject.data.integration.HealthIntegration
 import com.devil.phoenixproject.data.integration.HealthWorkoutWriter
 import com.devil.phoenixproject.data.integration.intervals.IntegrationStorageGate
+import com.devil.phoenixproject.data.integration.IosWatchCompanionStatusSource
+import com.devil.phoenixproject.data.integration.WatchCompanionStatusSource
 import com.devil.phoenixproject.data.integration.fitnesshub.FitnessHubConfig
 import com.devil.phoenixproject.data.integration.fitnesshub.FitnessHubConfigProvider
 import com.devil.phoenixproject.data.integration.routinefeed.RoutineFeedConfig
@@ -108,6 +110,7 @@ actual val platformModule: Module = module {
             ),
         )
     }
+    single<WatchCompanionStatusSource> { IosWatchCompanionStatusSource() }
     single { DriverFactory() }
     single<Settings> {
         val defaults = NSUserDefaults.standardUserDefaults

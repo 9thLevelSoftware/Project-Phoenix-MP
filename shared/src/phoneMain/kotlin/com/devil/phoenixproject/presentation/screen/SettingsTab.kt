@@ -21,13 +21,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
@@ -35,10 +32,8 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -86,10 +81,10 @@ import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.data.repository.ExerciseRepository
 import com.devil.phoenixproject.data.repository.UserProfile
 import com.devil.phoenixproject.data.repository.UserProfileRepository
-import com.devil.phoenixproject.data.sync.SyncTriggerManager
 import com.devil.phoenixproject.domain.model.BleCompatibilitySetting
 import com.devil.phoenixproject.presentation.components.DestructiveConfirmDialog
 import com.devil.phoenixproject.presentation.components.HrmSensorSettingsCard
+import com.devil.phoenixproject.presentation.components.MyIntegrationsCard
 import com.devil.phoenixproject.presentation.components.ProfileRecoverySettingsSection
 import com.devil.phoenixproject.ui.theme.*
 import com.devil.phoenixproject.util.BackupDestination
@@ -122,16 +117,12 @@ import projectphoenix.shared.generated.resources.backup_success
 import projectphoenix.shared.generated.resources.cd_app_info
 import projectphoenix.shared.generated.resources.cd_appearance
 import projectphoenix.shared.generated.resources.cd_backup_data
-import projectphoenix.shared.generated.resources.cd_cloud_sync
 import projectphoenix.shared.generated.resources.cd_connection_logs
 import projectphoenix.shared.generated.resources.cd_delete_workouts
 import projectphoenix.shared.generated.resources.cd_developer_tools
 import projectphoenix.shared.generated.resources.cd_dynamic_color
-import projectphoenix.shared.generated.resources.cd_link_portal
 import projectphoenix.shared.generated.resources.cd_open_backup_folder
 import projectphoenix.shared.generated.resources.cd_restore_data
-import projectphoenix.shared.generated.resources.cd_support_developer
-import projectphoenix.shared.generated.resources.cd_sync_error
 import projectphoenix.shared.generated.resources.cd_test_sounds
 import projectphoenix.shared.generated.resources.diagnostics_title
 import projectphoenix.shared.generated.resources.import_completed
@@ -152,8 +143,6 @@ import projectphoenix.shared.generated.resources.settings_ble_compat_off
 import projectphoenix.shared.generated.resources.settings_ble_compat_on
 import projectphoenix.shared.generated.resources.settings_ble_compat_reconnect_hint
 import projectphoenix.shared.generated.resources.settings_ble_compat_title
-import projectphoenix.shared.generated.resources.settings_cloud_sync
-import projectphoenix.shared.generated.resources.settings_sync_error_tap_to_dismiss
 import projectphoenix.shared.generated.resources.settings_dynamic_color
 import projectphoenix.shared.generated.resources.settings_dynamic_color_description
 import projectphoenix.shared.generated.resources.settings_language
@@ -328,9 +317,6 @@ fun SettingsTab(
     val activeProfile by userProfileRepository.activeProfile.collectAsState()
     var wgerRefreshInProgress by remember { mutableStateOf(false) }
     var wgerRefreshMessage by remember { mutableStateOf<String?>(null) }
-    // Inject SyncTriggerManager for sync error indicator
-    val syncTriggerManager: SyncTriggerManager = koinInject()
-    val hasSyncError by syncTriggerManager.hasPersistentError.collectAsState()
 
     // Set global title
     val settingsTitle = stringResource(Res.string.settings_title)
@@ -349,211 +335,13 @@ fun SettingsTab(
 
         ProfileRecoverySettingsSection()
 
-        // Donation Card - Material 3 Expressive (top of settings for visibility)
+        // Personal build: own integrations first; donate, Portal, Hevy and Liftosaur are not shown.
+        MyIntegrationsCard(
+            onOpenIntegrations = onNavigateToIntegrations,
+            onOpenPortalAccount = onNavigateToLinkAccount,
+        )
+
         val uriHandler = LocalUriHandler.current
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .shadow(8.dp, MaterialTheme.shapes.medium),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-            shape = MaterialTheme.shapes.medium,
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-            border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(Spacing.medium),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .shadow(8.dp, MaterialTheme.shapes.medium)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(Color(0xFFFFD700), Color(0xFFFFA500)),
-                                ),
-                                MaterialTheme.shapes.medium,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Default.Favorite,
-                            contentDescription = stringResource(Res.string.cd_support_developer),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(Spacing.medium))
-                    Text(
-                        "Like My Work?",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                Spacer(modifier = Modifier.height(Spacing.small))
-                Text(
-                    "This app is 100% free with no ads, but I graciously accept donations if you are so inclined!",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(Spacing.small))
-                Text(
-                    "ko-fi.com/phoenixredux",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable {
-                        uriHandler.openUri("https://ko-fi.com/phoenixredux")
-                    },
-                )
-            }
-        }
-
-        // Cloud Sync Section - Material 3 Expressive
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .shadow(8.dp, MaterialTheme.shapes.medium),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-            shape = MaterialTheme.shapes.medium,
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-            border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(Spacing.medium),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .shadow(8.dp, MaterialTheme.shapes.medium)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(Color(0xFF06B6D4), Color(0xFF3B82F6)),
-                                ),
-                                MaterialTheme.shapes.medium,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Default.Cloud,
-                            contentDescription = stringResource(Res.string.cd_cloud_sync),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(Spacing.medium))
-                    Text(
-                        stringResource(Res.string.settings_cloud_sync),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                Spacer(modifier = Modifier.height(Spacing.small))
-
-                OutlinedButton(
-                    onClick = onNavigateToLinkAccount,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    shape = MaterialTheme.shapes.extraLarge,
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.primary,
-                    ),
-                    border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-                ) {
-                    Icon(
-                        Icons.Default.Sync,
-                        contentDescription = stringResource(Res.string.cd_link_portal),
-                        modifier = Modifier.size(24.dp),
-                    )
-                    Spacer(modifier = Modifier.width(Spacing.small))
-                    Text(
-                        "Link Portal Account",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    "Sync your workouts to the Phoenix Portal for cross-device access",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                if (hasSyncError) {
-                    Spacer(modifier = Modifier.height(Spacing.small))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                // Issue #528: allow the user to dismiss a stale
-                                // persistent error (e.g. PERMANENT/AUTH or pre-fix
-                                // backoff latch). The trigger manager resets its
-                                // backoff and consecutive-failure state so the
-                                // next foreground / workout-completed trigger can
-                                // run clean. The user is still able to retry by
-                                // tapping the Link Portal Account button above.
-                                syncTriggerManager.clearError()
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Default.Warning,
-                            contentDescription = stringResource(Res.string.cd_sync_error),
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(Spacing.small))
-                        Text(
-                            stringResource(Res.string.settings_sync_error_tap_to_dismiss),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(Spacing.small))
-
-                OutlinedButton(
-                    onClick = onNavigateToIntegrations,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    shape = MaterialTheme.shapes.extraLarge,
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.primary,
-                    ),
-                    border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-                ) {
-                    Icon(
-                        Icons.Default.Extension,
-                        contentDescription = "Integrations",
-                        modifier = Modifier.size(24.dp),
-                    )
-                    Spacer(modifier = Modifier.width(Spacing.small))
-                    Text(
-                        "Integrations",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    "Connect Hevy, Liftosaur, Health apps, and import/export CSV",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
 
         // Appearance Section - Material 3 Expressive
         Card(

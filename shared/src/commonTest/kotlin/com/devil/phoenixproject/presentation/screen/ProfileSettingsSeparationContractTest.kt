@@ -245,8 +245,7 @@ class ProfileSettingsSeparationContractTest {
         assertInOrder(
             body,
             listOf(
-                "Res.string.cd_support_developer",
-                "Res.string.settings_cloud_sync",
+                "MyIntegrationsCard(",
                 "Res.string.settings_appearance",
                 "Res.string.settings_language",
                 "Res.string.settings_video_behavior",

@@ -69,6 +69,11 @@ class FitnessHubSync(
         scope.launch { syncAutomatically() }
     }
 
+    /** For the Settings button: the send outlives the screen that started it. */
+    fun resendInBackground(window: FitnessHubWindow) {
+        scope.launch { resend(window) }
+    }
+
     suspend fun resend(window: FitnessHubWindow) {
         val profileId = activeProfileId() ?: return
         if (config == null) return

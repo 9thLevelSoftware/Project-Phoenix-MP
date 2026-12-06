@@ -9,6 +9,7 @@ import com.devil.phoenixproject.testutil.FakeExerciseRepository
 import com.devil.phoenixproject.testutil.FakeUserProfileRepository
 import com.devil.phoenixproject.testutil.FakeWorkoutRepository
 import com.russhwolf.settings.MapSettings
+import com.russhwolf.settings.Settings
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
@@ -21,6 +22,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -104,7 +107,7 @@ class RoutineFeedSyncTest {
         val fixture = Fixture()
         fixture.failFetch = true
         fixture.sync().syncOnce()
-        assertTrue(fixture.settings.keys.isEmpty())
+        assertFalse(fixture.settings.hasKey(RoutineFeedSync.SETTINGS_KEY))
         assertTrue(fixture.workouts.getRoutineHeaders("default").isEmpty())
         fixture.failFetch = false
 
@@ -138,7 +141,7 @@ class RoutineFeedSyncTest {
         fixture.sync().syncOnce()
 
         assertEquals(3, fixture.requests.size)
-        assertTrue(fixture.settings.keys.isEmpty())
+        assertFalse(fixture.settings.hasKey(RoutineFeedSync.SETTINGS_KEY))
         assertTrue(fixture.workouts.getRoutineHeaders("default").isEmpty())
         fixture.client.close()
     }
@@ -149,7 +152,7 @@ class RoutineFeedSyncTest {
         fixture.listStatus = HttpStatusCode.Unauthorized
         fixture.sync().syncOnce()
         assertEquals(1, fixture.requests.size)
-        assertTrue(fixture.settings.keys.isEmpty())
+        assertFalse(fixture.settings.hasKey(RoutineFeedSync.SETTINGS_KEY))
         assertTrue(fixture.workouts.getRoutineHeaders("default").isEmpty())
         fixture.listStatus = HttpStatusCode.OK
 
@@ -222,10 +225,166 @@ class RoutineFeedSyncTest {
         fixture.client.close()
     }
 
+    @Test
+    fun statusReportsRoutinesUpdatedAndSurvivesRestart() = runTest {
+        val fixture = Fixture()
+        assertNull(fixture.sync().status.value.lastCheckMs)
+
+        val sync = fixture.sync()
+        sync.syncOnce()
+
+        assertEquals(RoutineFeedStatus(configured = true, lastCheckMs = NOW, routinesUpdated = 1), sync.status.value)
+        assertEquals(sync.status.value, fixture.sync().status.value)
+
+        sync.syncOnce()
+        assertEquals(0, sync.status.value.routinesUpdated)
+        fixture.client.close()
+    }
+
+    @Test
+    fun statusSeparatesRejectedTokenFromOfflineAndClearsOnSuccess() = runTest {
+        val fixture = Fixture()
+        fixture.listStatus = HttpStatusCode.Unauthorized
+        val sync = fixture.sync()
+        sync.syncOnce()
+        assertEquals(RoutineFeedError.CONFIGURATION, sync.status.value.lastError)
+        assertFalse(sync.status.value.syncing)
+
+        fixture.listStatus = HttpStatusCode.OK
+        fixture.failFetch = true
+        sync.syncOnce()
+        assertEquals(RoutineFeedError.OFFLINE_OR_GITHUB, sync.status.value.lastError)
+        assertEquals(RoutineFeedError.OFFLINE_OR_GITHUB, fixture.sync().status.value.lastError)
+
+        fixture.failFetch = false
+        sync.syncOnce()
+        assertNull(sync.status.value.lastError)
+        assertEquals(1, sync.status.value.routinesUpdated)
+        fixture.client.close()
+    }
+
+    @Test
+    fun rejectedFileStaysReportedUntilItChanges() = runTest {
+        val fixture = Fixture()
+        fixture.content = "not Phoenix CSV"
+        val sync = fixture.sync()
+        sync.syncOnce()
+        assertEquals(1, sync.status.value.rejectedFiles)
+
+        // Unchanged SHA: not fetched again, still reported, also after a restart.
+        sync.syncOnce()
+        assertEquals(1, sync.status.value.rejectedFiles)
+        assertEquals(1, fixture.sync().status.value.rejectedFiles)
+
+        fixture.sha = "sha-fixed"
+        fixture.content = csv()
+        sync.syncOnce()
+        assertEquals(0, sync.status.value.rejectedFiles)
+        assertEquals(1, sync.status.value.routinesUpdated)
+        fixture.client.close()
+    }
+
+    @Test
+    fun rejectedFileRemovedFromFeedIsNoLongerReported() = runTest {
+        val fixture = Fixture()
+        fixture.extraEntries = """,{"name":"Z.csv","path":"feed/Z.csv","sha":"bad","type":"file"}"""
+        fixture.badPath = "/repos/owner/routines/contents/feed/Z.csv"
+        val sync = fixture.sync()
+        sync.syncOnce()
+        assertEquals(1, sync.status.value.rejectedFiles)
+        assertEquals(1, sync.status.value.routinesUpdated)
+
+        fixture.extraEntries = ""
+        sync.syncOnce()
+        assertEquals(0, sync.status.value.rejectedFiles)
+        fixture.client.close()
+    }
+
+    @Test
+    fun statusWriteFailureStillReleasesTheLock() = runTest {
+        val fixture = Fixture()
+        val throwing = object : Settings by fixture.settings {
+            override fun putLong(key: String, value: Long) = throw IllegalStateException("disk full")
+        }
+        val sync = fixture.sync(settings = throwing)
+        sync.syncOnce()
+        assertFalse(sync.status.value.syncing)
+        assertEquals(1, sync.status.value.routinesUpdated)
+
+        fixture.sha = "sha-two"
+        fixture.requests.clear()
+        sync.syncOnce()
+        assertEquals(2, fixture.requests.size)
+        fixture.client.close()
+    }
+
+    @Test
+    fun shaRecordedByOlderBuildIsClassifiedOnceWithoutReimport() = runTest {
+        val fixture = Fixture()
+        fixture.content = "not Phoenix CSV"
+        fixture.extraEntries = """,{"name":"Good.csv","path":"feed/Good.csv","sha":"good","type":"file"}"""
+        // As an older build left it: SHAs recorded, no rejection outcomes.
+        fixture.settings.putString(
+            RoutineFeedSync.SETTINGS_KEY,
+            """{"default":{"feed/Push.CSV":"sha-one","feed/Good.csv":"good"}}""",
+        )
+        fixture.goodPath = "/repos/owner/routines/contents/feed/Good.csv"
+        val sync = fixture.sync()
+        sync.syncOnce()
+
+        assertEquals(1, sync.status.value.rejectedFiles)
+        assertEquals(0, sync.status.value.routinesUpdated)
+        assertTrue(fixture.workouts.getRoutineHeaders("default").isEmpty())
+
+        fixture.requests.clear()
+        sync.syncOnce()
+        assertEquals(1, fixture.requests.size)
+        assertEquals(1, sync.status.value.rejectedFiles)
+        fixture.client.close()
+    }
+
+    @Test
+    fun interruptedLegacyPassRunsAgainUntilEveryFileIsClassified() = runTest {
+        val fixture = Fixture()
+        fixture.content = "not Phoenix CSV"
+        // A.csv (valid) sorts before Push.CSV (invalid).
+        fixture.extraEntries = """,{"name":"A.csv","path":"feed/A.csv","sha":"a","type":"file"}"""
+        fixture.goodPath = "/repos/owner/routines/contents/feed/A.csv"
+        fixture.settings.putString(
+            RoutineFeedSync.SETTINGS_KEY,
+            """{"default":{"feed/Push.CSV":"sha-one","feed/A.csv":"a"}}""",
+        )
+        // Fail the second outcome write, after A.csv is recorded and before Push.CSV is.
+        var rejectedWrites = 0
+        val failing = object : Settings by fixture.settings {
+            override fun putString(key: String, value: String) {
+                if (key == RoutineFeedSync.REJECTED_KEY && ++rejectedWrites == 2) throw IllegalStateException("disk full")
+                fixture.settings.putString(key, value)
+            }
+        }
+        fixture.sync(settings = failing).syncOnce()
+        assertFalse(fixture.settings.hasKey(RoutineFeedSync.CLASSIFIED_KEY))
+
+        val sync = fixture.sync()
+        sync.syncOnce()
+        assertEquals(1, sync.status.value.rejectedFiles)
+        assertTrue(fixture.workouts.getRoutineHeaders("default").isEmpty())
+        fixture.client.close()
+    }
+
+    @Test
+    fun withoutConfigStatusIsNotConfigured() = runTest {
+        val fixture = Fixture()
+        assertFalse(fixture.sync(config = null).status.value.configured)
+        fixture.client.close()
+    }
+
     private class Fixture {
         var fetchGate: CompletableDeferred<Unit>? = null
         var fetchStarted: CompletableDeferred<Unit>? = null
         var failPath: String? = null
+        var badPath: String? = null
+        var goodPath: String? = null
         val settings = MapSettings()
         val workouts = FakeWorkoutRepository()
         val profiles = FakeUserProfileRepository().apply { setActiveProfileForTest() }
@@ -248,21 +407,31 @@ class RoutineFeedSyncTest {
                 if (failFetch || request.url.encodedPath == failPath) throw IllegalStateException("connection lost")
                 fetchStarted?.complete(Unit)
                 fetchGate?.await()
-                respond(content, HttpStatusCode.OK)
+                val body = when (request.url.encodedPath) {
+                    badPath -> "not Phoenix CSV"
+                    goodPath -> csv()
+                    else -> content
+                }
+                respond(body, HttpStatusCode.OK)
             }
         })
 
-        fun sync(config: RoutineFeedConfig? = RoutineFeedConfig("owner/routines", "feed", "test-token")) = RoutineFeedSync(
+        fun sync(
+            config: RoutineFeedConfig? = RoutineFeedConfig("owner/routines", "feed", "test-token"),
+            settings: Settings = this.settings,
+        ) = RoutineFeedSync(
             config = config,
             client = client,
             workoutRepository = workouts,
             exerciseRepository = exercises,
             userProfileRepository = profiles,
             settings = settings,
+            nowMs = { NOW },
         )
     }
 
     private companion object {
+        const val NOW = 1_764_000_000_000L
         val bench = Exercise(id = "bench-id", name = "Bench Press", muscleGroup = "Chest")
 
         fun csv(reps: List<Int?> = listOf(8, 8)): String {
