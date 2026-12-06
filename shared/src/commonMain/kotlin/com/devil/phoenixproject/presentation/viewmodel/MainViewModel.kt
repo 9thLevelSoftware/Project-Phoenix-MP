@@ -772,6 +772,11 @@ class MainViewModel(
     /** Ordered start and end of each Phoenix workout, with its id. */
     internal val phoenixWorkoutEvents get() = workoutSessionManager.coordinator.phoenixWorkout.events
 
+    /** Connect watch with no Phoenix workout running: start one now instead of at the first set. */
+    internal fun beginPhoenixWorkoutForWatch() = workoutSessionManager.coordinator.let {
+        it.phoenixWorkout.begin(justLift = it._workoutParameters.value.isJustLift)
+    }
+
     /** Ends a running Just Lift workout; the user navigated away from Just Lift. */
     internal fun onLeftJustLift() = workoutSessionManager.coordinator.phoenixWorkout.endJustLift()
 

@@ -12,16 +12,17 @@ struct WatchWorkoutMessage: Codable {
     var timeMs: Int64?
     /// iPhone → watch: end the workout.
     var end: Bool?
+    /// Watch → iPhone, with `started`: the raw lap length the watch was launched with.
+    var lapLength: Double?
+    /// Watch → iPhone: a failure on the watch, for Phoenix's connection log.
+    var watchError: String?
 }
 
-/// Phoenix workout ids are epoch milliseconds (about 1.7e12 today). A smaller lap length is a real lap
-/// length, not an id, so it is rejected.
-let minimumPhoenixWorkoutId: Double = 1_000_000_000_000
-
-/// The Phoenix workout id Phoenix put in the launch configuration's `lapLength`, or nil.
+/// The Phoenix workout id Phoenix put in the launch configuration's `lapLength`: a whole number from 1
+/// to 2^24 - 1, or nil.
 func phoenixWorkoutId(fromLapLength lapLength: HKQuantity?) -> Int64? {
-    guard let meters = lapLength?.doubleValue(for: .meter()), meters >= minimumPhoenixWorkoutId else { return nil }
-    return Int64(exactly: meters.rounded())
+    guard let meters = lapLength?.doubleValue(for: .meter()), meters >= 1, meters < 16_777_216 else { return nil }
+    return Int64(exactly: meters)
 }
 
 @MainActor
@@ -56,6 +57,10 @@ final class WorkoutManager: NSObject, ObservableObject {
     private var durationCap: Task<Void, Never>?
     /// Recovered sessions being saved while another workout runs, each waiting for its stop to take effect.
     private var stopWaiters: [ObjectIdentifier: CheckedContinuation<Date, Never>] = [:]
+    /// The raw lap length of the current launch, reported to Phoenix with `started`.
+    private var launchLapLength: Double?
+    /// Failures not yet sent to the iPhone, with the workout each belongs to; sent once a session is mirrored.
+    private var pendingReports: [(workoutId: Int64?, message: String)] = []
 
     nonisolated private static let heartRateType = HKQuantityType(.heartRate)
     nonisolated private static let activeEnergyType = HKQuantityType(.activeEnergyBurned)
@@ -67,7 +72,28 @@ final class WorkoutManager: NSObject, ObservableObject {
                 read: [Self.heartRateType, Self.activeEnergyType]
             )
         } catch {
-            logger.error("HealthKit authorization failed: \(error.localizedDescription)")
+            report("HealthKit authorization failed: \(error.localizedDescription)")
+        }
+        if healthStore.authorizationStatus(for: HKQuantityType.workoutType()) == .sharingDenied {
+            report("Health access to save workouts is off for Phoenix on the watch")
+        }
+    }
+
+    /// Logs a failure and keeps it for Phoenix's connection log until the session is mirrored.
+    private func report(_ message: String) {
+        logger.error("\(message)")
+        pendingReports.append((workoutId, message))
+        if pendingReports.count > 8 { pendingReports.removeFirst() }
+    }
+
+    /// Sends every kept failure to Phoenix over the mirrored [session], without suspending the caller.
+    private func flushReports(over session: HKWorkoutSession) {
+        let reports = pendingReports
+        pendingReports = []
+        Task {
+            for report in reports {
+                await send(WatchWorkoutMessage(workoutId: report.workoutId, watchError: report.message), over: session)
+            }
         }
     }
 
@@ -79,7 +105,13 @@ final class WorkoutManager: NSObject, ObservableObject {
             return
         }
         logger.info("Launched for Phoenix workout \(id)")
+        if id == workoutId, isRunning, let session {
+            // Phoenix launched again for the same workout (Connect watch): announce it again.
+            logger.info("Already recording Phoenix workout \(id); announcing it again")
+            return await send(WatchWorkoutMessage(workoutId: id, started: true, lapLength: launchLapLength), over: session)
+        }
         if id == workoutId || id == pendingWorkoutId { return }
+        launchLapLength = configuration.lapLength?.doubleValue(for: .meter())
         if isStarting || session != nil {
             pendingWorkoutId = id
             end()
@@ -133,7 +165,7 @@ final class WorkoutManager: NSObject, ObservableObject {
         do {
             session = try HKWorkoutSession(healthStore: healthStore, configuration: configuration)
         } catch {
-            logger.error("Workout session failed to start: \(error.localizedDescription)")
+            report("Workout session failed to start: \(error.localizedDescription)")
             return await abandonStart()
         }
         let builder = session.associatedWorkoutBuilder()
@@ -150,13 +182,15 @@ final class WorkoutManager: NSObject, ObservableObject {
             logger.error("Could not mirror to iPhone; not recording Phoenix workout \(id)")
             return await abandonStart()
         }
+        flushReports(over: session)
 
         let startDate = Date()
         session.startActivity(with: startDate)
         do {
             try await builder.beginCollection(at: startDate)
         } catch {
-            logger.error("Workout collection failed to start: \(error.localizedDescription)")
+            report("Workout collection failed to start: \(error.localizedDescription)")
+            flushReports(over: session)
             return await abandonStart()
         }
         isStarting = false
@@ -167,7 +201,7 @@ final class WorkoutManager: NSObject, ObservableObject {
             // Stopped while starting, but recording: end cleanly so it saves.
             end()
         }
-        await send(WatchWorkoutMessage(workoutId: id, started: true), over: session)
+        await send(WatchWorkoutMessage(workoutId: id, started: true, lapLength: launchLapLength), over: session)
     }
 
     private func adopt(recovered session: HKWorkoutSession) async {
@@ -207,7 +241,7 @@ final class WorkoutManager: NSObject, ObservableObject {
                 try await session.startMirroringToCompanionDevice()
                 return true
             } catch {
-                logger.error("Mirroring to iPhone failed (attempt \(attempt + 1)): \(error.localizedDescription)")
+                report("Mirroring to iPhone failed (attempt \(attempt + 1)): \(error.localizedDescription)")
             }
             guard attempt < Self.mirroringRetryDelays.count else { return false }
             // Wait in short steps so a stop request is honoured promptly.
@@ -275,7 +309,8 @@ final class WorkoutManager: NSObject, ObservableObject {
             try await builder.endCollection(at: date)
             saved = try await builder.finishWorkout() != nil
         } catch {
-            logger.error("Workout save failed: \(error.localizedDescription)")
+            report("Workout save failed: \(error.localizedDescription)")
+            flushReports(over: session)
         }
         logger.info("Workout \(self.workoutId ?? 0) saved: \(saved)")
         session.end()
@@ -294,6 +329,7 @@ final class WorkoutManager: NSObject, ObservableObject {
         durationCap = nil
         UserDefaults.standard.removeObject(forKey: Self.workoutIdKey)
         workoutId = nil
+        launchLapLength = nil
         session = nil
         builder = nil
         startDate = nil
@@ -305,9 +341,11 @@ final class WorkoutManager: NSObject, ObservableObject {
         isFinishing = false
     }
 
-    private func failed(_ session: HKWorkoutSession) async {
+    private func failed(_ session: HKWorkoutSession, _ error: Error) async {
         if let waiter = stopWaiters.removeValue(forKey: ObjectIdentifier(session)) { return waiter.resume(returning: .now) }
         guard session === self.session else { return }
+        report("Workout session failed: \(error.localizedDescription)")
+        flushReports(over: session)
         if isStarting {
             stopRequested = true
         } else {
@@ -336,7 +374,6 @@ final class WorkoutManager: NSObject, ObservableObject {
     private func didCollect(heartRate bpm: Double, at date: Date, from builder: HKLiveWorkoutBuilder) async {
         guard builder === self.builder, isRunning, let session else { return }
         heartRate = bpm
-        logger.debug("Heart rate \(bpm, privacy: .private)")
         await send(WatchWorkoutMessage(workoutId: workoutId, heartRate: bpm, timeMs: date.epochMs), over: session)
     }
 }
@@ -360,8 +397,7 @@ extension WorkoutManager: HKWorkoutSessionDelegate {
 
     nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
         Task { @MainActor in
-            logger.error("Workout session failed: \(error.localizedDescription)")
-            await failed(workoutSession)
+            await failed(workoutSession, error)
         }
     }
 

@@ -23,23 +23,33 @@ internal sealed interface PhoenixWorkoutEvent {
  * conflates them, unlike workout state.
  */
 internal class PhoenixWorkoutLifecycle(private val clock: () -> Long = ::currentTimeMillis) {
+    companion object {
+        /** Ids stay below 2^24 so they survive any float conversion on the way to the watch (lapLength). */
+        const val WORKOUT_ID_LIMIT = 1L shl 24
+    }
+
     private val lock = reentrantLock()
-    private val _events = MutableSharedFlow<PhoenixWorkoutEvent>(extraBufferCapacity = 64)
+    // The last event is replayed so a collector that subscribes late still sees the running workout.
+    private val _events = MutableSharedFlow<PhoenixWorkoutEvent>(replay = 1, extraBufferCapacity = 64)
     val events: SharedFlow<PhoenixWorkoutEvent> = _events.asSharedFlow()
 
     private var runningId: Long? = null
     private var runningJustLift = false
-    private var lastId = 0L
+    private var lastSequence = 0L
 
     /** A set became active. Starts a workout unless one is running. */
     fun begin(justLift: Boolean): Unit = lock.withLock {
         if (runningId != null) return
-        // Wall-clock ms: unique per workout and exact as a Double, which is how it travels to the watch.
-        val id = maxOf(clock(), lastId + 1)
+        val id = nextId()
         runningId = id
         runningJustLift = justLift
-        lastId = id
         _events.tryEmit(PhoenixWorkoutEvent.Started(id))
+    }
+
+    /** From an increasing wall-clock-seconds sequence, mapped into 1 until [WORKOUT_ID_LIMIT]. */
+    private fun nextId(): Long {
+        lastSequence = maxOf(clock() / 1000, lastSequence + 1)
+        return lastSequence % (WORKOUT_ID_LIMIT - 1) + 1
     }
 
     fun end(): Unit = lock.withLock {

@@ -49,6 +49,7 @@ object LogEventType {
     const val WORKOUT_AUDIO = "WORKOUT_AUDIO"
     const val WORKOUT_PERSISTENCE = "WORKOUT_PERSISTENCE"
     const val MACHINE_SAFETY = "MACHINE_SAFETY"
+    const val APPLE_WATCH = "APPLE_WATCH"
 }
 
 /**

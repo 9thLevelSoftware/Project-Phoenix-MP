@@ -1,6 +1,7 @@
 package com.devil.phoenixproject
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -10,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import co.touchlab.kermit.Logger
 import com.devil.phoenixproject.data.integration.AppleWatchWorkout
+import com.devil.phoenixproject.presentation.components.LocalWatchLink
 import com.devil.phoenixproject.data.migration.MigrationManager
 import com.devil.phoenixproject.data.repository.ExerciseRepository
 import com.devil.phoenixproject.data.sync.SyncTriggerManager
@@ -84,7 +86,11 @@ internal fun IosAppHost() {
         is StartupDependencyResolution.Ready -> {
             val mainViewModel = current.dependencies.mainViewModel
             LaunchedEffect(mainViewModel) {
-                AppleWatchWorkout.follow(mainViewModel.phoenixWorkoutEvents, mainViewModel.hrmBleManager)
+                AppleWatchWorkout.follow(
+                    mainViewModel.phoenixWorkoutEvents,
+                    mainViewModel.hrmBleManager,
+                    beginWorkout = mainViewModel::beginPhoenixWorkoutForWatch,
+                )
             }
             // Issue #1164 iOS exit-capture seam: launch-argument gated runtime harness.
             // Rendered outside RequireBlePermissions (BLE permission is unrelated to the
@@ -102,12 +108,14 @@ internal fun IosAppHost() {
 
 @Composable
 private fun IosAppContent(deps: IosAppDependencies) {
-    AppContent(
-        mainViewModel = deps.mainViewModel,
-        themeViewModel = deps.themeViewModel,
-        eulaViewModel = deps.eulaViewModel,
-        exerciseRepository = deps.exerciseRepository,
-        syncTriggerManager = deps.syncTriggerManager,
-        migrationManager = deps.migrationManager,
-    )
+    CompositionLocalProvider(LocalWatchLink provides AppleWatchWorkout.takeIf { it.supported }) {
+        AppContent(
+            mainViewModel = deps.mainViewModel,
+            themeViewModel = deps.themeViewModel,
+            eulaViewModel = deps.eulaViewModel,
+            exerciseRepository = deps.exerciseRepository,
+            syncTriggerManager = deps.syncTriggerManager,
+            migrationManager = deps.migrationManager,
+        )
+    }
 }

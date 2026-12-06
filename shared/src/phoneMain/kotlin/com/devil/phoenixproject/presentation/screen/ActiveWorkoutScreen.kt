@@ -56,6 +56,7 @@ import com.devil.phoenixproject.presentation.components.BatchedBadgeCelebrationD
 import com.devil.phoenixproject.presentation.components.ConnectionErrorDialog
 import com.devil.phoenixproject.presentation.components.PRCelebrationDialog
 import com.devil.phoenixproject.presentation.components.HrmWorkoutStrip
+import com.devil.phoenixproject.presentation.components.WatchConnectControl
 import com.devil.phoenixproject.presentation.manager.DefaultWorkoutSessionManager
 import com.devil.phoenixproject.presentation.manager.RestControlFeedback
 import com.devil.phoenixproject.presentation.navigation.JustLiftExitContext
@@ -571,6 +572,13 @@ fun ActiveWorkoutScreen(
 
         // HRM Live Telemetry Strip (visible when connected)
         HrmWorkoutStrip(hrmBleManager = viewModel.hrmBleManager)
+        // After completion a tap would start another workout.
+        if (workoutState !is WorkoutState.Completed) {
+            WatchConnectControl(
+                hrmBleManager = viewModel.hrmBleManager,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
 
         WorkoutTab(
             state = workoutUiState,

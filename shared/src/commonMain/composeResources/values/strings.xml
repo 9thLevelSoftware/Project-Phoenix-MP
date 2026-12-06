@@ -1110,4 +1110,10 @@
     <string name="media_delete_failed">Could not delete the exercise. Try again.</string>
     <string name="delete_exercise_media_message">Delete this exercise and its attached photos? Your originals stay unchanged.</string>
     <string name="settings_exercise_demos_photos_note">Exercise Demos also controls photos you attach to custom exercises.</string>
+    <string name="watch_connect">Connect watch</string>
+    <string name="watch_connecting">Connecting watch…</string>
+    <string name="watch_connected">Watch connected</string>
+    <string name="watch_connected_bpm">Watch connected · %1$d bpm</string>
+    <string name="watch_failed">Watch: %1$s</string>
+    <string name="watch_retry">Retry</string>
 </resources>

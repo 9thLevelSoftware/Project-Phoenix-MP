@@ -1,8 +1,10 @@
 package com.devil.phoenixproject.data.integration
 
+import com.devil.phoenixproject.presentation.components.WatchLinkState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.TestScope
@@ -19,14 +21,22 @@ class WatchWorkoutTrackerTest {
         val sent = mutableListOf<Pair<String, WatchWorkoutMessage>>()
         val heartRates = mutableListOf<Int>()
         var heartRateEnded = 0
+        var strapConnected = false
+        val logs = mutableListOf<Pair<WatchLogLevel, String>>()
         val tracker = WatchWorkoutTracker<Session>(
             scope = scope,
             now = { clock },
-            launch = { launched += it },
+            launch = { id, _ -> launched += id },
             send = { session, message -> sent += session.name to message },
-            onHeartRate = { heartRates += it },
+            onHeartRate = {
+                heartRates += it
+                !strapConnected
+            },
             onHeartRateEnded = { heartRateEnded++ },
+            log = { level, message -> logs += level to message },
         )
+
+        fun warnings() = logs.filter { it.first == WatchLogLevel.WARNING }.map { it.second }
 
         fun started(id: Long) = WatchWorkoutMessage(workoutId = id, started = true)
 
@@ -167,7 +177,7 @@ class WatchWorkoutTrackerTest {
         val watch = Session("watch")
         h.tracker.workoutStarted(1L)
         h.tracker.receive(watch, h.started(1L))
-        h.tracker.detach(watch)
+        h.tracker.detach(watch, "disconnected")
 
         h.tracker.workoutEnded(1L)
         h.tracker.receive(watch, h.heartRate(1L, 99.0))
@@ -182,7 +192,7 @@ class WatchWorkoutTrackerTest {
         val reconnected = Session("reconnected")
         h.tracker.workoutStarted(1L)
         h.tracker.receive(watch, h.started(1L))
-        h.tracker.detach(watch) // out of reach: no mirror when Phoenix ends
+        h.tracker.detach(watch, "disconnected") // out of reach: no mirror when Phoenix ends
         h.tracker.workoutEnded(1L)
         assertTrue(h.sent.isEmpty())
 
@@ -207,7 +217,7 @@ class WatchWorkoutTrackerTest {
         h.tracker.receive(watch, h.started(1L))
 
         h.tracker.workoutEnded(1L) // sent at once, but the send fails
-        h.tracker.detach(watch)
+        h.tracker.detach(watch, "disconnected")
         h.tracker.handedOff(reconnected) // before it sends anything
 
         assertEquals(listOf("watch" to 1L, "reconnected" to 1L), h.ends())
@@ -255,7 +265,7 @@ class WatchWorkoutTrackerTest {
         h.tracker.workoutEnded(1L)
         assertTrue(h.tracker.isRetained(watch), "kept until the session itself ends")
 
-        h.tracker.detach(watch)
+        h.tracker.detach(watch, "disconnected")
         assertFalse(h.tracker.isRetained(watch))
     }
 
@@ -318,6 +328,17 @@ class WatchWorkoutTrackerTest {
     }
 
     @Test
+    fun aFreshSampleStampedBeforeThePhoneStartedTheWorkoutIsKept() = runTest {
+        val h = harness()
+        h.tracker.workoutStarted(1L)
+
+        // The watch clock runs slightly behind the iPhone's.
+        h.tracker.receive(Session("watch"), h.heartRate(1L, 88.0, ageMs = 500))
+
+        assertEquals(listOf(88), h.heartRates)
+    }
+
+    @Test
     fun theLiveWatchHeartRateExpiresWhenTheStreamGoesSilent() = runTest {
         val h = harness()
         val watch = Session("watch")
@@ -339,9 +360,148 @@ class WatchWorkoutTrackerTest {
         h.tracker.workoutStarted(1L)
         h.tracker.receive(watch, h.heartRate(1L, 100.0))
 
-        h.tracker.detach(watch)
+        h.tracker.detach(watch, "disconnected")
         assertEquals(1, h.heartRateEnded)
         h.tracker.workoutEnded(1L)
         assertEquals(2, h.heartRateEnded)
+    }
+
+    // ---- Connection log and Connect watch ----
+
+    @Test
+    fun aWatchReportingAnotherWorkoutIdIsLoggedWithBothIdsAndEnded() = runTest {
+        val h = harness()
+        val watch = Session("watch")
+        h.tracker.workoutStarted(5L)
+
+        h.tracker.receive(watch, WatchWorkoutMessage(workoutId = 4L, started = true, lapLength = 4.0))
+        h.tracker.receive(watch, h.heartRate(4L, 100.0))
+        h.tracker.receive(watch, h.heartRate(4L, 101.0))
+
+        assertEquals(listOf("watch" to 4L, "watch" to 4L, "watch" to 4L), h.ends())
+        val mismatch = h.warnings().single()
+        assertTrue("workout 4" in mismatch && "current workout is 5" in mismatch && "lapLength 4.0" in mismatch, mismatch)
+        assertTrue(h.heartRates.isEmpty())
+    }
+
+    @Test
+    fun onlyTheFirstHeartRateOfAWorkoutIsLogged() = runTest {
+        val h = harness()
+        val watch = Session("watch")
+        h.tracker.workoutStarted(1L)
+        h.tracker.receive(watch, h.started(1L))
+
+        h.tracker.receive(watch, h.heartRate(1L, 100.0))
+        h.tracker.receive(watch, h.heartRate(1L, 101.0))
+        h.tracker.receive(watch, h.heartRate(1L, 102.0))
+
+        assertEquals(1, h.logs.count { "heart rate" in it.second })
+        assertEquals(listOf(100, 101, 102), h.heartRates)
+    }
+
+    @Test
+    fun heartRateIgnoredForAConnectedStrapIsLogged() = runTest {
+        val h = harness()
+        h.strapConnected = true
+        h.tracker.workoutStarted(1L)
+
+        h.tracker.receive(Session("watch"), h.heartRate(1L, 100.0))
+
+        assertTrue(h.logs.any { "strap is connected" in it.second })
+    }
+
+    @Test
+    fun aWatchThatNeverRepliesIsLoggedAndShownAsFailed() = runTest {
+        val h = harness()
+        h.tracker.workoutStarted(1L)
+        assertEquals(WatchLinkState.Connecting, h.tracker.state.value)
+
+        advanceTimeBy(WATCH_REPLY_TIMEOUT_MS + 1)
+        runCurrent()
+
+        assertTrue(h.warnings().single().startsWith("No message from the Apple Watch for workout 1"))
+        assertIs<WatchLinkState.Failed>(h.tracker.state.value)
+    }
+
+    @Test
+    fun aReplyBeforeTheTimeoutConnectsAndLogsNoWarning() = runTest {
+        val h = harness()
+        h.tracker.workoutStarted(1L)
+        h.tracker.receive(Session("watch"), h.started(1L))
+
+        advanceTimeBy(WATCH_REPLY_TIMEOUT_MS + 1)
+        runCurrent()
+
+        assertEquals(WatchLinkState.Connected, h.tracker.state.value)
+        assertTrue(h.warnings().isEmpty())
+    }
+
+    @Test
+    fun connectWatchRelaunchesTheRunningWorkoutWithTheSameId() = runTest {
+        val h = harness()
+        assertFalse(h.tracker.relaunch(), "no workout: the caller starts one")
+
+        h.tracker.workoutStarted(3L)
+        h.tracker.launchFailed(3L, attempt = 1, reason = "not reachable")
+        assertEquals(WatchLinkState.Failed("not reachable"), h.tracker.state.value)
+
+        assertTrue(h.tracker.relaunch())
+        assertEquals(listOf(3L, 3L), h.launched)
+        assertEquals(WatchLinkState.Connecting, h.tracker.state.value)
+        assertFalse(h.tracker.isCurrentAttempt(3L, 1), "the first launch is superseded")
+        h.tracker.receive(Session("watch"), h.started(3L))
+        assertEquals(WatchLinkState.Connected, h.tracker.state.value)
+        h.tracker.launchFailed(3L, attempt = 1, reason = "late failure of the first launch")
+        assertEquals(WatchLinkState.Connected, h.tracker.state.value)
+
+        h.tracker.workoutEnded(3L)
+        assertEquals(WatchLinkState.Idle, h.tracker.state.value)
+    }
+
+    @Test
+    fun watchErrorsAreLoggedAndShown() = runTest {
+        val h = harness()
+        h.tracker.workoutStarted(1L)
+
+        h.tracker.receive(Session("watch"), WatchWorkoutMessage(workoutId = 1L, watchError = "Workout collection failed to start"))
+
+        assertTrue(h.warnings().any { "Workout collection failed to start" in it })
+        assertEquals(WatchLinkState.Failed("Workout collection failed to start"), h.tracker.state.value)
+    }
+
+    @Test
+    fun losingTheMirrorDuringAWorkoutIsLoggedAndShown() = runTest {
+        val h = harness()
+        val watch = Session("watch")
+        h.tracker.workoutStarted(1L)
+        h.tracker.receive(watch, h.started(1L))
+
+        h.tracker.detach(watch, "disconnected: out of range")
+
+        assertTrue(h.warnings().any { "disconnected: out of range" in it })
+        assertIs<WatchLinkState.Failed>(h.tracker.state.value)
+    }
+
+    @Test
+    fun aReusedIdIsNeverSentAQueuedEnd() = runTest {
+        val h = harness()
+        h.tracker.workoutStarted(1L)
+        h.tracker.workoutEnded(1L)
+
+        h.tracker.workoutStarted(1L)
+        h.tracker.handedOff(Session("watch"))
+
+        assertTrue(h.ends().isEmpty())
+    }
+
+    @Test
+    fun aBufferedHeartRateCannotMarkAFailedLaunchConnected() = runTest {
+        val h = harness()
+        h.tracker.workoutStarted(1L)
+        h.tracker.launchFailed(1L, attempt = 1, reason = "not reachable")
+
+        h.tracker.receive(Session("watch"), h.heartRate(1L, 90.0, ageMs = WATCH_HR_MAX_AGE_MS + 1))
+
+        assertIs<WatchLinkState.Failed>(h.tracker.state.value)
     }
 }

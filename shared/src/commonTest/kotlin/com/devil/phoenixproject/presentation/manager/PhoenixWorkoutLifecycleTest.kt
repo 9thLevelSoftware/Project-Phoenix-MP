@@ -38,18 +38,62 @@ class PhoenixWorkoutLifecycleTest {
         lifecycle.begin(justLift = false) // the next set of the same workout
         lifecycle.end()
         lifecycle.end()
-        lifecycle.begin(justLift = false) // started in the same millisecond
+        lifecycle.begin(justLift = false) // started in the same second
         lifecycle.end()
 
         assertEquals(
             listOf(
-                PhoenixWorkoutEvent.Started(5_000L),
-                PhoenixWorkoutEvent.Ended(5_000L),
-                PhoenixWorkoutEvent.Started(5_001L),
-                PhoenixWorkoutEvent.Ended(5_001L),
+                PhoenixWorkoutEvent.Started(6L),
+                PhoenixWorkoutEvent.Ended(6L),
+                PhoenixWorkoutEvent.Started(7L),
+                PhoenixWorkoutEvent.Ended(7L),
             ),
             events,
         )
+    }
+
+    @Test
+    fun workoutIdsSurviveAFloatRoundTripToTheWatch() = runTest {
+        var clock = 1_764_892_800_123L // a real epoch-ms clock
+        val lifecycle = PhoenixWorkoutLifecycle(clock = { clock })
+        val events = record(lifecycle)
+
+        repeat(3) {
+            lifecycle.begin(justLift = false)
+            lifecycle.end()
+            clock += 400
+        }
+
+        val ids = events.filterIsInstance<PhoenixWorkoutEvent.Started>().map { it.workoutId }
+        assertEquals(3, ids.toSet().size)
+        ids.forEach { id ->
+            assertTrue(id in 1 until PhoenixWorkoutLifecycle.WORKOUT_ID_LIMIT)
+            assertEquals(id, id.toFloat().toLong(), "lapLength may travel as a Float")
+        }
+    }
+
+    @Test
+    fun workoutIdsStayDistinctAcrossTheWrap() = runTest {
+        val lifecycle = PhoenixWorkoutLifecycle(clock = { (PhoenixWorkoutLifecycle.WORKOUT_ID_LIMIT - 2) * 1000 })
+        val events = record(lifecycle)
+
+        repeat(3) { // three workouts in the same second
+            lifecycle.begin(justLift = false)
+            lifecycle.end()
+        }
+
+        val ids = events.filterIsInstance<PhoenixWorkoutEvent.Started>().map { it.workoutId }
+        assertEquals(listOf(PhoenixWorkoutLifecycle.WORKOUT_ID_LIMIT - 1, 1L, 2L), ids)
+    }
+
+    @Test
+    fun aCollectorThatSubscribesLateStillSeesTheRunningWorkout() = runTest {
+        val lifecycle = PhoenixWorkoutLifecycle(clock = { 9_000L })
+        lifecycle.begin(justLift = false)
+
+        val events = record(lifecycle)
+
+        assertEquals(listOf<PhoenixWorkoutEvent>(PhoenixWorkoutEvent.Started(10L)), events)
     }
 
     @Test

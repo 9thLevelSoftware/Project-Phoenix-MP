@@ -1435,14 +1435,15 @@ class HrmBleManager(
         }
     }
 
-    /** Heart rate from an Apple Watch workout session; ignored while a strap is connected. */
-    fun onExternalHeartRate(bpm: Int): Unit = sessionLock.withLock {
-        if (_isConnected.value || bpm <= 0) return
+    /** Heart rate from an Apple Watch workout session; ignored (false) while a strap is connected. */
+    fun onExternalHeartRate(bpm: Int): Boolean = sessionLock.withLock {
+        if (_isConnected.value || bpm <= 0) return false
         _isExternalHeartRateActive.value = true
         _isContactDetected.value = true
         lastHeartRateMonotonicMs = monotonicClock()
         _hrMeasurement.value = HrMeasurement(hr = bpm, contactDetected = true)
         if (activeSessionId != null && frozenSessionSummary == null) sessionHrs.add(bpm)
+        true
     }
 
     fun clearExternalHeartRate(): Unit = sessionLock.withLock {
