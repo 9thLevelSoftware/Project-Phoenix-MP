@@ -657,6 +657,7 @@ data class WorkoutSession(
     val hrr300Bpm: Int? = null,
     val maxTorsoPitchDeg: Float? = null,
     val maxTorsoRollDeg: Float? = null,
+    val baselineHeartRateBpm: Int? = null,
 ) {
     /** True if this session has detailed summary metrics (v0.2.1+) */
     val hasSummaryMetrics: Boolean

@@ -1,5 +1,6 @@
 package com.devil.phoenixproject.presentation.manager
 
+import com.devil.phoenixproject.data.ble.HrmBleManager
 import com.devil.phoenixproject.domain.model.WorkoutState
 import com.devil.phoenixproject.testutil.DWSMTestHarness
 import com.devil.phoenixproject.testutil.WorkoutStateFixtures.createTestRoutine
@@ -10,8 +11,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertIsNot
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -20,9 +21,12 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 class PhoenixWorkoutLifecycleTest {
-    private fun TestScope.record(lifecycle: PhoenixWorkoutLifecycle): List<PhoenixWorkoutEvent> {
+    /** Started and Ended events; [recovering] also keeps Recovering. */
+    private fun TestScope.record(lifecycle: PhoenixWorkoutLifecycle, recovering: Boolean = false): List<PhoenixWorkoutEvent> {
         val events = mutableListOf<PhoenixWorkoutEvent>()
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { lifecycle.events.toList(events) }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            lifecycle.events.collect { if (recovering || it !is PhoenixWorkoutEvent.Recovering) events += it }
+        }
         return events
     }
 
@@ -107,9 +111,250 @@ class PhoenixWorkoutLifecycleTest {
 
         lifecycle.end()
         lifecycle.begin(justLift = true)
-        lifecycle.endJustLift()
+        lifecycle.endJustLift() // no set yet: ends at once
         assertIs<PhoenixWorkoutEvent.Ended>(events.last())
         assertEquals(4, events.size)
+    }
+
+    // ---- Baseline and recovery ----
+
+    private class FakeHeartRate : WorkoutHeartRate {
+        val calls = mutableListOf<String>()
+        var onRecoveryEnded: (() -> Unit)? = null
+
+        override fun startBaseline() {
+            calls += "startBaseline"
+        }
+
+        override fun endBaseline() {
+            calls += "endBaseline"
+        }
+
+        override fun startRecovery(onEnded: () -> Unit) {
+            calls += "startRecovery"
+            onRecoveryEnded = onEnded
+        }
+
+        override fun stopRecovery() {
+            calls += "stopRecovery"
+        }
+    }
+
+    private fun lifecycleWith(heartRate: WorkoutHeartRate, clock: () -> Long = { 9_000L }) =
+        PhoenixWorkoutLifecycle(clock = clock).also { it.heartRate = heartRate }
+
+    @Test
+    fun theWorkoutStartsBeforeTheFirstSetAndItsBaselineEndsAtTheFirstSet() = runTest {
+        val heartRate = FakeHeartRate()
+        val lifecycle = lifecycleWith(heartRate)
+        val events = record(lifecycle)
+
+        lifecycle.begin(justLift = false)
+        assertEquals(listOf<PhoenixWorkoutEvent>(PhoenixWorkoutEvent.Started(10L)), events)
+        assertEquals(listOf("startBaseline"), heartRate.calls)
+
+        lifecycle.setActive(justLift = false)
+        lifecycle.setActive(justLift = false)
+
+        assertEquals(1, events.size, "the first set continues the started workout: $events")
+        assertEquals(listOf("startBaseline", "endBaseline"), heartRate.calls)
+    }
+
+    @Test
+    fun finishingKeepsTheWorkoutUntilTheRecoveryEnds() = runTest {
+        val heartRate = FakeHeartRate()
+        val lifecycle = lifecycleWith(heartRate)
+        val events = record(lifecycle)
+        lifecycle.begin(justLift = false)
+        lifecycle.setActive(justLift = false)
+
+        lifecycle.finish()
+        lifecycle.end() // leaving the completion screen abandons nothing
+        assertEquals(1, events.size, "the watch keeps recording through the recovery: $events")
+        assertEquals("startRecovery", heartRate.calls.last())
+
+        heartRate.onRecoveryEnded!!()
+        heartRate.onRecoveryEnded!!()
+
+        assertEquals(listOf(PhoenixWorkoutEvent.Started(10L), PhoenixWorkoutEvent.Ended(10L)), events)
+    }
+
+    @Test
+    fun finishingAnnouncesTheRecoveryDeadlineForTheWatch() = runTest {
+        val lifecycle = lifecycleWith(FakeHeartRate())
+        val events = record(lifecycle, recovering = true)
+        lifecycle.begin(justLift = false)
+        lifecycle.setActive(justLift = false)
+
+        lifecycle.finish()
+
+        assertEquals(PhoenixWorkoutEvent.Recovering(10L, 9_000L + RECOVERY_MS + WATCH_RECOVERY_GRACE_MS), events.last())
+    }
+
+    @Test
+    fun aWorkoutScreenOpenedDuringTheRecoveryStartsItsWorkoutWhenTheRecoveryEnds() = runTest {
+        var clock = 9_000L
+        val heartRate = FakeHeartRate()
+        val lifecycle = lifecycleWith(heartRate) { clock }
+        val events = record(lifecycle)
+        lifecycle.begin(justLift = false)
+        lifecycle.setActive(justLift = false)
+        lifecycle.finish()
+        clock = 400_000L
+
+        lifecycle.begin(justLift = false) // Set Ready of the next workout, still recovering
+        heartRate.onRecoveryEnded!!()
+
+        assertEquals(
+            listOf(PhoenixWorkoutEvent.Started(10L), PhoenixWorkoutEvent.Ended(10L), PhoenixWorkoutEvent.Started(401L)),
+            events,
+        )
+        assertEquals("startBaseline", heartRate.calls.last())
+    }
+
+    @Test
+    fun leavingDuringTheRecoveryDropsThePendingWorkout() = runTest {
+        val heartRate = FakeHeartRate()
+        val lifecycle = lifecycleWith(heartRate)
+        val events = record(lifecycle)
+        lifecycle.begin(justLift = true)
+        lifecycle.setActive(justLift = true)
+        lifecycle.endJustLift() // End in Just Lift: recovering
+        lifecycle.begin(justLift = true) // back on the Just Lift screen
+
+        lifecycle.endJustLift() // and left it
+        heartRate.onRecoveryEnded!!()
+
+        assertEquals(listOf(PhoenixWorkoutEvent.Started(10L), PhoenixWorkoutEvent.Ended(10L)), events)
+    }
+
+    @Test
+    fun finishingBeforeAnySetEndsAtOnceWithoutARecovery() = runTest {
+        val heartRate = FakeHeartRate()
+        val lifecycle = lifecycleWith(heartRate)
+        val events = record(lifecycle)
+
+        lifecycle.begin(justLift = false)
+        lifecycle.finish()
+
+        assertEquals(listOf(PhoenixWorkoutEvent.Started(10L), PhoenixWorkoutEvent.Ended(10L)), events)
+        assertTrue("startRecovery" !in heartRate.calls)
+    }
+
+    @Test
+    fun aNewWorkoutDuringTheRecoveryEndsTheRecoveryFirst() = runTest {
+        var clock = 9_000L
+        val heartRate = FakeHeartRate()
+        val lifecycle = lifecycleWith(heartRate) { clock }
+        val events = record(lifecycle)
+        lifecycle.begin(justLift = false)
+        lifecycle.setActive(justLift = false)
+        lifecycle.finish()
+        clock = 60_000L
+
+        lifecycle.begin(justLift = false) // back on a workout screen: the recovery carries on
+        assertEquals(listOf<PhoenixWorkoutEvent>(PhoenixWorkoutEvent.Started(10L)), events, "entering a screen keeps the recovery")
+        lifecycle.setActive(justLift = false) // a new set ends it
+        heartRate.onRecoveryEnded!!() // the stopped recovery reports in late
+
+        assertEquals(
+            listOf(PhoenixWorkoutEvent.Started(10L), PhoenixWorkoutEvent.Ended(10L), PhoenixWorkoutEvent.Started(61L)),
+            events,
+        )
+        assertEquals(
+            listOf("startBaseline", "endBaseline", "startRecovery", "stopRecovery", "startBaseline", "endBaseline"),
+            heartRate.calls,
+        )
+    }
+
+    @Test
+    fun leavingJustLiftAfterASetRunsTheRecovery() = runTest {
+        val heartRate = FakeHeartRate()
+        val lifecycle = lifecycleWith(heartRate)
+        val events = record(lifecycle)
+        lifecycle.begin(justLift = true)
+        lifecycle.setActive(justLift = true)
+
+        lifecycle.endJustLift()
+
+        assertEquals(1, events.size)
+        heartRate.onRecoveryEnded!!()
+        assertEquals(PhoenixWorkoutEvent.Ended(10L), events.last())
+    }
+
+    @Test
+    fun theRecoveryIsTheCooldownAndStoppingItEndsTheWorkout() = runTest {
+        var now = 0L
+        val hrm = HrmBleManager(timeSource = { now })
+        val lifecycle = lifecycleWith(HrmWorkoutHeartRate(hrm, backgroundScope + UnconfinedTestDispatcher(testScheduler)))
+        val events = record(lifecycle)
+        lifecycle.begin(justLift = false)
+        hrm.startSessionRecording("set-1")
+        lifecycle.setActive(justLift = false)
+        hrm.onExternalHeartRate(150)
+        hrm.freezeSessionRecording("set-1")
+
+        lifecycle.finish()
+        runCurrent()
+        assertTrue(hrm.isCooldownActive.value, "End starts the 5-minute cooldown")
+        assertEquals(1, events.size)
+
+        hrm.stopCooldownByUser()
+        runCurrent()
+
+        assertEquals(PhoenixWorkoutEvent.Ended(10L), events.last())
+    }
+
+    @Test
+    fun aHeartRateGapDoesNotEndTheRecoveryButItsDeadlineDoes() = runTest {
+        var now = 0L
+        val hrm = HrmBleManager(timeSource = { now })
+        val lifecycle = lifecycleWith(HrmWorkoutHeartRate(hrm, backgroundScope + UnconfinedTestDispatcher(testScheduler)))
+        val events = record(lifecycle)
+        lifecycle.begin(justLift = false)
+        hrm.startSessionRecording("set-1")
+        lifecycle.setActive(justLift = false)
+        hrm.onExternalHeartRate(150)
+        hrm.freezeSessionRecording("set-1")
+        lifecycle.finish()
+        runCurrent()
+
+        now = 20_000L
+        hrm.checkPacketAbsenceTimeout(now) // the watch went quiet: the cooldown is cancelled
+        assertTrue(!hrm.isCooldownActive.value)
+        advanceTimeBy(RECOVERY_MS - 1)
+        assertEquals(1, events.size, "the watch keeps recording through a gap: $events")
+
+        advanceTimeBy(2)
+        runCurrent()
+        assertEquals(PhoenixWorkoutEvent.Ended(10L), events.last())
+    }
+
+    @Test
+    fun aNewWorkoutDuringTheCooldownCancelsIt() = runTest {
+        var now = 0L
+        val hrm = HrmBleManager(timeSource = { now })
+        val lifecycle = lifecycleWith(HrmWorkoutHeartRate(hrm, backgroundScope + UnconfinedTestDispatcher(testScheduler))) { now + 9_000L }
+        val events = record(lifecycle)
+        lifecycle.begin(justLift = false)
+        hrm.startSessionRecording("set-1")
+        lifecycle.setActive(justLift = false)
+        hrm.onExternalHeartRate(150)
+        hrm.freezeSessionRecording("set-1")
+        lifecycle.finish()
+        runCurrent()
+        assertTrue(hrm.isCooldownActive.value)
+
+        now = 60_000L
+        hrm.startSessionRecording("set-2") // the engine records the new set before it is active
+        lifecycle.setActive(justLift = false)
+        runCurrent()
+
+        assertTrue(!hrm.isCooldownActive.value)
+        assertEquals(
+            listOf(PhoenixWorkoutEvent.Started(10L), PhoenixWorkoutEvent.Ended(10L), PhoenixWorkoutEvent.Started(70L)),
+            events,
+        )
     }
 
     // ---- Engine ----

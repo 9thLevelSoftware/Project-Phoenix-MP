@@ -1773,7 +1773,7 @@ abstract class BaseDataBackupManager(
                                                         session.minHeartRateBpm != null || session.avgRrIntervalMs != null ||
                                                         session.rmssdMs != null || session.hrr60Bpm != null ||
                                                         session.hrr300Bpm != null || session.maxTorsoPitchDeg != null ||
-                                                        session.maxTorsoRollDeg != null
+                                                        session.maxTorsoRollDeg != null || session.baselineHeartRateBpm != null
                                                     ) {
                                                         queries.updateSessionPolarSummary(
                                                             id = session.id,
@@ -1786,6 +1786,7 @@ abstract class BaseDataBackupManager(
                                                             hrr300Bpm = session.hrr300Bpm?.toLong(),
                                                             maxTorsoPitchDeg = session.maxTorsoPitchDeg?.toDouble(),
                                                             maxTorsoRollDeg = session.maxTorsoRollDeg?.toDouble(),
+                                                            baselineHeartRateBpm = session.baselineHeartRateBpm?.toLong(),
                                                         )
                                                     }
                                                     if (session.portalOrigin || session.updatedAt != null || session.syncAcknowledged) {
@@ -3726,6 +3727,7 @@ abstract class BaseDataBackupManager(
             hrr300Bpm = session.hrr300Bpm?.toInt(),
             maxTorsoPitchDeg = session.maxTorsoPitchDeg?.toFloat(),
             maxTorsoRollDeg = session.maxTorsoRollDeg?.toFloat(),
+            baselineHeartRateBpm = session.baselineHeartRateBpm?.toInt(),
             routineModifierApplied = session.routineModifierApplied == 1L,
         )
     }

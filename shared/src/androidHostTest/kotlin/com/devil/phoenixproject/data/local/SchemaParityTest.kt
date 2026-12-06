@@ -1428,7 +1428,7 @@ class SchemaParityTest {
     // ==================== HELPERS ====================
 
     companion object {
-        private const val EXPECTED_SCHEMA_VERSION = 65L
+        private const val EXPECTED_SCHEMA_VERSION = 66L
 
         /**
          * A database built the way every existing user gets it: minimal v1 schema, each

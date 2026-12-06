@@ -25,6 +25,14 @@ data class PolarTorsoBiomechanics(
 )
 
 object HrmTelemetryUtils {
+    /** Median of [bpms], rounding the mean of the two middle values; null when empty. */
+    fun medianBpm(bpms: List<Int>): Int? {
+        if (bpms.isEmpty()) return null
+        val sorted = bpms.sorted()
+        val mid = sorted.size / 2
+        return if (sorted.size % 2 == 1) sorted[mid] else ((sorted[mid - 1] + sorted[mid]) / 2.0).roundToInt()
+    }
+
 
     const val DEFAULT_EMA_ALPHA = 0.2
     const val GRAVITY_1G_MG = 1000.0

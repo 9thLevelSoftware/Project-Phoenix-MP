@@ -76,4 +76,65 @@ class HrmExternalHeartRateTest {
         assertTrue(manager.isCooldownActive.value)
         assertEquals(140, manager.hrMeasurement.value?.hr)
     }
+
+    @Test
+    fun `the baseline is the median heart rate of the last minute before the first set`() {
+        var now = 0L
+        val manager = HrmBleManager(timeSource = { now })
+        manager.startBaseline()
+        manager.onExternalHeartRate(160) // more than a minute before the first set: left out
+        now = 30_000L
+        listOf(70, 64, 61, 90).forEach {
+            now += 10_000L
+            manager.onExternalHeartRate(it)
+        }
+
+        manager.endBaseline()
+        manager.onExternalHeartRate(150) // after the first set: left out
+
+        assertEquals(67, manager.baselineHeartRate.value)
+        manager.startSessionRecording("set-1")
+        assertEquals(67, manager.freezeSessionRecording("set-1")?.baselineHeartRateBpm)
+    }
+
+    @Test
+    fun `no heart rate before the first set gives no baseline`() {
+        val manager = HrmBleManager()
+        manager.startBaseline()
+        manager.endBaseline()
+        assertNull(manager.baselineHeartRate.value)
+    }
+
+    @Test
+    fun `a watch-fed cooldown survives the gaps between watch samples`() {
+        var now = 0L
+        val manager = HrmBleManager(timeSource = { now })
+        manager.startSessionRecording("set-1")
+        manager.onExternalHeartRate(150)
+        manager.freezeSessionRecording("set-1")
+        manager.triggerCooldown("set-1")
+        assertTrue(manager.isCooldownActive.value)
+
+        now = 5_000L
+        manager.checkPacketAbsenceTimeout(now)
+        assertTrue(manager.isCooldownActive.value, "a watch reports every few seconds")
+
+        now = 16_000L
+        manager.checkPacketAbsenceTimeout(now)
+        assertFalse(manager.isCooldownActive.value, "15 s of silence ends the cooldown")
+        manager.cancelCooldown()
+    }
+
+    @Test
+    fun `a fresh reading when the workout starts seeds the baseline for a quick first set`() {
+        var now = 0L
+        val manager = HrmBleManager(timeSource = { now })
+        manager.onExternalHeartRate(72)
+        now = 2_000L
+
+        manager.startBaseline()
+        manager.endBaseline()
+
+        assertEquals(72, manager.baselineHeartRate.value)
+    }
 }

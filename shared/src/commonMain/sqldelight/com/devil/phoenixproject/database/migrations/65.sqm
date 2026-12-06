@@ -1,0 +1,2 @@
+-- Migration 65: pre-workout baseline heart rate, stored beside HRR60/HRR300.
+ALTER TABLE WorkoutSession ADD COLUMN baselineHeartRateBpm INTEGER;

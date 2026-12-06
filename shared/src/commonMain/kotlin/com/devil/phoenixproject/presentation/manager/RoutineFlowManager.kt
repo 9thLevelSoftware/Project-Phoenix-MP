@@ -1662,7 +1662,8 @@ class RoutineFlowManager(
      * so reading the destination afterwards always returns the default (DailyRoutines).
      */
     fun exitRoutineFlow() {
-        coordinator.phoenixWorkout.end()
+        // Stop after sets is the end of the workout, so its recovery runs; with no set it ends at once.
+        coordinator.phoenixWorkout.finish()
         lifecycleDelegate.beginRoutineAbandonmentRuntimeCleanup()
         lifecycleDelegate.mutateConfigurationInputs {
             coordinator._routineFlowState.value = RoutineFlowState.NotInRoutine
@@ -1691,7 +1692,7 @@ class RoutineFlowManager(
             Logger.d(tag = "RoutineFlowManager") { "showRoutineComplete: already complete, ignoring duplicate call" }
             return
         }
-        coordinator.phoenixWorkout.end()
+        coordinator.phoenixWorkout.finish()
         // Issue #1384: runtime-cleanup entry is gated on durable local acceptance — every
         // routine-finish path (summary no-next-step, restored advance, final-exercise
         // skip, no-next-step autoplay) durably admits its FINALIZE request via

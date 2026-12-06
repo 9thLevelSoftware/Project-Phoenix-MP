@@ -146,6 +146,7 @@ class SqlDelightWorkoutRepository(
         maxTorsoPitchDeg: Double?,
         maxTorsoRollDeg: Double?,
         routineModifierApplied: Long,
+        baselineHeartRateBpm: Long?,
     ): WorkoutSession = WorkoutSession(
         id = id,
         timestamp = timestamp,
@@ -214,6 +215,7 @@ class SqlDelightWorkoutRepository(
         hrr300Bpm = hrr300Bpm?.toInt(),
         maxTorsoPitchDeg = maxTorsoPitchDeg?.toFloat(),
         maxTorsoRollDeg = maxTorsoRollDeg?.toFloat(),
+        baselineHeartRateBpm = baselineHeartRateBpm?.toInt(),
     )
 
     private fun mapToRoutineBasic(
@@ -817,7 +819,7 @@ class SqlDelightWorkoutRepository(
             session.minHeartRateBpm != null || session.avgRrIntervalMs != null ||
             session.rmssdMs != null || session.hrr60Bpm != null ||
             session.hrr300Bpm != null || session.maxTorsoPitchDeg != null ||
-            session.maxTorsoRollDeg != null
+            session.maxTorsoRollDeg != null || session.baselineHeartRateBpm != null
         ) {
             queries.updateSessionPolarSummary(
                 id = session.id,
@@ -830,6 +832,7 @@ class SqlDelightWorkoutRepository(
                 hrr300Bpm = session.hrr300Bpm?.toLong(),
                 maxTorsoPitchDeg = session.maxTorsoPitchDeg?.toDouble(),
                 maxTorsoRollDeg = session.maxTorsoRollDeg?.toDouble(),
+                baselineHeartRateBpm = session.baselineHeartRateBpm?.toLong(),
             )
         }
     }

@@ -79,6 +79,7 @@ data class HrmSessionSummary(
     val hrr300Bpm: Int? = null,
     val maxTorsoPitchDeg: Float? = null,
     val maxTorsoRollDeg: Float? = null,
+    val baselineHeartRateBpm: Int? = null,
 )
 
 /**
@@ -118,6 +119,14 @@ class HrmBleManager(
 
         /** Max wait for authoritative service discovery before treating it as inconclusive (SD2). */
         internal const val SERVICE_DISCOVERY_TIMEOUT_MS = 3_000L
+
+        /** The pre-workout baseline is the median heart rate over this window before the first set. */
+        const val BASELINE_WINDOW_MS = 60_000L
+
+        private const val STRAP_HEART_RATE_FRESHNESS_MS = 3_000L
+
+        /** An Apple Watch reports heart rate every few seconds; its feed expires after 15 s of silence. */
+        private const val EXTERNAL_HEART_RATE_FRESHNESS_MS = 15_000L
     }
 
     private val monotonicClock: () -> Long = monotonicTimeSource
@@ -282,6 +291,52 @@ class HrmBleManager(
 
     private val _latestSessionSummary = MutableStateFlow<HrmSessionSummary?>(null)
     val latestSessionSummary: StateFlow<HrmSessionSummary?> = _latestSessionSummary.asStateFlow()
+
+    private val baselineSamples = ArrayDeque<Pair<Long, Int>>()
+    private var isCapturingBaseline = false
+    private val _baselineHeartRate = MutableStateFlow<Int?>(null)
+
+    /** The current workout's pre-workout baseline, set when its first set starts. */
+    val baselineHeartRate: StateFlow<Int?> = _baselineHeartRate.asStateFlow()
+
+    /** A workout began: collect heart rate for its baseline until [endBaseline], starting with a fresh reading. */
+    fun startBaseline(): Unit = sessionLock.withLock {
+        baselineSamples.clear()
+        isCapturingBaseline = true
+        _baselineHeartRate.value = null
+        val fresh = lastHeartRateMonotonicMs?.let { monotonicClock() - it <= heartRateFreshnessMs() } == true
+        _hrMeasurement.value?.hr?.takeIf { fresh && it > 0 }?.let(::recordBaselineSample)
+    }
+
+    /** The first set started: the baseline is the median of the last [BASELINE_WINDOW_MS] of heart rate. */
+    fun endBaseline(): Unit = sessionLock.withLock {
+        if (!isCapturingBaseline) return
+        isCapturingBaseline = false
+        val since = monotonicClock() - BASELINE_WINDOW_MS
+        _baselineHeartRate.value = HrmTelemetryUtils.medianBpm(baselineSamples.filter { it.first >= since }.map { it.second })
+        baselineSamples.clear()
+    }
+
+    private fun recordBaselineSample(bpm: Int) {
+        if (!isCapturingBaseline) return
+        val now = monotonicClock()
+        baselineSamples.addLast(now to bpm)
+        while (baselineSamples.first().first < now - BASELINE_WINDOW_MS) baselineSamples.removeFirst()
+    }
+
+    private fun heartRateFreshnessMs(): Long =
+        if (!_isConnected.value && _isExternalHeartRateActive.value) EXTERNAL_HEART_RATE_FRESHNESS_MS else STRAP_HEART_RATE_FRESHNESS_MS
+
+    private val _cooldownStoppedByUser = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** The user stopped the recovery cooldown ([stopCooldownByUser]). */
+    val cooldownStoppedByUser: SharedFlow<Unit> = _cooldownStoppedByUser.asSharedFlow()
+
+    fun stopCooldownByUser() {
+        if (!_isCooldownActive.value) return
+        stopCooldown()
+        _cooldownStoppedByUser.tryEmit(Unit)
+    }
 
     private val completedCooldownSessionIds = mutableSetOf<String>()
     private var completedCooldownSessionId: String? = null
@@ -502,7 +557,7 @@ class HrmBleManager(
         val elapsedMs = cooldownStartTimestampMs?.let { monotonicClock() - it } ?: 0L
         cooldownStartTimestampMs = null
         val finalHr = _hrMeasurement.value?.hr?.takeIf {
-            lastHeartRateMonotonicMs?.let { timestamp -> monotonicClock() - timestamp <= 3000L } == true
+            lastHeartRateMonotonicMs?.let { timestamp -> monotonicClock() - timestamp <= heartRateFreshnessMs() } == true
         }
         val endHr = endHeartRate ?: _cooldownStartHeartRate.value
         if (finalHr != null && endHr != null) {
@@ -614,7 +669,7 @@ class HrmBleManager(
         detachedRecordings[sessionId]?.let { return it.summary }
         sessionLock.withLock {
             frozenSessionSummary?.takeIf { it.sessionId == sessionId }?.let {
-                return it.copy(hrr60Bpm = hrr60, hrr300Bpm = hrr300)
+                return it.copy(hrr60Bpm = hrr60, hrr300Bpm = hrr300, baselineHeartRateBpm = it.baselineHeartRateBpm ?: _baselineHeartRate.value)
             }
         }
         if (sessionId != recordedSessionId) return null
@@ -643,6 +698,7 @@ class HrmBleManager(
             hrr300Bpm = hrr300,
             maxTorsoPitchDeg = snapshot.maxPitch?.toFloat(),
             maxTorsoRollDeg = snapshot.rollMax?.toFloat(),
+            baselineHeartRateBpm = _baselineHeartRate.value,
         )
     }
 
@@ -1438,6 +1494,7 @@ class HrmBleManager(
     /** Heart rate from an Apple Watch workout session; ignored (false) while a strap is connected. */
     fun onExternalHeartRate(bpm: Int): Boolean = sessionLock.withLock {
         if (_isConnected.value || bpm <= 0) return false
+        recordBaselineSample(bpm)
         _isExternalHeartRateActive.value = true
         _isContactDetected.value = true
         lastHeartRateMonotonicMs = monotonicClock()
@@ -1479,6 +1536,7 @@ class HrmBleManager(
         lastValidPacketTimestampMs = monotonicClock()
         lastHeartRateMonotonicMs = monotonicClock()
         _hrMeasurement.value = measurement
+        recordBaselineSample(measurement.hr)
         val rrs = measurement.rrIntervalsMs
 
         val nowMonoMs = monotonicClock()
@@ -2023,7 +2081,7 @@ class HrmBleManager(
 
     internal fun checkPacketAbsenceTimeout(currentTimestampMs: Long = monotonicClock()): Unit = sessionLock.withLock {
         if (_isCooldownActive.value &&
-            lastHeartRateMonotonicMs?.let { currentTimestampMs - it > 3000L } != false
+            lastHeartRateMonotonicMs?.let { currentTimestampMs - it > heartRateFreshnessMs() } != false
         ) {
             _hrMeasurement.value = null
             cancelCooldown()

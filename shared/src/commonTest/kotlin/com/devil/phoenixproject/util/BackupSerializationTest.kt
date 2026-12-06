@@ -474,6 +474,7 @@ class BackupSerializationTest {
                         hrr300Bpm = 50,
                         maxTorsoPitchDeg = 32.5f,
                         maxTorsoRollDeg = 15.1f,
+                        baselineHeartRateBpm = 62,
                     ),
                 ),
                 metricSamples = listOf(
@@ -536,6 +537,7 @@ class BackupSerializationTest {
         assertEquals(50, s.hrr300Bpm)
         assertEquals(32.5f, s.maxTorsoPitchDeg)
         assertEquals(15.1f, s.maxTorsoRollDeg)
+        assertEquals(62, s.baselineHeartRateBpm)
 
         assertEquals(1, deserialized.data.metricSamples.size)
         val m = deserialized.data.metricSamples[0]

@@ -1602,7 +1602,7 @@ class DefaultWorkoutSessionManager(
 
                     } else {
                         coordinator._workoutState.value = WorkoutState.Completed
-                        coordinator.phoenixWorkout.end()
+                        coordinator.phoenixWorkout.finish()
                     }
                 }
             } finally {

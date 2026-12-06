@@ -300,11 +300,14 @@ fun EnhancedMainScreen(
     // Just Lift has no completion: its workout ends when the user leaves Just Lift other than for a set.
     // Any workout still running when the user is back on a main tab ended without an explicit end,
     // unless its routine is still loaded and so still resumable.
+    // Entering Set Ready, the workout screen or Just Lift starts the workout, so heart rate before the
+    // first set is its baseline.
     LaunchedEffect(currentRoute) {
         if (currentRoute != NavigationRoutes.JustLift.route && currentRoute != NavigationRoutes.ActiveWorkout.route) {
             viewModel.onLeftJustLift()
         }
         if (isMainTabRoute(currentRoute)) viewModel.onReturnedToMainTabs()
+        if (isWorkoutStartRoute(currentRoute)) viewModel.onEnteredWorkout(justLift = currentRoute == NavigationRoutes.JustLift.route)
     }
 
     val shouldKeepScreenOn = shouldKeepScreenOnForRoute(currentRoute, isInWorkoutSession)
@@ -1130,6 +1133,12 @@ internal fun isMainTabRoute(route: String): Boolean =
         route == NavigationRoutes.SmartInsights.route ||
         route == NavigationRoutes.Profile.route ||
         route == NavigationRoutes.Settings.route
+
+/** Routes that start a Phoenix workout when entered. */
+internal fun isWorkoutStartRoute(route: String): Boolean =
+    route == NavigationRoutes.SetReady.route ||
+        route == NavigationRoutes.ActiveWorkout.route ||
+        route == NavigationRoutes.JustLift.route
 
 internal fun shouldKeepScreenOnForRoute(route: String, isInWorkoutSession: Boolean): Boolean =
     isInWorkoutSession || route == NavigationRoutes.JustLift.route

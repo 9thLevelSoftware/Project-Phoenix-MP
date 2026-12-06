@@ -260,6 +260,7 @@ class DataBackupCompletenessTest {
             hrr300Bpm = 50L,
             maxTorsoPitchDeg = 32.5,
             maxTorsoRollDeg = 15.1,
+            baselineHeartRateBpm = 62L,
         )
         source.queries.insertMetric(
             sessionId = "session-polar-1",
@@ -358,6 +359,7 @@ class DataBackupCompletenessTest {
             hrr300Bpm = 50L,
             maxTorsoPitchDeg = 32.5,
             maxTorsoRollDeg = 12.0,
+            baselineHeartRateBpm = 62L,
         )
         sourceWithTelemetry.insertMetric("session-polar-2")
         sourceWithTelemetry.queries.insertPolarBeatSample(

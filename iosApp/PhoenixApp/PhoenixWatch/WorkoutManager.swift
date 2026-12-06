@@ -16,6 +16,8 @@ struct WatchWorkoutMessage: Codable {
     var lapLength: Double?
     /// Watch → iPhone: a failure on the watch, for Phoenix's connection log.
     var watchError: String?
+    /// iPhone → watch: the workout is recording its recovery; end it at this time (epoch ms) if no `end` came.
+    var endAtMs: Int64?
 }
 
 /// The Phoenix workout id Phoenix put in the launch configuration's `lapLength`: a whole number from 1
@@ -55,6 +57,8 @@ final class WorkoutManager: NSObject, ObservableObject {
     /// The next Phoenix workout, launched while the current one was still running.
     private var pendingWorkoutId: Int64?
     private var durationCap: Task<Void, Never>?
+    /// Ends a recovering workout at the time Phoenix sent, in case Phoenix is suspended and its `end` never comes.
+    private var recoveryEnd: Task<Void, Never>?
     /// Recovered sessions being saved while another workout runs, each waiting for its stop to take effect.
     private var stopWaiters: [ObjectIdentifier: CheckedContinuation<Date, Never>] = [:]
     /// The raw lap length of the current launch, reported to Phoenix with `started`.
@@ -327,6 +331,8 @@ final class WorkoutManager: NSObject, ObservableObject {
     private func reset() {
         durationCap?.cancel()
         durationCap = nil
+        recoveryEnd?.cancel()
+        recoveryEnd = nil
         UserDefaults.standard.removeObject(forKey: Self.workoutIdKey)
         workoutId = nil
         launchLapLength = nil
@@ -359,6 +365,20 @@ final class WorkoutManager: NSObject, ObservableObject {
         if messages.contains(where: { $0.end == true && $0.workoutId == workoutId }) {
             logger.info("iPhone ended the workout")
             end()
+        }
+        if let endAtMs = messages.last(where: { $0.workoutId == workoutId && $0.endAtMs != nil })?.endAtMs {
+            endRecovery(at: endAtMs, of: workoutId)
+        }
+    }
+
+    private func endRecovery(at endAtMs: Int64, of id: Int64) {
+        recoveryEnd?.cancel()
+        let wait = max(0, Double(endAtMs) / 1000 - Date().timeIntervalSince1970)
+        recoveryEnd = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled, let self, self.workoutId == id else { return }
+            self.logger.info("Recovery deadline reached without an end from the iPhone; ending")
+            self.end()
         }
     }
 

@@ -135,7 +135,9 @@ CREATE TABLE WorkoutSession (
     maxTorsoRollDeg REAL,
     -- Legacy or imported sessions are unknown until a local workout explicitly records
     -- whether a one-shot routine modifier was applied. Fail closed for 1RM inputs.
-    routineModifierApplied INTEGER NOT NULL DEFAULT 1 CHECK(routineModifierApplied IN (0, 1))
+    routineModifierApplied INTEGER NOT NULL DEFAULT 1 CHECK(routineModifierApplied IN (0, 1)),
+    -- Median heart rate over the last minute before the workout's first set (migration 64)
+    baselineHeartRateBpm INTEGER
 );
 
 CREATE INDEX idx_workout_session_timestamp ON WorkoutSession(timestamp);
@@ -1277,7 +1279,8 @@ UPDATE WorkoutSession SET
     hrr60Bpm = :hrr60Bpm,
     hrr300Bpm = :hrr300Bpm,
     maxTorsoPitchDeg = :maxTorsoPitchDeg,
-    maxTorsoRollDeg = :maxTorsoRollDeg
+    maxTorsoRollDeg = :maxTorsoRollDeg,
+    baselineHeartRateBpm = :baselineHeartRateBpm
 WHERE id = :id;
 
 updateSessionPolarRecovery:

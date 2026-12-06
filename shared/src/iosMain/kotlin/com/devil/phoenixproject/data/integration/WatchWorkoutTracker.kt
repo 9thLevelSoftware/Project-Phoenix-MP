@@ -29,7 +29,8 @@ internal enum class WatchLogLevel { INFO, WARNING }
  * One JSON message on the mirrored session. Every message names the Phoenix [workoutId] it belongs to.
  * Watch → phone: [started] once the watch is recording (with the [lapLength] it was launched with), then
  * [heartRate] measured at [timeMs], and [watchError] for each failure on the watch.
- * Phone → watch: [end].
+ * Phone → watch: [end], or [endAtMs] (wall clock) for a workout recording its recovery, so the watch ends
+ * it even if the phone is suspended.
  */
 @Serializable
 internal data class WatchWorkoutMessage(
@@ -40,6 +41,7 @@ internal data class WatchWorkoutMessage(
     val end: Boolean? = null,
     val lapLength: Double? = null,
     val watchError: String? = null,
+    val endAtMs: Long? = null,
 )
 
 /**
@@ -65,6 +67,8 @@ internal class WatchWorkoutTracker<S : Any>(
     private var replyTimeout: Job? = null
     private var attempt = 0
     private var lastMismatchLogged: Long? = null
+    private var recoveryEndsAtMs: Long? = null
+    private var recoveryDeadlineSentTo: S? = null
     /** Every mirrored session handed to the phone, held from handoff until it ends or disconnects. */
     private val retained = ArrayDeque<S>()
     /**
@@ -80,10 +84,28 @@ internal class WatchWorkoutTracker<S : Any>(
         if (workoutId == currentId) return
         currentId?.let(::workoutEnded)
         currentId = workoutId
+        recoveryEndsAtMs = null
+        recoveryDeadlineSentTo = null
         endedWorkouts.remove(workoutId)
         loggedHeartRate = false
         log(WatchLogLevel.INFO, "Phoenix workout $workoutId started; launching the Apple Watch workout")
         launchCurrent(workoutId)
+    }
+
+    /** The workout finished and records its recovery until [endsAtMs]; the watch is told so it can end it itself. */
+    fun workoutRecovering(workoutId: Long, endsAtMs: Long) {
+        if (workoutId != currentId) return
+        recoveryEndsAtMs = endsAtMs
+        log(WatchLogLevel.INFO, "Phoenix workout $workoutId finished; the Apple Watch records the recovery (ends by $endsAtMs)")
+        mirror?.let(::sendRecoveryDeadline)
+    }
+
+    private fun sendRecoveryDeadline(session: S) {
+        val workoutId = currentId ?: return
+        val endsAtMs = recoveryEndsAtMs ?: return
+        if (recoveryDeadlineSentTo === session) return
+        recoveryDeadlineSentTo = session
+        send(session, WatchWorkoutMessage(workoutId = workoutId, endAtMs = endsAtMs))
     }
 
     /** Connect watch: launches the watch again for the running workout. False when no workout is running. */
@@ -186,6 +208,7 @@ internal class WatchWorkoutTracker<S : Any>(
             log(WatchLogLevel.INFO, "Apple Watch workout $workoutId is recording" + (message.lapLength?.let { " (lapLength $it)" } ?: ""))
         }
         mirror = session
+        sendRecoveryDeadline(session)
         forwardHeartRate(workoutId, message)
     }
 

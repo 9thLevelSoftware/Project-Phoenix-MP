@@ -504,4 +504,21 @@ class WatchWorkoutTrackerTest {
 
         assertIs<WatchLinkState.Failed>(h.tracker.state.value)
     }
+
+    @Test
+    fun aRecoveringWorkoutSendsItsDeadlineToTheWatchOncePerSession() = runTest {
+        val h = harness()
+        val watch = Session("watch")
+        val reconnected = Session("reconnected")
+        h.tracker.workoutStarted(1L)
+        h.tracker.receive(watch, h.started(1L))
+
+        h.tracker.workoutRecovering(1L, endsAtMs = 5_000_000L)
+        h.tracker.receive(watch, h.heartRate(1L, 120.0))
+        h.tracker.receive(reconnected, h.heartRate(1L, 118.0))
+        h.tracker.workoutRecovering(2L, endsAtMs = 9L) // another workout: ignored
+
+        val deadlines = h.sent.filter { it.second.endAtMs != null }.map { it.first to it.second.endAtMs }
+        assertEquals(listOf("watch" to 5_000_000L, "reconnected" to 5_000_000L), deadlines)
+    }
 }

@@ -777,6 +777,9 @@ class MainViewModel(
         it.phoenixWorkout.begin(justLift = it._workoutParameters.value.isJustLift)
     }
 
+    /** The user entered Set Ready, the workout screen or Just Lift: the workout (and its baseline) starts. */
+    internal fun onEnteredWorkout(justLift: Boolean) = workoutSessionManager.coordinator.phoenixWorkout.begin(justLift)
+
     /** Ends a running Just Lift workout; the user navigated away from Just Lift. */
     internal fun onLeftJustLift() = workoutSessionManager.coordinator.phoenixWorkout.endJustLift()
 

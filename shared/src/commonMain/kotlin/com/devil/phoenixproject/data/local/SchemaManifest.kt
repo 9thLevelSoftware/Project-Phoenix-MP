@@ -1089,7 +1089,8 @@ internal val manifestTables: List<SchemaTableOperation> = listOf(
     // biomechanics summary (m15), formScore (m16), safety tracking (no migration),
     // cableCount (m13), profile_id (m21), display_multiplier (m29), rack context (m33),
     // portalOrigin (m48), local/synced_sync_generation (m49),
-    // routineModifierApplied (m62; unknown legacy/imported rows fail closed)
+    // routineModifierApplied (m62; unknown legacy/imported rows fail closed),
+    // baselineHeartRateBpm (m65)
     SchemaTableOperation(
         table = "WorkoutSession",
         createSql = """
@@ -1161,7 +1162,8 @@ internal val manifestTables: List<SchemaTableOperation> = listOf(
                 hrr300Bpm INTEGER,
                 maxTorsoPitchDeg REAL,
                 maxTorsoRollDeg REAL,
-                routineModifierApplied INTEGER NOT NULL DEFAULT 1 CHECK(routineModifierApplied IN (0, 1))
+                routineModifierApplied INTEGER NOT NULL DEFAULT 1 CHECK(routineModifierApplied IN (0, 1)),
+                baselineHeartRateBpm INTEGER
             )
         """.trimIndent(),
     ),
@@ -1984,6 +1986,7 @@ internal val manifestColumns: List<SchemaHealOperation> = listOf(
         "routineModifierApplied",
         "ALTER TABLE WorkoutSession ADD COLUMN routineModifierApplied INTEGER NOT NULL DEFAULT 1 CHECK(routineModifierApplied IN (0, 1))",
     ),
+    SchemaHealOperation("WorkoutSession", "baselineHeartRateBpm", "ALTER TABLE WorkoutSession ADD COLUMN baselineHeartRateBpm INTEGER"),
 
     // ── MetricSample (8 columns) ─────────────────────────────────────────
     // Migration 59: Polar H10 intra-set synchronized telemetry & torso biomechanics

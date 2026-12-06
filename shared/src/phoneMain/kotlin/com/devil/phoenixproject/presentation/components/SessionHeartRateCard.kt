@@ -92,7 +92,8 @@ fun SessionHeartRateCard(
         session?.takeIf { it.id == resolvedSessionId }?.let { s ->
             if (s.avgHeartRateBpm != null || s.maxHeartRateBpm != null || s.minHeartRateBpm != null ||
                 s.avgRrIntervalMs != null || s.rmssdMs != null || s.hrr60Bpm != null ||
-                s.hrr300Bpm != null || s.maxTorsoPitchDeg != null || s.maxTorsoRollDeg != null) {
+                s.hrr300Bpm != null || s.maxTorsoPitchDeg != null || s.maxTorsoRollDeg != null ||
+                s.baselineHeartRateBpm != null) {
                 HrmSessionSummary(
                     sessionId = s.id,
                     avgHeartRateBpm = s.avgHeartRateBpm,
@@ -104,6 +105,7 @@ fun SessionHeartRateCard(
                     hrr300Bpm = s.hrr300Bpm,
                     maxTorsoPitchDeg = s.maxTorsoPitchDeg,
                     maxTorsoRollDeg = s.maxTorsoRollDeg,
+                    baselineHeartRateBpm = s.baselineHeartRateBpm,
                 )
             } else null
         } ?: resolvedSessionId?.let { hrmBleManager?.getSessionSummary(it) }
@@ -136,6 +138,7 @@ fun SessionHeartRateCard(
                     hrr300Bpm = it.hrr300Bpm,
                     maxTorsoPitchDeg = it.maxTorsoPitchDeg,
                     maxTorsoRollDeg = it.maxTorsoRollDeg,
+                    baselineHeartRateBpm = it.baselineHeartRateBpm,
                 )
             }
         }
@@ -143,7 +146,7 @@ fun SessionHeartRateCard(
 
     val hasCardiacData = summary?.avgHeartRateBpm != null || summary?.maxHeartRateBpm != null ||
         summary?.minHeartRateBpm != null || summary?.avgRrIntervalMs != null || summary?.rmssdMs != null ||
-        summary?.hrr60Bpm != null || summary?.hrr300Bpm != null || isCooldownActive
+        summary?.hrr60Bpm != null || summary?.hrr300Bpm != null || summary?.baselineHeartRateBpm != null || isCooldownActive
     val hasBiomechanicsData = summary?.maxTorsoPitchDeg != null || summary?.maxTorsoRollDeg != null
 
     LaunchedEffect(resolvedSessionId, workoutRepository, hasCardiacData, hasBiomechanicsData, latestSummary) {
@@ -340,6 +343,17 @@ fun SessionHeartRateCard(
                             )
                         }
                     }
+                    summary.baselineHeartRateBpm?.let { baseline ->
+                        MetricTile(
+                            label = "Baseline",
+                            value = "$baseline",
+                            unit = "bpm",
+                            subtext = "Median of the minute before the first set",
+                            icon = Icons.Default.Favorite,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     summary.avgRrIntervalMs?.let { rr ->
                         MetricTile(
                             label = "Avg RR Beat",
@@ -512,7 +526,7 @@ fun SessionHeartRateCard(
                                 horizontalArrangement = Arrangement.End,
                             ) {
                                 TextButton(
-                                    onClick = { hrmBleManager?.stopCooldown() },
+                                    onClick = { hrmBleManager?.stopCooldownByUser() },
                                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                                 ) {
                                     Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))

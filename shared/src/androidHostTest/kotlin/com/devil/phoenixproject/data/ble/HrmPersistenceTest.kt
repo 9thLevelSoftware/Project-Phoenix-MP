@@ -226,7 +226,7 @@ class HrmPersistenceTest {
         database.phoenixDatabaseQueries.updateSessionPolarSummary(
             id = "first", avgHeartRateBpm = 150, maxHeartRateBpm = 170, minHeartRateBpm = 130,
             avgRrIntervalMs = 800.0, rmssdMs = 25.0, hrr60Bpm = null, hrr300Bpm = null,
-            maxTorsoPitchDeg = 12.0, maxTorsoRollDeg = 8.0,
+            maxTorsoPitchDeg = 12.0, maxTorsoRollDeg = 8.0, baselineHeartRateBpm = null,
         )
         manager.startSessionRecording("first")
         manager.processRrIntervals(HrMeasurement(150, true, rrIntervalsMs = listOf(800.0)))

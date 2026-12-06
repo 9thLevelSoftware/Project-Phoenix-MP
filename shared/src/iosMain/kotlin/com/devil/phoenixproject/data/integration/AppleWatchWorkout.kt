@@ -136,6 +136,7 @@ internal object AppleWatchWorkout : WatchLink {
                     when (event) {
                         is PhoenixWorkoutEvent.Started -> tracker.workoutStarted(event.workoutId)
                         is PhoenixWorkoutEvent.Ended -> tracker.workoutEnded(event.workoutId)
+                        is PhoenixWorkoutEvent.Recovering -> tracker.workoutRecovering(event.workoutId, event.endsAtMs)
                     }
                 }.onFailure { record(WatchLogLevel.WARNING, "Apple Watch event $event failed: $it") }
             }

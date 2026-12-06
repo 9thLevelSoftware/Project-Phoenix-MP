@@ -1530,6 +1530,11 @@ WHERE gs.rowid = (
         )""",
     )
 
+    // Migration 65: pre-workout baseline heart rate. Mirrors 65.sqm exactly.
+    65 -> listOf(
+        "ALTER TABLE WorkoutSession ADD COLUMN baselineHeartRateBpm INTEGER",
+    )
+
     else -> emptyList()
 }
 

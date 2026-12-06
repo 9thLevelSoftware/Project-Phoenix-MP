@@ -165,6 +165,7 @@ internal data class PersistedSessionDto(
     val hrr300Bpm: Int? = null,
     val maxTorsoPitchDeg: Float? = null,
     val maxTorsoRollDeg: Float? = null,
+    val baselineHeartRateBpm: Int? = null,
     val routineModifierApplied: Boolean = true,
 ) {
     fun toDomain() = WorkoutSession(
@@ -230,6 +231,7 @@ internal data class PersistedSessionDto(
         hrr300Bpm = hrr300Bpm,
         maxTorsoPitchDeg = maxTorsoPitchDeg,
         maxTorsoRollDeg = maxTorsoRollDeg,
+        baselineHeartRateBpm = baselineHeartRateBpm,
     )
 
     companion object {
@@ -295,6 +297,7 @@ internal data class PersistedSessionDto(
             hrr300Bpm = session.hrr300Bpm,
             maxTorsoPitchDeg = session.maxTorsoPitchDeg,
             maxTorsoRollDeg = session.maxTorsoRollDeg,
+            baselineHeartRateBpm = session.baselineHeartRateBpm,
             routineModifierApplied = session.routineModifierApplied,
         )
     }
