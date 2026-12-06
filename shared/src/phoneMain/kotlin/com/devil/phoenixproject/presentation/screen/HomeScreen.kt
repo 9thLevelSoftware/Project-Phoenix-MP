@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Loop
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -105,6 +106,7 @@ import projectphoenix.shared.generated.resources.home_recent_activity_one_set
 import projectphoenix.shared.generated.resources.home_recent_activity_time_pattern
 import projectphoenix.shared.generated.resources.home_workout_session_fallback
 import projectphoenix.shared.generated.resources.just_lift
+import projectphoenix.shared.generated.resources.partner_entry
 import projectphoenix.shared.generated.resources.nav_single_exercise
 import projectphoenix.shared.generated.resources.start_workout
 import projectphoenix.shared.generated.resources.weekday_initial_fri
@@ -123,6 +125,7 @@ fun HomeScreen(
     viewModel: MainViewModel,
     assessmentProfileId: String?,
     onNavigateToStrengthAssessment: (String) -> Unit,
+    onPartnerSetup: (() -> Unit)? = null,
 ) {
     val routines by viewModel.routines.collectAsState()
     val workoutStreak by viewModel.workoutStreak.collectAsState()
@@ -225,6 +228,14 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .widthIn(max = HOME_CONTENT_MAX_WIDTH),
                 )
+            }
+
+            if (onPartnerSetup != null) {
+                item(key = "partner-setup") {
+                    OutlinedButton(onPartnerSetup, Modifier.widthIn(max = HOME_CONTENT_MAX_WIDTH).fillMaxWidth()) {
+                        Text(stringResource(Res.string.partner_entry))
+                    }
+                }
             }
 
             item(key = "weekly-compliance") {
