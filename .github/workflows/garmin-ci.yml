@@ -1,0 +1,225 @@
+# Garmin Connect IQ watch app CI - issue #1391 B7 (watch button controls).
+#
+# Builds the Phoenix Remote watch app with monkeyc and runs the simulator
+# protocol/input checks from garmin/tests/ per allowlisted product.
+#
+# - The Connect IQ SDK version is PINNED below (never "latest"), and device
+#   definitions come from the setup action's bundled archive for that exact
+#   SDK version, so builds are reproducible.
+# - CI artifacts are unsigned/ephemeral-signed builds only. Release signing
+#   keys live in GitHub secrets (CONNECTIQ_DEVELOPER_KEY_BASE64) and are
+#   NEVER committed to the repository.
+# - This workflow is intentionally standalone: the watch app is NOT wired
+#   into the Android/iOS Gradle build at all (no Gradle task here).
+
+name: garmin-ci
+
+on:
+  push:
+    paths:
+      - "garmin/**"
+      - ".github/workflows/garmin-ci.yml"
+  pull_request:
+    paths:
+      - "garmin/**"
+      - ".github/workflows/garmin-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Pinned Connect IQ SDK + device definitions (see garmin/README.md).
+  CIQ_SDK_VERSION: "9.2.0"
+
+jobs:
+  static-checks:
+    name: Static checks (XML, contract strings, allowlist)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install xmllint
+        run: sudo apt-get update && sudo apt-get install -y libxml2-utils
+
+      - name: Run static checks
+        run: bash garmin/tests/run-static-checks.sh
+
+  build-and-test:
+    name: Build + simulator checks (${{ matrix.device }})
+    needs: static-checks
+    runs-on: ubuntu-22.04   # required by the Linux simulator dependencies
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Product allowlist (five-button products, signoff correction 3).
+        # Keep in sync with garmin/manifest.xml (enforced by static checks).
+        device:
+          - fr255
+          - fr265
+          - fr965
+          - fenix7
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # NOTE: DuckSoft/setup-connectiq-actions@v1 predates the
+      # install-simulator-dependencies input and silently ignores it, which left
+      # the simulator/monkeydo native deps (libsecret, libusb, libjpeg-turbo8,
+      # fonts, xauth ...) unresolved — monkeydo then hung until the outer
+      # timeout. Pin to the upstream main SHA that ships and validates the
+      # simulator dependency installer (ldd-checked for bin/simulator AND
+      # bin/shell); it requires runs-on: ubuntu-22.04 above.
+      - name: Set up ConnectIQ SDK + device definitions + simulator dependencies
+        uses: DuckSoft/setup-connectiq-actions@64f7145dcd1087c262d89f5f714fa03af27b3cba
+        with:
+          sdk-version: ${{ env.CIQ_SDK_VERSION }}
+          install-devices: "true"
+          install-simulator-dependencies: "true"
+
+      # Signing keys stay in GitHub secrets and are NEVER committed. If no
+      # secret is configured, an ephemeral key is generated: fine for CI-only
+      # unsigned test artifacts, useless for store submission.
+      - name: Restore developer key (or create ephemeral CI key)
+        shell: bash
+        env:
+          DEVELOPER_KEY_BASE64: ${{ secrets.CONNECTIQ_DEVELOPER_KEY_BASE64 }}
+        run: |
+          if [ -n "$DEVELOPER_KEY_BASE64" ]; then
+            printf '%s' "$DEVELOPER_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/developer_key.der"
+            echo "Using repository-secret developer key (not printed)."
+          else
+            openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:4096 -out "$RUNNER_TEMP/test-key.pem"
+            openssl pkcs8 -topk8 -inform PEM -outform DER -in "$RUNNER_TEMP/test-key.pem" \
+              -out "$RUNNER_TEMP/developer_key.der" -nocrypt
+            rm -f "$RUNNER_TEMP/test-key.pem"
+            echo "Using ephemeral CI-only developer key."
+          fi
+
+      - name: Build watch app (monkeyc)
+        run: |
+          mkdir -p build
+          monkeyc \
+            -f garmin/monkey.jungle \
+            -d "${{ matrix.device }}" \
+            -o "build/phoenix-app-${{ matrix.device }}.prg" \
+            -y "$RUNNER_TEMP/developer_key.der"
+
+      - name: Build Run No Evil tests (monkeyc -t)
+        run: |
+          monkeyc \
+            -f garmin/monkey.jungle \
+            -d "${{ matrix.device }}" \
+            -o "build/phoenix-tests-${{ matrix.device }}.prg" \
+            -y "$RUNNER_TEMP/developer_key.der" \
+            -t
+
+      - name: Record fenix7 test binary identity and enable window diagnostics
+        if: matrix.device == 'fenix7'
+        run: |
+          sha256sum build/phoenix-tests-fenix7.prg > "$RUNNER_TEMP/phoenix-prg.sha256"
+          sha256sum --check "$RUNNER_TEMP/phoenix-prg.sha256"
+          sha256sum build/phoenix-tests-fenix7.prg
+          sudo apt-get update && sudo apt-get install -y x11-utils x11-apps imagemagick python3-pyatspi at-spi2-core openbox
+
+      - name: Run simulator protocol/input checks (monkeydo -t)
+        id: phoenix
+        run: |
+          # Match the passing control's short filename and runner-temp location.
+          # Each device has its own runner. Prove the full suite is byte-identical.
+          original="$GITHUB_WORKSPACE/build/phoenix-tests-${{ matrix.device }}.prg"
+          cp "$original" "$RUNNER_TEMP/test.prg"
+          cmp "$original" "$RUNNER_TEMP/test.prg"
+          bash garmin/tests/run-simulator-tests.sh "$RUNNER_TEMP/test.prg" "${{ matrix.device }}"
+
+      - name: Retain the simulator error dialog if observed (diagnosis only)
+        if: failure() && matrix.device == 'fenix7' && steps.phoenix.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fenix7-simulator-error
+          path: ${{ runner.temp }}/phoenix-simulator-error.png
+          if-no-files-found: warn
+
+      # Compare on the same runner after a failed real suite. The wrapper
+      # creates a fresh simulator, D-Bus session and display per invocation.
+      - name: Check out pinned upstream smoke fixture
+        if: failure() && matrix.device == 'fenix7' && steps.phoenix.outcome == 'failure'
+        uses: actions/checkout@v4
+        with:
+          repository: DuckSoft/setup-connectiq-actions
+          ref: 64f7145dcd1087c262d89f5f714fa03af27b3cba
+          path: upstream-smoke
+          persist-credentials: false
+
+      - name: Compare upstream fenix7 smoke in a fresh simulator session
+        if: failure() && matrix.device == 'fenix7' && steps.phoenix.outcome == 'failure'
+        run: |
+          monkeyc -f upstream-smoke/tests/simulator/monkey.jungle -d fenix7 -o "$RUNNER_TEMP/smoke.prg" -y "$RUNNER_TEMP/developer_key.der" -t
+          bash garmin/tests/run-simulator-tests.sh "$RUNNER_TEMP/smoke.prg" fenix7 | tee "$RUNNER_TEMP/smoke.log"
+          grep -Fq SETUP_CONNECTIQ_SIMULATOR_SMOKE_EXECUTED "$RUNNER_TEMP/smoke.log"
+        shell: bash
+
+      # Diagnostic only: both projects have the same sources, resources, test,
+      # device, signing key and filename. Switch only the manifest entry.
+      - name: Compare minimal entry in Phoenix packaging
+        if: failure() && matrix.device == 'fenix7' && steps.phoenix.outcome == 'failure'
+        shell: bash
+        run: |
+          diag="$RUNNER_TEMP/entry"
+          mkdir -p "$diag/tests"
+          cp -R garmin/{source,resources,manifest.xml,monkey.jungle} "$diag/"
+          cp upstream-smoke/tests/simulator/source/Smoke.mc "$diag/tests/"
+
+          sed -i 's/entry="PhoenixApp"/entry="SmokeApp"/' "$diag/manifest.xml"
+          grep -Fq 'entry="SmokeApp"' "$diag/manifest.xml"
+          monkeyc -f "$diag/monkey.jungle" -d fenix7 -o "$diag/probe.prg" -y "$RUNNER_TEMP/developer_key.der" -t
+          bash garmin/tests/run-simulator-tests.sh "$diag/probe.prg" fenix7 | tee "$diag/minimal.log"
+          grep -Fq SETUP_CONNECTIQ_SIMULATOR_SMOKE_EXECUTED "$diag/minimal.log"
+          grep -Eq '^Executing test simulatorSmoke([.( ]|$)' "$diag/minimal.log"
+          grep -Eq '^PASSED \(passed=1, failed=0, errors=0\)[[:space:]]*$' "$diag/minimal.log"
+
+      - name: Compare full Phoenix entry with the same test
+        if: failure() && matrix.device == 'fenix7' && steps.phoenix.outcome == 'failure'
+        shell: bash
+        run: |
+          diag="$RUNNER_TEMP/entry"
+          cp garmin/manifest.xml "$diag/manifest.xml"
+          grep -Fq 'entry="PhoenixApp"' "$diag/manifest.xml"
+          # Preserve the compiler outputs before rebuilding at the identical path.
+          mkdir -p "$RUNNER_TEMP/maps/minimal" "$RUNNER_TEMP/maps/full"
+          mv "$diag"/probe.prg* "$RUNNER_TEMP/maps/minimal/"
+          monkeyc -f "$diag/monkey.jungle" -d fenix7 -o "$diag/probe.prg" -y "$RUNNER_TEMP/developer_key.der" -t
+          cp "$diag"/probe.prg* "$RUNNER_TEMP/maps/full/"
+          (cd "$RUNNER_TEMP/maps" && sha256sum {minimal,full}/* && wc -c {minimal,full}/*)
+          definitions="$HOME/.Garmin/ConnectIQ/Devices/fenix7/compiler.json"
+          if [[ -f "$definitions" ]]; then
+            sha256sum "$definitions"
+            cp "$definitions" "$RUNNER_TEMP/maps/fenix7-compiler.json"
+          else
+            printf 'No device definition at %s\n' "$definitions"
+          fi
+          bash garmin/tests/run-simulator-tests.sh "$diag/probe.prg" fenix7 | tee "$diag/full.log"
+          grep -Fq SETUP_CONNECTIQ_SIMULATOR_SMOKE_EXECUTED "$diag/full.log"
+          grep -Eq '^Executing test simulatorSmoke([.( ]|$)' "$diag/full.log"
+          grep -Eq '^PASSED \(passed=1, failed=0, errors=0\)[[:space:]]*$' "$diag/full.log"
+
+      - name: Retain fenix7 entry comparison compiler outputs
+        if: failure() && matrix.device == 'fenix7' && steps.phoenix.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fenix7-entry-compiler-outputs
+          path: ${{ runner.temp }}/maps/
+          if-no-files-found: error
+
+      - name: Upload CI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: phoenix-garmin-${{ matrix.device }}
+          path: build/*.prg
+          if-no-files-found: error

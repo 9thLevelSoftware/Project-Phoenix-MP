@@ -823,6 +823,7 @@ class ApplyRoutineModifierUseCaseTest {
     private fun routineWith(vararg exercises: RoutineExercise): Routine = Routine(
         id = "routine-1",
         name = "Routine",
+        createdAt = 1_000L,
         exercises = exercises.toList(),
     )
 
