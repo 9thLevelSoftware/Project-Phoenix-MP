@@ -824,6 +824,7 @@ class ApplyRoutineModifierUseCaseTest {
         id = "routine-1",
         name = "Routine",
         exercises = exercises.toList(),
+        createdAt = 1_000L,
     )
 
     private fun routineExercise(
