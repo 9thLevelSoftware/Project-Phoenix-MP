@@ -141,6 +141,12 @@ data class RoutineExercise(
     // Runtime only: Active Recovery/Heavy Deload changed the launch prescription.
     // The session persists this provenance; the routine template remains untouched.
     val isLaunchAdjustedByRoutineModifier: Boolean = false,
+    // Library exercises this one may be swapped to mid-workout, each tagged easier/harder/
+    // equivalent. Stored in RoutineExerciseAlternate (local + routine CSV; not portal-synced).
+    val alternates: List<ExerciseAlternate> = emptyList(),
+    // Runtime only: the prescribed exercise when this workout swapped [exercise] to an
+    // alternate. Never persisted; repository writes store the prescribed exercise.
+    val swappedFrom: Exercise? = null,
 ) {
     companion object {
         const val MIN_TIMED_DURATION_SECONDS = 10

@@ -247,6 +247,16 @@ data class RoutineExerciseBackup(
     val isBodyweight: Boolean? = null,
     val dropSetEnabled: Boolean = false,
     val dropSetMinWeightKg: Float? = null,
+    // Exercise alternates (migration 64), in order. Default empty keeps older files loadable.
+    val alternates: List<RoutineExerciseAlternateBackup> = emptyList(),
+)
+
+/** One exercise alternate of a routine exercise: library id (when known), name and direction. */
+@Serializable
+data class RoutineExerciseAlternateBackup(
+    val exerciseId: String? = null,
+    val exerciseName: String,
+    val direction: String = "EQUIVALENT",
 )
 
 /**

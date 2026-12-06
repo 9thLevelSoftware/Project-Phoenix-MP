@@ -63,6 +63,7 @@ internal object RestControlActions {
     const val EXTEND_REST = "extend_rest"
     const val TOGGLE_REST_PAUSE = "toggle_rest_pause"
     const val RESET_REST_TIMER = "reset_rest_timer"
+    const val SWAP_EXERCISE = "swap_exercise"
 }
 
 /**

@@ -24,6 +24,9 @@ data class RoutineSetWeightRequest(
 object RoutineSetWeightResolver {
     operator fun invoke(request: RoutineSetWeightRequest): Float {
         val exercise = request.exercise
+        // A cable set swapped to a bodyweight alternate runs (and records) no cable load.
+        val prescribed = exercise.swappedFrom
+        if (prescribed != null && exercise.exercise.isBodyweight && !prescribed.isBodyweight) return 0f
         val percent = exercise.setWeightsPercentOfPR.getOrNull(request.setIndex)
             ?: exercise.weightPercentOfPR
         val hasValidPr = exercise.usePercentOfPR &&

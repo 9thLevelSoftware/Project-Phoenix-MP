@@ -80,6 +80,8 @@ import com.devil.phoenixproject.domain.model.RoutineFlowState
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.usecase.RoutineTimeEstimate
 import com.devil.phoenixproject.domain.usecase.RoutineTimeEstimator
+import com.devil.phoenixproject.presentation.components.ExerciseSwapControl
+import com.devil.phoenixproject.presentation.components.ExerciseSwapSheet
 import com.devil.phoenixproject.presentation.components.BackHandler
 import com.devil.phoenixproject.presentation.components.DestructiveConfirmDialog
 import com.devil.phoenixproject.presentation.components.EccentricLoadSlider
@@ -185,9 +187,27 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
         pageCount = { routine.exercises.size },
     )
     val overviewSizing = routineOverviewSizing()
-    val adjustmentStates = remember(routine.id, routine.exercises) {
+    // Keyed by exercise ids, not the exercises: swapping an exercise to an alternate keeps the
+    // reps/load/Echo edits made here (a swap keeps every set setting).
+    val adjustmentStates = remember(routine.id, routine.exercises.map { it.id }) {
         routine.exercises.associate { exercise ->
             exercise.id to mutableStateOf(defaultOverviewAdjustments(exercise))
+        }
+    }
+    var swapSheetIndex by remember(routine.id) { mutableStateOf<Int?>(null) }
+    swapSheetIndex?.let { index ->
+        val swapTarget = routine.exercises.getOrNull(index)
+        if (swapTarget == null) {
+            swapSheetIndex = null
+        } else {
+            ExerciseSwapSheet(
+                routineExercise = swapTarget,
+                exerciseRepository = exerciseRepository,
+                onSwap = { replacement ->
+                    if (viewModel.swapExercise(index, replacement)) swapSheetIndex = null
+                },
+                onDismiss = { swapSheetIndex = null },
+            )
         }
     }
 
@@ -242,7 +262,8 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
             viewModel.enterSetReadyWithAdjustments(
                 exerciseIndex = exerciseIndex,
                 setIndex = 0,
-                adjustedWeight = adjustments.weight,
+                // A bodyweight exercise (including a swapped-in one) runs no cable load.
+                adjustedWeight = if (exercise.exercise.isBodyweight) 0f else adjustments.weight,
                 adjustedReps = adjustments.reps,
                 adjustedEchoLevel = adjustments.echoLevel,
                 adjustedEccentricLoad = adjustments.eccentricLoad,
@@ -358,6 +379,11 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
                     },
                     onEccentricLoadChange = {
                         adjustmentState.value = adjustmentState.value.copy(eccentricLoad = EccentricLoad.nearest(it))
+                    },
+                    swapControl = if (!isCompleted) {
+                        { ExerciseSwapControl(routineExercise = exercise, onClick = { swapSheetIndex = page }) }
+                    } else {
+                        null
                     },
                 )
             }
@@ -574,6 +600,8 @@ internal fun ExerciseOverviewCard(
     onRepsChange: (Int) -> Unit,
     onEchoLevelChange: (EchoLevel) -> Unit,
     onEccentricLoadChange: (Int) -> Unit,
+    // Swap this exercise to an alternate for the workout; null hides the control.
+    swapControl: (@Composable () -> Unit)? = null,
 ) {
     val maxWeightKg = maxWeightPerCableKg
 
@@ -608,6 +636,7 @@ internal fun ExerciseOverviewCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            swapControl?.invoke()
         }
     }
 

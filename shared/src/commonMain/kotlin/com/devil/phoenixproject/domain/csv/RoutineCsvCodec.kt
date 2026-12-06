@@ -1,6 +1,7 @@
 package com.devil.phoenixproject.domain.csv
 
 import com.devil.phoenixproject.data.integration.CsvExporter
+import com.devil.phoenixproject.domain.model.AlternateDirection
 import com.devil.phoenixproject.domain.model.EccentricLoad
 import com.devil.phoenixproject.domain.model.EchoLevel
 import com.devil.phoenixproject.domain.model.PRType
@@ -11,6 +12,8 @@ import com.devil.phoenixproject.domain.model.Routine
 import com.devil.phoenixproject.domain.model.RoutineExercise
 import com.devil.phoenixproject.domain.model.ScalingBasis
 import com.devil.phoenixproject.domain.model.WarmupSet
+import com.devil.phoenixproject.domain.model.asPrescribed
+import com.devil.phoenixproject.domain.model.normalizeAlternates
 import com.devil.phoenixproject.util.CommandLimits
 import com.devil.phoenixproject.util.CsvParser
 
@@ -64,6 +67,14 @@ data class RoutineCsvExerciseDraft(
     val setEchoLevels: List<EchoLevel?> = emptyList(),
     /** The stored legacy AMRAP flag; null means the version 1 rule (every set is AMRAP). */
     val isAmrapFlag: Boolean? = null,
+    /** Alternates from the optional `alternates` column, unresolved; matched by the import planner. */
+    val alternates: List<RoutineCsvAlternateDraft> = emptyList(),
+)
+
+/** One `direction:exercise` entry of the `alternates` column; [reference] is an exercise id or name. */
+data class RoutineCsvAlternateDraft(
+    val direction: AlternateDirection,
+    val reference: String,
 )
 
 /** One routine from the file, rows sorted by [RoutineCsvExerciseDraft.order]. */
@@ -120,11 +131,16 @@ object RoutineCsvCodec {
     private val COL_IS_AMRAP_FLAG = RoutineCsvFormat.COLUMNS_V2.indexOf("is_amrap_flag")
 
     /** Which header a file's rows must line up with. */
-    private class Layout(val version: Int) {
-        val columns: List<String> =
-            if (version == RoutineCsvFormat.VERSION_V2) RoutineCsvFormat.COLUMNS_V2 else RoutineCsvFormat.COLUMNS
+    private class Layout(val version: Int, val hasAlternates: Boolean = false) {
+        val columns: List<String> = when {
+            version != RoutineCsvFormat.VERSION_V2 -> RoutineCsvFormat.COLUMNS
+            hasAlternates -> RoutineCsvFormat.COLUMNS_V2_WITH_ALTERNATES
+            else -> RoutineCsvFormat.COLUMNS_V2
+        }
         val columnCount: Int = columns.size
     }
+
+    private val COL_ALTERNATES = RoutineCsvFormat.COLUMNS_V2_WITH_ALTERNATES.indexOf(RoutineCsvFormat.COLUMN_ALTERNATES)
 
     // ── Export ──────────────────────────────────────────────────────────────
 
@@ -144,8 +160,14 @@ object RoutineCsvCodec {
 
         val text = buildString {
             append(RoutineCsvFormat.VERSION_V2_LINE).append("\r\n")
-            append(RoutineCsvFormat.COLUMNS_V2.joinToString(",")).append("\r\n")
-            routine.exercises.forEachIndexed { index, exercise ->
+            // The optional alternates column is written only when needed, so a routine without
+            // alternates stays readable by apps that predate the column.
+            val withAlternates = routine.exercises.any { it.asPrescribed().alternates.isNotEmpty() }
+            val header = if (withAlternates) RoutineCsvFormat.COLUMNS_V2_WITH_ALTERNATES else RoutineCsvFormat.COLUMNS_V2
+            append(header.joinToString(",")).append("\r\n")
+            routine.exercises.forEachIndexed { index, routineExercise ->
+                // A workout's swap never reaches a file: export the prescribed exercise.
+                val exercise = routineExercise.asPrescribed()
                 val superset = exercise.supersetId?.let(supersetsById::get)
                 val cells = listOf(
                     text(routine.id),
@@ -167,7 +189,7 @@ object RoutineCsvCodec {
                     RoutineCsvFormat.modeName(exercise.programMode),
                     exercise.setReps.all { it == null }.toString(),
                     superset?.colorIndex?.toString().orEmpty(),
-                ) + v2Cells(exercise)
+                ) + v2Cells(exercise) + listOfNotNull(alternatesCell(exercise).takeIf { withAlternates })
                 append(cells.joinToString(",")).append("\r\n")
             }
         }
@@ -197,6 +219,17 @@ object RoutineCsvCodec {
         exercise.eccentricLoad.name,
         text(exercise.setEchoLevels.joinToString("|") { it?.name ?: "" }),
         exercise.isAMRAP.toString(),
+    )
+
+    /** The `alternates` cell: `direction:id-or-name` entries, pipe-separated, formula-guarded. */
+    private fun alternatesCell(exercise: RoutineExercise): String = text(
+        normalizeAlternates(exercise.exercise, exercise.alternates).joinToString("|") { alternate ->
+            // Catalog ids are the same on every device; a custom exercise's id is local, so it
+            // travels by name and matches the importing device's own exercise of that name.
+            val reference = alternate.exercise.id?.takeIf { it.isNotBlank() && !alternate.exercise.isCustom }
+                ?: (RoutineCsvFormat.NAME_ONLY_PREFIX + alternate.exercise.name)
+            "${alternate.direction.csvToken}:${escapeAlternate(reference)}"
+        },
     )
 
     /**
@@ -262,7 +295,7 @@ object RoutineCsvCodec {
                 "Unsupported file version; this app reads versions ${RoutineCsvFormat.VERSION} and ${RoutineCsvFormat.VERSION_V2}.",
             )
         }
-        val layout = Layout(version)
+        val baseLayout = Layout(version)
 
         var headerLine: String
         do {
@@ -275,9 +308,14 @@ object RoutineCsvCodec {
         }
         // Version 1 files written before superset_color existed have the same columns without it.
         val legacyV1Header = version == RoutineCsvFormat.VERSION && header == RoutineCsvFormat.COLUMNS_WITHOUT_SUPERSET_COLOR
-        if (header != layout.columns && !legacyV1Header) {
-            return invalid(lines.number, "The header must be exactly: ${layout.columns.joinToString(",")}")
+        // Version 2 may end with the optional alternates column.
+        val alternatesHeader = version == RoutineCsvFormat.VERSION_V2 && header == RoutineCsvFormat.COLUMNS_V2_WITH_ALTERNATES
+        if (header != baseLayout.columns && !legacyV1Header && !alternatesHeader) {
+            val expected = baseLayout.columns.joinToString(",") +
+                if (version == RoutineCsvFormat.VERSION_V2) " (optionally followed by ,${RoutineCsvFormat.COLUMN_ALTERNATES})" else ""
+            return invalid(lines.number, "The header must be exactly: $expected")
         }
+        val layout = if (alternatesHeader) Layout(version, hasAlternates = true) else baseLayout
 
         val rows = mutableListOf<RawRow>()
         // Every data line counts, rejected ones and a quoted field's continuation lines too, so a
@@ -446,6 +484,7 @@ object RoutineCsvCodec {
         }
 
         val v2 = parseV2Settings(row, issues, layout)
+        val alternates = parseAlternates(row, issues, layout)
         if (issues.size != issueCount || order == null || reps == null || weights == null || mode == null) return null
         return RoutineCsvExerciseDraft(
             line = row.line,
@@ -482,7 +521,33 @@ object RoutineCsvCodec {
             eccentricLoad = v2.eccentricLoad,
             setEchoLevels = v2.setEchoLevels,
             isAmrapFlag = v2.isAmrapFlag,
+            alternates = alternates,
         )
+    }
+
+    /**
+     * The optional `alternates` cell: pipe-separated `direction:exercise` entries. An entry without
+     * a recognised direction prefix is EQUIVALENT and is all exercise reference. Blank entries are
+     * ignored; more than [RoutineCsvFormat.MAX_ALTERNATES] is an error so nothing is dropped unseen.
+     */
+    private fun parseAlternates(row: RawRow, issues: MutableList<RoutineCsvIssue>, layout: Layout): List<RoutineCsvAlternateDraft> {
+        if (!layout.hasAlternates) return emptyList()
+        val entries = splitAlternates(row.text(COL_ALTERNATES)).map { it.trim() }.filter { it.isNotEmpty() }
+        if (entries.size > RoutineCsvFormat.MAX_ALTERNATES) {
+            issues += RoutineCsvIssue(row.line, "alternates lists more than ${RoutineCsvFormat.MAX_ALTERNATES} exercises.")
+            return emptyList()
+        }
+        return entries.mapNotNull { entry ->
+            val colon = entry.indexOf(':')
+            val direction = if (colon > 0) AlternateDirection.parse(entry.substring(0, colon)) else null
+            val reference = if (direction != null) entry.substring(colon + 1).trim() else entry
+            if (reference.isEmpty()) {
+                issues += RoutineCsvIssue(row.line, "alternates entry '$entry' names no exercise.")
+                null
+            } else {
+                RoutineCsvAlternateDraft(direction ?: AlternateDirection.EQUIVALENT, reference)
+            }
+        }
     }
 
     /** The version 2 cells of one row. A version 1 row has none, so every field keeps its default. */
@@ -730,6 +795,34 @@ object RoutineCsvCodec {
     }
 
     /** Pipe-separated opaque entries as written (trimmed per entry); blank means none. */
+    /** `\|` and `\\` keep a pipe or backslash inside an alternate's name. */
+    private fun escapeAlternate(reference: String): String = reference.replace("\\", "\\\\").replace("|", "\\|")
+
+    /** Split the alternates cell on unescaped pipes, unescaping `\|` and `\\`. */
+    private fun splitAlternates(cell: String): List<String> {
+        if (cell.isEmpty()) return emptyList()
+        val entries = mutableListOf<String>()
+        val current = StringBuilder()
+        var i = 0
+        while (i < cell.length) {
+            val c = cell[i]
+            when {
+                c == '\\' && i + 1 < cell.length && (cell[i + 1] == '|' || cell[i + 1] == '\\') -> {
+                    current.append(cell[i + 1])
+                    i++
+                }
+                c == '|' -> {
+                    entries += current.toString()
+                    current.clear()
+                }
+                else -> current.append(c)
+            }
+            i++
+        }
+        entries += current.toString()
+        return entries
+    }
+
     private fun parsePipeList(cell: String): List<String> =
         if (cell.isEmpty()) emptyList() else cell.split('|').map { it.trim() }
 

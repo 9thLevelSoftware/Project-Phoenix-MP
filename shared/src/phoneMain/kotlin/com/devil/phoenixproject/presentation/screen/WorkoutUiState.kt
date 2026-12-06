@@ -206,6 +206,18 @@ interface WorkoutActions {
 
     /** Issue #1018: hold the manager-level summary auto-advance before the add flow opens. */
     fun onCancelSummaryAutoAdvance() {}
+
+    /**
+     * Swap routine exercise [exerciseIndex] to [replacement] for the rest of this workout; null
+     * swaps back to the prescribed exercise. Session only. Returns false when refused.
+     */
+    fun onSwapExercise(exerciseIndex: Int, replacement: Exercise?): Boolean = false
+
+    /** Whether routine exercise [exerciseIndex] can be swapped right now (hides Swap when not). */
+    fun canSwapExercise(exerciseIndex: Int): Boolean = false
+
+    /** The swap picker opened (true) or closed: while open, rest autoplay waits at 0. */
+    fun onSwapPickerOpenChanged(open: Boolean) {}
 }
 
 /**
@@ -244,6 +256,9 @@ fun workoutActions(
     onConfirmBodyweightSetResult: (Int, BodyweightVariantOption) -> Unit = { _, _ -> },
     onAppendExerciseToActiveSession: (RoutineExercise) -> Boolean = { false },
     onCancelSummaryAutoAdvance: () -> Unit = {},
+    onSwapExercise: (Int, Exercise?) -> Boolean = { _, _ -> false },
+    canSwapExercise: (Int) -> Boolean = { false },
+    onSwapPickerOpenChanged: (Boolean) -> Unit = {},
 ): WorkoutActions = object : WorkoutActions {
     override fun onScan() = onScan()
     override fun onRetryWorkoutTeardown() = onRetryWorkoutTeardown()
@@ -276,4 +291,7 @@ fun workoutActions(
     override fun onConfirmBodyweightSetResult(reps: Int, variant: BodyweightVariantOption) = onConfirmBodyweightSetResult(reps, variant)
     override fun onAppendExerciseToActiveSession(exercise: RoutineExercise) = onAppendExerciseToActiveSession(exercise)
     override fun onCancelSummaryAutoAdvance() = onCancelSummaryAutoAdvance()
+    override fun onSwapExercise(exerciseIndex: Int, replacement: Exercise?) = onSwapExercise(exerciseIndex, replacement)
+    override fun canSwapExercise(exerciseIndex: Int) = canSwapExercise(exerciseIndex)
+    override fun onSwapPickerOpenChanged(open: Boolean) = onSwapPickerOpenChanged(open)
 }

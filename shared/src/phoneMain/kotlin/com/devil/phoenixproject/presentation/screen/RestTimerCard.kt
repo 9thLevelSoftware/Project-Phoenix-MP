@@ -188,6 +188,8 @@ fun RestTimerCard(
     onAcceptDropSet: (RestActionIdentity, DropPercentage) -> Unit = { _, _ -> },
     onDeclineDropSet: (RestActionIdentity) -> Unit = {},
     modifier: Modifier = Modifier,
+    // Swap the upcoming exercise to an alternate; null hides the control.
+    swapControl: (@Composable () -> Unit)? = null,
     notices: @Composable ColumnScope.() -> Unit = {},
     scrollContent: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -518,6 +520,11 @@ fun RestTimerCard(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+
+                // Swap the upcoming exercise (alternates / related), before its set starts.
+                if (!isLastExercise && dropSetOffer == null && swapControl != null) {
+                    swapControl()
                 }
             }
 

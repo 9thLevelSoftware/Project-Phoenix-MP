@@ -667,6 +667,53 @@ class SchemaParityTest {
     }
 
     @Test
+    fun `migration 64 adds the routine exercise alternates table and keeps existing routines`() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        buildSchemaAtVersion(driver, 64)
+        assertEquals(null, queryScalar(driver, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'RoutineExerciseAlternate'"))
+        driver.execute(null, "INSERT INTO Routine (id, name, createdAt) VALUES ('routine-alt', 'Legs', 1)", 0)
+        driver.execute(
+            null,
+            """
+            INSERT INTO RoutineExercise (
+                id, routineId, exerciseName, exerciseMuscleGroup, orderIndex, weightPerCableKg
+            ) VALUES (
+                'rex-alt', 'routine-alt', 'Romanian Deadlift', 'Hamstrings', 0, 40.0
+            )
+            """.trimIndent(),
+            0,
+        )
+
+        PhoenixDatabase.Schema.migrate(driver, 64, 65)
+
+        assertEquals(
+            "RoutineExerciseAlternate",
+            queryScalar(driver, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'RoutineExerciseAlternate'"),
+        )
+        assertEquals("0", queryScalar(driver, "SELECT CAST(COUNT(*) AS TEXT) FROM RoutineExerciseAlternate"), "no alternates seeded")
+        assertEquals("Romanian Deadlift", queryScalar(driver, "SELECT exerciseName FROM RoutineExercise WHERE id = 'rex-alt'"))
+        assertEquals(true, columnExistsInDriver(driver, "RoutineExerciseAlternate", "direction"))
+        driver.execute(
+            null,
+            "INSERT INTO RoutineExerciseAlternate (routineExerciseId, orderIndex, exerciseId, exerciseName) " +
+                "VALUES ('rex-alt', 0, 'Barbell_Deadlift', 'Barbell Deadlift')",
+            0,
+        )
+        assertEquals("EQUIVALENT", queryScalar(driver, "SELECT direction FROM RoutineExerciseAlternate WHERE routineExerciseId = 'rex-alt'"))
+    }
+
+    @Test
+    fun `resilient migration 64 fallback creates the alternates table`() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        buildSchemaAtVersion(driver, 64)
+        applyMigrationResilient(driver, 64)
+        assertEquals(true, columnExistsInDriver(driver, "RoutineExerciseAlternate", "exerciseName"))
+        // Replaying it is harmless (IF NOT EXISTS).
+        applyMigrationResilient(driver, 64)
+        assertEquals(true, columnExistsInDriver(driver, "RoutineExerciseAlternate", "routineExerciseId"))
+    }
+
+    @Test
     fun `generated schema exposes expected version`() {
         assertEquals(EXPECTED_SCHEMA_VERSION, PhoenixDatabase.Schema.version)
     }
@@ -1381,7 +1428,7 @@ class SchemaParityTest {
     // ==================== HELPERS ====================
 
     companion object {
-        private const val EXPECTED_SCHEMA_VERSION = 64L
+        private const val EXPECTED_SCHEMA_VERSION = 65L
 
         /**
          * A database built the way every existing user gets it: minimal v1 schema, each

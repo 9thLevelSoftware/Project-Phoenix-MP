@@ -182,6 +182,7 @@
     <string name="routine_csv_import_title">Routines importeren</string>
     <string name="routine_csv_unreadable_title">Dit bestand kan niet worden geïmporteerd</string>
     <string name="routine_csv_issues_title">Los deze problemen in het bestand op en kies het opnieuw:</string>
+    <string name="routine_csv_warnings_title">Deze alternatieven zijn overgeslagen; de routines worden zonder ze geïmporteerd:</string>
     <string name="routine_csv_more_issues">…en nog %1$d</string>
     <string name="routine_csv_action_create">Nieuw</string>
     <string name="routine_csv_action_overwrite">Vervangt de bestaande routine</string>

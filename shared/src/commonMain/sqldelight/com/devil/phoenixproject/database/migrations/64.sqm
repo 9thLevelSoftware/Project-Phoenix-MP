@@ -1,0 +1,14 @@
+-- Migration 64: exercise alternates (opt up / opt down) for routine exercises.
+-- Additive only (SQLite API-26): a new child table, nothing altered. Existing
+-- routines start with no alternates. Mirrors getMigrationStatements(64).
+-- Rows cascade with their RoutineExercise; exerciseId has no FK so a deleted
+-- custom exercise falls back to its stored name.
+CREATE TABLE IF NOT EXISTS RoutineExerciseAlternate (
+    routineExerciseId TEXT NOT NULL,
+    orderIndex INTEGER NOT NULL,
+    exerciseId TEXT,
+    exerciseName TEXT NOT NULL,
+    direction TEXT NOT NULL DEFAULT 'EQUIVALENT',
+    PRIMARY KEY (routineExerciseId, orderIndex),
+    FOREIGN KEY (routineExerciseId) REFERENCES RoutineExercise(id) ON DELETE CASCADE
+);

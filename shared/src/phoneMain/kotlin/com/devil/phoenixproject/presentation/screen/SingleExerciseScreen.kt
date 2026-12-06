@@ -380,6 +380,7 @@ fun SingleExerciseScreen(
             if (!isLoadingDefaults) {
                 exerciseToConfig?.let { routineExercise ->
                     ExerciseEditBottomSheet(
+                        showAlternates = false,
                         exercise = routineExercise,
                         weightUnit = weightUnit,
                         enableVideoPlayback = enableVideoPlayback,

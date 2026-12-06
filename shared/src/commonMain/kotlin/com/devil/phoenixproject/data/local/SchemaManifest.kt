@@ -1861,6 +1861,23 @@ internal val manifestTables: List<SchemaTableOperation> = listOf(
             )
         """.trimIndent(),
     ),
+
+    // ── Exercise alternates (migration 64) ─────────────────────────────
+    // Full shape: created in migration 64; no later migration adds columns.
+    SchemaTableOperation(
+        table = "RoutineExerciseAlternate",
+        createSql = """
+            CREATE TABLE IF NOT EXISTS RoutineExerciseAlternate (
+                routineExerciseId TEXT NOT NULL,
+                orderIndex INTEGER NOT NULL,
+                exerciseId TEXT,
+                exerciseName TEXT NOT NULL,
+                direction TEXT NOT NULL DEFAULT 'EQUIVALENT',
+                PRIMARY KEY (routineExerciseId, orderIndex),
+                FOREIGN KEY (routineExerciseId) REFERENCES RoutineExercise(id) ON DELETE CASCADE
+            )
+        """.trimIndent(),
+    ),
 )
 
 // ============================================================

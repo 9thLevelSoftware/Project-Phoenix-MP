@@ -305,6 +305,15 @@ class WorkoutCoordinator(
     internal var routineLaunchOrigin: RoutineLaunchOrigin? = null
 
     // Issue #600: once-per-session bodyweight prompt and resolved session override.
+    /** True once a routine exercise was swapped to an alternate (or back) in this routine session. */
+    internal var exerciseSwappedThisSession: Boolean = false
+
+    /** Increments on every accepted swap; a stale rollback compares against it. */
+    internal var exerciseSwapGeneration: Long = 0L
+
+    /** True while the swap picker is open: rest autoplay waits at 0 instead of starting the set. */
+    internal val swapPickerHoldsRest = MutableStateFlow(false)
+
     internal val _sessionBodyweightState = MutableStateFlow(SessionBodyweightState())
     val sessionBodyweightState: StateFlow<SessionBodyweightState> = _sessionBodyweightState.asStateFlow()
 

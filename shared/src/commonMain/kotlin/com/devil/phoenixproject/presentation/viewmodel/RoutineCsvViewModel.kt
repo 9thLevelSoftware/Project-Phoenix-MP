@@ -153,7 +153,7 @@ class RoutineCsvViewModel(
                     return@launch
                 }
                 val fresh = plan(profileId, preview.plan.mode)
-                if (fresh.routines != preview.plan.routines || !fresh.canCommit) {
+                if (fresh.routines != preview.plan.routines || fresh.warnings != preview.plan.warnings || !fresh.canCommit) {
                     _importState.value = RoutineCsvImportUiState.Preview(fresh, refreshed = true)
                     return@launch
                 }

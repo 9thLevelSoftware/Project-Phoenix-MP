@@ -12,6 +12,7 @@ import com.devil.phoenixproject.domain.model.SetEndReason
 import com.devil.phoenixproject.domain.model.SetType
 import com.devil.phoenixproject.domain.model.WorkoutPhase
 import com.devil.phoenixproject.domain.model.currentTimeMillis
+import com.devil.phoenixproject.domain.model.swappedTo
 import com.devil.phoenixproject.util.OneRepMaxCalculator
 import com.devil.phoenixproject.testutil.FakeCompletedSetRepository
 import com.devil.phoenixproject.testutil.FakePersonalRecordRepository
@@ -1472,6 +1473,27 @@ class ResolveRoutineWeightsUseCaseTest {
         assertNotNull(result)
         assertEquals(RoutineScalingBaselineSource.STORED_ONE_REP_MAX, result.source)
         assertEquals(120f, result.weightPerCableKg)
+    }
+
+    @Test
+    fun `a swapped exercise scales from the prescribed exercise's baseline`() = runTest {
+        baselineRepository.set("default", "bench-press", 120f, 1L)
+        baselineRepository.set("default", "incline-press", 200f, 1L)
+        val incline = Exercise(id = "incline-press", name = "Incline Press", muscleGroup = "Chest")
+        val prescribed = RoutineExercise(
+            id = "routine-ex-swapped",
+            exercise = testExercise,
+            orderIndex = 0,
+            weightPerCableKg = 30f,
+            usePercentOfPR = true,
+            weightPercentOfPR = 80,
+            scalingBasis = ScalingBasis.ESTIMATED_1RM,
+            programMode = ProgramMode.OldSchool,
+        )
+        val swapped = prescribed.swappedTo(incline)
+
+        assertEquals(useCase(prescribed).baseWeight, useCase(swapped).baseWeight)
+        assertEquals(96f, useCase(swapped).baseWeight)
     }
 }
 

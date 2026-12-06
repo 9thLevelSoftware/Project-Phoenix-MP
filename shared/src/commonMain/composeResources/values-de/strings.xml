@@ -182,6 +182,7 @@
     <string name="routine_csv_import_title">Routinen importieren</string>
     <string name="routine_csv_unreadable_title">Diese Datei kann nicht importiert werden</string>
     <string name="routine_csv_issues_title">Behebe diese Probleme in der Datei und wähle sie erneut aus:</string>
+    <string name="routine_csv_warnings_title">Diese Alternativen wurden übersprungen; die Routinen werden ohne sie importiert:</string>
     <string name="routine_csv_more_issues">…und %1$d weitere</string>
     <string name="routine_csv_action_create">Neu</string>
     <string name="routine_csv_action_overwrite">Ersetzt die vorhandene Routine</string>

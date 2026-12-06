@@ -9,6 +9,7 @@ import com.devil.phoenixproject.data.repository.WorkoutRepository
 import com.devil.phoenixproject.domain.model.AppliedRoutineModifier
 import com.devil.phoenixproject.domain.model.EccentricLoad
 import com.devil.phoenixproject.domain.model.EchoLevel
+import com.devil.phoenixproject.domain.model.Exercise
 import com.devil.phoenixproject.domain.model.ProgramMode
 import com.devil.phoenixproject.domain.model.RackItem
 import com.devil.phoenixproject.domain.model.RackItemBehavior
@@ -26,6 +27,9 @@ import com.devil.phoenixproject.domain.model.WorkoutParameters
 import com.devil.phoenixproject.domain.model.WorkoutState
 import com.devil.phoenixproject.domain.model.currentTimeMillis
 import com.devil.phoenixproject.domain.model.generateUUID
+import com.devil.phoenixproject.domain.model.prescribedExercise
+import com.devil.phoenixproject.domain.model.swappedTo
+import com.devil.phoenixproject.domain.model.canSwapTo
 import com.devil.phoenixproject.domain.usecase.ApplyEquipmentRackLoadUseCase
 import com.devil.phoenixproject.domain.usecase.ApplyRoutineModifierUseCase
 import com.devil.phoenixproject.domain.usecase.ResolveRoutineWeightsUseCase
@@ -76,6 +80,11 @@ internal data class RoutineRecoveryPreparation(
     val launchOrigin: RoutineLaunchOrigin,
     val cycleId: String?,
     val cycleDayNumber: Int?,
+    /**
+     * The routine to publish after validation when it differs from [resolvedRoutine]: the
+     * source entry validated as the exercise its completed set ran, then its current swap.
+     */
+    val postRestoreRoutine: Routine? = null,
 )
 
 /**
@@ -162,6 +171,12 @@ class RoutineFlowManager(
          * together with the routine append or not at all.
          */
         fun rebindTerminalSuccessor(newExerciseIndex: Int): Boolean
+
+        /** Exercise alternates: false while a restored (cold-recovered) runtime owns the rest. */
+        fun canSwapExerciseNow(): Boolean = true
+
+        /** Exercise alternates: persist the loaded routine's swaps into the rest runtime document. */
+        fun persistExerciseSubstitutions() {}
     }
 
     /**
@@ -644,6 +659,170 @@ class RoutineFlowManager(
         return true
     }
 
+    /**
+     * Swap routine exercise [exerciseIndex] to [replacement] for the rest of this workout, or
+     * back to the prescribed exercise when [replacement] is null (or is the prescribed one).
+     *
+     * Session only: the loaded routine changes, the saved template never does (repository
+     * writes store [RoutineExercise.asPrescribed]). Every set setting — reps, load, mode, Echo
+     * level, rest, warm-ups — stays as configured; only the exercise changes, so its remaining
+     * sets run, record and export as the exercise actually performed.
+     *
+     * Refused while a set is starting or running (the swap must land before the set starts)
+     * and for an exercise already finished. Returns true when the routine changed or already
+     * ran [replacement].
+     */
+    fun swapExercise(exerciseIndex: Int, replacement: Exercise?): Boolean {
+        val routine = coordinator._loadedRoutine.value ?: return false
+        val target = routine.exercises.getOrNull(exerciseIndex) ?: return false
+        if (!canSwapExercise(exerciseIndex)) return false
+        if (replacement != null && !target.canSwapTo(replacement)) {
+            Logger.d { "SWAP: refused - '${replacement.name}' is not the same exercise type as '${target.prescribedExercise.name}'" }
+            return false
+        }
+        val swapped = target.swappedTo(replacement)
+        if (swapped == target) {
+            // Already running it: re-save, in case an earlier persistence attempt failed. The
+            // generation advances so a pending rollback of that attempt stands down.
+            coordinator.exerciseSwapGeneration++
+            lifecycleDelegate.persistExerciseSubstitutions()
+            return true
+        }
+        supersedeConfigurationInputIntent()
+        val updated = routine.copy(
+            exercises = routine.exercises.toMutableList().also { it[exerciseIndex] = swapped },
+        )
+        val previousExercise = target.exercise
+        val newExercise = swapped.exercise
+        val classificationChanged = previousExercise.isBodyweight != newExercise.isBodyweight
+        lifecycleDelegate.mutateConfigurationInputs {
+            coordinator._loadedRoutine.value = updated
+            coordinator.exerciseSwappedThisSession = true
+            coordinator.exerciseSwapGeneration++
+            // Keep the session bodyweight prompt in step with the exercises that will run;
+            // a body weight already entered this session is kept.
+            val hasBodyweight = updated.exercises.any { it.exercise.isBodyweight }
+            coordinator._sessionBodyweightState.value.let { state ->
+                if (state.routineHasBodyweight != hasBodyweight) {
+                    coordinator._sessionBodyweightState.value = state.copy(routineHasBodyweight = hasBodyweight)
+                }
+            }
+            when (val flow = coordinator._routineFlowState.value) {
+                is RoutineFlowState.Overview -> coordinator._routineFlowState.value = flow.copy(routine = updated)
+                else -> Unit
+            }
+            val resting = coordinator._workoutState.value as? WorkoutState.Resting
+            val upcomingIndex = resting?.nextExerciseIndex ?: coordinator._currentExerciseIndex.value
+            if (upcomingIndex == exerciseIndex) {
+                val params = coordinator._workoutParameters.value
+                val nextSetIndex = if (resting != null) resting.currentSet else coordinator._currentSetIndex.value
+                coordinator._workoutParameters.value = when {
+                    classificationChanged && resting != null && !newExercise.isBodyweight -> {
+                        // Rest never published cable parameters for a bodyweight successor: publish
+                        // this exercise's own set now, so no earlier set's load or reps carry over.
+                        coordinator._userAdjustedWeightDuringRest = false
+                        params.copy(
+                            weightPerCableKg = lifecycleDelegate.resolveOccurrenceSetWeight(swapped, nextSetIndex),
+                            reps = swapped.setReps.getOrNull(nextSetIndex) ?: 0,
+                            programMode = swapped.programMode,
+                            echoLevel = swapped.getEchoLevelForSet(nextSetIndex),
+                            eccentricLoad = swapped.eccentricLoad,
+                            progressionRegressionKg = swapped.progressionKg,
+                            selectedExerciseId = newExercise.id,
+                            isAMRAP = swapped.isAmrapSet(nextSetIndex),
+                            stallDetectionEnabled = swapped.stallDetectionEnabled,
+                            warmupReps = Constants.DEFAULT_WARMUP_REPS,
+                            stopAtTop = swapped.stopAtTop,
+                            repCountTiming = swapped.repCountTiming,
+                        )
+                    }
+
+                    classificationChanged -> {
+                        // Cable <-> bodyweight in Set Ready, or cable -> bodyweight during rest:
+                        // the load and warm-up reps follow the exercise that will run (a
+                        // bodyweight set has no cable load or warm-up reps); reps, mode and Echo
+                        // settings the user set are kept (a rest edit flag stays, so edited reps
+                        // carry over; the load it would carry is now the new exercise's).
+                        params.copy(
+                            weightPerCableKg = lifecycleDelegate.resolveOccurrenceSetWeight(swapped, nextSetIndex),
+                            warmupReps = if (newExercise.isBodyweight) 0 else Constants.DEFAULT_WARMUP_REPS,
+                            selectedExerciseId = newExercise.id,
+                        )
+                    }
+
+                    params.selectedExerciseId == previousExercise.id -> params.copy(selectedExerciseId = newExercise.id)
+
+                    else -> params
+                }
+                if (classificationChanged) {
+                    when (val flow = coordinator._routineFlowState.value) {
+                        is RoutineFlowState.SetReady -> if (flow.exerciseIndex == exerciseIndex) {
+                            coordinator._routineFlowState.value = flow.copy(
+                                adjustedWeight = coordinator._workoutParameters.value.weightPerCableKg,
+                            )
+                        }
+                        else -> Unit
+                    }
+                }
+                if (resting != null && !newExercise.isBodyweight && previousExercise.isBodyweight) {
+                    applyDefaultRackSelectionForExercise(swapped)
+                }
+                // Variable warm-ups belong to cable sets: a swap before the exercise starts
+                // re-arms or clears them for the exercise that will actually run.
+                if (coordinator._workoutState.value is WorkoutState.Idle && nextSetIndex == 0 && classificationChanged) {
+                    coordinator._currentWarmupSetIndex.value =
+                        if (swapped.warmupSets.isNotEmpty() && !newExercise.isBodyweight) 0 else -1
+                }
+            }
+            if (resting != null && resting.nextExerciseIndex == exerciseIndex) {
+                coordinator._workoutState.value = resting.copy(
+                    nextExerciseName = renameUpcoming(resting.nextExerciseName, previousExercise, newExercise),
+                )
+            }
+        }
+        lifecycleDelegate.persistExerciseSubstitutions()
+        Logger.d {
+            "SWAP: exercise $exerciseIndex '${previousExercise.name}' -> '${newExercise.name}' " +
+                "(prescribed '${swapped.prescribedExercise.name}') for this session only; saved routine untouched"
+        }
+        return true
+    }
+
+    /**
+     * Whether routine exercise [exerciseIndex] can be swapped now: before its set starts (overview,
+     * Set Ready, rest, set summary), not finished, and not during a restored rest.
+     */
+    fun canSwapExercise(exerciseIndex: Int): Boolean {
+        val routine = coordinator._loadedRoutine.value ?: return false
+        if (routine.exercises.getOrNull(exerciseIndex) == null) return false
+        when (coordinator._workoutState.value) {
+            is WorkoutState.Idle, is WorkoutState.Resting, is WorkoutState.SetSummary -> Unit
+            else -> {
+                Logger.d { "SWAP: refused - workoutState is ${coordinator._workoutState.value}" }
+                return false
+            }
+        }
+        if (exerciseIndex in coordinator._completedExercises.value) {
+            Logger.d { "SWAP: refused - exercise $exerciseIndex is already complete" }
+            return false
+        }
+        if (routine.id.startsWith(DefaultWorkoutSessionManager.TEMP_SINGLE_EXERCISE_PREFIX)) {
+            // Single Exercise and Just Lift run no routine; their saved defaults belong to one exercise.
+            return false
+        }
+        if (!lifecycleDelegate.canSwapExerciseNow()) {
+            Logger.d { "SWAP: refused - a restored rest owns the workout" }
+            return false
+        }
+        return true
+    }
+
+    private fun renameUpcoming(current: String, from: Exercise, to: Exercise): String = when {
+        current.startsWith(from.displayName) -> to.displayName + current.removePrefix(from.displayName)
+        current.startsWith(from.name) -> to.name + current.removePrefix(from.name)
+        else -> to.displayName
+    }
+
     // ===== Routine CRUD =====
 
     fun getRoutineById(routineId: String): Routine? = coordinator._routines.value.find { it.id == routineId }
@@ -890,6 +1069,7 @@ class RoutineFlowManager(
      * Internal function to load a routine after weights have been resolved.
      */
     private fun resetSessionBodyweightStateForRoutine(routine: Routine) {
+        coordinator.exerciseSwappedThisSession = false
         coordinator._sessionBodyweightState.value = SessionBodyweightState(
             routineHasBodyweight = routine.exercises.any { it.exercise.isBodyweight },
             promptHandled = false,
@@ -1241,6 +1421,8 @@ class RoutineFlowManager(
             progressionRegressionKg = progressionKg,
             isJustLift = false,
             useAutoStart = false,
+            // A bodyweight set runs no warm-up reps (also what recovery validates).
+            warmupReps = if (exercise.exercise.isBodyweight) 0 else Constants.DEFAULT_WARMUP_REPS,
         )
         lifecycleDelegate.mutateConfigurationInputs {
             coordinator._currentExerciseIndex.value = exerciseIndex
@@ -1324,6 +1506,8 @@ class RoutineFlowManager(
             progressionRegressionKg = progressionKg,
             isJustLift = false,
             useAutoStart = false,
+            // A bodyweight set runs no warm-up reps (also what recovery validates).
+            warmupReps = if (exercise.exercise.isBodyweight) 0 else Constants.DEFAULT_WARMUP_REPS,
         )
         lifecycleDelegate.mutateConfigurationInputs {
             coordinator._currentExerciseIndex.value = exerciseIndex

@@ -44,6 +44,7 @@ import projectphoenix.shared.generated.resources.routine_csv_group
 import projectphoenix.shared.generated.resources.routine_csv_import_title
 import projectphoenix.shared.generated.resources.routine_csv_imported
 import projectphoenix.shared.generated.resources.routine_csv_issues_title
+import projectphoenix.shared.generated.resources.routine_csv_warnings_title
 import projectphoenix.shared.generated.resources.routine_csv_matches_found
 import projectphoenix.shared.generated.resources.routine_csv_mode_copies
 import projectphoenix.shared.generated.resources.routine_csv_mode_overwrite
@@ -139,6 +140,11 @@ fun RoutineCsvImportDialog(
                             HorizontalDivider()
                             IssueList(plan.issues)
                         }
+                        if (plan.issues.isEmpty() && plan.warnings.isNotEmpty()) {
+                            // Skipped alternates: the import still goes ahead without them.
+                            HorizontalDivider()
+                            IssueList(plan.warnings, warningsOnly = true)
+                        }
                     }
                 },
                 confirmButton = {
@@ -187,12 +193,15 @@ private fun actionLabel(action: RoutineCsvImportAction): String = when (action) 
 }
 
 @Composable
-private fun IssueList(issues: List<RoutineCsvIssue>) {
+private fun IssueList(issues: List<RoutineCsvIssue>, warningsOnly: Boolean = false) {
     Column(
         modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
     ) {
-        Text(stringResource(Res.string.routine_csv_issues_title), style = MaterialTheme.typography.bodyMedium)
+        Text(
+            stringResource(if (warningsOnly) Res.string.routine_csv_warnings_title else Res.string.routine_csv_issues_title),
+            style = MaterialTheme.typography.bodyMedium,
+        )
         issues.take(MAX_ISSUES_SHOWN).forEach { issue ->
             Text(
                 "• $issue",

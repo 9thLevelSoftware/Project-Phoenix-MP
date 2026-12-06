@@ -2105,7 +2105,26 @@ abstract class BaseDataBackupManager(
                                                 )
                                                 val existing = queries.selectRoutineExerciseById(exercise.id).executeAsOneOrNull()
                                                 if (existing != null) {
-                                                    if (mapRoutineExerciseToBackup(existing) == normalizedExercise) {
+                                                    // Alternates are optional metadata: a backup taken before them
+                                                    // (or a later edit to them) is not a conflicting routine exercise.
+                                                    if (mapRoutineExerciseToBackup(existing).copy(alternates = emptyList()) ==
+                                                        normalizedExercise.copy(alternates = emptyList())
+                                                    ) {
+                                                        // A matching row without alternates takes the backup's;
+                                                        // alternates already on the device are kept as they are.
+                                                        if (exercise.alternates.isNotEmpty() &&
+                                                            queries.selectAlternatesForRoutineExercise(exercise.id).executeAsList().isEmpty()
+                                                        ) {
+                                                            exercise.alternates.take(com.devil.phoenixproject.domain.model.MAX_ALTERNATES_PER_EXERCISE).forEachIndexed { order, alternate ->
+                                                                queries.insertRoutineExerciseAlternate(
+                                                                    routineExerciseId = exercise.id,
+                                                                    orderIndex = order.toLong(),
+                                                                    exerciseId = alternate.exerciseId?.let { translateLegacyCatalogueId(it, alternate.exerciseName) },
+                                                                    exerciseName = alternate.exerciseName,
+                                                                    direction = alternate.direction,
+                                                                )
+                                                            }
+                                                        }
                                                         routineExercisesSkipped++
                                                         recordParent("routineExercise", exercise.id, BackupParentStatus.MATCHING)
                                                     } else {
@@ -2161,6 +2180,15 @@ abstract class BaseDataBackupManager(
                                                     )
                                                 }
                                                 if (inserted != null) {
+                                                    exercise.alternates.take(com.devil.phoenixproject.domain.model.MAX_ALTERNATES_PER_EXERCISE).forEachIndexed { order, alternate ->
+                                                        queries.insertRoutineExerciseAlternate(
+                                                            routineExerciseId = exercise.id,
+                                                            orderIndex = order.toLong(),
+                                                            exerciseId = alternate.exerciseId?.let { translateLegacyCatalogueId(it, alternate.exerciseName) },
+                                                            exerciseName = alternate.exerciseName,
+                                                            direction = alternate.direction,
+                                                        )
+                                                    }
                                                     routineExercisesImported++
                                                     recordParent("routineExercise", exercise.id, BackupParentStatus.INSERTED)
                                                 } else {
@@ -3799,6 +3827,13 @@ abstract class BaseDataBackupManager(
         isBodyweight = exercise.isBodyweight?.let { it != 0L },
         dropSetEnabled = exercise.dropSetEnabled != 0L,
         dropSetMinWeightKg = exercise.dropSetMinWeightKg?.toFloat(),
+        alternates = queries.selectAlternatesForRoutineExercise(exercise.id).executeAsList().map { alternate ->
+            RoutineExerciseAlternateBackup(
+                exerciseId = alternate.exerciseId,
+                exerciseName = alternate.exerciseName,
+                direction = alternate.direction,
+            )
+        },
     )
 
     /**

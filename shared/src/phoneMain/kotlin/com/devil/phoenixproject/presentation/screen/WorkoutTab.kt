@@ -52,10 +52,12 @@ import com.devil.phoenixproject.data.ble.HrmBleManager
 import com.devil.phoenixproject.data.repository.WorkoutRepository
 import com.devil.phoenixproject.presentation.components.SessionHeartRateCard
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,6 +84,8 @@ import com.devil.phoenixproject.presentation.components.AutoStopOverlay
 import com.devil.phoenixproject.presentation.components.ClearExerciseLabelDialog
 import com.devil.phoenixproject.presentation.components.ExerciseNavigator
 import com.devil.phoenixproject.presentation.components.ExercisePickerDialog
+import com.devil.phoenixproject.presentation.components.ExerciseSwapControl
+import com.devil.phoenixproject.presentation.components.ExerciseSwapSheet
 import com.devil.phoenixproject.presentation.components.MiniExercisePickerDialog
 import com.devil.phoenixproject.presentation.components.RepQualityIndicator
 import com.devil.phoenixproject.presentation.components.StartGateLabel
@@ -675,6 +679,31 @@ fun WorkoutTab(
                     // Issue #222: a bodyweight next exercise has no config card. An unknown next
                     // exercise keeps the config card for the parameters the engine published.
                     val nextExercise = workoutState.nextExerciseIndex?.let { loadedRoutine?.exercises?.getOrNull(it) }
+                    // Swap the upcoming exercise to an alternate before its set starts.
+                    var showSwapSheet by remember(workoutState.nextExerciseIndex) { mutableStateOf(false) }
+                    val swapIndex = workoutState.nextExerciseIndex
+                    fun closeSwapSheet() {
+                        showSwapSheet = false
+                    }
+                    // While the picker is open, rest autoplay waits at 0 instead of starting the
+                    // prescribed set mid-choice; closing it (or leaving rest) releases the hold.
+                    if (showSwapSheet) {
+                        DisposableEffect(Unit) {
+                            actions.onSwapPickerOpenChanged(true)
+                            onDispose { actions.onSwapPickerOpenChanged(false) }
+                        }
+                    }
+                    if (showSwapSheet && nextExercise != null && swapIndex != null) {
+                        ExerciseSwapSheet(
+                            routineExercise = nextExercise,
+                            exerciseRepository = exerciseRepository,
+                            onSwap = { replacement ->
+                                // A refused swap keeps the sheet open: nothing changed.
+                                if (actions.onSwapExercise(swapIndex, replacement)) closeSwapSheet()
+                            },
+                            onDismiss = { closeSwapSheet() },
+                        )
+                    }
                     val isNextBodyweight = nextExercise?.exercise?.isBodyweight == true
                     val showNextProgression = !isNextBodyweight && workoutParameters.programMode != ProgramMode.Echo
 
@@ -755,6 +784,23 @@ fun WorkoutTab(
                             onUpdateParameters(workoutParameters.copy(eccentricLoad = newLoad))
                         },
                         isNextExerciseBodyweight = isNextBodyweight,
+                        swapControl = if (
+                            nextExercise != null && swapIndex != null && swapIndex !in completedExercises &&
+                            actions.canSwapExercise(swapIndex)
+                        ) {
+                            {
+                                ExerciseSwapControl(
+                                    routineExercise = nextExercise,
+                                    onClick = {
+                                        // Hold rest autoplay before the sheet even composes.
+                                        actions.onSwapPickerOpenChanged(true)
+                                        showSwapSheet = true
+                                    },
+                                )
+                            }
+                        } else {
+                            null
+                        },
                         modifier = Modifier.weight(1f),
                         notices = notices,
                         scrollContent = exerciseNavigator,

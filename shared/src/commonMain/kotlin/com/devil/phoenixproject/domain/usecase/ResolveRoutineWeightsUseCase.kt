@@ -4,6 +4,7 @@ import com.devil.phoenixproject.data.repository.CompletedSetRepository
 import com.devil.phoenixproject.data.repository.PersonalRecordRepository
 import com.devil.phoenixproject.data.repository.ProfileExerciseBaselineRepository
 import com.devil.phoenixproject.data.repository.VelocityOneRepMaxRepository
+import com.devil.phoenixproject.domain.model.prescribedExercise
 import com.devil.phoenixproject.domain.model.ProgramMode
 import com.devil.phoenixproject.domain.model.RoutineExercise
 
@@ -49,7 +50,9 @@ class ResolveRoutineWeightsUseCase(
             )
         }
 
-        val exerciseId = exercise.exercise.id ?: return ResolvedExerciseWeights(
+        // % of PR scales from the prescribed exercise: a mid-workout swap to an alternate keeps
+        // the load the routine prescribed (and recovery re-resolves to the same numbers).
+        val exerciseId = exercise.prescribedExercise.id ?: return ResolvedExerciseWeights(
             baseWeight = exercise.weightPerCableKg,
             setWeights = exercise.setWeightsPerCableKg,
             usedPR = null,

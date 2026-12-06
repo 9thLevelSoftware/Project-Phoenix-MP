@@ -182,6 +182,7 @@
     <string name="routine_csv_import_title">Importar rutinas</string>
     <string name="routine_csv_unreadable_title">No se puede importar este archivo</string>
     <string name="routine_csv_issues_title">Corrige estos problemas en el archivo y vuelve a seleccionarlo:</string>
+    <string name="routine_csv_warnings_title">Se omitieron estas alternativas; las rutinas se importan sin ellas:</string>
     <string name="routine_csv_more_issues">…y %1$d más</string>
     <string name="routine_csv_action_create">Nueva</string>
     <string name="routine_csv_action_overwrite">Reemplaza la rutina existente</string>

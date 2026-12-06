@@ -393,6 +393,8 @@ class DefaultWorkoutSessionManager(
             override fun beginRoutineCompletedRuntimeCleanup() = activeSessionEngine.beginRoutineCompletedRuntimeCleanup()
             override fun beginRoutineAbandonmentRuntimeCleanup() = activeSessionEngine.beginRoutineAbandonmentRuntimeCleanup()
             override fun rebindTerminalSuccessor(newExerciseIndex: Int): Boolean = activeSessionEngine.rebindTerminalSuccessor(newExerciseIndex)
+            override fun canSwapExerciseNow(): Boolean = activeSessionEngine.canSwapExerciseNow()
+            override fun persistExerciseSubstitutions() = activeSessionEngine.persistExerciseSubstitutions()
         }
     }
 
@@ -1285,6 +1287,28 @@ class DefaultWorkoutSessionManager(
         }
         return routineFlowManager.appendExerciseToActiveSession(exercise)
     }
+
+    /**
+     * Swap a routine exercise to an alternate for the rest of this workout, or back to the
+     * prescribed exercise with a null [replacement]. Session only; see
+     * [RoutineFlowManager.swapExercise].
+     */
+    fun swapExercise(exerciseIndex: Int, replacement: com.devil.phoenixproject.domain.model.Exercise?): Boolean {
+        if (coordinator.proceedFromSummaryInProgress.value) {
+            Logger.d { "SWAP: refused - proceedFromSummary already in progress" }
+            return false
+        }
+        return routineFlowManager.swapExercise(exerciseIndex, replacement)
+    }
+
+    /** The swap picker is open (true) or closed: while open, rest autoplay waits at 0. */
+    fun setSwapPickerOpen(open: Boolean) {
+        coordinator.swapPickerHoldsRest.value = open
+    }
+
+    /** Whether routine exercise [exerciseIndex] can be swapped right now (see [RoutineFlowManager.canSwapExercise]). */
+    fun canSwapExercise(exerciseIndex: Int): Boolean =
+        !coordinator.proceedFromSummaryInProgress.value && routineFlowManager.canSwapExercise(exerciseIndex)
 
     /**
      * Cancel the manager-level summary auto-advance countdown and hold every remaining

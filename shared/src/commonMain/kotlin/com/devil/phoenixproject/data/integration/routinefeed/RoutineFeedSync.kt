@@ -108,6 +108,9 @@ class RoutineFeedSync(
                                 nowMs = currentTimeMillis(),
                             )
                             if (activeProfileId() != profileId) return
+                            if (plan.warnings.isNotEmpty()) {
+                                Logger.w { "Routine feed ${entry.name}: ${plan.warnings}" }
+                            }
                             if (plan.canCommit && classifyOnly) {
                                 imported = true
                             } else if (plan.canCommit) {

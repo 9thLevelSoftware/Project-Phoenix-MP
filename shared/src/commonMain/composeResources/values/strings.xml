@@ -219,6 +219,7 @@
     <string name="routine_csv_import_title">Import routines</string>
     <string name="routine_csv_unreadable_title">Can't import this file</string>
     <string name="routine_csv_issues_title">Fix these problems in the file, then pick it again:</string>
+    <string name="routine_csv_warnings_title">These alternates were skipped; the routines import without them:</string>
     <string name="routine_csv_more_issues">…and %1$d more</string>
     <string name="routine_csv_action_create">New</string>
     <string name="routine_csv_action_overwrite">Replaces the existing routine</string>

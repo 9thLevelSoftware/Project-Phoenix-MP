@@ -89,6 +89,7 @@ jobs:
           path: |
             shared/build/reports/tests/
             shared/build/test-results/
+            shared/build/reports/ux-fix/
             androidApp/build/reports/tests/
             androidApp/build/test-results/
 

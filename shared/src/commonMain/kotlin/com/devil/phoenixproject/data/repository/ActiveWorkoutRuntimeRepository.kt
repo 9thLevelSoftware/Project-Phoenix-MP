@@ -194,6 +194,14 @@ fun programModeFromSnapshotName(name: String): ProgramMode = when (name) {
     else -> throw IllegalArgumentException("Unsupported runtime program mode")
 }
 
+/** One session-only exercise swap: routine exercise [routineExerciseId] runs this exercise instead. */
+@Serializable
+data class ExerciseSubstitutionSnapshot(
+    val routineExerciseId: String,
+    val exerciseId: String? = null,
+    val exerciseName: String,
+)
+
 @Serializable
 data class ActiveWorkoutRuntimeDocument(
     val version: Int = CURRENT_VERSION,
@@ -217,6 +225,18 @@ data class ActiveWorkoutRuntimeDocument(
     val pausedRestRemainingSeconds: Int? = null,
     val isRestPaused: Boolean = false,
     val originalRestDurationSeconds: Int,
+    /**
+     * Exercise alternates swapped in during this workout, by routine-exercise id. Recovery
+     * reapplies them to the prescribed routine, so a restart keeps running (and validates
+     * against) the exercise actually performed. Absent in older documents.
+     */
+    val exerciseSubstitutions: List<ExerciseSubstitutionSnapshot> = emptyList(),
+    /**
+     * Alternates a completed set of this session actually ran, by routine-exercise id. Recovery
+     * accepts a recorded source command naming one of these (or the prescribed exercise) and
+     * nothing else, so an edited template never validates a stale exercise.
+     */
+    val performedAlternates: List<ExerciseSubstitutionSnapshot> = emptyList(),
 ) {
     init {
         require(version == CURRENT_VERSION)

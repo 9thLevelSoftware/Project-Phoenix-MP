@@ -345,6 +345,19 @@ CREATE INDEX idx_routine_exercise_routine ON RoutineExercise(routineId);
 CREATE INDEX idx_routine_exercise_superset ON RoutineExercise(supersetId);
 CREATE INDEX idx_routine_exercise_exercise ON RoutineExercise(exerciseId);
 
+-- Exercise alternates (migration 64): library exercises a routine exercise may be
+-- swapped to mid-workout, tagged EASIER / HARDER / EQUIVALENT. Local and routine CSV
+-- only (not portal-synced). Cascades with its RoutineExercise.
+CREATE TABLE RoutineExerciseAlternate (
+    routineExerciseId TEXT NOT NULL,
+    orderIndex INTEGER NOT NULL,
+    exerciseId TEXT,
+    exerciseName TEXT NOT NULL,
+    direction TEXT NOT NULL DEFAULT 'EQUIVALENT',
+    PRIMARY KEY (routineExerciseId, orderIndex),
+    FOREIGN KEY (routineExerciseId) REFERENCES RoutineExercise(id) ON DELETE CASCADE
+);
+
 -- ==================== CONNECTION LOGS ====================
 -- BLE connection debug logs for diagnosing connectivity issues
 
@@ -1597,6 +1610,26 @@ INSERT OR IGNORE INTO RoutineExercise (
     rackBehaviorOverrides, scalingBasis, isBodyweight, dropSetEnabled, dropSetMinWeightKg
 )
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- Exercise alternates (migration 64)
+selectAlternatesByRoutine:
+SELECT a.* FROM RoutineExerciseAlternate a
+JOIN RoutineExercise re ON re.id = a.routineExerciseId
+WHERE re.routineId = ?
+ORDER BY a.routineExerciseId, a.orderIndex;
+
+selectAlternatesForRoutineExercise:
+SELECT * FROM RoutineExerciseAlternate WHERE routineExerciseId = ? ORDER BY orderIndex;
+
+selectAllRoutineExerciseAlternates:
+SELECT * FROM RoutineExerciseAlternate ORDER BY routineExerciseId, orderIndex;
+
+insertRoutineExerciseAlternate:
+INSERT OR IGNORE INTO RoutineExerciseAlternate (routineExerciseId, orderIndex, exerciseId, exerciseName, direction)
+VALUES (?, ?, ?, ?, ?);
+
+deleteAlternatesForRoutineExercise:
+DELETE FROM RoutineExerciseAlternate WHERE routineExerciseId = ?;
 
 deleteRoutineExercises:
 DELETE FROM RoutineExercise WHERE routineId = ?;

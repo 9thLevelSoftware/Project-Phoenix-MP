@@ -1517,6 +1517,19 @@ WHERE gs.rowid = (
         )""",
     )
 
+    // Migration 64: exercise alternates (opt up / opt down) for routine exercises.
+    64 -> listOf(
+        """CREATE TABLE IF NOT EXISTS RoutineExerciseAlternate (
+            routineExerciseId TEXT NOT NULL,
+            orderIndex INTEGER NOT NULL,
+            exerciseId TEXT,
+            exerciseName TEXT NOT NULL,
+            direction TEXT NOT NULL DEFAULT 'EQUIVALENT',
+            PRIMARY KEY (routineExerciseId, orderIndex),
+            FOREIGN KEY (routineExerciseId) REFERENCES RoutineExercise(id) ON DELETE CASCADE
+        )""",
+    )
+
     else -> emptyList()
 }
 

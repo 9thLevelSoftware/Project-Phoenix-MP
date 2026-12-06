@@ -142,6 +142,17 @@ data class RoutineRecoveryRoutineGraph(
     val supersets: List<RoutineRecoverySupersetSnapshot>,
     val plannedSets: List<RoutineRecoveryPlannedSetSnapshot>,
     val cycleDayRefs: List<RoutineRecoveryCycleDayRefSnapshot>,
+    /** Exercise alternates (migration 64); absent in snapshots taken before them. */
+    val alternates: List<RoutineRecoveryAlternateSnapshot> = emptyList(),
+)
+
+@Serializable
+data class RoutineRecoveryAlternateSnapshot(
+    val routineExerciseId: String,
+    val orderIndex: Long,
+    val exerciseId: String?,
+    val exerciseName: String,
+    val direction: String,
 )
 
 @Serializable
@@ -228,7 +239,17 @@ open class RoutineRecoveryStore(private val queries: PhoenixDatabaseQueries) {
             queries.selectPlannedSetsByRoutineExercise(exercise.id).executeAsList()
         }
         val cycleDayRefs = queries.selectCycleDayRefsByRoutine(row.id).executeAsList()
+        val alternates = queries.selectAlternatesByRoutine(row.id).executeAsList().map { alternate ->
+            RoutineRecoveryAlternateSnapshot(
+                routineExerciseId = alternate.routineExerciseId,
+                orderIndex = alternate.orderIndex,
+                exerciseId = alternate.exerciseId,
+                exerciseName = alternate.exerciseName,
+                direction = alternate.direction,
+            )
+        }
         return RoutineRecoveryRoutineGraph(
+            alternates = alternates,
             routine = RoutineRecoveryRoutineSnapshot(
                 id = row.id,
                 name = row.name,
@@ -481,6 +502,17 @@ open class RoutineRecoveryStore(private val queries: PhoenixDatabaseQueries) {
             // build, so its duration is known (same rule as writeRoutineExerciseRow);
             // the snapshot's flag described the deleted identity, not this one.
             queries.updateRoutineExerciseDurationSyncKnown(durationSyncKnown = 1L, id = newExerciseId)
+        }
+
+        for (alternate in graph.alternates) {
+            val parentExerciseId = exerciseIds[alternate.routineExerciseId] ?: continue
+            queries.insertRoutineExerciseAlternate(
+                routineExerciseId = parentExerciseId,
+                orderIndex = alternate.orderIndex,
+                exerciseId = alternate.exerciseId,
+                exerciseName = alternate.exerciseName,
+                direction = alternate.direction,
+            )
         }
 
         for (plannedSet in graph.plannedSets) {

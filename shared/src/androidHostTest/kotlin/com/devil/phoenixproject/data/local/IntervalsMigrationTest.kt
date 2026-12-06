@@ -417,9 +417,8 @@ class IntervalsMigrationTest {
 
     @Test
     fun `an older binary opening a schema 64 database fails safely without deleting data`() {
-        // Schema.version is the version every open validates against; the six
-        // additive tables are what a 64-schema database carries beyond v63.
-        assertEquals(64L, PhoenixDatabase.Schema.version)
+        // A historical schema-64 fixture (the six additive tables beyond v63), pinned
+        // independently of the generated schema version, which later migrations advance.
 
         val file = File.createTempFile("intervals-migration-downgrade", ".db")
         try {
@@ -535,7 +534,7 @@ class IntervalsMigrationTest {
     // ==================== EXPECTED 63.sqm SHAPE ====================
 
     private companion object {
-        private const val EXPECTED_SCHEMA_VERSION = 64L
+        private const val EXPECTED_SCHEMA_VERSION = 65L
 
         private val EXPECTED_TABLES: Map<String, Map<String, String>> = linkedMapOf(
             "IntervalsConnection" to linkedMapOf(
