@@ -260,6 +260,7 @@ class FakeActiveWorkoutRuntimeRepository : ActiveWorkoutRuntimeRepository {
 internal class DWSMTestHarness(
     val testScope: TestScope,
     workoutRepositoryOverride: WorkoutRepository? = null,
+    trainingCycleRepositoryOverride: com.devil.phoenixproject.data.repository.TrainingCycleRepository? = null,
     hrmBleManager: HrmBleManager? = null,
     onRoutineBoundary: () -> Unit = { hrmBleManager?.requestRoutineBoundaryReconnect() },
     dataBackupManager: com.devil.phoenixproject.util.DataBackupManager? = null,
@@ -408,7 +409,7 @@ internal class DWSMTestHarness(
         repCounter = repCounter,
         preferencesManager = fakePrefsManager,
         gamificationManager = gamificationManager,
-        trainingCycleRepository = fakeTrainingCycleRepo,
+        trainingCycleRepository = trainingCycleRepositoryOverride ?: fakeTrainingCycleRepo,
         completedSetRepository = completedSetRepository,
         activeWorkoutRuntimeRepository = fakeActiveWorkoutRuntimeRepository,
         dropSetEligibilityPolicy = dropSetEligibilityPolicy,

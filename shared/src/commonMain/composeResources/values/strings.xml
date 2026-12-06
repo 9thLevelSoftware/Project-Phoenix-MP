@@ -1549,6 +1549,7 @@
     <string name="cycles_title">Training Cycles</string>
     <string name="cycles_all_cycles">All Cycles</string>
     <string name="cycles_up_next">UP NEXT</string>
+    <string name="cycles_repeat_workout">Repeat workout</string>
     <string name="cycles_previewing">PREVIEWING</string>
     <string name="cycles_day_of">Day %1$d of %2$d</string>
     <string name="cycles_day_numbered">Day %1$d</string>
