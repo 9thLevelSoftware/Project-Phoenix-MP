@@ -232,7 +232,7 @@ fun HomeScreen(
 
             if (onPartnerSetup != null) {
                 item(key = "partner-setup") {
-                    OutlinedButton(onPartnerSetup, Modifier.widthIn(max = HOME_CONTENT_MAX_WIDTH.dp).fillMaxWidth()) {
+                    OutlinedButton(onPartnerSetup, Modifier.widthIn(max = HOME_CONTENT_MAX_WIDTH).fillMaxWidth()) {
                         Text(stringResource(Res.string.partner_entry))
                     }
                 }
