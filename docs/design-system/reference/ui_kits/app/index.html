@@ -1,0 +1,75 @@
+<!-- @dsCard group="App" viewport="412x892" name="Home" subtitle="Choose Your Workout: launch pad, weekly strip, recent activity" -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Project Phoenix — Home</title>
+<link rel="stylesheet" href="../../styles.css">
+<style>
+html,body{height:100%}
+body{display:grid;place-items:center;background:var(--slate-950)}
+.kit-phone{width:100%;max-width:412px;height:min(100vh,892px);display:flex;flex-direction:column;overflow:hidden;background:var(--surface)}
+.kit-body{flex:1;overflow-y:auto}
+.kit-home{display:flex;flex-direction:column;gap:14px;padding:4px 20px 24px;min-height:100%}
+.kit-launch{display:flex;flex-direction:column;gap:10px}
+.kit-shortcuts,.kit-rows{display:flex;flex-direction:column;gap:8px}
+.kit-pair{display:flex;gap:8px}
+.kit-stub{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:32px;text-align:center}
+.kit-stub .ph-icon{font-size:40px;color:var(--on-surface-variant)}
+.kit-stub b{font:var(--type-title-medium)}
+.kit-stub span:not(.ph-icon){font:var(--type-body-small);color:var(--on-surface-variant)}
+.kit-toggles{display:flex;gap:8px;justify-content:center;padding:6px 0 10px;background:var(--surface)}
+.kit-toggles button{appearance:none;border:1px solid var(--outline-variant);background:transparent;color:var(--on-surface-variant);font:var(--type-label-small);padding:4px 10px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.kit-toggles button[aria-pressed="true"]{background:var(--primary-22);color:var(--primary);border-color:transparent}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js"></script>
+<script type="text/babel" src="HomeScreen.jsx"></script>
+<script type="text/babel">
+const { TopBar, SyncStatusIcon, ConnectionPill, BottomNav, Icon } = window.ProjectPhoenixDesignSystem_0fa12a;
+const TAB_TITLES = { analytics: 'Analytics', insights: 'Smart Insights', profile: 'Profile', settings: 'Settings' };
+const TAB_ICONS = { analytics: 'bar_chart', insights: 'auto_awesome', profile: 'person', settings: 'settings' };
+function App() {
+  const [tab, setTab] = React.useState('home');
+  const [sub, setSub] = React.useState(null);
+  const [conn, setConn] = React.useState('disconnected');
+  const [hasCycle, setHasCycle] = React.useState(true);
+  const [hasHistory, setHasHistory] = React.useState(true);
+  const [light, setLight] = React.useState(false);
+  React.useEffect(() => { document.documentElement.dataset.theme = light ? 'light' : 'dark'; }, [light]);
+  const toggleConn = () => {
+    if (conn === 'connected') return setConn('disconnected');
+    setConn('connecting');
+    setTimeout(() => setConn('connected'), 1800);
+  };
+  const title = sub || (tab === 'home' ? 'Choose Your Workout' : TAB_TITLES[tab]);
+  return (
+    <div className="kit-phone">
+      <div className="kit-toggles">
+        <button aria-pressed={hasCycle} onClick={() => setHasCycle(v => !v)}>Active cycle</button>
+        <button aria-pressed={hasHistory} onClick={() => setHasHistory(v => !v)}>History</button>
+        <button aria-pressed={light} onClick={() => setLight(v => !v)}>Light theme</button>
+      </div>
+      <TopBar title={title} onBack={sub ? () => setSub(null) : undefined}>
+        <SyncStatusIcon />
+        <ConnectionPill compact state={conn} onClick={toggleConn} />
+      </TopBar>
+      <div className="kit-body ph-screen">
+        {tab === 'home' && !sub
+          ? <HomeScreen hasCycle={hasCycle} hasHistory={hasHistory} onNavigate={setSub} />
+          : <div className="kit-stub"><Icon name={sub ? 'construction' : TAB_ICONS[tab]} /><b>{title}</b><span>Not recreated. This system is built from the Home screen only.</span></div>}
+      </div>
+      <BottomNav value={tab} onChange={id => { setTab(id); setSub(null); }} profileBadgeColor="#6366F1" />
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
