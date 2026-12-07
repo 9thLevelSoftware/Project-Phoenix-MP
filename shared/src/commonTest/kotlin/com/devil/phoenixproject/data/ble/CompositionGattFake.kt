@@ -73,7 +73,10 @@ internal class CompositionGattFake(
     var disconnectReturnGate: CompletableDeferred<Unit>? = null
     var readGate: CompletableDeferred<Unit>? = null
     var monitorReadFailure: Exception? = null
-    var monitorResponse: () -> ByteArray = { ByteArray(16) }
+    var monitorData: ByteArray = ByteArray(16)
+    // Issue #1392: tests that need a per-read sequence replace this; by default each read
+    // returns a copy of [monitorData].
+    var monitorResponse: () -> ByteArray = { monitorData.copyOf() }
     var writeFailure: Exception? = null
 
     /** Optional authoritative service-discovery override (SD2 enumeration tests). */

@@ -112,13 +112,14 @@ class KableBleConnectionManager(
     // Callbacks for event routing to facade flows
     private val onConnectionStateChanged: (ConnectionState) -> Unit,
     private val onScannedDevicesChanged: (List<ScannedDevice>) -> Unit,
-    private val onReconnectionRequested: suspend (ReconnectionRequest) -> Unit,
+    private val onReconnectionRequested: (ReconnectionRequest) -> Unit,
     // Callbacks for notification data routing
     private val onRepEventFromCharacteristic: (ByteArray) -> Unit,
     private val onDiagnosticData: (DiagnosticPacket) -> Unit = {},
     // Construction-only seams: lifecycle and all GATT I/O still use Kable's API.
     private val advertisements: () -> Flow<Advertisement> = { Scanner {}.advertisements },
     private val createPeripheral: (Advertisement) -> Peripheral = { Peripheral(it) },
+    private val isCompatibilityPath: () -> Boolean = { BleCompatibilityMode.isActive() },
 ) {
     private val log = Logger.withTag("KableBleConnectionManager")
 
@@ -886,8 +887,10 @@ class KableBleConnectionManager(
                 createPeripheral(advertisement).also {
                     capturedAttemptPeripheral = it
                     peripheral = it
+                    pollingEngine.lossAttempt = logRepo.firstLossDiagnostics.beginAttempt()
                 }
             }
+            val lossAttempt = pollingEngine.lossAttempt
 
             // Settlement is bounded: an old observer may still be returning from a callback.
             readyGate = CompletableDeferred()
@@ -949,6 +952,7 @@ class KableBleConnectionManager(
                                                 readyGate !== gate || isExplicitDisconnect
                                             ) throw ConnectionRequestSupersededException()
                                             wasReadyConnected = true
+                                            lossAttempt?.ready(currentTimeMillis())
                                             reportConnectionState(
                                                 ConnectionState.Connected(
                                                     deviceName = device.name,
@@ -1017,6 +1021,7 @@ class KableBleConnectionManager(
                             logRepo.info(LogEventType.DISCONNECT, "Device disconnected", deviceName, deviceAddress)
                             val shouldRequestReconnect = advertisementLock.withLock {
                                 if (!ownsConnection() || !hasPhysicalConnection) return@onEach
+                                if (!isExplicitDisconnect) lossAttempt?.loss(BleLossSource.PERIPHERAL, currentTimeMillis())
                                 val reconnect = wasReadyConnected && !isExplicitDisconnect && deviceAddress.isNotEmpty()
                                 // Issue #333 (v10 ready gate): fail the gate so a connect
                                 // attempt waiting on ready-up surfaces the disconnect
@@ -1047,17 +1052,20 @@ class KableBleConnectionManager(
                             if (shouldRequestReconnect) {
                                 log.i { "Requesting auto-reconnect to $deviceName ($deviceAddress)" }
                                 scope.launch {
-                                    if (teardownEpoch.value != requestEpoch ||
-                                        advertisementLock.withLock { scanGeneration != generation }
-                                    ) return@launch
-                                    onReconnectionRequested(
-                                        ReconnectionRequest(
-                                            deviceName = deviceName,
-                                            deviceAddress = deviceAddress,
-                                            reason = "unexpected_disconnect",
-                                            timestamp = currentTimeMillis(),
-                                        ),
-                                    )
+                                    advertisementLock.withLock {
+                                        if (teardownEpoch.value == requestEpoch && scanGeneration == generation &&
+                                            !isExplicitDisconnect && peripheral == null
+                                        ) {
+                                            onReconnectionRequested(
+                                                ReconnectionRequest(
+                                                    deviceName = deviceName,
+                                                    deviceAddress = deviceAddress,
+                                                    reason = "unexpected_disconnect",
+                                                    timestamp = currentTimeMillis(),
+                                                ),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1221,7 +1229,7 @@ class KableBleConnectionManager(
 
     private suspend fun onDeviceReady(p: Peripheral, gate: CompletableDeferred<Unit>) {
         requireReadyAttempt(p, gate)
-        compatibilityPathActive = BleCompatibilityMode.isActive()
+        compatibilityPathActive = isCompatibilityPath()
         val useCompatibilityPath = compatibilityPathActive
 
         if (useCompatibilityPath) {
@@ -1659,12 +1667,13 @@ class KableBleConnectionManager(
     // -------------------------------------------------------------------------
 
     suspend fun disconnect() {
-        teardownEpoch.incrementAndGet()
         log.i { "Disconnecting (explicit)" }
-        isExplicitDisconnect = true // Mark as explicit disconnect to prevent auto-reconnect
-        // Capture and revoke this connection before joining scanner cleanup: a fresh
-        // connection may otherwise become current while that join is suspended.
-        val disconnectingPeripheral = peripheral
+        // Revoke ownership atomically with reconnect publication.
+        val disconnectingPeripheral = advertisementLock.withLock {
+            teardownEpoch.incrementAndGet()
+            isExplicitDisconnect = true
+            peripheral
+        }
 
         // Issue #333: stop an in-flight ready-up so it cannot publish Connected
         // after this explicit teardown reports Disconnected.
@@ -1704,36 +1713,45 @@ class KableBleConnectionManager(
      * Emits [onReconnectionRequested] once (without setting [isExplicitDisconnect]) and shuts down
      * polling/observers/discoMode before disconnecting the peripheral so [State.Disconnected] does not double-emit.
      */
-    suspend fun handleUnexpectedConnectionLost(reason: String = "monitor_polling_timeout") {
-        val p = peripheral ?: return
-        val deviceName = connectedDeviceName
-        val deviceAddress = connectedDeviceAddress
-        val hadReadyConnection = wasReadyConnected
-        val hadPhysical = hasPhysicalConnection
-        if ((!hadReadyConnection && !hadPhysical) || isExplicitDisconnect) return
-        val lossEpoch = teardownEpoch.value
+    private data class LossContext(val name: String, val address: String, val ready: Boolean, val epoch: Long, val scanGeneration: Long)
 
-        log.w { "Unexpected connection lost ($reason) for $deviceName ($deviceAddress)" }
-        logRepo.warning(
-            LogEventType.DISCONNECT,
-            "Unexpected connection lost: $reason",
-            deviceName,
-            deviceAddress,
-        )
+    suspend fun handleUnexpectedConnectionLost(p: Peripheral, attempt: Any?, generation: Any, reason: String = "monitor_polling_timeout") {
+        val notice = attempt as? PollingLossNotice ?: return
+        val loss = advertisementLock.withLock {
+            pollingEngine.withMonitorOwnership(generation) {
+                if (peripheral !== p || pollingEngine.lossAttempt !== notice.attempt) return@withMonitorOwnership null
+                val deviceName = connectedDeviceName
+                val deviceAddress = connectedDeviceAddress
+                val hadReadyConnection = wasReadyConnected
+                val hadPhysical = hasPhysicalConnection
+                if ((!hadReadyConnection && !hadPhysical) || isExplicitDisconnect) return@withMonitorOwnership null
+                notice.snapshot?.let { notice.attempt?.accept(it) }
+                val lossEpoch = teardownEpoch.value
 
-        if (!readyGate.isCompleted) {
-            readyGate.completeExceptionally(
-                BleDeviceInitializationException("Connection lost: $reason"),
-            )
+                log.w { "Unexpected connection lost ($reason) for $deviceName ($deviceAddress)" }
+                logRepo.warning(
+                    LogEventType.DISCONNECT,
+                    "Unexpected connection lost: $reason",
+                    deviceName,
+                    deviceAddress,
+                )
+
+                if (!readyGate.isCompleted) {
+                    readyGate.completeExceptionally(
+                        BleDeviceInitializationException("Connection lost: $reason"),
+                    )
+                }
+                deviceReadyJob?.cancel()
+                deviceReadyJob = null
+                cancelObserverAndDiagnosticJobs()
+                pollingEngine.stopAll()
+                discoMode.shutdown()
+
+                clearConnectionState()
+                reportConnectionState(ConnectionState.Disconnected)
+                LossContext(deviceName, deviceAddress, hadReadyConnection, lossEpoch, scanGeneration)
+            } ?: return
         }
-        deviceReadyJob?.cancel()
-        deviceReadyJob = null
-        cancelObserverAndDiagnosticJobs()
-        pollingEngine.stopAll()
-        discoMode.shutdown()
-
-        clearConnectionState()
-        reportConnectionState(ConnectionState.Disconnected)
 
         try {
             p.disconnect()
@@ -1742,15 +1760,19 @@ class KableBleConnectionManager(
             log.w { "Unexpected connection-lost disconnect error (non-fatal): ${e.message}" }
         }
 
-        if (hadReadyConnection && deviceAddress.isNotEmpty() && teardownEpoch.value == lossEpoch && !isExplicitDisconnect) {
-            onReconnectionRequested(
-                ReconnectionRequest(
-                    deviceName = deviceName,
-                    deviceAddress = deviceAddress,
-                    reason = reason,
-                    timestamp = currentTimeMillis(),
-                ),
-            )
+        advertisementLock.withLock {
+            if (loss.ready && loss.address.isNotEmpty() && teardownEpoch.value == loss.epoch &&
+                !isExplicitDisconnect && peripheral == null && scanGeneration == loss.scanGeneration
+            ) {
+                onReconnectionRequested(
+                    ReconnectionRequest(
+                        deviceName = loss.name,
+                        deviceAddress = loss.address,
+                        reason = reason,
+                        timestamp = currentTimeMillis(),
+                    ),
+                )
+            }
         }
     }
 
@@ -1759,10 +1781,12 @@ class KableBleConnectionManager(
     // -------------------------------------------------------------------------
 
     suspend fun cancelConnection() {
-        teardownEpoch.incrementAndGet()
         log.i { "Cancelling in-progress connection" }
-        isExplicitDisconnect = true // Prevent auto-reconnect
-        val disconnectingPeripheral = peripheral
+        val disconnectingPeripheral = advertisementLock.withLock {
+            teardownEpoch.incrementAndGet()
+            isExplicitDisconnect = true
+            peripheral
+        }
         // Issue #333: stop an in-flight ready-up so it cannot publish Connected
         // after this cancellation reports Disconnected.
         readyGate.completeExceptionally(ConnectionRequestSupersededException())

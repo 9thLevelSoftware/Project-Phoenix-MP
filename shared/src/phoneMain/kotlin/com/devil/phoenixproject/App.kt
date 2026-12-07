@@ -167,12 +167,18 @@ internal fun startupFailureActions(failure: StartupDependencyResolution.Failed):
 private fun AppLifecycleObserver(
     syncTriggerManager: SyncTriggerManager,
     migrationManager: MigrationManager,
+    garmin: com.devil.phoenixproject.presentation.garmin.GarminSessionController?,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
-    DisposableEffect(lifecycleOwner, syncTriggerManager) {
+    DisposableEffect(lifecycleOwner, syncTriggerManager, garmin) {
         val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> garmin?.setPhoneForeground(true)
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP, Lifecycle.Event.ON_DESTROY -> garmin?.setPhoneForeground(false)
+                else -> Unit
+            }
             if (event == Lifecycle.Event.ON_RESUME) {
                 scope.launch {
                     try {
@@ -188,6 +194,7 @@ private fun AppLifecycleObserver(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            garmin?.setPhoneForeground(false)
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
@@ -487,7 +494,7 @@ fun AppContent(
         }
     }
 
-    AppLifecycleObserver(syncTriggerManager, migrationManager)
+    AppLifecycleObserver(syncTriggerManager, migrationManager, mainViewModel.garminSessionController)
 
     PhoenixTheme(themeMode = themeMode, dynamicColorEnabled = dynamicColorEnabled) {
         val currentSurface = startupSurface(eulaAccepted, launchSplashCompleted, migrationState)
