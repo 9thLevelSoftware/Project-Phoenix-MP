@@ -21,7 +21,6 @@ internal fun powerLossRuntimeSettingsFor(
     mode: ProgramMode,
     isJustLiftExecutionStyle: Boolean = false,
     savedNominalReps: Int? = config.savedNominalReps,
-    pairedSamplesValidated: Boolean = false,
 ): PowerLossRuntimeSettings {
     val family = PowerLossProtocolFamily.of(mode, isJustLiftExecutionStyle)
     // Retained-but-inert: an excluded mode keeps the saved POWER values but the
@@ -35,7 +34,7 @@ internal fun powerLossRuntimeSettingsFor(
         requireTwoConsecutive = config.requireTwoConsecutive,
         savedNominalReps = savedNominalReps,
         protocolFamily = family,
-        pairedSamplesValidated = pairedSamplesValidated,
+        // Signal availability is read from the trainer at set start (ActiveSessionEngine).
     )
 }
 

@@ -51,12 +51,14 @@ internal object PowerLossCompanionStore {
         return result
     }
 
-    /** Bit-flag serialization of the per-sample quality markers (`C`,`R`,`S`,`G`). */
+    /** Bit-flag serialization of the per-sample quality markers (`C`,`R`,`S`,`G`,`I`,`U`). */
     internal fun encodeQuality(quality: SampleQualityMarkers): String = buildString {
         if (quality.clamped) append('C')
         if (quality.rejected) append('R')
         if (quality.stale) append('S')
         if (quality.gapBefore) append('G')
+        if (quality.insufficientSamples) append('I')
+        if (quality.phaseUncertain) append('U')
     }
 
     /** Strict quality parse: known flags decoded; unknown tokens are preserved-ignorable. */
@@ -65,6 +67,8 @@ internal object PowerLossCompanionStore {
         rejected = 'R' in encoded,
         stale = 'S' in encoded,
         gapBefore = 'G' in encoded,
+        insufficientSamples = 'I' in encoded,
+        phaseUncertain = 'U' in encoded,
     )
 
     /**

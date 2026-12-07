@@ -111,15 +111,26 @@ enum class PowerLossProtocolFamily {
 }
 
 /**
- * Capability gate: POWER arms only when the protocol family is supported AND the
- * signal prerequisites hold (validated paired samples available). Default OFF —
- * an internal gate, never a user-facing "readiness" claim.
+ * Capability gate: POWER arms only when the protocol family is supported AND the trainer's
+ * monitor packets carry signed per-cable firmware velocity (the current 26-byte layout).
  */
 object PowerLossCapability {
     fun isEligible(
         protocolFamily: PowerLossProtocolFamily,
-        pairedSamplesValidated: Boolean,
-    ): Boolean = protocolFamily.supportsPowerLoss && pairedSamplesValidated
+        signalAvailable: Boolean,
+    ): Boolean = protocolFamily.supportsPowerLoss && signalAvailable
+}
+
+/** Why a set saved with a power-loss target runs to its rep target instead. */
+enum class PowerLossFallbackReason {
+    /** The trainer has not reported monitor data with signed velocity. */
+    SIGNAL_UNAVAILABLE,
+
+    /** The workout mode or set type has no power-loss target (TUT, eccentric-only, timed, bodyweight). */
+    MODE_NOT_SUPPORTED,
+
+    /** The max-reps backstop does not fit this set's protocol frame. */
+    PLAN_REJECTED,
 }
 
 /**

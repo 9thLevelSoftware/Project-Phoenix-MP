@@ -40,6 +40,9 @@ enum class McpQualityReason {
 
     /** Concentric phase could not be established for the window. */
     PHASE_UNAVAILABLE,
+
+    /** The attempt started too close to the observed end of the warm-up to be classified. */
+    WARMUP_BOUNDARY_UNCERTAIN,
     ;
 }
 
@@ -50,6 +53,10 @@ data class SampleQualityMarkers(
     val stale: Boolean = false,
     /** Gap of at/over 100 ms before this sample. */
     val gapBefore: Boolean = false,
+    /** Too few concentric samples for a mean (the data itself was clean). */
+    val insufficientSamples: Boolean = false,
+    /** Started within the warm-up boundary margin: never a reference, never qualifying. */
+    val phaseUncertain: Boolean = false,
 ) {
     val contaminated: Boolean get() = clamped || rejected || stale || gapBefore
 }

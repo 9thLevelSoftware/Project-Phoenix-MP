@@ -199,6 +199,8 @@ internal object PowerHistoryExportCodec {
             put("rejected", JsonPrimitive(attempt.quality.rejected))
             put("stale", JsonPrimitive(attempt.quality.stale))
             put("gapBefore", JsonPrimitive(attempt.quality.gapBefore))
+            put("insufficientSamples", JsonPrimitive(attempt.quality.insufficientSamples))
+            put("phaseUncertain", JsonPrimitive(attempt.quality.phaseUncertain))
         })
         put("shortRom", JsonPrimitive(attempt.shortRom))
         put("powerLossQualified", JsonPrimitive(attempt.powerLossQualified))
@@ -226,6 +228,9 @@ internal object PowerHistoryExportCodec {
                 rejected = quality.bool("rejected"),
                 stale = quality.bool("stale"),
                 gapBefore = quality.bool("gapBefore"),
+                // Added after the first v1 documents: absent reads as false.
+                insufficientSamples = quality.optionalBool("insufficientSamples"),
+                phaseUncertain = quality.optionalBool("phaseUncertain"),
             ),
             shortRom = obj.bool("shortRom"),
             powerLossQualified = obj.bool("powerLossQualified"),
@@ -252,4 +257,6 @@ internal object PowerHistoryExportCodec {
     private fun JsonObject.longOrNull(key: String): Long? = stringOrNull(key)?.toLong()
     private fun JsonObject.floatOrNull(key: String): Float? = stringOrNull(key)?.toDouble()?.toFloat()
     private fun JsonObject.bool(key: String): Boolean = string(key).toBooleanStrict()
+
+    private fun JsonObject.optionalBool(key: String): Boolean = if (containsKey(key)) bool(key) else false
 }

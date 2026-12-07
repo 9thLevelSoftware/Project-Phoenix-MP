@@ -31,15 +31,17 @@ data class PowerLossConfigDraftState(
     val maxAllowedWorkingReps: Int = 254,
     /** The exercise's protocol family (V1: Old School / Pump / Echo / Just Lift). */
     val protocolFamily: PowerLossProtocolFamily = PowerLossProtocolFamily.OLD_SCHOOL,
-    /** Internal capability gate (validated paired samples available). Default off. */
-    val pairedSamplesValidated: Boolean = false,
     /** Pending unsupported-mode confirmation, or null. */
     val pendingModeConfirmation: ModeConfirmation? = null,
     /** A previously saved POWER config on an excluded mode: retained but inert. */
     val incompatibleSavedPowerConfig: Boolean = false,
 ) {
+    /**
+     * The exercise's mode supports a power-loss target. Whether the connected trainer reports
+     * the signal is checked at set start; without it the set runs to its rep target and says so.
+     */
     val capabilityAvailable: Boolean
-        get() = PowerLossCapabilityBridge.isEligible(protocolFamily, pairedSamplesValidated)
+        get() = PowerLossCapabilityBridge.isEligible(protocolFamily)
 
     val effectiveTargetMode: TargetMode
         get() = if (capabilityAvailable) draft.targetMode else TargetMode.REP_TARGET
@@ -212,7 +214,6 @@ data class PowerLossConfigDraftState(
             config: PowerLossConfig,
             maxAllowedWorkingReps: Int,
             protocolFamily: PowerLossProtocolFamily,
-            pairedSamplesValidated: Boolean = false,
         ): PowerLossConfigDraftState = PowerLossConfigDraftState(
             committed = config,
             draft = config,
@@ -223,7 +224,6 @@ data class PowerLossConfigDraftState(
             maxRepsInput = config.maxWorkingReps.toString(),
             maxAllowedWorkingReps = maxAllowedWorkingReps,
             protocolFamily = protocolFamily,
-            pairedSamplesValidated = pairedSamplesValidated,
             incompatibleSavedPowerConfig =
                 config.targetMode == TargetMode.POWER && !protocolFamily.supportsPowerLoss,
         )
@@ -266,10 +266,7 @@ data class ModeConfirmation(
  * unsupported protocol families never arm POWER.
  */
 object PowerLossCapabilityBridge {
-    fun isEligible(
-        protocolFamily: PowerLossProtocolFamily,
-        pairedSamplesValidated: Boolean,
-    ): Boolean = protocolFamily.supportsPowerLoss && pairedSamplesValidated
+    fun isEligible(protocolFamily: PowerLossProtocolFamily): Boolean = protocolFamily.supportsPowerLoss
 
     /**
      * Strict effective-mode reader for persisted values: an unknown enum NEVER

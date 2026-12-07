@@ -1,41 +1,53 @@
 package com.devil.phoenixproject.presentation.manager
 
 import com.devil.phoenixproject.domain.model.ProgramMode
+import com.devil.phoenixproject.domain.model.SetEndReason
+import com.devil.phoenixproject.domain.powerloss.AttemptPhase
 import com.devil.phoenixproject.domain.powerloss.CableRom
-import com.devil.phoenixproject.domain.powerloss.CableRomTrust
-import com.devil.phoenixproject.domain.powerloss.ConcentricPhaseNormalizer
-import com.devil.phoenixproject.domain.powerloss.MeanConcentricPower
+import com.devil.phoenixproject.domain.powerloss.ConcentricAttempt
+import com.devil.phoenixproject.domain.powerloss.ConcentricAttemptSegmenter
+import com.devil.phoenixproject.domain.powerloss.ExecutionTargetPlan
+import com.devil.phoenixproject.domain.powerloss.McpQualityReason
 import com.devil.phoenixproject.domain.powerloss.PowerCable
-import com.devil.phoenixproject.domain.powerloss.PowerLossDecision
 import com.devil.phoenixproject.domain.powerloss.PowerLossAttemptRecord
+import com.devil.phoenixproject.domain.powerloss.PowerLossConfig
+import com.devil.phoenixproject.domain.powerloss.PowerLossDecision
+import com.devil.phoenixproject.domain.powerloss.PowerLossFallbackReason
 import com.devil.phoenixproject.domain.powerloss.PowerLossHudState
-import com.devil.phoenixproject.domain.powerloss.PowerLossSetEvidence
-import com.devil.phoenixproject.domain.powerloss.PowerLossSetSummaryFacts
 import com.devil.phoenixproject.domain.powerloss.PowerLossObservation
 import com.devil.phoenixproject.domain.powerloss.PowerLossPolicy
 import com.devil.phoenixproject.domain.powerloss.PowerLossPolicyState
+import com.devil.phoenixproject.domain.powerloss.PowerLossSetEvidence
+import com.devil.phoenixproject.domain.powerloss.PowerLossSetSummaryFacts
 import com.devil.phoenixproject.domain.powerloss.PowerStopReason
+import com.devil.phoenixproject.domain.powerloss.RawMonitorBatch
+import com.devil.phoenixproject.domain.powerloss.SampleQualityMarkers
 import com.devil.phoenixproject.domain.powerloss.TargetMode
-import com.devil.phoenixproject.domain.powerloss.ValidatedPairedSample
-import com.devil.phoenixproject.domain.model.SetEndReason
 import com.devil.phoenixproject.util.WorkoutCommandValidator
+import kotlinx.atomicfu.locks.reentrantLock
+import kotlinx.atomicfu.locks.withLock
 
 /**
- * Issue #1392 — per-set power-loss policy runner (P3 seam).
+ * Issue #1392 — per-set power-loss policy runner.
  *
- * Owns the pure reducer state for one active set and converts completed-rep
- * metric segments into sealed observations. Control input comes ONLY from
- * pre-EMA validated paired samples run through [ConcentricPhaseNormalizer] —
- * never from midpoint/first-half fallback segmentation (SD1).
+ * Owns one set's reducer state and its [ConcentricAttemptSegmenter]. The engine drains the
+ * trainer's monitor read journal into [acceptMonitorBatch]; every sealed working attempt becomes
+ * one [PowerLossObservation] and goes through [PowerLossPolicy] at seal time.
  *
- * Warmups neither tally nor trigger. The working ordinal counts working reps
- * observed in this set (pending-attempt semantics: the rep being processed is
- * the current attempt).
+ * Warm-up attempts neither tally nor trigger. Attempts on the warm-up boundary get a working
+ * ordinal but no usable power or ROM, so they can never set the reference or qualify.
+ *
+ * The engine calls in from the monitor path, the rep path and teardown; a lock serializes them.
  */
 internal class PowerLossSetController {
 
+    private val lock = reentrantLock()
     private var state: PowerLossPolicyState = PowerLossPolicyState.INITIAL
     private var workingOrdinal = 0
+    private val segmenter = ConcentricAttemptSegmenter()
+
+    /** Active-cable mask frozen from the attempt that established the reference. */
+    private var frozenMask: Set<PowerCable>? = null
 
     /** Near-limit cue latch (once per set). Backed by the reducer state too. */
     private var nearLimitCueEmitted = false
@@ -44,7 +56,7 @@ internal class PowerLossSetController {
 
     /** Ordered per-attempt records for P4 evidence / P5 summary+history. */
     private val attemptRecords = mutableListOf<PowerLossAttemptRecord>()
-    private var lastConfig: com.devil.phoenixproject.domain.powerloss.PowerLossConfig? = null
+    private var lastConfig: PowerLossConfig? = null
     private var frozenActiveCables: Set<PowerCable> = setOf(PowerCable.A, PowerCable.B)
     /** Immutable winning reason; latched once, never overwritten (SD2). */
     private var winnerReason: PowerStopReason? = null
@@ -53,11 +65,14 @@ internal class PowerLossSetController {
     private var lossAtStop: Float? = null
     private var stoppedAtOrdinal: Int? = null
 
-    fun reset() {
+    fun reset(): Unit = lock.withLock {
         state = PowerLossPolicyState.INITIAL
         workingOrdinal = 0
+        segmenter.reset()
+        frozenMask = null
         nearLimitCueEmitted = false
         attemptRecords.clear()
+        armedConfig = null
         lastConfig = null
         frozenActiveCables = setOf(PowerCable.A, PowerCable.B)
         winnerReason = null
@@ -67,39 +82,104 @@ internal class PowerLossSetController {
         stoppedAtOrdinal = null
     }
 
-    /**
-     * Feed one completed rep's raw metric segment. Returns the reducer step, or
-     * null when the runtime is not in POWER mode.
-     */
-    fun onRep(
-        config: com.devil.phoenixproject.domain.powerloss.PowerLossConfig,
-        plan: com.devil.phoenixproject.domain.powerloss.ExecutionTargetPlan,
-        isWarmup: Boolean,
-        samples: List<ValidatedPairedSample>,
-    ): PowerLossDecision? {
-        if (!isWarmup) workingOrdinal++
-        val observation = PowerLossObservation(
-            workingConcentricOrdinal = if (isWarmup) 0 else workingOrdinal,
-            isWarmup = isWarmup,
-            mcpWatts = computeMcp(samples)?.takeIf { it > 0f },
-            romA = romFor(samples, PowerCable.A),
-            romB = romFor(samples, PowerCable.B),
-            activeCables = activeCables(samples),
-        )
-        return onObservation(config, plan, observation)
+    /** Config frozen at Start by [arm]; the monitor path evaluates against it only. */
+    private var armedConfig: PowerLossConfig? = null
+
+    /** Arms the controller for a POWER set so the HUD and evidence carry its config from Start. */
+    fun arm(config: PowerLossConfig): Unit = lock.withLock {
+        armedConfig = config
+        lastConfig = config
     }
 
+    /** The app observed the end of the warm-up at [hostNs] on the monitor journal's clock. */
+    fun markWarmupComplete(hostNs: Long): Unit = lock.withLock {
+        segmenter.markWarmupComplete(hostNs)
+    }
+
+    /** Whether [markWarmupComplete] has been recorded for this set. */
+    val warmupMarked: Boolean get() = lock.withLock { segmenter.warmupObservedAtNs != null }
+
     /**
-     * Policy step + evidence capture for one sealed observation (P3 latch).
-     * Extracted from [onRep] so fixtures can drive the immutable winner latch
-     * directly. Both qualification facts are persisted together (SD2); the
-     * winner is latched once and never overwritten.
+     * Segments one drained monitor slice and runs the policy on every working attempt it seals,
+     * in order. Returns the decisions, one per working attempt. Once the policy has decided to
+     * stop, later attempts are still recorded but decide nothing.
+     */
+    fun acceptMonitorBatch(
+        plan: ExecutionTargetPlan,
+        batch: RawMonitorBatch,
+    ): List<PowerLossDecision> = lock.withLock {
+        val config = armedConfig ?: return@withLock emptyList()
+        segmenter.accept(batch).mapNotNull { attempt -> onAttempt(config, plan, attempt) }
+    }
+
+    private fun onAttempt(
+        config: PowerLossConfig,
+        plan: ExecutionTargetPlan,
+        attempt: ConcentricAttempt,
+    ): PowerLossDecision? {
+        if (attempt.phase == AttemptPhase.WARMUP) return null
+        workingOrdinal++
+        val uncertain = attempt.phase == AttemptPhase.UNCERTAIN
+        val mcp = attempt.mcp.mcpWatts?.takeIf { it > 0f && !uncertain }
+        val mask = frozenMask ?: attempt.liftingCables.ifEmpty { attempt.engagedCables }
+        val observation = PowerLossObservation(
+            workingConcentricOrdinal = workingOrdinal,
+            isWarmup = false,
+            mcpWatts = mcp,
+            romA = if (uncertain) CableRom.UNKNOWN else attempt.romAMm.toCableRom(),
+            romB = if (uncertain) CableRom.UNKNOWN else attempt.romBMm.toCableRom(),
+            activeCables = mask,
+        )
+        val referenceBefore = state.reference
+        val decision = onObservation(
+            config = config,
+            plan = plan,
+            observation = observation,
+            facts = AttemptFacts(
+                concentricDurationMs = attempt.concentricDurationMs,
+                quality = attempt.quality.copy(
+                    insufficientSamples = attempt.mcp.qualityReason == McpQualityReason.INSUFFICIENT_SAMPLES,
+                    phaseUncertain = uncertain,
+                ),
+                unavailableReason = when {
+                    uncertain -> McpQualityReason.WARMUP_BOUNDARY_UNCERTAIN
+                    mcp == null -> attempt.mcp.qualityReason ?: McpQualityReason.PHASE_UNAVAILABLE
+                    else -> null
+                },
+                measuredRomAMm = attempt.romAMm,
+                measuredRomBMm = attempt.romBMm,
+            ),
+        )
+        if (frozenMask == null && referenceBefore == null && state.reference != null) {
+            frozenMask = mask
+            frozenActiveCables = mask
+        }
+        return decision
+    }
+
+    /** Fixed facts about one attempt that the reducer does not carry. */
+    internal data class AttemptFacts(
+        val concentricDurationMs: Long? = null,
+        val quality: SampleQualityMarkers = SampleQualityMarkers(),
+        val unavailableReason: McpQualityReason? = null,
+        val measuredRomAMm: Float? = null,
+        val measuredRomBMm: Float? = null,
+    )
+
+    private var latestUnavailableReason: McpQualityReason? = null
+
+    /**
+     * Policy step + evidence capture for one sealed observation (P3 latch). [onAttempt] feeds
+     * it from the monitor stream; fixtures drive the immutable winner latch directly. Both
+     * qualification facts are persisted together (SD2); the winner is latched once and never
+     * overwritten.
      */
     internal fun onObservation(
-        config: com.devil.phoenixproject.domain.powerloss.PowerLossConfig,
-        plan: com.devil.phoenixproject.domain.powerloss.ExecutionTargetPlan,
+        config: PowerLossConfig,
+        plan: ExecutionTargetPlan,
         observation: PowerLossObservation,
-    ): PowerLossDecision {
+        facts: AttemptFacts? = null,
+    ): PowerLossDecision = lock.withLock {
         val step = PowerLossPolicy.observe(state, observation, config, plan)
         state = step.state
         lastConfig = config
@@ -107,17 +187,21 @@ internal class PowerLossSetController {
             if (attemptRecords.isEmpty()) {
                 frozenActiveCables = observation.activeCables
             }
+            latestUnavailableReason = facts?.unavailableReason
+                ?: if (observation.mcpWatts == null) McpQualityReason.PHASE_UNAVAILABLE else null
             attemptRecords += PowerLossAttemptRecord(
                 workingConcentricOrdinal = step.record.workingConcentricOrdinal,
                 completed = true,
                 mcpWatts = step.record.mcpWatts,
+                concentricDurationMs = facts?.concentricDurationMs,
                 lossPercentAtDecision = step.record.lossPercentAtDecision,
                 referenceWorkingOrdinal = step.record.referenceWorkingOrdinal,
-                romAMm = observation.romA.romMm,
-                romBMm = observation.romB.romMm,
+                romAMm = observation.romA.romMm ?: facts?.measuredRomAMm,
+                romBMm = observation.romB.romMm ?: facts?.measuredRomBMm,
                 romAPercentOfReference = step.record.romAPercentOfReference,
                 romBPercentOfReference = step.record.romBPercentOfReference,
                 romTrustworthy = observation.romA.isTrusted || observation.romB.isTrusted,
+                quality = facts?.quality ?: SampleQualityMarkers(),
                 shortRom = step.record.shortRomQualified,
                 powerLossQualified = step.record.powerLossQualified,
             )
@@ -129,14 +213,14 @@ internal class PowerLossSetController {
             lossAtStop = step.decision.lossPercentAtDecision
             stoppedAtOrdinal = step.record.workingConcentricOrdinal
         }
-        return step.decision
+        step.decision
     }
 
     /** True until the once-per-set near-limit cue has been emitted. */
-    fun consumeNearLimitCue(): Boolean {
-        if (nearLimitCueEmitted) return false
+    fun consumeNearLimitCue(): Boolean = lock.withLock {
+        if (nearLimitCueEmitted) return@withLock false
         nearLimitCueEmitted = true
-        return true
+        true
     }
 
     /**
@@ -148,15 +232,15 @@ internal class PowerLossSetController {
         setId: String,
         fallbackWinnerReason: PowerStopReason? = null,
         fallbackStoppedAtAttempt: Int? = null,
-    ): PowerLossSetEvidence? {
-        val config = lastConfig ?: return null
+    ): PowerLossSetEvidence? = lock.withLock {
+        val config = lastConfig ?: return@withLock null
         // SD2 latch is authoritative; the committed completion reason (SD4
         // machine-counter path) is the winner of record when no policy winner
         // latched — see buildSummaryFacts.
         val winner = winnerReason ?: fallbackWinnerReason
-        if (attemptRecords.isEmpty() && winner == null) return null
+        if (attemptRecords.isEmpty() && winner == null) return@withLock null
         val reference = state.reference
-        return PowerLossSetEvidence(
+        PowerLossSetEvidence(
             sessionId = sessionId,
             setId = setId,
             targetMode = config.targetMode,
@@ -165,7 +249,11 @@ internal class PowerLossSetController {
             requireTwoConsecutive = config.requireTwoConsecutive,
             savedNominalReps = config.savedNominalReps,
             activeCables = frozenActiveCables,
-            activeCableProvenance = "rep-metric-load-scan:first-working-attempt",
+            activeCableProvenance = if (frozenMask != null) {
+                "concentric-rise:reference-attempt"
+            } else {
+                "concentric-rise:first-working-attempt"
+            },
             referenceWorkingOrdinal = reference?.workingConcentricOrdinal,
             referenceMcpWatts = reference?.mcpWatts,
             referenceRomAMm = reference?.romA?.romMm,
@@ -198,8 +286,8 @@ internal class PowerLossSetController {
     fun buildSummaryFacts(
         completedRepCount: Int,
         fallbackWinnerReason: PowerStopReason? = null,
-    ): PowerLossSetSummaryFacts? {
-        val config = lastConfig ?: return null
+    ): PowerLossSetSummaryFacts? = lock.withLock {
+        val config = lastConfig ?: return@withLock null
         // SD2: the latched policy winner is authoritative and never overwritten.
         // When the one-winner completion latch fired from the machine-counter
         // path (SD4 WORKOUT_COMPLETE → MAX_REPS_BACKSTOP) BEFORE the final rep's
@@ -209,7 +297,7 @@ internal class PowerLossSetController {
         val winner = winnerReason ?: fallbackWinnerReason
         val stoppedAt = stoppedAtOrdinal
             ?: if (fallbackWinnerReason != null) completedRepCount else null
-        return PowerLossSetSummaryFacts(
+        PowerLossSetSummaryFacts(
             winnerReason = winner,
             thresholdPercent = config.thresholdPercent,
             maxWorkingReps = config.maxWorkingReps,
@@ -226,11 +314,11 @@ internal class PowerLossSetController {
     }
 
     /** Live HUD facts (P3 → P5 `WorkoutHud`). [endingSet] is the committed `Ending set…` state. */
-    fun hudState(completedRepCount: Int, endingSet: Boolean): PowerLossHudState {
-        val config = lastConfig ?: com.devil.phoenixproject.domain.powerloss.PowerLossConfig.DEFAULT
+    fun hudState(completedRepCount: Int, endingSet: Boolean): PowerLossHudState = lock.withLock {
+        val config = lastConfig ?: PowerLossConfig.DEFAULT
         val lastAttempt = attemptRecords.lastOrNull()
         val lastValid = attemptRecords.lastOrNull { it.mcpWatts != null }
-        return PowerLossHudState(
+        PowerLossHudState(
             powerActive = lastConfig != null,
             thresholdPercent = config.thresholdPercent,
             nearLimitLossPercent = config.nearLimitLossPercent,
@@ -243,7 +331,7 @@ internal class PowerLossSetController {
             lastLossPercent = lastAttempt?.lossPercentAtDecision,
             lastValidAttemptOrdinal = lastValid?.workingConcentricOrdinal,
             invalidPowerReason = if (lastAttempt != null && lastAttempt.mcpWatts == null) {
-                "phase unavailable"
+                latestUnavailableReason ?: McpQualityReason.PHASE_UNAVAILABLE
             } else {
                 null
             },
@@ -257,51 +345,13 @@ internal class PowerLossSetController {
             bestMcpWatts = state.reference?.mcpWatts,
             qualifyingCount = if (config.requireTwoConsecutive) state.consecutiveQualifyingCount else null,
             referenceRomUncertain = state.reference
-                ?.let { !(it.romA.isTrusted || it.romB.isTrusted) } ?: false,
+                ?.let { !(it.romA.isUsableReference || it.romB.isUsableReference) } ?: false,
+            warmupComplete = segmenter.warmupObservedAtNs != null || attemptRecords.isNotEmpty(),
         )
     }
-
-    /**
-     * MCP V1 from the rep's validated paired samples: the concentric window is
-     * derived by [ConcentricPhaseNormalizer] from the full rep segment (the
-     * window seals on the next fresh sample after turnaround). Returns null when
-     * the phase cannot be established — never a fallback segmentation (SD1).
-     */
-    private fun computeMcp(samples: List<ValidatedPairedSample>): Float? {
-        if (samples.size < ValidatedPairedSample.MIN_SAMPLES) return null
-        val normalizer = ConcentricPhaseNormalizer()
-        var sealedWindow: List<ValidatedPairedSample>? = null
-        for (sample in samples) {
-            val sealed = normalizer.onSample(sample)
-            if (sealed != null) {
-                sealedWindow = sealed
-                break
-            }
-        }
-        val window = sealedWindow ?: return null
-        return MeanConcentricPower.compute(window).mcpWatts
-    }
-
-    private fun romFor(samples: List<ValidatedPairedSample>, cable: PowerCable): CableRom {
-        val positions = samples.map {
-            when (cable) {
-                PowerCable.A -> it.positionAMm
-                PowerCable.B -> it.positionBMm
-            }
-        }
-        if (positions.size < ValidatedPairedSample.MIN_SAMPLES) return CableRom.UNKNOWN
-        val rom = (positions.max() - positions.min())
-        return if (rom > 0f) CableRom.trusted(rom) else CableRom.UNKNOWN
-    }
-
-    private fun activeCables(samples: List<ValidatedPairedSample>): Set<PowerCable> {
-        val last = samples.lastOrNull() ?: return setOf(PowerCable.A, PowerCable.B)
-        return buildSet {
-            if (last.loadAKg > 0f) add(PowerCable.A)
-            if (last.loadBKg > 0f) add(PowerCable.B)
-        }.ifEmpty { setOf(PowerCable.A, PowerCable.B) }
-    }
 }
+
+private fun Float?.toCableRom(): CableRom = if (this != null && this >= 0f) CableRom.trusted(this) else CableRom.UNKNOWN
 
 /** Map a [PowerStopReason] onto the persisted [SetEndReason] vocabulary. */
 internal fun PowerStopReason.toSetEndReason(): SetEndReason = when (this) {
@@ -336,13 +386,14 @@ internal data class PowerLossRuntimeSettings(
     val savedNominalReps: Int? = null,
     val protocolFamily: com.devil.phoenixproject.domain.powerloss.PowerLossProtocolFamily =
         com.devil.phoenixproject.domain.powerloss.PowerLossProtocolFamily.UNSUPPORTED,
-    val pairedSamplesValidated: Boolean = false,
+    /** The trainer reports signed per-cable velocity (see [PowerLossControlSource]). */
+    val signalAvailable: Boolean = false,
 ) {
     val powerActive: Boolean
         get() = targetMode == com.devil.phoenixproject.domain.powerloss.TargetMode.POWER &&
             com.devil.phoenixproject.domain.powerloss.PowerLossCapability.isEligible(
                 protocolFamily = protocolFamily,
-                pairedSamplesValidated = pairedSamplesValidated,
+                signalAvailable = signalAvailable,
             )
 
     fun toConfig(): com.devil.phoenixproject.domain.powerloss.PowerLossConfig =
@@ -353,6 +404,29 @@ internal data class PowerLossRuntimeSettings(
             requireTwoConsecutive = requireTwoConsecutive,
             savedNominalReps = savedNominalReps,
         )
+}
+
+/**
+ * Issue #1392: why a set saved with a power-loss target runs to its rep target, or null when it
+ * runs POWER or was never configured for it. Variable warm-up sets are routine warm-ups, not the
+ * configured working set, so they carry no reason.
+ */
+internal fun powerLossFallbackReasonFor(
+    runtime: PowerLossRuntimeSettings,
+    signalAvailable: Boolean,
+    plan: ExecutionTargetPlan?,
+    isBodyweight: Boolean,
+    isTimedCable: Boolean,
+    isVariableWarmupSet: Boolean,
+): PowerLossFallbackReason? {
+    if (runtime.targetMode != TargetMode.POWER || plan?.targetMode == TargetMode.POWER) return null
+    return when {
+        isVariableWarmupSet -> null
+        !runtime.protocolFamily.supportsPowerLoss || isBodyweight || isTimedCable ->
+            PowerLossFallbackReason.MODE_NOT_SUPPORTED
+        !signalAvailable -> PowerLossFallbackReason.SIGNAL_UNAVAILABLE
+        else -> PowerLossFallbackReason.PLAN_REJECTED
+    }
 }
 
 /** Derive the protocol family for runtime gating from the mode + Just Lift style. */

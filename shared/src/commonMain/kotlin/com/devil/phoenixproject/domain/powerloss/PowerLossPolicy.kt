@@ -27,8 +27,14 @@ data class CableRom(
     val romMm: Float?,
     val trust: CableRomTrust,
 ) {
-    /** A trusted ROM measurement strictly above zero. */
-    val isTrusted: Boolean get() = trust == CableRomTrust.TRUSTED && romMm != null && romMm > 0f
+    /**
+     * A trusted ROM measurement. Zero is a real measurement (an active cable that did not
+     * rise at all is the shortest possible range), so only a negative value is rejected.
+     */
+    val isTrusted: Boolean get() = trust == CableRomTrust.TRUSTED && romMm != null && romMm >= 0f
+
+    /** A trusted measurement that can serve as a reference: strictly above zero. */
+    val isUsableReference: Boolean get() = isTrusted && romMm!! > 0f
 
     companion object {
         val UNKNOWN = CableRom(romMm = null, trust = CableRomTrust.UNKNOWN)
@@ -298,7 +304,7 @@ object PowerLossPolicy {
         return observation.activeCables.any { cable ->
             val obsRom = observation.romFor(cable)
             val refRom = frozenRef.romFor(cable)
-            obsRom.isTrusted && refRom.isTrusted &&
+            obsRom.isTrusted && refRom.isUsableReference &&
                 obsRom.romMm!!.toDouble() < SHORT_ROM_FRACTION.toDouble() * refRom.romMm!!.toDouble()
         }
     }
@@ -311,7 +317,7 @@ object PowerLossPolicy {
         PowerCable.entries.associateWith { cable ->
             val obsRom = observation.romFor(cable)
             val refRom = frozenRef?.romFor(cable)
-            if (obsRom.isTrusted && refRom != null && refRom.isTrusted) {
+            if (obsRom.isTrusted && refRom != null && refRom.isUsableReference) {
                 100f * (obsRom.romMm!! / refRom.romMm!!)
             } else {
                 null
@@ -343,7 +349,7 @@ object PowerLossPolicy {
         val eligible = observation.activeCables.isNotEmpty() && observation.activeCables.all { cable ->
             val obsRom = observation.romFor(cable)
             val refRom = frozenRef.romFor(cable)
-            obsRom.isTrusted && refRom.isTrusted &&
+            obsRom.isUsableReference && refRom.isUsableReference &&
                 obsRom.romMm!!.toDouble() >= SHORT_ROM_FRACTION.toDouble() * refRom.romMm!!.toDouble()
         }
         if (!eligible) return frozenRef

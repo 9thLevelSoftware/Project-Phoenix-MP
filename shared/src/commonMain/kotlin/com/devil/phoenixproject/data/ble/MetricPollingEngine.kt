@@ -451,7 +451,7 @@ class MetricPollingEngine(
 
         try {
             val metric = monitorProcessor.processObserved(packet) { quality ->
-                powerMonitor.finish(read, quality, packet, statusPresent = data.size >= 18)
+                powerMonitor.finish(read, quality, packet, statusPresent = data.size >= 18, packetBytes = data.size)
             } ?: return
             handleDetector.processMetric(metric)
             onMetricEmit(metric)

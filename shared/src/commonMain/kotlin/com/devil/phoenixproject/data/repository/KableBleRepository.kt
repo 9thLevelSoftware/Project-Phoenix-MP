@@ -11,6 +11,7 @@ import com.devil.phoenixproject.data.ble.DiscoMode
 import com.devil.phoenixproject.data.ble.HandleStateDetector
 import com.devil.phoenixproject.data.ble.KableBleConnectionManager
 import com.devil.phoenixproject.data.ble.MetricPollingEngine
+import com.devil.phoenixproject.data.ble.PowerMonitorFeed
 import com.devil.phoenixproject.data.ble.MonitorDataProcessor
 import com.devil.phoenixproject.data.ble.decodeDiagnosticFaults
 import com.devil.phoenixproject.data.ble.formatDiagnosticUInt32
@@ -285,6 +286,8 @@ class KableBleRepository internal constructor(
     }
 
     override fun powerMonitorSnapshot() = pollingEngine.powerMonitor.snapshot()
+
+    override fun powerMonitorFeed(): PowerMonitorFeed = pollingEngine.powerMonitor
 
     override fun stopPolling() = pollingEngine.stopAll()
 

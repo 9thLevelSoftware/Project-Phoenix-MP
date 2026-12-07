@@ -130,8 +130,8 @@ data class PowerLossHudState(
     val lastLossPercent: Float? = null,
     /** Ordinal of the last attempt with valid power (for `Last valid · attempt N` labeling). */
     val lastValidAttemptOrdinal: Int? = null,
-    /** Enumerable invalid-power reason (quality reason) for the current attempt, or null. */
-    val invalidPowerReason: String? = null,
+    /** Why the latest attempt has no usable power, or null when it has. */
+    val invalidPowerReason: McpQualityReason? = null,
     val nearLimitCueEmitted: Boolean = false,
     /** Per-cable ROM as percent of reference where trustworthy (e.g. `Cable A 82% of reference`). */
     val cableRomPercentOfReference: Map<PowerCable, Float> = emptyMap(),
@@ -149,6 +149,13 @@ data class PowerLossHudState(
     val qualifyingCount: Int? = null,
     /** Initial ROM/mask uncertainty: the reference exists but no trustworthy ROM. */
     val referenceRomUncertain: Boolean = false,
+    /** The app has observed the end of the warm-up, so working attempts can be measured. */
+    val warmupComplete: Boolean = false,
+    /**
+     * Set when the exercise is saved with a power-loss target but this set runs to its rep
+     * target instead; [powerActive] is then false.
+     */
+    val fallbackReason: PowerLossFallbackReason? = null,
 )
 
 /**
