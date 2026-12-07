@@ -29,6 +29,9 @@ import kotlinx.coroutines.test.runTest
  * engine starts autoplay successors itself (summary → rest timer → next set or exercise) without
  * passing through Set Ready, so these tests drive that real path with fake BLE and check the
  * started set: its frozen plan, the PROGRAM rep byte and the runtime seam.
+ *
+ * The seam is checked once the successor has started, not during rest: a routine's rest runs a
+ * persisted transition plan, which applies the next step's parameters when it dispatches.
  */
 class PowerLossAutoplayTargetTest {
 
@@ -119,12 +122,10 @@ class PowerLossAutoplayTargetTest {
             assertEquals(23, harness.fakeBleRepo.programCommands.last().repsByte, "cap 20 plus warm-up 3")
 
             completeActiveSetIntoRest(harness)
-            // Rest-timer path: the parameters and the seam already describe the next exercise.
-            assertEquals(PowerLossConfig.DEFAULT, harness.coordinator.workoutParameters.value.powerLoss)
-            assertEquals(TargetMode.REP_TARGET, harness.dwsm.powerLossRuntimeSettings.value.targetMode)
 
             val second = finishRest(harness, first)
             assertEquals(1, harness.coordinator._currentExerciseIndex.value)
+            assertEquals(TargetMode.REP_TARGET, harness.dwsm.powerLossRuntimeSettings.value.targetMode)
             assertNotEquals(TargetMode.POWER, second.targetPlan?.targetMode)
             assertEquals(8, second.effectiveWorkingRepTarget)
             assertEquals(11, harness.fakeBleRepo.programCommands.last().repsByte, "nominal 8 plus warm-up 3")
@@ -148,10 +149,10 @@ class PowerLossAutoplayTargetTest {
             assertEquals(11, harness.fakeBleRepo.programCommands.last().repsByte)
 
             completeActiveSetIntoRest(harness)
-            assertEquals(TargetMode.POWER, harness.dwsm.powerLossRuntimeSettings.value.targetMode)
 
             val second = finishRest(harness, first)
             assertEquals(1, harness.coordinator._currentExerciseIndex.value)
+            assertEquals(TargetMode.POWER, harness.dwsm.powerLossRuntimeSettings.value.targetMode)
             val plan = assertNotNull(second.targetPlan)
             assertEquals(TargetMode.POWER, plan.targetMode)
             assertEquals(15, plan.maxWorkingReps)
@@ -175,11 +176,11 @@ class PowerLossAutoplayTargetTest {
             assertEquals(10, assertNotNull(first.targetPlan).nominalReps)
 
             completeActiveSetIntoRest(harness)
-            assertEquals(8, harness.dwsm.powerLossRuntimeSettings.value.savedNominalReps)
 
             val second = finishRest(harness, first)
             assertEquals(0, harness.coordinator._currentExerciseIndex.value)
             assertEquals(1, harness.coordinator._currentSetIndex.value)
+            assertEquals(8, harness.dwsm.powerLossRuntimeSettings.value.savedNominalReps)
             val plan = assertNotNull(second.targetPlan)
             assertEquals(TargetMode.POWER, plan.targetMode)
             assertEquals(20, plan.maxWorkingReps)
