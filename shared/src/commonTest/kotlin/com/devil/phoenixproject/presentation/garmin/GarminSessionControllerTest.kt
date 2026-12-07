@@ -432,8 +432,8 @@ class GarminSessionControllerTest {
 
     @Test
     fun unmatchedWatchAppKeepsCardUnavailableWithoutArm() = runControllerTest { ctx ->
-        // Release boundary (signoff correction 7): no production watch-app UUID configured
-        // -> UNAVAILABLE, and arming mints no authority.
+        // Release boundary (signoff correction 7): no selected watch, and a sender that is not
+        // the build's production watch app -> UNAVAILABLE, and arming mints no authority.
         ctx.controller.setEnabled(true)
         settle()
         assertEquals(GarminAvailability.UNAVAILABLE, ctx.controller.connectionState.value.availability)
@@ -813,6 +813,27 @@ class GarminSessionControllerTest {
         assertEquals(listOf(GarminProtocol.STAGE_ACCEPTED, GarminProtocol.STAGE_APPLIED), results.map { it.stage })
         assertFalse(ctx.harness.coordinator.workoutState.value is WorkoutState.Idle)
         assertNull(ctx.harness.coordinator.loadedRoutine.value, "the watch must never load or select anything")
+    }
+
+    @Test
+    fun shippedWatchAppArmsWithoutConfiguredUuidInEitherSdkSpelling() = runControllerTest { ctx ->
+        // Issue #1391: nothing in the app writes a watch-app UUID, so the build's identity must
+        // be enough. Android reports ids uppercased without dashes; iOS reports NSUUID strings.
+        prepareRoutineSetReady(ctx)
+        ctx.controller.setPhoneForeground(true)
+        ctx.prefs.selectedDeviceRef = DEV
+        ctx.controller.setEnabled(true)
+        settle()
+        val hello = assertNotNull(GarminProtocol.buildHello("watch-instance-1"))
+        val androidSpelling = com.devil.phoenixproject.data.garmin.GarminWatchAppIdentity.canonical(
+            com.devil.phoenixproject.data.garmin.GarminWatchAppIdentity.APP_UUID,
+        )
+        ctx.transport.inbound.emit(GarminInboundEnvelope(hello, DEV, androidSpelling, ctx.clockMs))
+        settle()
+        assertTrue(ctx.controller.connectionState.value.watchAppMatched)
+        ctx.controller.arm()
+        settle()
+        assertTrue(ctx.controller.armState.value.armed)
     }
 
     @Test

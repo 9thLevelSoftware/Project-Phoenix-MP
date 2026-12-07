@@ -509,7 +509,9 @@ internal class AndroidGarminCompanionTransport(
         // Native device/app provenance, checked BEFORE any decoding. The production
         // watch-app UUID must match the configured one on EVERY onMessageReceived.
         val expected = watchAppUuid()
-        if (expected != registration.appUuid || !registration.appUuid.equals(inbound.appUuid, ignoreCase = true)) {
+        // The SDK reports the id in its normalised spelling (uppercase, no dashes), so
+        // compare canonical forms rather than the configured spelling.
+        if (expected != registration.appUuid || !GarminWatchAppIdentity.sameApp(registration.appUuid, inbound.appUuid)) {
             log.w { "Dropped CIQ message: app provenance mismatch (${inbound.appUuid})" }
             return@post
         }

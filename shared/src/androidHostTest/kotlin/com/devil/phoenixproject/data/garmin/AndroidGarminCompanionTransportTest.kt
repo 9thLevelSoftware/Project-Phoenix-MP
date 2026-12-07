@@ -133,6 +133,36 @@ class AndroidGarminCompanionTransportTest {
     )
 
     @Test
+    fun `inbound in the SDK's normalised app id spelling is accepted for the shipped watch app`() = runBlocking {
+        // IQApp(String) stores the id uppercased with dashes removed, so real callbacks report
+        // "996EA08A8AF3..." even though the phone is configured with the dashed UUID (#1391).
+        val sdk = FakeCiqSdk()
+        sdk.connected = listOf(GarminCiqNativeDevice("101", "Fenix"))
+        val transport = transport(sdk, appUuid = GarminWatchAppIdentity.APP_UUID)
+        val received = mutableListOf<GarminInboundEnvelope>()
+        val collect: Job = launch(Dispatchers.Unconfined) { transport.inbound.collect { received += it } }
+
+        transport.attach(1L)
+        transport.startDeviceSelection { }
+        sdk.markReady()
+        val listener = sdk.appListenerRegs.getValue("101" to GarminWatchAppIdentity.APP_UUID)
+        listener.onMessageReceived(
+            GarminCiqNativeInbound(
+                deviceRef = "101",
+                appUuid = GarminWatchAppIdentity.canonical(GarminWatchAppIdentity.APP_UUID),
+                receiveStatus = "SUCCESS",
+                rawMessages = listOf(mapOf("action" to "stop_set")),
+            ),
+        )
+        assertEquals(1, received.size, "the SDK spelling of the configured app must not be dropped")
+        listener.onMessageReceived(
+            GarminCiqNativeInbound("101", "996EA08A8AF34F9E9702BE9502394C9C", "SUCCESS", listOf(mapOf("action" to "stop_set"))),
+        )
+        assertEquals(1, received.size, "a different app id is still dropped")
+        collect.cancel()
+    }
+
+    @Test
     fun `sdk ready gates queries and shutdown tears down paired listeners`() = runBlocking {
         val sdk = FakeCiqSdk()
         sdk.connected = listOf(GarminCiqNativeDevice("101", "Fenix"))

@@ -500,7 +500,7 @@ internal class IosGarminCompanionTransport(
                 val peer = deviceFacts[deviceRef] ?: return@post
                 if (registry.events !== this || registration.id != registrationId || !peer.isConnected ||
                     peer.linkGeneration != registration.link || registration.uuid != watchAppUuid() ||
-                    !registration.uuid.equals(appUuid, ignoreCase = true)
+                    !GarminWatchAppIdentity.sameApp(registration.uuid, appUuid)
                 ) return@post
                 val decoded = decodeBoundedDictionary(message) ?: return@post
                 _inbound.tryEmit(GarminInboundEnvelope(decoded, deviceRef, appUuid, receivedAt, registration.link))

@@ -13,7 +13,10 @@ import com.russhwolf.settings.Settings
  *
  * FROZEN CONTRACT — packet B2 wires this; keys are fixed by integration-model.md §6.
  */
-class GarminControlPreferences(private val settings: Settings) {
+class GarminControlPreferences(
+    private val settings: Settings,
+    private val defaultWatchAppUuid: String? = GarminWatchAppIdentity.APP_UUID,
+) {
 
     var enabled: Boolean
         get() = settings.getBoolean(KEY_ENABLED, false)
@@ -29,15 +32,24 @@ class GarminControlPreferences(private val settings: Settings) {
             else settings.putString(KEY_SELECTED_DEVICE_REF, value)
         }
 
-    /** Production watch-app UUID that must match native provenance on every inbound message. */
+    /**
+     * Production watch-app UUID that must match native provenance on every inbound message.
+     * A stored value overrides the build's [GarminWatchAppIdentity.APP_UUID]; without one the
+     * shipped watch app is expected. Nothing in the app wrote this key before, which left the
+     * controller permanently unavailable.
+     */
     var watchAppUuid: String?
-        get() = if (settings.hasKey(KEY_WATCH_APP_UUID)) settings.getString(KEY_WATCH_APP_UUID, "") else null
+        get() = settings.getStringOrNull(KEY_WATCH_APP_UUID)?.takeIf { it.isNotBlank() } ?: defaultWatchAppUuid
         set(value) {
             if (value == null) settings.remove(KEY_WATCH_APP_UUID)
             else settings.putString(KEY_WATCH_APP_UUID, value)
         }
 
-    /** Forget association (Forget device / logout): clears selection and app UUID, keeps nothing authoritative. */
+    /**
+     * Forget association (Forget device / logout): clears the selection, opt-in and any stored
+     * app UUID override, keeping nothing authoritative. The build's watch-app identity is not an
+     * association and still applies after a fresh opt-in and device selection.
+     */
     fun forgetAssociation() {
         settings.remove(KEY_SELECTED_DEVICE_REF)
         settings.remove(KEY_WATCH_APP_UUID)

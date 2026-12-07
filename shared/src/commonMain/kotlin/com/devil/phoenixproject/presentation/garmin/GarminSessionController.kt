@@ -423,7 +423,7 @@ class GarminSessionController(
         val selectedRef = preferences.selectedDeviceRef
         val configuredApp = preferences.watchAppUuid
         if (selectedRef == null || envelope.deviceRef != selectedRef ||
-            configuredApp.isNullOrBlank() || !configuredApp.equals(envelope.appUuid, ignoreCase = true)
+            !com.devil.phoenixproject.data.garmin.GarminWatchAppIdentity.sameApp(configuredApp, envelope.appUuid)
         ) {
             // A wrong device is dropped silently (no leak). The correct device running an
             // unmatched app gets an addressed rejection so it can clear its gesture.
