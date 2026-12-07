@@ -107,6 +107,46 @@ class PowerLossMonitorStreamEngineTest {
     }
 
     @Test
+    fun `a loss read after a manual stop claimed the set never becomes its stop cause`() = runTest {
+        val source = SyntheticPowerControlSource()
+        lateinit var harness: DWSMTestHarness
+        harness = DWSMTestHarness(
+            this,
+            powerLossControlSource = source,
+            afterCompletionClaim = { _, _, reason ->
+                // The monitor read that would seal a 24% loss lands just after the stop claimed the set.
+                if (reason == SetEndReason.USER_STOPPED) harness.deliverMonitorSampleWithoutRunning()
+            },
+        )
+        try {
+            harness.setActiveSummaryCountdownSeconds(0)
+            val lease = harness.startPowerLossTestSet(targetReps = 12, powerLoss = power())
+            harness.beginWorkingAttempts(source)
+            listOf(500f, 480f, 450f).forEach { source.stream.lift(velocityAMmS = it) }
+            harness.countMachineWorkingReps(3)
+            harness.pumpMonitorSample()
+            // The fourth lift loses 24%, but the user stops before its reads are drained.
+            source.stream.lift(velocityAMmS = 380f)
+            harness.activeSessionEngine.handleSetCompletion(lease, SetEndReason.USER_STOPPED)
+            runCurrent()
+            advanceUntilIdle()
+
+            assertEquals(listOf(SetEndReason.USER_STOPPED), harness.completedSetReasons(lease.sessionId))
+            val summary = assertIs<WorkoutState.SetSummary>(harness.coordinator.workoutState.value)
+            val facts = assertNotNull(summary.powerLoss)
+            assertNull(facts.winnerReason, "A manual stop has no power-loss winner")
+            assertNull(facts.stoppedAtWorkingAttempt)
+            assertNull(facts.lossPercentAtStop)
+            assertEquals(listOf(1, 2, 3), facts.attempts.map { it.workingConcentricOrdinal })
+            val evidence = harness.fakeWorkoutRepo.committedPowerLossEvidence[lease.sessionId].orEmpty().single()
+            assertNull(evidence.winnerReason)
+            assertNull(evidence.triggerWorkingOrdinal)
+        } finally {
+            harness.cleanup()
+        }
+    }
+
+    @Test
     fun `the near-limit cue fires once per set`() = runTest {
         val source = SyntheticPowerControlSource()
         val harness = DWSMTestHarness(this, powerLossControlSource = source)

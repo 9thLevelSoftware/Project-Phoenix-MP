@@ -164,6 +164,26 @@ class PowerLossSetControllerStreamTest {
     }
 
     @Test
+    fun `a near-limit cue that could not play is offered again on the next attempt past it`() {
+        armWorking()
+        listOf(500f, 420f).forEach { stream.lift(velocityAMmS = it) }
+        assertIs<PowerLossDecision.NearLimitWarning>(drain()[1])
+        assertTrue(controller.consumeNearLimitCue())
+        // Another alert still held the speaker, so the cue never reached the user.
+        controller.releaseNearLimitCue()
+        assertFalse(hud().nearLimitCueEmitted)
+
+        stream.lift(velocityAMmS = 410f)
+        val again = assertIs<PowerLossDecision.NearLimitWarning>(drain().single())
+        assertEquals(18f, again.lossPercent, 0.01f)
+        assertTrue(controller.consumeNearLimitCue())
+        assertTrue(hud().nearLimitCueEmitted)
+
+        stream.lift(velocityAMmS = 405f)
+        assertEquals(listOf<PowerLossDecision>(PowerLossDecision.Continue), drain(), "Once played, the cue stays played")
+    }
+
+    @Test
     fun `range at exactly 85 percent of the reference is not short - below it ends the set`() {
         armWorking()
         stream.lift(romAMm = 400f)

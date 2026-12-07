@@ -224,6 +224,28 @@ internal class PowerLossSetController {
     }
 
     /**
+     * The consumed cue was not delivered (another alert still held the speaker), so the policy
+     * offers it again on the next attempt at or past the cue level.
+     */
+    fun releaseNearLimitCue(): Unit = lock.withLock {
+        nearLimitCueEmitted = false
+        if (!state.terminated) state = state.copy(nearLimitWarned = false)
+    }
+
+    /**
+     * The set ended with [completionReason] (null for a reason the power-loss target does not
+     * own, such as a manual stop). A stop the policy latched for a different reason lost the
+     * one-winner race, so it is dropped and the summary and evidence follow the completion of
+     * record. The attempts keep what they measured.
+     */
+    fun settleWinner(completionReason: PowerStopReason?): Unit = lock.withLock {
+        if (winnerReason == null || winnerReason == completionReason) return@withLock
+        winnerReason = null
+        lossAtStop = null
+        stoppedAtOrdinal = null
+    }
+
+    /**
      * Deep-frozen evidence for the exit snapshot / P4 companions (P3 latch).
      * Null when POWER was never armed (no config seen) — never fabricated.
      */

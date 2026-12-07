@@ -6913,6 +6913,9 @@ class ActiveSessionEngine(
         val plan = lease.targetPlan?.takeIf { it.targetMode == TargetMode.POWER } ?: return false
         val context = biomechanicsContextFor(lease) ?: return false
         if (!executionGuard.isCurrent(lease) || biomechanicsContext.value !== context) return false
+        // Once any completion has claimed the set, later monitor reads decide nothing: a stop the
+        // policy latched now would describe a set that ended for another reason.
+        if (executionGuard.claimedCompletion(lease) != null) return false
         markPowerLossWarmupIfComplete(context)
         val batch = powerLossControlSource.drainObservations()
         if (batch.observations.isEmpty() && !batch.overflowed) return false
@@ -6943,7 +6946,13 @@ class ActiveSessionEngine(
                 "Power-loss: near-limit cue at ${nearLimit.lossPercent.roundToInt()}% loss " +
                     "(ref rep ${nearLimit.referenceWorkingOrdinal})"
             }
-            scope.launch { emitVbtAlerts(lease, context, listOf(HapticEvent.POWER_NEAR_LIMIT)) }
+            scope.launch {
+                val delivered = emitVbtAlerts(lease, context, listOf(HapticEvent.POWER_NEAR_LIMIT))
+                // Another alert still playing refuses this one; keep the cue for a later attempt.
+                if (!delivered && executionGuard.isCurrent(lease) && biomechanicsContext.value === context) {
+                    context.powerLoss.releaseNearLimitCue()
+                }
+            }
         }
         return false
     }
@@ -9782,6 +9791,9 @@ class ActiveSessionEngine(
         terminalPath: TerminalPath,
     ): WorkoutExitSnapshot {
         val lease = completion.lease
+        // Issue #1392: the completion of record decides the power-loss winner the summary and
+        // evidence report; a policy stop that lost the one-winner race is not the stop cause.
+        biomechanicsContextFor(lease)?.powerLoss?.settleWinner(completion.reason.toPowerStopReasonOrNull())
         val params = coordinator._workoutParameters.value
         val executedParams = params.withExecutedCommand(completion)
         // What the machine was COMMANDED with, which is what a completed set
@@ -10006,10 +10018,11 @@ class ActiveSessionEngine(
         val isRoutineSet = context.routineSessionId != null
         // Issue #1494: only a final set that was actually performed ends the run here. Ending
         // the workout as soon as the final exercise starts (0 reps) abandons the day.
-        // Issue #1392: a POWER set's max-reps backstop is its rep target.
+        // Issue #1392: a power-loss target's own stops (power loss, short range of motion and
+        // the max-reps backstop) end a set the user performed, like reaching the rep target.
         val performedTerminalSet = isValidCompletedSession(session) ||
             completion.reason == SetEndReason.TARGET_REPS_REACHED ||
-            completion.reason == SetEndReason.MAX_REPS_BACKSTOP ||
+            completion.reason.toPowerStopReasonOrNull() != null ||
             completion.reason == SetEndReason.TIMER_EXPIRED
         val endsRoutineRun = isRoutineSet &&
             performedTerminalSet &&

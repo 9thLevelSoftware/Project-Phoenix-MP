@@ -17,6 +17,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * Issue #1392 — summary winner fallback (ui-spec §6 / SD2 + SD4).
@@ -100,6 +101,58 @@ class PowerLossSummaryWinnerFallbackTest {
         )
         assertEquals(PowerStopReason.POWER_LOSS, facts.winnerReason, "SD2: the latched winner stands")
         assertEquals(2, facts.stoppedAtWorkingAttempt)
+    }
+
+    /** Rep 1 sets the reference; rep 2 loses 50% and latches POWER_LOSS. */
+    private fun latchedPowerLoss() = PowerLossSetController().also { controller ->
+        controller.onObservation(config, plan, obs(1, mcp = 130.8f))
+        controller.onObservation(config, plan, obs(2, mcp = 65.4f))
+    }
+
+    @Test
+    fun `a latched loss that lost the completion race gives way to the completion of record`() {
+        val controller = latchedPowerLoss()
+        // The machine-counter completion claimed the set first; the engine settles on it.
+        controller.settleWinner(PowerStopReason.MAX_REPS_BACKSTOP)
+
+        val facts = assertNotNull(
+            controller.buildSummaryFacts(completedRepCount = 2, fallbackWinnerReason = PowerStopReason.MAX_REPS_BACKSTOP),
+        )
+        assertEquals(PowerStopReason.MAX_REPS_BACKSTOP, facts.winnerReason)
+        assertEquals(2, facts.stoppedAtWorkingAttempt)
+        assertNull(facts.lossPercentAtStop, "No loss stopped this set")
+        assertTrue(facts.powerLossObserved, "The attempts keep what they measured")
+    }
+
+    @Test
+    fun `a manual stop after a latched loss reports no power winner`() {
+        val controller = latchedPowerLoss()
+        controller.settleWinner(null)
+
+        val facts = assertNotNull(controller.buildSummaryFacts(completedRepCount = 2))
+        assertNull(facts.winnerReason)
+        assertNull(facts.stoppedAtWorkingAttempt)
+        assertNull(facts.lossPercentAtStop)
+        assertNull(powerLossSummaryUi(facts).headline)
+
+        val evidence = assertNotNull(controller.buildEvidence(sessionId = "s", setId = "set-1"))
+        assertNull(evidence.winnerReason)
+        assertNull(evidence.triggerWorkingOrdinal)
+        assertNull(evidence.lossPercentAtDecision)
+        assertTrue(evidence.attempts.single { it.workingConcentricOrdinal == 2 }.powerLossQualified)
+    }
+
+    @Test
+    fun `settling on the latched winner keeps it`() {
+        val controller = latchedPowerLoss()
+        controller.settleWinner(PowerStopReason.POWER_LOSS)
+
+        val facts = assertNotNull(
+            controller.buildSummaryFacts(completedRepCount = 1, fallbackWinnerReason = PowerStopReason.POWER_LOSS),
+        )
+        assertEquals(PowerStopReason.POWER_LOSS, facts.winnerReason)
+        assertEquals(2, facts.stoppedAtWorkingAttempt)
+        assertEquals(50f, assertNotNull(facts.lossPercentAtStop), 0.01f)
     }
 
     @Test
