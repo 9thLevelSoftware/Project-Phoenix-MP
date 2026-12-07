@@ -72,6 +72,10 @@ import com.devil.phoenixproject.domain.usecase.ResolveRoutineWeightsUseCase
 import com.devil.phoenixproject.presentation.components.exercisepicker.CompletedExerciseIdsState
 import com.devil.phoenixproject.presentation.components.exercisepicker.completedExerciseIdsFromHistory
 import com.devil.phoenixproject.presentation.components.exercisepicker.recentJustLiftExerciseIdsFromHistory
+import com.devil.phoenixproject.presentation.garmin.GarminSessionController
+import com.devil.phoenixproject.presentation.garmin.GarminOwnerSnapshot
+import com.devil.phoenixproject.presentation.garmin.GarminSessionControllerHolder
+import com.devil.phoenixproject.data.sync.PortalTokenStorage
 import com.devil.phoenixproject.presentation.manager.WorkoutSaveFailureOffer
 import com.devil.phoenixproject.presentation.manager.BleConnectionManager
 import com.devil.phoenixproject.presentation.manager.DefaultWorkoutSessionManager
@@ -758,6 +762,51 @@ class MainViewModel(
         workoutSessionManager.coordinator.bleErrorEvents,
         viewModelScope,
     )
+
+    // === Issue #1391 packet B2: Garmin watch-controls controller ===
+    // Composed here because the single session manager lives in this ViewModel
+    // (integration-model.md §5: existing V owns composition). The phone UI resolves the
+    // controller from Koin via GarminSessionControllerHolder (PresentationModule), so
+    // exactly one controller is bound to exactly one session manager. Composition is
+    // best-effort: environments without Koin (tests) simply leave the holder empty.
+    private var garminHolder: GarminSessionControllerHolder? = null
+    val garminSessionController: GarminSessionController? = runCatching {
+        val koin = org.koin.mp.KoinPlatform.getKoin()
+        val holder = koin.get<GarminSessionControllerHolder>()
+        val tokens = koin.get<PortalTokenStorage>()
+        val recovery = requireNotNull(profileRecoveryActivityTracker)
+        var lastContext: ActiveProfileContext? = null
+        var profileGeneration = 0L
+        holder.controller?.dispose()
+        holder.controller = null
+        val controller = GarminSessionController(
+            transport = koin.get<com.devil.phoenixproject.data.garmin.GarminCompanionTransport>(),
+            preferences = koin.get<com.devil.phoenixproject.data.garmin.GarminControlPreferences>(),
+            session = workoutSessionManager,
+            scope = viewModelScope,
+            readOwner = {
+                val context = userProfileRepository.activeProfileContext.value
+                if (context !== lastContext) {
+                    lastContext = context
+                    profileGeneration++
+                }
+                val profile = (context as? ActiveProfileContext.Ready)?.profile
+                val user = tokens.currentUser.value?.id
+                val ready = !recovery.activity.value.recoveryReserved &&
+                    tokens.isAuthenticated.value == (user != null) &&
+                    (profile?.supabaseUserId == null || profile.supabaseUserId == user)
+                GarminOwnerSnapshot(tokens.authGeneration(), profile?.id?.takeIf { ready }, profileGeneration)
+            },
+        )
+        garminHolder = holder
+        holder.controller = controller
+        viewModelScope.launch {
+            combine(tokens.currentUser, tokens.isAuthenticated, userProfileRepository.activeProfileContext, recovery.activity) {
+                _, _, _, _ -> Unit
+            }.collect { controller.refreshOwnerAuthority() }
+        }
+        controller
+    }.getOrNull()
 
     // ===== Workout State Delegation =====
 
@@ -1463,6 +1512,8 @@ class MainViewModel(
     // ===== Cleanup =====
 
     override fun onCleared() {
+        garminSessionController?.dispose()
+        garminHolder?.let { if (it.controller === garminSessionController) it.controller = null }
         super.onCleared()
         bleConnectionManager.cancelConnectionJob()
         // Read before cleanup(), which invalidates the lease. Mid-set or mid-teardown

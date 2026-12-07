@@ -593,6 +593,9 @@ class PhantomBleRepositoryTest {
             }
         }
 
+        // This finite workout publishes reps without replay. Subscribe before connect
+        // triggers the workout, not after waiting for a separate metrics stream.
+        val firstRep = async(Dispatchers.Unconfined) { repository.repEvents.first() }
         try {
             assertTrue(repository.connect(ScannedDevice("collector", "collector-address")).isSuccess)
             startWorkoutOnConnected.await()
@@ -605,10 +608,11 @@ class PhantomBleRepositoryTest {
             assertTrue(metric.loadA >= 10f, "connected handoff must preserve active workout metrics")
 
             val rep = withContext(Dispatchers.Default) {
-                withTimeout(1_000L) { repository.repEvents.first() }
+                withTimeout(1_000L) { firstRep.await() }
             }
             assertTrue(rep.topCounter >= 1)
         } finally {
+            firstRep.cancel()
             repository.shutdown()
         }
     }
