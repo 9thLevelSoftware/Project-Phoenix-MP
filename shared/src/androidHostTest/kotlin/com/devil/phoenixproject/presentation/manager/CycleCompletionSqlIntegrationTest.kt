@@ -119,6 +119,92 @@ class CycleCompletionSqlIntegrationTest {
         }
     }
 
+    @Test
+    fun endWorkoutAfterTheFinalSetCreditsTheDayOnceButEndingEarlyDoesNot() = runTest {
+        // Issue #1494: "End workout" from the held summary of the final set used to save
+        // every set but never complete the cycle day.
+        val database = createTestDatabase()
+        val q = database.phoenixDatabaseQueries
+        q.insertProfile("default", "Default", 0L, 1L, 1L)
+        q.insertRoutine("routine-1494", "Two lifts", "", 0L, null, 0L, "default", null, null)
+        val repository = SqlDelightTrainingCycleRepository(database)
+        val cycle = TrainingCycle.create(id = "cycle-1494", name = "Cycle", days = listOf(
+            CycleDay.create(id = "day-1494", cycleId = "cycle-1494", dayNumber = 1, name = "Lift", routineId = "routine-1494"),
+            CycleDay.restDay(id = "rest-1494", cycleId = "cycle-1494", dayNumber = 2),
+        ))
+        repository.saveCycle(cycle)
+        repository.setActiveCycle(cycle.id, "default")
+        // (action, applied): applied is false when the repository rejected it as stale.
+        val attempts = Channel<Pair<ActiveCycleAction, Boolean>>(Channel.UNLIMITED)
+        val observingRepository = object : TrainingCycleRepository by repository {
+            override suspend fun applyActiveCycleAction(profileId: String, cycleId: String, action: ActiveCycleAction): com.devil.phoenixproject.domain.model.CycleProgress? {
+                val result = repository.applyActiveCycleAction(profileId, cycleId, action)
+                attempts.send(action to (result != null))
+                return result
+            }
+        }
+        val h = DWSMTestHarness(this, trainingCycleRepositoryOverride = observingRepository)
+        try {
+            val exercises = listOf("press", "row").mapIndexed { index, id ->
+                val exercise = Exercise(id = id, name = id, muscleGroup = "Strength", muscleGroups = "Strength", equipment = "BAR")
+                h.fakeExerciseRepo.addExercise(exercise)
+                RoutineExercise(id = "re-$id", exercise = exercise, orderIndex = index, setReps = listOf(5), weightPerCableKg = 25f, programMode = ProgramMode.OldSchool)
+            }
+            val routine = Routine(id = "routine-1494", name = "Two lifts", exercises = exercises)
+            h.fakeWorkoutRepo.addRoutine(routine)
+            h.fakeBleRepo.simulateConnect("Vee_Test")
+            advanceUntilIdle()
+            val before = assertNotNull(repository.getCycleProgress(cycle.id))
+
+            // Ending after the first exercise trains only part of the day: no credit, and
+            // the ended run leaves no cycle identity behind for a later standalone set.
+            assertTrue(h.dwsm.loadRoutineFromCycleAsync(routine.id, cycle.id, 1))
+            advanceUntilIdle()
+            completeSet(h, 0)
+            h.dwsm.stopWorkout(exitingWorkout = true)
+            settle(h)
+            assertTrue(h.coordinator.workoutState.value is WorkoutState.Idle)
+            assertNull(h.coordinator.activeCycleId)
+            assertNull(h.coordinator.activeCycleDayNumber)
+            assertEquals(before, SqlDelightTrainingCycleRepository(database).getCycleProgress(cycle.id))
+            assertTrue(attempts.tryReceive().isFailure, "ending early must not attempt to complete the day")
+
+            // The final set is saved and its summary is held: the day is credited now,
+            // before the lifter chooses how to leave the summary.
+            assertTrue(h.dwsm.loadRoutineFromCycleAsync(routine.id, cycle.id, 1))
+            advanceUntilIdle()
+            completeSet(h, 0)
+            completeSet(h, 1)
+            assertTrue(h.coordinator.workoutState.value is WorkoutState.SetSummary)
+            assertEquals(
+                ActiveCycleAction.Complete(1) to true,
+                withContext(Dispatchers.IO) { withTimeout(5_000) { attempts.receive() } },
+            )
+            settle(h)
+            assertEquals(1, assertNotNull(h.coordinator.cycleDayCompletionEvent.value).dayNumber)
+
+            h.dwsm.stopWorkout(exitingWorkout = true)
+            settle(h)
+            assertTrue(h.coordinator.workoutState.value is WorkoutState.Idle)
+            assertNull(h.coordinator.activeCycleId)
+            val completed = assertNotNull(SqlDelightTrainingCycleRepository(database).getCycleProgress(cycle.id))
+            assertEquals(setOf(1), completed.completedDays)
+            assertNotNull(completed.lastCompletedDate)
+            assertTrue(attempts.tryReceive().isFailure, "End workout must not credit the day a second time")
+        } finally {
+            h.cleanup()
+        }
+    }
+
+    /** Let work that hops to Dispatchers.IO (the SQL cycle repository) land before asserting absence. */
+    private suspend fun settle(h: DWSMTestHarness) {
+        repeat(10) {
+            h.testScope.testScheduler.advanceUntilIdle()
+            withContext(Dispatchers.IO) { Thread.sleep(20) }
+        }
+        h.testScope.testScheduler.advanceUntilIdle()
+    }
+
     private fun completeSet(h: DWSMTestHarness, exerciseIndex: Int) {
         if (h.coordinator.workoutState.value !is WorkoutState.Active) {
             h.dwsm.enterSetReady(exerciseIndex, 0)
