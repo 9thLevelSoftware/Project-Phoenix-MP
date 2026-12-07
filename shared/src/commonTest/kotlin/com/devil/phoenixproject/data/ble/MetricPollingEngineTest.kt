@@ -582,6 +582,8 @@ class MetricPollingEngineTest {
             onHeuristicData = {},
             onConnectionLost = { _, _, _ -> },
             isDebugBuild = { false },
+            // Host tests have no android.os.SystemClock; use the scheduler's virtual time.
+            monotonicNowMs = { testScheduler.currentTime },
         )
         val fake = CompositionGattFake(CompositionAdvertisement(), dispatcher)
 
