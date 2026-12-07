@@ -2136,4 +2136,10 @@
     <string name="assessment_empty_catalog">Geen oefeningen beschikbaar.</string>
     <string name="assessment_no_matches">Geen oefeningen komen overeen met de zoekopdracht en filters.</string>
     <string name="assessment_reset_search_filters">Zoekopdracht en filters resetten</string>
+    <string name="power_loss_export_entry">Vermogensgegevens exporteren</string>
+    <string name="power_loss_local_data_disclosure">Instellingen en gedetailleerde resultaten voor vermogensverlies blijven op dit apparaat. Gebruik de back-up of de export van vermogensgegevens om ze te verplaatsen. Ze worden niet gesynchroniseerd met het portaal.</string>
+    <string name="power_loss_legacy_export_title">CSV laat vermogensgegevens weg</string>
+    <string name="power_loss_legacy_export_disclosure">Dit formaat bevat geen instellingen voor vermogensverlies of details per poging. Gebruik de export van vermogensgegevens om ze te bewaren.</string>
+    <string name="power_loss_legacy_export_continue">CSV zonder vermogensgegevens exporteren</string>
+    <string name="power_loss_export_saved">Vermogensgegevens opgeslagen.</string>
 </resources>

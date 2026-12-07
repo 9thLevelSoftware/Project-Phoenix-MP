@@ -2143,4 +2143,10 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="assessment_empty_catalog">Keine Übungen verfügbar.</string>
     <string name="assessment_no_matches">Keine Übungen entsprechen der Suche und den Filtern.</string>
     <string name="assessment_reset_search_filters">Suche und Filter zurücksetzen</string>
+    <string name="power_loss_export_entry">Leistungsdaten exportieren</string>
+    <string name="power_loss_local_data_disclosure">Einstellungen und detaillierte Ergebnisse zum Leistungsabfall bleiben auf diesem Gerät. Nutze die Sicherung oder den Export der Leistungsdaten, um sie zu übertragen. Sie werden nicht mit dem Portal synchronisiert.</string>
+    <string name="power_loss_legacy_export_title">CSV ohne Leistungsdaten</string>
+    <string name="power_loss_legacy_export_disclosure">Dieses Format enthält keine Einstellungen zum Leistungsabfall und keine Details pro Versuch. Nutze den Export der Leistungsdaten, um sie zu behalten.</string>
+    <string name="power_loss_legacy_export_continue">CSV ohne Leistungsdaten exportieren</string>
+    <string name="power_loss_export_saved">Leistungsdaten gespeichert.</string>
 </resources>

@@ -5598,6 +5598,13 @@ WHERE NOT EXISTS (
 selectPowerLossSetCompanionsBySession:
 SELECT * FROM PowerLossSetCompanion WHERE session_id = :session_id ORDER BY created_at DESC, set_id DESC;
 
+-- Whether a profile owns any persisted power-loss set evidence (gates the CSV
+-- export's power-data omission disclosure so profiles without it see no prompt).
+countPowerLossSetCompanionsForProfile:
+SELECT COUNT(*) FROM PowerLossSetCompanion
+JOIN WorkoutSession ON WorkoutSession.id = PowerLossSetCompanion.session_id
+WHERE WorkoutSession.profile_id = :profile_id AND WorkoutSession.deletedAt IS NULL;
+
 deletePowerLossAttemptCompanion:
 DELETE FROM PowerLossAttemptCompanion WHERE session_id = :session_id AND working_concentric_ordinal = :working_concentric_ordinal;
 

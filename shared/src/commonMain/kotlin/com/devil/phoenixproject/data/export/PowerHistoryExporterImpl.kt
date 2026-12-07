@@ -52,4 +52,11 @@ class PowerHistoryExporterImpl(
                 version = PowerHistoryExportCodec.VERSION,
             )
         }
+
+    override suspend fun hasPowerData(profileId: String): Boolean =
+        withContext(Dispatchers.IO) {
+            database.phoenixDatabaseQueries
+                .countPowerLossSetCompanionsForProfile(profileId)
+                .executeAsOne() > 0L
+        }
 }

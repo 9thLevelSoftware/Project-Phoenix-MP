@@ -2107,4 +2107,10 @@
     <string name="assessment_empty_catalog">Nessun esercizio disponibile.</string>
     <string name="assessment_no_matches">Nessun esercizio corrisponde alla ricerca e ai filtri.</string>
     <string name="assessment_reset_search_filters">Reimposta ricerca e filtri</string>
+    <string name="power_loss_export_entry">Esporta dati di potenza</string>
+    <string name="power_loss_local_data_disclosure">Le impostazioni e i risultati dettagliati sulla perdita di potenza restano su questo dispositivo. Usa il backup o l'esportazione dei dati di potenza per spostarli. Non vengono sincronizzati con il portale.</string>
+    <string name="power_loss_legacy_export_title">Il CSV esclude i dati di potenza</string>
+    <string name="power_loss_legacy_export_disclosure">Questo formato non include le impostazioni sulla perdita di potenza né i dettagli per tentativo. Usa l'esportazione dei dati di potenza per conservarli.</string>
+    <string name="power_loss_legacy_export_continue">Esporta CSV senza dati di potenza</string>
+    <string name="power_loss_export_saved">Dati di potenza salvati.</string>
 </resources>

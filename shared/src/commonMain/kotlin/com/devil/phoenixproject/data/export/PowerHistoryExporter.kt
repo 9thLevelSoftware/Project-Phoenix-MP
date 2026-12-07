@@ -18,6 +18,12 @@ interface PowerHistoryExporter {
      * and content; the caller owns share/save UX.
      */
     suspend fun exportPowerData(profileId: String): PowerHistoryExportResult
+
+    /**
+     * Whether [profileId] owns any persisted power-loss set evidence. The CSV export
+     * asks before omitting power data only when there is power data to omit.
+     */
+    suspend fun hasPowerData(profileId: String): Boolean
 }
 
 /** Result of a power-history export v1 run. [content] is the versioned document body. */

@@ -266,22 +266,38 @@ class IntegrationsViewModel(
         MutableStateFlow(com.devil.phoenixproject.presentation.powerloss.PowerLossExportFlowState.INITIAL)
 
     /**
-     * A legacy (non-power) export: the omission disclosure ALWAYS surfaces first
-     * — exporting via the legacy path omits power data, and the app says so
-     * explicitly before anything runs (ui-spec §6).
+     * A legacy (non-power) CSV export. When the active profile has persisted power-loss
+     * evidence, the omission disclosure surfaces first: the CSV format drops power data and
+     * the app says so before anything runs (ui-spec §6). Profiles without power data export
+     * directly, exactly as before.
      */
-    fun requestLegacyExport() {
-        val next = _exportFlow.value.reduce(
-            com.devil.phoenixproject.presentation.powerloss.PowerLossExportIntent.RequestLegacyExport,
-        )
-        _exportFlow.value = next
-        _uiState.value = _uiState.value.copy(
-            legacyExportConfirmation = if (next.legacyConfirmationVisible) {
-                com.devil.phoenixproject.presentation.powerloss.legacyExportConfirmation()
-            } else {
-                null
-            },
-        )
+    fun requestLegacyExport(weightUnit: WeightUnit) {
+        viewModelScope.launch {
+            val hasPowerData = try {
+                powerHistoryExporter.hasPowerData(activeProfileId.value)
+            } catch (e: Exception) {
+                e.rethrowIfCancellation()
+                log.w(e) { "Power-data lookup failed; showing the CSV omission disclosure" }
+                true
+            }
+            if (!hasPowerData) {
+                exportCsv(weightUnit)
+                return@launch
+            }
+            val next = _exportFlow.value.reduce(
+                com.devil.phoenixproject.presentation.powerloss.PowerLossExportIntent.RequestLegacyExport,
+            )
+            _exportFlow.value = next
+            _uiState.update {
+                it.copy(
+                    legacyExportConfirmation = if (next.legacyConfirmationVisible) {
+                        com.devil.phoenixproject.presentation.powerloss.legacyExportConfirmation()
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
     }
 
     /** `Choose power-data export` — leave the legacy path for the versioned power export. */

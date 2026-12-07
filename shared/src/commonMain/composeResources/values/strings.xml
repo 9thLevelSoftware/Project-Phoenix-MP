@@ -2126,4 +2126,10 @@
     <string name="assessment_empty_catalog">No exercises available.</string>
     <string name="assessment_no_matches">No exercises match your search and filters.</string>
     <string name="assessment_reset_search_filters">Reset search and filters</string>
+    <string name="power_loss_export_entry">Export Power Data</string>
+    <string name="power_loss_local_data_disclosure">Power-loss settings and detailed results stay on this device. Use backup or power-data export to move them. They are not synced to the portal.</string>
+    <string name="power_loss_legacy_export_title">CSV Leaves Out Power Data</string>
+    <string name="power_loss_legacy_export_disclosure">This format does not include power-loss settings or per-attempt details. Use power-data export to keep them.</string>
+    <string name="power_loss_legacy_export_continue">Export CSV Without Power Data</string>
+    <string name="power_loss_export_saved">Power data saved.</string>
 </resources>
