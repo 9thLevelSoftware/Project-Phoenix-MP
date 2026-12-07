@@ -117,7 +117,18 @@ class PartnerSessionControllerTest {
         h.activeSessionEngine.handleSetCompletion(lease, SetEndReason.TARGET_REPS_REACHED)
         advanceUntilIdle()
         assertIs<WorkoutState.SetSummary>(h.coordinator.workoutState.value)
+        linkSavedSetsToRoutineSessions(h)
         return lease.sessionId
+    }
+
+    /**
+     * SQL numbers a set's attempts by joining its session's routine session; the in-memory
+     * completed-set fake needs that link registered for each saved session.
+     */
+    private fun linkSavedSetsToRoutineSessions(h: DWSMTestHarness) {
+        for (session in h.fakeWorkoutRepo.allSessions()) {
+            session.routineSessionId?.let { h.fakeCompletedSetRepo.setSessionRoutine(session.id, it) }
+        }
     }
 
     /** The summary's Continue. [runCurrent] only, so a swap timer is not run out. */
@@ -364,6 +375,38 @@ class PartnerSessionControllerTest {
             assertEquals(0 to 1, rig.ready.exerciseIndex to rig.ready.setIndex)
             // The partner never lifted, so nothing of theirs is marked complete.
             assertTrue(rig.marks.isEmpty())
+        } finally {
+            h.cleanup()
+        }
+    }
+
+    @Test
+    fun endingThePartnerWorkoutAfterOnlyThePartnerLiftedLetsTheOwnerLiftThatStepSolo() = runTest {
+        val rig = rig(sets = 1)
+        val h = rig.h
+        try {
+            assertTrue(rig.controller.begin(PartnerSetup(partnerProfileId = rig.partner.id, partnerLiftsFirst = true)))
+            runCurrent()
+            val partnerSet = liftSet(h)
+            proceed(h)
+            assertEquals(PRIMARY_ID, rig.state.currentLifter?.id)
+
+            rig.controller.endPartnerWorkout()
+            runCurrent()
+            assertNull(h.coordinator.partnerPolicy)
+            // The owner has not lifted this step yet, so it re-opens for them, solo.
+            assertEquals(0 to 0, rig.ready.exerciseIndex to rig.ready.setIndex)
+            val ownerSet = liftSet(h)
+            assertNull(h.activeSessionEngine.currentExecutionLeaseForTest().attribution)
+            h.dwsm.proceedFromSummary()
+            advanceUntilIdle()
+
+            assertIs<RoutineFlowState.Complete>(h.coordinator.routineFlowState.value)
+            val sessions = h.fakeWorkoutRepo.allSessions().associateBy { it.id }
+            assertEquals("default", sessions.getValue(ownerSet).profileId)
+            assertEquals(rig.partner.id, sessions.getValue(partnerSet).profileId)
+            // Ending with a partner set saved marks their routine session complete.
+            assertEquals(listOf(rig.partner.id to PARTNER_SESSION), rig.marks)
         } finally {
             h.cleanup()
         }

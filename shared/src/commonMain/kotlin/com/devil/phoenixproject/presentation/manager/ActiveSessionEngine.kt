@@ -130,6 +130,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -1728,6 +1729,10 @@ class ActiveSessionEngine(
     // Issue #869: one commit signal per in-flight session save, completed once the set's
     // transaction has settled (committed or failed), so Set Summary can wait for it.
     private val setCommitSignals = atomic<Map<String, CompletableDeferred<Unit>>>(emptyMap())
+
+    // Issue #1428: sessions of partner and guest sets started in this process. Such a set takes
+    // the routine owner's next attempt number on its step without writing an owner row there.
+    private val nonOwnerAttemptSourceSessionIds = MutableStateFlow<Set<String>>(emptySet())
     private val restTransitionMutex = Mutex()
     private val runtimeResumeMutex = Mutex()
     private var pendingRuntimeResume: PendingRuntimeResume? = null
@@ -8395,6 +8400,9 @@ class ActiveSessionEngine(
             clearRestoredRuntimeOwnerIfOwned(owner)
             clearRestoredTeardownRetryOwnerIfOwned(owner)
         }
+        if (!lease.creditsRoutineOwner) {
+            nonOwnerAttemptSourceSessionIds.update { it + lease.sessionId }
+        }
         if (queuedStartCandidate != null && captureQueuedStartCandidate() != queuedStartCandidate) {
             executionGuard.invalidate(lease, ExecutionInvalidationReason.START_FAILED)
             return null
@@ -8536,9 +8544,33 @@ class ActiveSessionEngine(
                 // startWorkout is intentionally non-suspending. The durable seed is resolved
                 // inside its existing start job, before activation or any machine command,
                 // from the immutable key captured above rather than mutable coordinator state.
-                val attemptNumberAtStart = retryRequest?.attemptNumber ?: logicalSetKeyAtStart
+                val durableAttemptNumberAtStart = retryRequest?.attemptNumber ?: logicalSetKeyAtStart
                     ?.let { completedSetRepository.nextAttemptNumber(it) }
                     ?: 1
+                // Issue #1428: a partner's or guest's turn reserves the routine owner's next
+                // attempt number on its step but writes no owner row there. When the runtime
+                // document's source is such a set, the next turn on the step continues from that
+                // reservation instead of the durable owner attempts.
+                val attemptNumberAtStart = if (retryRequest == null && logicalSetKeyAtStart != null) {
+                    activeRuntimeDocument
+                        ?.takeIf { document ->
+                            document.restTransitionPlan == null &&
+                                document.logicalSetKey == logicalSetKeyAtStart &&
+                                document.sourceStableSessionId in nonOwnerAttemptSourceSessionIds.value &&
+                                document.matchesRoutineIdentity(
+                                    lease.profileId,
+                                    routineIdAtStart,
+                                    routineSessionIdAtStart,
+                                )
+                        }
+                        ?.attemptStates
+                        ?.singleOrNull { it.logicalSetKey == logicalSetKeyAtStart }
+                        ?.nextAttemptNumber
+                        ?.takeIf { it > durableAttemptNumberAtStart }
+                        ?: durableAttemptNumberAtStart
+                } else {
+                    durableAttemptNumberAtStart
+                }
                 // Issue #1428: a partner's saved set is grouped into the partner's own routine
                 // session, so it numbers its attempt there. Rest and retry authority keep the
                 // routine owner's logical key above.
