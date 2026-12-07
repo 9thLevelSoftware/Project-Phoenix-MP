@@ -705,9 +705,7 @@ class ActiveSessionEngine(
                     exerciseIndex = loadResult.document.sourceExerciseIndex,
                     setIndex = loadResult.document.sourceSetIndex,
                 )
-                progressInfo = persistedProgressInfo(routine, manualRecoveryCoordinates).copy(
-                    historicalPowerFallbackReps = loadResult.historicalPowerFallbackReps,
-                )
+                progressInfo = persistedProgressInfo(routine, manualRecoveryCoordinates)
             }
 
             is ActiveWorkoutRuntimeLoadResult.Rejected -> {
