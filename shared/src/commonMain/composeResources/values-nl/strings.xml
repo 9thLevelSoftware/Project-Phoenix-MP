@@ -2142,6 +2142,8 @@
     <string name="garmin_strip_error_hint_plain">Horlogebediening onderbroken. Los dit op via Instellingen › Garmin-bediening.</string>
     <string name="garmin_strip_recovery_title">Garmin-bediening · Herstel vereist</string>
     <string name="garmin_strip_recovery_hint">De horlogebediening blijft geblokkeerd totdat het herstel in Instellingen is voltooid.</string>
+    <string name="garmin_strip_partner_title">Garmin-bediening · Uit tijdens partnertraining</string>
+    <string name="garmin_strip_partner_hint">Het horloge kan de beurten en de instellingen per persoon niet volgen. Gebruik de telefoon tot de partnertraining is afgelopen.</string>
     <string name="garmin_strip_cancel_exercise">Oefening annuleren</string>
     <string name="garmin_cd_status">Status van de bediening via het Garmin-horloge</string>
     <string name="garmin_cd_arm">Bediening via het Garmin-horloge vrijgeven voor deze training</string>

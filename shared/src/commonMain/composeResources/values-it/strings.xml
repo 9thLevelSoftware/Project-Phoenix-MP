@@ -2154,6 +2154,8 @@
     <string name="garmin_strip_error_hint_plain">Comandi dell’orologio sospesi. Risolvi il problema in Impostazioni › Comandi Garmin.</string>
     <string name="garmin_strip_recovery_title">Comandi Garmin · Ripristino necessario</string>
     <string name="garmin_strip_recovery_hint">I comandi dell’orologio restano disabilitati finché non completi il ripristino nelle Impostazioni.</string>
+    <string name="garmin_strip_partner_title">Comandi Garmin · Disattivati nell’allenamento in coppia</string>
+    <string name="garmin_strip_partner_hint">L’orologio non può seguire i turni né le impostazioni di ciascuno. Usa il telefono fino al termine dell’allenamento in coppia.</string>
     <string name="garmin_strip_cancel_exercise">Annulla esercizio</string>
     <string name="garmin_cd_status">Stato dei comandi dell’orologio Garmin</string>
     <string name="garmin_cd_arm">Abilita i comandi dell’orologio Garmin per questo allenamento</string>

@@ -2149,6 +2149,8 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="garmin_strip_error_hint_plain">Uhrsteuerung pausiert. Behebe den Fehler unter Einstellungen › Garmin-Steuerung.</string>
     <string name="garmin_strip_recovery_title">Garmin-Steuerung · Wiederherstellung erforderlich</string>
     <string name="garmin_strip_recovery_hint">Die Uhrsteuerung bleibt gesperrt, bis die Wiederherstellung in den Einstellungen abgeschlossen ist.</string>
+    <string name="garmin_strip_partner_title">Garmin-Steuerung · Aus beim Partnertraining</string>
+    <string name="garmin_strip_partner_hint">Die Uhr kann den Durchgängen und den Einstellungen jeder Person nicht folgen. Nutze das Telefon, bis das Partnertraining endet.</string>
     <string name="garmin_strip_cancel_exercise">Übung abbrechen</string>
     <string name="garmin_cd_status">Status der Garmin-Uhrsteuerung</string>
     <string name="garmin_cd_arm">Garmin-Uhrsteuerung für dieses Training freigeben</string>

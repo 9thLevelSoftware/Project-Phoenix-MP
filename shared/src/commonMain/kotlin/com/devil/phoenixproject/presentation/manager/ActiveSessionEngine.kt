@@ -10106,6 +10106,8 @@ class ActiveSessionEngine(
             commitSettled?.complete(Unit)
             withContext(NonCancellable) {
                 executionGuard.markPersistenceSucceeded(sessionId)
+                // An explicit no-save decision: any remote waiter settles instead of timing out.
+                recordRemotePersistenceOutcome(sessionId, RemotePersistenceOutcome.NOT_REQUIRED)
                 exitSnapshotStore.remove(snapshot)
                 executionGuard.prunePersistedClaims(retainNewest = 32)
                 coordinator.withdrawWorkoutSaveFailure(sessionId)

@@ -984,6 +984,8 @@
     <string name="garmin_strip_error_hint_plain">Watch controls paused. Fix in Settings › Garmin controls.</string>
     <string name="garmin_strip_recovery_title">Garmin controls · Recovery required</string>
     <string name="garmin_strip_recovery_hint">Watch controls stay disarmed until recovery finishes in Settings.</string>
+    <string name="garmin_strip_partner_title">Garmin controls · Off for partner workouts</string>
+    <string name="garmin_strip_partner_hint">The watch can't follow turns or each lifter's settings. Use the phone until the partner workout ends.</string>
     <string name="garmin_strip_cancel_exercise">Cancel exercise</string>
     <string name="garmin_cd_status">Garmin watch controls status</string>
     <string name="garmin_cd_arm">Arm Garmin watch controls for this workout</string>

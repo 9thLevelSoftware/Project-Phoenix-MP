@@ -63,6 +63,7 @@ import projectphoenix.shared.generated.resources.garmin_controls_last_command
 import projectphoenix.shared.generated.resources.garmin_controls_local_opt_in
 import projectphoenix.shared.generated.resources.garmin_controls_local_opt_in_desc
 import projectphoenix.shared.generated.resources.garmin_controls_recovery_body
+import projectphoenix.shared.generated.resources.garmin_strip_partner_hint
 import projectphoenix.shared.generated.resources.garmin_strip_phone_input
 import projectphoenix.shared.generated.resources.garmin_controls_status_armed
 import projectphoenix.shared.generated.resources.garmin_controls_status_connected
@@ -290,9 +291,17 @@ fun GarminControlsSettingsCard(
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
+                    if (connection.partnerWorkoutActive) {
+                        // Issue #1428: say why Arm is unavailable instead of hiding it silently.
+                        Text(
+                            stringResource(Res.string.garmin_strip_partner_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Spacer(modifier = Modifier.height(Spacing.extraSmall))
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
-                        Button(onClick = garminController::arm) {
+                        Button(onClick = garminController::arm, enabled = !connection.partnerWorkoutActive) {
                             Text(stringResource(Res.string.garmin_controls_arm_action))
                         }
                         OutlinedButton(onClick = garminController::forgetDevice) {

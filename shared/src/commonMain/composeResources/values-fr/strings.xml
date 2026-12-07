@@ -2123,6 +2123,8 @@
     <string name="garmin_strip_error_hint_plain">Commandes de la montre suspendues. Corrigez le problème dans Paramètres › Commandes Garmin.</string>
     <string name="garmin_strip_recovery_title">Commandes Garmin · Récupération nécessaire</string>
     <string name="garmin_strip_recovery_hint">Les commandes de la montre restent désarmées jusqu’à la fin de la récupération dans les paramètres.</string>
+    <string name="garmin_strip_partner_title">Commandes Garmin · Désactivées en entraînement à deux</string>
+    <string name="garmin_strip_partner_hint">La montre ne peut pas suivre les tours ni les réglages de chaque personne. Utilisez le téléphone jusqu’à la fin de l’entraînement à deux.</string>
     <string name="garmin_strip_cancel_exercise">Annuler l’exercice</string>
     <string name="garmin_cd_status">État des commandes de la montre Garmin</string>
     <string name="garmin_cd_arm">Armer les commandes de la montre Garmin pour cette séance</string>

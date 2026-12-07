@@ -2134,6 +2134,8 @@
     <string name="garmin_strip_error_hint_plain">Los controles del reloj están en pausa. Resuelve el problema en Configuración › Controles de Garmin.</string>
     <string name="garmin_strip_recovery_title">Controles de Garmin · Se requiere recuperación</string>
     <string name="garmin_strip_recovery_hint">El reloj seguirá sin permiso de control hasta que termine la recuperación en Configuración.</string>
+    <string name="garmin_strip_partner_title">Controles de Garmin · Desactivados en el entrenamiento en pareja</string>
+    <string name="garmin_strip_partner_hint">El reloj no puede seguir los turnos ni los ajustes de cada persona. Usa el teléfono hasta que termine el entrenamiento en pareja.</string>
     <string name="garmin_strip_cancel_exercise">Cancelar ejercicio</string>
     <string name="garmin_cd_status">Estado de los controles del reloj Garmin</string>
     <string name="garmin_cd_arm">Autorizar al reloj Garmin a controlar este entrenamiento</string>

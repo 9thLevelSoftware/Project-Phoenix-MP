@@ -1614,6 +1614,19 @@ class DefaultWorkoutSessionManager(
     override suspend fun endCurrentSetAndPrepareNext(expectedExecutionIdentity: String): RemoteSetControlReceipt {
         val operationId = KmpUtils.randomUUID()
         val observedAtEntry = activeSessionEngine.currentExecutionLeaseOrNull()?.let(::executionIdentityOf)
+        if (coordinator.partnerPolicy != null) {
+            // Issue #1428: turns, per-lifter loads and the swap gate are phone-only, so a
+            // remote end-set never mutates a partner workout.
+            return RemoteSetControlReceipt(
+                operationId = operationId,
+                expectedExecutionIdentity = expectedExecutionIdentity,
+                observedExecutionIdentity = observedAtEntry,
+                completionDecision = RemoteCompletionDecision.NO_COMPLETION,
+                persistence = RemotePersistenceOutcome.NOT_REQUIRED,
+                teardownState = RemoteTeardownState.READY,
+                terminal = RemoteSetControlTerminal.PHONE_INPUT_REQUIRED,
+            )
+        }
         val reservation = when (
             val reserve = activeSessionEngine.reserveRemoteSetControl(expectedExecutionIdentity, operationId)
         ) {
@@ -1778,7 +1791,7 @@ class DefaultWorkoutSessionManager(
         coordinator._currentSetRpe.value = null
 
         restTransitionNavigationLookupsForTest++
-        val nextStep = routineFlowManager.getNextStep(
+        val nextStep = successorStep(
             routine,
             coordinator._currentExerciseIndex.value,
             coordinator._currentSetIndex.value,
