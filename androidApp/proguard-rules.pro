@@ -105,6 +105,15 @@
     public static <fields>;
 }
 
+# ==================== Garmin Connect IQ companion SDK (#1391) ====================
+# ciq-companion-app-sdk 2.4.0 ships no consumer rules. Its IQDevice / IQApp / IQMessage
+# Parcelables come back from Garmin Connect by class name (Intent extras and AIDL),
+# and messages are encoded with its monkeybrains serialization types. Keep the SDK's
+# packages and names intact so a minified build still decodes them.
+-keep class com.garmin.android.connectiq.** { *; }
+-keep class com.garmin.android.apps.connectmobile.connectiq.** { *; }
+-keep class com.garmin.monkeybrains.** { *; }
+
 # ==================== Okio (used by SQLDelight) ====================
 -dontwarn org.codehaus.mojo.animal_sniffer.*
 -dontwarn okio.**
