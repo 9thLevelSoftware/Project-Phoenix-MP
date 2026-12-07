@@ -217,9 +217,19 @@ data class ActiveWorkoutRuntimeDocument(
     val pausedRestRemainingSeconds: Int? = null,
     val isRestPaused: Boolean = false,
     val originalRestDurationSeconds: Int,
+    /**
+     * Issue #1494: the training-cycle day this routine run was started for. A resume from an
+     * entry point without cycle context (Daily Routines) still credits that day. Both are null
+     * for a run outside a cycle and in documents written before these fields existed.
+     */
+    val cycleId: String? = null,
+    val cycleDayNumber: Int? = null,
 ) {
     init {
         require(version == CURRENT_VERSION)
+        require((cycleId == null) == (cycleDayNumber == null))
+        require(cycleId == null || cycleId.isNotBlank())
+        require(cycleDayNumber == null || cycleDayNumber > 0)
         require(profileId.isNotBlank())
         require(routineId.isNotBlank())
         require(routineSessionId.isNotBlank())
