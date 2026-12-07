@@ -1,6 +1,5 @@
 package com.devil.phoenixproject
 
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.window.ComposeUIViewController
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -12,17 +11,14 @@ import kotlin.native.Platform as NativePlatform
 
 /**
  * Creates the main UIViewController for iOS that hosts the Compose Multiplatform UI.
- * Swift supplies the per-launch debug preview opt-in; neither platform persists it.
+ * This is called from Swift via: MainViewControllerKt.MainViewController()
  */
-@OptIn(kotlin.experimental.ExperimentalNativeApi::class)
-fun MainViewController(partnerSetupEnabled: Boolean) = run {
+fun MainViewController() = run {
     // Crash hook + release log level; idempotent, also called first in doInitKoin().
     installIosDiagnostics()
     ComposeUIViewController {
         ensureImageLoader()
-        CompositionLocalProvider(LocalPartnerSetupDebugOptIn provides (NativePlatform.isDebugBinary && partnerSetupEnabled)) {
-            IosAppHost()
-        }
+        IosAppHost()
     }
 }
 

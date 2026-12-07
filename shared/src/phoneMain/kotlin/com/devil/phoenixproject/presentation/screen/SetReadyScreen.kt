@@ -125,6 +125,21 @@ fun SetReadyScreen(navController: NavController, viewModel: MainViewModel, exerc
     // Issue #646: drive set-type badge in SetReady header
     val currentWarmupSetIndex by viewModel.currentWarmupSetIndex.collectAsState()
     val repCount by viewModel.repCount.collectAsState()
+    // Issue #1428: the partner workout, if one is running, decides whose turn this SetReady is.
+    val partnerState by viewModel.partnerSession.state.collectAsState()
+    val partnerProfiles by viewModel.partnerSession.profiles.collectAsState()
+    var showPartnerOptions by remember { mutableStateOf(false) }
+    // A partner action can finish the routine straight from SetReady (nobody left to lift the
+    // last step); this screen then hands over to Routine Complete like ActiveWorkout does.
+    var partnerActionTaken by remember { mutableStateOf(false) }
+    LaunchedEffect(routineFlowState, partnerActionTaken) {
+        if (partnerActionTaken && routineFlowState is RoutineFlowState.Complete) {
+            navController.navigate(NavigationRoutes.RoutineComplete.route) {
+                popUpTo(NavigationRoutes.RoutineOverview.route) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
 
     // Get current state
     val setReadyState = routineFlowState as? RoutineFlowState.SetReady
@@ -144,8 +159,16 @@ fun SetReadyScreen(navController: NavController, viewModel: MainViewModel, exerc
 
     // Issue #671: Exercise history quick view
     val activeProfileId by viewModel.activeProfileId.collectAsState()
-    val recentSessionsFlow = remember(currentExercise.exercise.id, activeProfileId) {
-        viewModel.recentSessionsForExercise(currentExercise.exercise.id, activeProfileId)
+    // Issue #1428: show the current lifter's history only. A partner's or guest's turn never
+    // shows the routine owner's sets (the loaded history holds the owner's rows only).
+    val partnerLifter = partnerState?.currentLifter
+    val historyProfileId = if (partnerLifter != null) {
+        partnerLifter.profileId?.takeIf { it == activeProfileId }
+    } else {
+        activeProfileId
+    }
+    val recentSessionsFlow = remember(currentExercise.exercise.id, historyProfileId) {
+        viewModel.recentSessionsForExercise(currentExercise.exercise.id, historyProfileId)
     }
     val recentSessions by recentSessionsFlow.collectAsState()
 
@@ -285,7 +308,7 @@ fun SetReadyScreen(navController: NavController, viewModel: MainViewModel, exerc
                             .fillMaxWidth()
                             .heightIn(min = 52.dp),
                         enabled = connectionState is ConnectionState.Connected && !bodyweightPromptPending &&
-                            startGate.startEnabled,
+                            startGate.startEnabled && partnerState?.canStart != false,
                         shape = MaterialTheme.shapes.small,
                     ) {
                         Icon(
@@ -368,6 +391,22 @@ fun SetReadyScreen(navController: NavController, viewModel: MainViewModel, exerc
                 .padding(start = 16.dp, end = 16.dp, top = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // Issue #1428: whose turn it is, and the partner turn controls.
+            partnerState?.let { partner ->
+                PartnerSetReadyPanel(
+                    state = partner,
+                    profiles = partnerProfiles,
+                    onSwap = { viewModel.partnerSession.confirmSwap() },
+                    onSkipTimer = { viewModel.partnerSession.skipSwapTimer() },
+                    onSkipTurn = {
+                        partnerActionTaken = true
+                        viewModel.partnerSession.skipTurn()
+                    },
+                    onOptions = { showPartnerOptions = true },
+                    modifier = Modifier.padding(bottom = 12.dp),
+                )
+            }
+
             // Compact header - exercise, set picker, and mode/bodyweight context.
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -894,6 +933,32 @@ fun SetReadyScreen(navController: NavController, viewModel: MainViewModel, exerc
                     Text(stringResource(Res.string.action_cancel))
                 }
             },
+        )
+    }
+
+    val partnerOptionsState = partnerState
+    if (showPartnerOptions && partnerOptionsState != null) {
+        PartnerOptionsDialog(
+            state = partnerOptionsState,
+            onExtraSet = {
+                showPartnerOptions = false
+                viewModel.partnerSession.extraSet()
+            },
+            onChangeOrder = {
+                showPartnerOptions = false
+                viewModel.partnerSession.changeOrder()
+            },
+            onDropOut = { participantId ->
+                showPartnerOptions = false
+                partnerActionTaken = true
+                viewModel.partnerSession.dropOut(participantId)
+            },
+            onEnd = {
+                showPartnerOptions = false
+                partnerActionTaken = true
+                viewModel.partnerSession.endPartnerWorkout()
+            },
+            onDismiss = { showPartnerOptions = false },
         )
     }
 

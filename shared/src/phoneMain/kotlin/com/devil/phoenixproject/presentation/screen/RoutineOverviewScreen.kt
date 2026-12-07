@@ -50,6 +50,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,6 +106,7 @@ import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import com.devil.phoenixproject.util.CommandLimits
 import com.devil.phoenixproject.util.Constants
 import com.devil.phoenixproject.util.rethrowIfCancellation
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import projectphoenix.shared.generated.resources.*
@@ -125,6 +127,12 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
     val enableVideoPlayback by viewModel.enableVideoPlayback.collectAsState()
     val userPreferences by viewModel.userPreferences.collectAsState()
     val connectionState by viewModel.connectionState.collectAsState()
+    val workoutState by viewModel.workoutState.collectAsState()
+    val loadedRoutine by viewModel.loadedRoutine.collectAsState()
+    // Issue #1428: the partner workout running on this routine, if any.
+    val partnerState by viewModel.partnerSession.state.collectAsState()
+    val activeProfile by viewModel.partnerSession.activeProfile.collectAsState()
+    val allProfiles by viewModel.partnerSession.profiles.collectAsState()
 
     // Get the current routine from flow state
     val routine = when (val state = routineFlowState) {
@@ -215,6 +223,14 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
 
     // Stop routine confirmation dialog
     var showStopConfirmation by remember { mutableStateOf(false) }
+
+    // Issue #1428: partner workout setup and options.
+    var showPartnerSetup by remember { mutableStateOf(false) }
+    var showPartnerOptions by remember { mutableStateOf(false) }
+    val partnerScope = rememberCoroutineScope()
+    val partnerCanBegin = remember(routine, loadedRoutine, routineFlowState, workoutState) {
+        viewModel.partnerSession.canBegin(routine)
+    }
 
     // Wire to system back (BackHandler) AND top-bar back — single code path for both sources.
     // Keyed on onBack so a re-remembered lambda re-registers if references change
@@ -312,6 +328,23 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
                 }
             }
 
+            // Issue #1428: Partner Workout entry, or the running partner workout's options.
+            val partner = partnerState
+            if (partner != null || partnerCanBegin) {
+                PartnerWorkoutEntry(
+                    state = partner,
+                    onSetup = { showPartnerSetup = true },
+                    onOptions = { showPartnerOptions = true },
+                    modifier = widthConstraint
+                        .fillMaxWidth()
+                        .padding(
+                            start = PhoenixScreenDefaults.HorizontalPadding,
+                            top = RoutineOverviewTopInset,
+                            end = PhoenixScreenDefaults.HorizontalPadding,
+                        ),
+                )
+            }
+
             // Horizontal pager for exercises
             HorizontalPager(
                 state = pagerState,
@@ -389,6 +422,39 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
                 completed = completedExercises,
             )
         }
+    }
+
+    val setupOwner = activeProfile
+    if (showPartnerSetup && setupOwner != null && partnerState == null) {
+        PartnerSetupDialog(
+            owner = setupOwner,
+            profiles = allProfiles,
+            onStart = { setup ->
+                showPartnerSetup = false
+                partnerScope.launch { viewModel.partnerSession.begin(setup) }
+            },
+            onDismiss = { showPartnerSetup = false },
+        )
+    }
+    val optionsState = partnerState
+    if (showPartnerOptions && optionsState != null) {
+        PartnerOptionsDialog(
+            state = optionsState,
+            onExtraSet = null,
+            onChangeOrder = {
+                showPartnerOptions = false
+                viewModel.partnerSession.changeOrder()
+            },
+            onDropOut = { participantId ->
+                showPartnerOptions = false
+                viewModel.partnerSession.dropOut(participantId)
+            },
+            onEnd = {
+                showPartnerOptions = false
+                viewModel.partnerSession.endPartnerWorkout()
+            },
+            onDismiss = { showPartnerOptions = false },
+        )
     }
 
     // Stop confirmation dialog — single source of truth (top-bar back + system back + Stop button).

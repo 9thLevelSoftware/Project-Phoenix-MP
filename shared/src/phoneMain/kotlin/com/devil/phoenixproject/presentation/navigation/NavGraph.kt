@@ -131,7 +131,6 @@ fun NavGraph(
     onOpenProfileSwitcher: () -> Unit,
     onProfileRecoveryRequired: (ProfileContextRecoveryException) -> Unit,
     modifier: Modifier = Modifier,
-    partnerSetupEnabled: Boolean = false,
 ) {
     NavHost(
         navController = navController,
@@ -144,27 +143,11 @@ fun NavGraph(
             HomeScreen(
                 navController = navController,
                 viewModel = viewModel,
-                onPartnerSetup = if (partnerSetupEnabled) {
-                    { navController.navigate(PARTNER_SETUP_ROUTE) { launchSingleTop = true } }
-                } else null,
                 assessmentProfileId = assessmentProfileId,
                 onNavigateToStrengthAssessment = { profileId ->
                     navController.navigate(NavigationRoutes.StrengthAssessmentPicker.createRoute(profileId))
                 },
             )
-        }
-
-        if (partnerSetupEnabled) {
-            composable(PARTNER_SETUP_ROUTE) {
-                val repository: UserProfileRepository = koinInject()
-                val profiles by repository.allProfiles.collectAsState()
-                val context by repository.activeProfileContext.collectAsState()
-                val connection by viewModel.connectionState.collectAsState()
-                val first = (context as? ActiveProfileContext.Ready)?.profile
-                androidx.compose.runtime.key(first?.id) {
-                    PartnerSetupScreen(first, profiles, connection) { navController.popBackStack() }
-                }
-            }
         }
 
         // Just Lift screen - quick workout configuration

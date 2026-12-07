@@ -1,6 +1,7 @@
 package com.devil.phoenixproject.presentation.partner
 
 import co.touchlab.kermit.Logger
+import com.devil.phoenixproject.data.repository.UserProfile
 import com.devil.phoenixproject.data.repository.UserProfileRepository
 import com.devil.phoenixproject.data.repository.WorkoutRepository
 import com.devil.phoenixproject.data.sync.SyncTriggerManager
@@ -167,6 +168,12 @@ internal class PartnerSessionController(
 
     /** The active partner workout, or null. */
     val state: StateFlow<PartnerSessionState?> = _state.asStateFlow()
+
+    /** The profiles on this device: the setup picker's partners and each lifter's avatar. */
+    val profiles: StateFlow<List<UserProfile>> get() = userProfileRepository.allProfiles
+
+    /** The routine owner: the active profile. */
+    val activeProfile: StateFlow<UserProfile?> get() = userProfileRepository.activeProfile
 
     private var swapTimerJob: Job? = null
     private var swapTimerKey: Pair<String, Pair<Int, Int>>? = null
@@ -346,19 +353,26 @@ internal class PartnerSessionController(
         return true
     }
 
-    /** Swaps who lifts first, for this step's remaining turns and every later step. */
+    /**
+     * Swaps who lifts first, for this step's remaining turns and every later step. Allowed on an
+     * idle SetReady or on the routine overview, never while a set runs.
+     */
     fun changeOrder(): Boolean {
-        val ready = idleSetReady() ?: return false
-        val step = ready.exerciseIndex to ready.setIndex
+        val ready = idleSetReady()
+        if (ready == null && !idleOverview()) return false
+        val step = ready?.let { it.exerciseIndex to it.setIndex }
+        var changed = false
         var headChanged = false
         _state.update { s ->
-            if (s == null || !s.isPartnered) return@update s
-            val queue = if (s.step == step && s.queue.count { it in s.activeIds } == 2) s.queue.reversed() else s.queue
+            if (s == null || !s.isPartnered || s.headInFlight) return@update s
+            changed = true
+            val bothPending = s.queue.count { it in s.activeIds } == 2
+            val queue = if (bothPending && (step == null || s.step == step)) s.queue.reversed() else s.queue
             headChanged = queue.firstOrNull() != s.queue.firstOrNull()
             s.copy(order = s.order.reversed(), queue = queue, handover = if (headChanged) null else s.handover)
         }
-        if (headChanged) session.enterSetReady(step.first, step.second)
-        return _state.value != null
+        if (step != null && headChanged) session.enterSetReady(step.first, step.second)
+        return changed
     }
 
     /**
@@ -590,6 +604,11 @@ internal class PartnerSessionController(
         if (coordinator.workoutJob?.isActive == true) return null
         return ready
     }
+
+    private fun idleOverview(): Boolean =
+        coordinator.routineFlowState.value is RoutineFlowState.Overview &&
+            coordinator.workoutState.value is WorkoutState.Idle &&
+            coordinator.workoutJob?.isActive != true
 
     private fun advancePastStep(step: Pair<Int, Int>): Boolean {
         _state.update { s -> s?.copy(handover = null) }
