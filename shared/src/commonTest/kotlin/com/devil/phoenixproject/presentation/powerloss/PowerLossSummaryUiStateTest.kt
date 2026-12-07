@@ -7,9 +7,7 @@ import com.devil.phoenixproject.domain.powerloss.PowerStopReason
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
  * Issue #1392 P5 — summary reason variants and SD6 headline/clarification rules.
@@ -30,6 +28,8 @@ class PowerLossSummaryUiStateTest {
         stoppedAt: Int? = 9,
         completed: Int = 8,
         attempts: List<PowerLossAttemptRecord> = fixtureAttempts,
+        lossAtStop: Float? = 21f,
+        bestOrdinal: Int? = 2,
     ) = PowerLossSetSummaryFacts(
         winnerReason = winner,
         thresholdPercent = 20,
@@ -37,8 +37,8 @@ class PowerLossSummaryUiStateTest {
         requireTwoConsecutive = false,
         stoppedAtWorkingAttempt = stoppedAt,
         completedRepCount = completed,
-        lossPercentAtStop = 21f,
-        bestWorkingOrdinal = 2,
+        lossPercentAtStop = lossAtStop,
+        bestWorkingOrdinal = bestOrdinal,
         shortRomObserved = false,
         powerLossObserved = true,
         attempts = attempts,
@@ -47,24 +47,35 @@ class PowerLossSummaryUiStateTest {
     @Test
     fun `power-loss headline renders only with the SD6 clarification`() {
         val ui = powerLossSummaryUi(facts(), savedNominalReps = 12)
-        assertEquals("Stopped at rep 9 — 21% power loss (best: rep 2)", ui.headline)
-        assertEquals("8 completed reps · lifting attempt 9", ui.clarification)
-        assertNotNull(ui.headlineWithClarification)
-        assertTrue(ui.headlineWithClarification!!.contains("\n"), "Clarification renders adjacent to the headline")
-        assertTrue(
-            ui.headlineWithClarification!!.endsWith("8 completed reps · lifting attempt 9"),
-            "Completed count comes from actualReps — never promoted to match the headline",
+        assertEquals("Stopped at rep 9 — 21% power loss (best: rep 2)", ui.headline.enOrNull())
+        assertEquals("8 completed reps • lifting attempt 9", ui.clarification.enOrNull())
+        assertEquals(
+            listOf("Stopped at rep 9 — 21% power loss (best: rep 2)", "8 completed reps • lifting attempt 9"),
+            ui.headlineWithClarification?.map { it.en() },
+            "The clarification renders adjacent to the headline, after it",
         )
-        assertEquals("Target 20% · Max 20 working reps · Consecutive requirement off", ui.configLine)
-        assertEquals("Saved reps: 12", ui.savedRepsHeader)
-        assertEquals("Power-loss target active", ui.powerActiveBadge)
+        assertEquals("Target 20% • Max 20 working reps • Consecutive requirement off", ui.configLine.en())
+        assertEquals("Saved reps: 12", ui.savedRepsHeader.en())
+        assertEquals("Power-loss target active", ui.powerActiveBadge.enOrNull())
+        assertEquals("Saved rep target: 12 (not used for this set)", ui.savedRepReadback.enOrNull())
+        assertEquals(
+            "Rep numbers here refer to working lifting attempts. The final attempt may not have a confirmed lowering phase.",
+            ui.helpLine.en(),
+        )
+    }
+
+    @Test
+    fun `a power-loss stop without a best rep drops the best clause`() {
+        val ui = powerLossSummaryUi(facts(bestOrdinal = null))
+        assertEquals("Stopped at rep 9 — 21% power loss", ui.headline.enOrNull())
     }
 
     @Test
     fun `completed count is never promoted to the headline number`() {
         val ui = powerLossSummaryUi(facts(completed = 8, stoppedAt = 9))
-        assertTrue(ui.clarification!!.startsWith("8 completed"))
-        assertFalse(ui.clarification!!.startsWith("9 completed"))
+        val clarification = ui.clarification.enOrNull().orEmpty()
+        assertEquals("8 completed reps • lifting attempt 9", clarification)
+        assertFalse(clarification.startsWith("9 completed"))
     }
 
     @Test
@@ -80,12 +91,20 @@ class PowerLossSummaryUiStateTest {
             shortRom = true,
         )
         val ui = powerLossSummaryUi(facts(winner = PowerStopReason.SHORT_ROM, attempts = listOf(trigger)))
-        assertEquals("Stopped at attempt 9 — short range of motion", ui.headline)
-        assertEquals("8 completed reps · lifting attempt 9", ui.clarification)
-        assertTrue(ui.secondaryLine!!.contains("Cable A: 82% of reference"), ui.secondaryLine)
+        assertEquals("Stopped at attempt 9 — short range of motion", ui.headline.enOrNull())
+        assertEquals("8 completed reps • lifting attempt 9", ui.clarification.enOrNull())
+        assertEquals(
+            "Cable A: 82% of reference • Cable B: 100% of reference",
+            ui.secondaryLine.enOrNull(),
+        )
         // ROM deficit never becomes a measured loss.
-        assertEquals("—", ui.table.rows.single().mcpText)
-        assertEquals("—", ui.table.rows.single().lossAtDecisionText)
+        val row = ui.table.rows.single()
+        assertEquals("—", row.mcpText.en())
+        assertEquals("—", row.lossAtDecisionText.en())
+        assertEquals(
+            "Short range of motion: Qualified (trusted short range)",
+            row.detailLines.last().en(),
+        )
     }
 
     @Test
@@ -96,17 +115,25 @@ class PowerLossSummaryUiStateTest {
                 stoppedAt = 20,
                 completed = 20,
                 attempts = emptyList(),
+                lossAtStop = 18f,
             ),
         )
-        assertEquals("Stopped at 20 working reps — max-reps limit", ui.headline)
-        assertFalse(ui.headline!!.contains("power loss"), "Cap stop must not imply a fatigue cause")
+        val headline = ui.headline.enOrNull().orEmpty()
+        assertEquals("Stopped at 20 working reps — max-reps limit", headline)
+        assertFalse(headline.contains("power loss"), "Cap stop must not imply a fatigue cause")
+        assertEquals("Loss at stop: 18% (measured, not the stop cause).", ui.secondaryLine.enOrNull())
     }
 
     @Test
     fun `manual stop shows observations not a causal headline`() {
         val ui = powerLossSummaryUi(facts(winner = null, stoppedAt = null), endedManually = true)
-        assertEquals("Set stopped manually", ui.headline)
+        assertEquals("Set stopped manually.", ui.headline.enOrNull())
         assertNull(ui.clarification)
+        assertEquals(fixtureAttempts.size, ui.table.rows.size, "Observations stay visible")
+
+        val otherEnd = powerLossSummaryUi(facts(winner = null, stoppedAt = null), endedManually = false)
+        assertNull(otherEnd.headline, "Safety and other ends keep their own heading")
+        assertNull(otherEnd.headlineWithClarification)
     }
 
     @Test
@@ -115,22 +142,32 @@ class PowerLossSummaryUiStateTest {
             facts(winner = null, stoppedAt = null, attempts = emptyList()),
         )
         assertNull(ui.headline)
-        assertEquals("Power-loss details unavailable for this set.", ui.unavailableLine)
+        assertEquals("Power-loss details are unavailable for this set.", ui.unavailableLine.enOrNull())
         assertNull(ui.powerActiveBadge)
+        assertNull(ui.savedRepReadback)
     }
 
     @Test
     fun `first row zero loss is relative to its own decision-time reference`() {
         val ui = powerLossSummaryUi(facts())
         val firstRow = ui.table.rows.first()
-        assertEquals("0%", firstRow.lossAtDecisionText)
+        assertEquals("0%", firstRow.lossAtDecisionText.en())
         assertEquals(
-            "1",
-            firstRow.referenceAtDecisionText,
+            "rep 1",
+            firstRow.referenceAtDecisionText.en(),
             "Row 1's reference-at-decision is its own ordinal, not the final best",
         )
-        val laterRow = ui.table.rows.first { it.attemptLabel == "7" }
-        assertEquals("2", laterRow.referenceAtDecisionText)
+        val laterRow = ui.table.rows.first { it.ordinal == 7 }
+        assertEquals("rep 2", laterRow.referenceAtDecisionText.en())
+        assertEquals(listOf("Near limit"), laterRow.badges.map { it.en() })
+    }
+
+    @Test
+    fun `single-cable sets mark the idle cable as not active`() {
+        val ui = powerLossSummaryUi(facts(), activeCables = setOf(PowerCable.B))
+        ui.table.rows.forEach { row ->
+            assertEquals("Not active", row.romAText.en())
+        }
     }
 
     @Test
@@ -155,8 +192,8 @@ class PowerLossSummaryUiStateTest {
     fun `summary disclosure keeps the local-data boundary`() {
         val ui = powerLossSummaryUi(facts())
         assertEquals(
-            "Detailed power data is stored on this device, not synced to the portal.",
-            ui.disclosure,
+            "Detailed power data is stored on this device and is not synced to the portal.",
+            ui.disclosure.en(),
         )
     }
 }

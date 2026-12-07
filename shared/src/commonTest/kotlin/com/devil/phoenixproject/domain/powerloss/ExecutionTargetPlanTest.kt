@@ -147,9 +147,9 @@ class ExecutionTargetPlanTest {
     }
 
     @Test
-    fun `POWER capability requires both protocol support and validated paired samples`() {
-        assertTrue(PowerLossCapability.isEligible(PowerLossProtocolFamily.ECHO, pairedSamplesValidated = true))
-        assertFalse(PowerLossCapability.isEligible(PowerLossProtocolFamily.ECHO, pairedSamplesValidated = false))
-        assertFalse(PowerLossCapability.isEligible(PowerLossProtocolFamily.UNSUPPORTED, pairedSamplesValidated = true))
+    fun `POWER capability requires both protocol support and the signed velocity monitor signal`() {
+        assertTrue(PowerLossCapability.isEligible(PowerLossProtocolFamily.ECHO, signalAvailable = true))
+        assertFalse(PowerLossCapability.isEligible(PowerLossProtocolFamily.ECHO, signalAvailable = false))
+        assertFalse(PowerLossCapability.isEligible(PowerLossProtocolFamily.UNSUPPORTED, signalAvailable = true))
     }
 }

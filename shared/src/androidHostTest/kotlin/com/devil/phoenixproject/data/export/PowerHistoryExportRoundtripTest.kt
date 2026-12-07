@@ -119,6 +119,21 @@ class PowerHistoryExportRoundtripTest {
         assertEquals(true, decoded.powerLossObserved)
     }
 
+    @Test
+    fun `power data lookup is profile scoped`() = runTest {
+        val queries = database.phoenixDatabaseQueries
+        assertEquals(false, exporter.hasPowerData(PROFILE_ID), "No evidence yet")
+        assertEquals(false, exporter.hasPowerData(OTHER_PROFILE_ID))
+
+        PowerLossCompanionStore.commitEvidence(queries, foreignEvidence(), nowMs = 2_000L)
+        assertEquals(false, exporter.hasPowerData(PROFILE_ID), "Another profile's evidence never counts")
+        assertEquals(true, exporter.hasPowerData(OTHER_PROFILE_ID))
+
+        PowerLossCompanionStore.commitEvidence(queries, ownEvidence(), nowMs = 1_000L)
+        assertEquals(true, exporter.hasPowerData(PROFILE_ID))
+        assertEquals(false, exporter.hasPowerData("profile-without-sessions"))
+    }
+
     /** Measured zeros on one attempt, missing (null) metrics on the attempt-only row. */
     private fun ownEvidence(): PowerLossSetEvidence = PowerLossSetEvidence(
         sessionId = SESSION_ID,

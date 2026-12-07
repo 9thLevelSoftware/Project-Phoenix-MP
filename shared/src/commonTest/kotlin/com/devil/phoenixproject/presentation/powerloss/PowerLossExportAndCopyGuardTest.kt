@@ -20,13 +20,13 @@ class PowerLossExportAndCopyGuardTest {
     @Test
     fun `export entry and legacy omission disclosure are exact`() {
         val export = PowerLossExportUi()
-        assertEquals("Export power data", export.entryLabel)
+        assertEquals("Export Power Data", export.entryLabel.en())
         assertEquals(
             "This format does not include power-loss settings or per-attempt details. Use power-data export to keep them.",
-            export.legacyOmissionDisclosure,
+            export.legacyOmissionDisclosure.en(),
         )
-        assertEquals("Choose power-data export", export.choosePowerDataExportAction)
-        assertEquals("Export without power details", export.exportWithoutPowerDetailsAction)
+        assertEquals("Export Power Data", export.choosePowerDataExportAction.en())
+        assertEquals("Export CSV Without Power Data", export.exportWithoutPowerDetailsAction.en())
     }
 
     @Test
@@ -34,6 +34,9 @@ class PowerLossExportAndCopyGuardTest {
         val confirmation = legacyExportConfirmation()
         assertTrue(confirmation.visible)
         assertEquals(PowerLossUiCopy.LEGACY_EXPORT_DISCLOSURE, confirmation.disclosure)
+        assertEquals("CSV Leaves Out Power Data", confirmation.title.en())
+        assertEquals("Export Power Data", confirmation.primaryAction.en())
+        assertEquals("Export CSV Without Power Data", confirmation.secondaryAction.en())
     }
 
     @Test
@@ -55,7 +58,7 @@ class PowerLossExportAndCopyGuardTest {
             }
         }
         assertTrue(
-            PowerLossUiCopy.NEAR_LIMIT_CUE_HELP.contains("if sound is enabled"),
+            PowerLossUiCopy.NEAR_LIMIT_CUE_HELP.en().contains("if sound is enabled"),
             "Cue copy stays conditional on sound settings",
         )
     }
@@ -80,22 +83,21 @@ class PowerLossExportAndCopyGuardTest {
     fun `propagation keeps POWER inert for unsupported protocol families`() {
         val config = PowerLossConfig(targetMode = TargetMode.POWER, thresholdPercent = 25, maxWorkingReps = 15)
         for (mode in listOf(ProgramMode.TUT, ProgramMode.TUTBeast, ProgramMode.EccentricOnly)) {
-            val settings = powerLossRuntimeSettingsFor(
-                config = config,
-                mode = mode,
-                pairedSamplesValidated = true,
-            )
+            val settings = powerLossRuntimeSettingsFor(config = config, mode = mode)
             assertEquals(TargetMode.REP_TARGET, settings.targetMode, "mode=$mode must stay inert")
+            assertFalse(settings.copy(signalAvailable = true).powerActive, "mode=$mode never arms")
         }
         val supported = powerLossRuntimeSettingsFor(
             config = config,
             mode = ProgramMode.OldSchool,
             savedNominalReps = 12,
-            pairedSamplesValidated = true,
         )
         assertEquals(TargetMode.POWER, supported.targetMode)
+        assertEquals(PowerLossProtocolFamily.OLD_SCHOOL, supported.protocolFamily)
         assertEquals(12, supported.savedNominalReps)
-        assertTrue(supported.powerActive)
+        assertEquals(25, supported.thresholdPercent)
+        assertEquals(15, supported.maxWorkingReps)
+        assertTrue(supported.copy(signalAvailable = true).powerActive)
     }
 
     @Test
@@ -103,35 +105,30 @@ class PowerLossExportAndCopyGuardTest {
         val settings = powerLossRuntimeSettingsFor(
             config = PowerLossConfig(targetMode = TargetMode.POWER),
             mode = ProgramMode.Echo,
-            pairedSamplesValidated = false,
         )
         assertEquals(TargetMode.POWER, settings.targetMode, "Config intent is retained")
-        assertFalse(settings.powerActive, "POWER never arms without validated paired samples")
+        assertEquals(PowerLossProtocolFamily.ECHO, settings.protocolFamily)
+        // The trainer signal is read at set start; until then the settings never arm POWER.
+        assertFalse(settings.signalAvailable)
+        assertFalse(settings.powerActive, "POWER never arms without the signed velocity signal")
+        assertTrue(settings.copy(signalAvailable = true).powerActive)
+
+        val justLift = powerLossRuntimeSettingsFor(
+            config = PowerLossConfig(targetMode = TargetMode.POWER),
+            mode = ProgramMode.OldSchool,
+            isJustLiftExecutionStyle = true,
+        )
+        assertEquals(PowerLossProtocolFamily.JUST_LIFT, justLift.protocolFamily)
     }
 
-    private fun allCopy(): List<String> = listOf(
-        PowerLossUiCopy.SECTION_HEADING,
-        PowerLossUiCopy.REP_HELPER,
-        PowerLossUiCopy.POWER_LEAD,
-        PowerLossUiCopy.POWER_HELP,
-        PowerLossUiCopy.CUSTOM_THRESHOLD_HELPER,
-        PowerLossUiCopy.CUSTOM_THRESHOLD_ERROR,
-        PowerLossUiCopy.HIGH_THRESHOLD_TITLE,
-        PowerLossUiCopy.HIGH_THRESHOLD_BODY,
-        PowerLossUiCopy.MAX_WORKING_REPS_HELPER,
-        PowerLossUiCopy.TWO_CONSECUTIVE_OFF_HELPER,
-        PowerLossUiCopy.TWO_CONSECUTIVE_ON_HELPER,
-        PowerLossUiCopy.SHORT_ROM_SAFEGUARD,
-        PowerLossUiCopy.SHORT_ROM_SAFEGUARD_HELP,
-        PowerLossUiCopy.ECHO_NOTE,
-        PowerLossUiCopy.NEAR_LIMIT_CUE_HELP,
-        PowerLossUiCopy.LOCAL_DATA_DISCLOSURE,
-        PowerLossUiCopy.INCOMPATIBLE_SAVED_BANNER,
-        PowerLossUiCopy.CAPABILITY_UNAVAILABLE,
-        PowerLossUiCopy.CAPABILITY_UNAVAILABLE_SECONDARY,
-        PowerLossUiCopy.SUMMARY_HELP,
-        PowerLossUiCopy.SUMMARY_UNAVAILABLE,
-        PowerLossUiCopy.SUMMARY_DISCLOSURE,
-        PowerLossUiCopy.LEGACY_EXPORT_DISCLOSURE,
-    )
+    @Test
+    fun `timed and bodyweight paths run the inert default`() {
+        val config = PowerLossConfig(targetMode = TargetMode.POWER, thresholdPercent = 30)
+        assertEquals(PowerLossConfig.DEFAULT, powerLossExecutionConfig(config, isTimed = true, isBodyweight = false))
+        assertEquals(PowerLossConfig.DEFAULT, powerLossExecutionConfig(config, isTimed = false, isBodyweight = true))
+        assertEquals(config, powerLossExecutionConfig(config, isTimed = false, isBodyweight = false))
+    }
+
+    /** Every English string the power-loss UI can show. */
+    private fun allCopy(): List<String> = PowerLossEnglish.templates.values.toList()
 }

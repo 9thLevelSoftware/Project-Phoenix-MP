@@ -37,15 +37,15 @@ class PowerLossTargetReadbackAndExportFlowTest {
         assertTrue(readback.visible)
         assertEquals(
             listOf(
-                "Power-loss target · 20%",
+                "Power-loss target • 20%",
                 "Max 20 working reps",
                 "Saved reps: 12",
                 "Power-loss target active",
             ),
-            readback.lines,
+            readback.lines.map { it.en() },
         )
-        assertEquals("Saved reps: 12", readback.savedRepsLine)
-        assertEquals("Power-loss target active", readback.powerActiveBadge)
+        assertEquals("Saved reps: 12", readback.savedRepsLine.enOrNull())
+        assertEquals("Power-loss target active", readback.powerActiveBadge.enOrNull())
         assertNull(readback.dormantBanner)
         assertFalse(readback.targetLocked)
     }
@@ -58,9 +58,9 @@ class PowerLossTargetReadbackAndExportFlowTest {
             savedNominalReps = 12,
             locked = true,
         )
-        assertEquals("Target locked for this set.", readback.targetLockedLine)
+        assertEquals("Target locked for this set.", readback.targetLockedLine.enOrNull())
         assertTrue(readback.targetLocked)
-        assertEquals("Target locked for this set.", readback.lines.first())
+        assertEquals("Target locked for this set.", readback.lines.first().en())
     }
 
     @Test
@@ -71,13 +71,13 @@ class PowerLossTargetReadbackAndExportFlowTest {
             savedNominalReps = 12,
         )
         assertTrue(readback.visible)
-        assertEquals("Power-loss target is not active in this mode.", readback.dormantBanner)
+        assertEquals("The power-loss target is not active in this mode.", readback.dormantBanner.enOrNull())
         assertEquals(
             listOf(
-                "Power-loss target is not active in this mode.",
+                "The power-loss target is not active in this mode.",
                 "Saved reps: 12",
             ),
-            readback.lines,
+            readback.lines.map { it.en() },
         )
         assertNull(readback.powerActiveBadge)
     }
@@ -90,7 +90,7 @@ class PowerLossTargetReadbackAndExportFlowTest {
             savedNominalReps = 12,
         )
         assertFalse(readback.visible)
-        assertEquals(emptyList(), readback.lines)
+        assertEquals(emptyList(), readback.lines.map { it.en() })
     }
 
     @Test
@@ -102,7 +102,7 @@ class PowerLossTargetReadbackAndExportFlowTest {
         )
         assertTrue(readback.visible)
         assertNull(readback.savedRepsLine)
-        assertFalse(readback.lines.any { it.startsWith("Saved reps:") })
+        assertFalse(readback.lines.any { it.en().startsWith("Saved reps:") })
     }
 
     // ── Execution support (inert on excluded paths) ───────────────────────────
@@ -206,16 +206,16 @@ class PowerLossTargetReadbackAndExportFlowTest {
     @Test
     fun `export entry and disclosure are the exact ui-spec strings`() {
         val export = PowerLossExportUi()
-        assertEquals("Export power data", export.entryLabel)
+        assertEquals("Export Power Data", export.entryLabel.en())
         assertEquals(
             "This format does not include power-loss settings or per-attempt details. " +
                 "Use power-data export to keep them.",
-            export.legacyOmissionDisclosure,
+            export.legacyOmissionDisclosure.en(),
         )
-        assertEquals("Choose power-data export", export.choosePowerDataExportAction)
-        assertEquals("Export without power details", export.exportWithoutPowerDetailsAction)
+        assertEquals("Export Power Data", export.choosePowerDataExportAction.en())
+        assertEquals("Export CSV Without Power Data", export.exportWithoutPowerDetailsAction.en())
         assertTrue(
-            export.localDataDisclosure.endsWith("they are not synced to the portal."),
+            export.localDataDisclosure.en().endsWith("They are not synced to the portal."),
             "Local-data disclosure must end with the portal deferral",
         )
     }

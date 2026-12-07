@@ -10,6 +10,8 @@ import com.devil.phoenixproject.domain.powerloss.PowerStopReason
 import com.devil.phoenixproject.domain.powerloss.TargetMode
 import com.devil.phoenixproject.presentation.powerloss.PowerLossUiFacts
 import com.devil.phoenixproject.presentation.powerloss.PowerLossUiCopy
+import com.devil.phoenixproject.presentation.powerloss.en
+import com.devil.phoenixproject.presentation.powerloss.enOrNull
 import com.devil.phoenixproject.presentation.powerloss.powerLossSummaryUi
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -87,16 +89,17 @@ class PowerLossSummaryFactsWiringTest {
         // The summary adapter passes facts through unchanged; the UI derives all copy
         // (including the Saved reps readback) from the frozen facts alone.
         val ui = powerLossSummaryUi(PowerLossUiFacts.summaryFacts(facts)!!)
-        assertEquals("Stopped at rep 9 — 21% power loss (best: rep 2)", ui.headline)
-        assertEquals("8 completed reps · lifting attempt 9", ui.clarification)
-        assertEquals("Saved reps: 12", ui.savedRepsHeader)
-        assertEquals("Power-loss target active", ui.powerActiveBadge)
+        assertEquals("Stopped at rep 9 — 21% power loss (best: rep 2)", ui.headline.enOrNull())
+        assertEquals("8 completed reps • lifting attempt 9", ui.clarification.enOrNull())
+        assertEquals("Saved reps: 12", ui.savedRepsHeader.en())
+        assertEquals("Power-loss target active", ui.powerActiveBadge.enOrNull())
         // Per-attempt table (Power details) has one row per working attempt.
         assertEquals(9, ui.table.rows.size, "per-attempt table carries every working attempt")
         assertTrue(ui.table.coreRows.isNotEmpty())
         assertEquals(PowerLossUiCopy.DETAILS_CAPTION, ui.table.caption)
         // Row detail pairs expose reference-at-decision and ROM facts for expansion.
-        val triggerRow = ui.table.rows.first { it.attemptLabel == "9" }
+        val triggerRow = ui.table.rows.first { it.ordinal == 9 }
+        assertEquals("Attempt 9", triggerRow.attemptLabel.en())
         assertTrue(triggerRow.details.any { it.first == PowerLossUiCopy.COL_REFERENCE })
         assertTrue(triggerRow.badges.contains(PowerLossUiCopy.BADGE_TRIGGER))
     }

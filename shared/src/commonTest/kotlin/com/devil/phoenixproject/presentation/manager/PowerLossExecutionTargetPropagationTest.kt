@@ -8,7 +8,10 @@ import com.devil.phoenixproject.domain.model.SetEndReason
 import com.devil.phoenixproject.domain.model.WorkoutMetric
 import com.devil.phoenixproject.domain.model.WorkoutParameters
 import com.devil.phoenixproject.domain.model.WorkoutState
+import com.devil.phoenixproject.data.ble.MonitorReadBatch
+import com.devil.phoenixproject.data.ble.PowerMonitorFeed
 import com.devil.phoenixproject.domain.powerloss.PowerLossConfig
+import com.devil.phoenixproject.domain.powerloss.PowerLossFallbackReason
 import com.devil.phoenixproject.domain.powerloss.TargetMode
 import com.devil.phoenixproject.testutil.DWSMTestHarness
 import com.devil.phoenixproject.testutil.TestFixtures
@@ -76,16 +79,36 @@ class PowerLossExecutionTargetPropagationTest {
         lease: ExecutionLease,
     ): SetEndReason = harness.fakeCompletedSetRepo.getCompletedSets(lease.sessionId).single().setEndReason
 
+    /** Monitor journal whose packet-format answer is fixed; counts how often it is asked. */
+    private class FixedFormatFeed(private val format: Boolean?) : PowerMonitorFeed {
+        var formatReads = 0
+            private set
+
+        override val signedVelocityFormat: Boolean?
+            get() {
+                formatReads++
+                return format
+            }
+
+        override fun nowNs(): Long = 0L
+
+        override fun drainBatch(): MonitorReadBatch = MonitorReadBatch(emptyList(), overflowed = false)
+    }
+
     // ===== (d) POWER plan identity propagation =====
 
     @Test
-    fun `saved POWER on the production source freezes REP and encodes the nominal target`() = runTest {
+    fun `saved POWER without signed velocity packets freezes REP and says why`() = runTest {
         val harness = DWSMTestHarness(this)
+        val feed = FixedFormatFeed(format = false)
+        harness.fakeBleRepo.powerMonitorFeedForTest = feed
         try {
             armedPowerConfig = PowerLossConfig(targetMode = TargetMode.POWER, maxWorkingReps = 20, savedNominalReps = 8)
             val lease = startTrackedCableSet(harness, targetReps = 8)
-            assertEquals(1, harness.fakeBleRepo.powerMonitorLeaseReads)
+            assertEquals(1, feed.formatReads, "the production source asks once, at Start")
             assertEquals(TargetMode.REP_TARGET, assertNotNull(lease.targetPlan).targetMode)
+            assertEquals(PowerLossFallbackReason.SIGNAL_UNAVAILABLE, lease.powerFallbackReason)
+            assertEquals(PowerLossFallbackReason.SIGNAL_UNAVAILABLE, harness.coordinator.powerLossHud.value.fallbackReason)
             assertEquals(8, lease.effectiveWorkingRepTarget)
             assertEquals(11, harness.fakeBleRepo.programCommands.last().repsByte)
 
@@ -106,7 +129,37 @@ class PowerLossExecutionTargetPropagationTest {
             assertEquals(1, harness.coordinator.repCount.value.workingReps)
             assertFalse(harness.coordinator.powerLossHud.value.powerActive)
             assertNull(harness.activeSessionEngine.claimedCompletion(lease))
-            assertEquals(1, harness.fakeBleRepo.powerMonitorLeaseReads, "no mid-set requalification")
+            assertEquals(1, feed.formatReads, "no mid-set requalification")
+        } finally {
+            harness.cleanup()
+        }
+    }
+
+    @Test
+    fun `saved POWER with signed velocity packets arms on the production source`() = runTest {
+        val harness = DWSMTestHarness(this)
+        harness.fakeBleRepo.powerMonitorFeedForTest = FixedFormatFeed(format = true)
+        try {
+            selectPowerSettings(cap = 20, nominal = 8)
+            val lease = startTrackedCableSet(harness, targetReps = 8)
+            assertEquals(TargetMode.POWER, assertNotNull(lease.targetPlan).targetMode)
+            assertNull(lease.powerFallbackReason)
+            assertTrue(harness.coordinator.powerLossHud.value.powerActive)
+            assertEquals(23, harness.fakeBleRepo.programCommands.last().repsByte, "the frame carries the cap")
+        } finally {
+            harness.cleanup()
+        }
+    }
+
+    @Test
+    fun `saved POWER on a backend without a monitor journal runs to its rep target`() = runTest {
+        val harness = DWSMTestHarness(this)
+        try {
+            selectPowerSettings(cap = 20, nominal = 8)
+            val lease = startTrackedCableSet(harness, targetReps = 8)
+            assertEquals(TargetMode.REP_TARGET, assertNotNull(lease.targetPlan).targetMode)
+            assertEquals(PowerLossFallbackReason.SIGNAL_UNAVAILABLE, lease.powerFallbackReason)
+            assertEquals(11, harness.fakeBleRepo.programCommands.last().repsByte)
         } finally {
             harness.cleanup()
         }
@@ -148,9 +201,7 @@ class PowerLossExecutionTargetPropagationTest {
             assertEquals(12, harness.coordinator.repCount.value.workingReps)
             assertIs<WorkoutState.Active>(harness.coordinator.workoutState.value)
 
-            // HUD agreement: the published facts come from the frozen plan.
-            harness.activeSessionEngine.evaluatePowerLossForRep(lease, isWarmup = false, repNumber = 1)
-            runCurrent()
+            // HUD agreement: the facts published at Start come from the frozen plan.
             val hud = harness.coordinator.powerLossHud.value
             assertTrue(hud.powerActive)
             assertEquals(20, hud.maxWorkingReps, "HUD reads the frozen effective target")
@@ -173,7 +224,8 @@ class PowerLossExecutionTargetPropagationTest {
 
     @Test
     fun `saved nominal below the cap never ends a power set`() = runTest {
-        val harness = DWSMTestHarness(this, powerLossControlSource = SyntheticPowerControlSource())
+        val source = SyntheticPowerControlSource()
+        val harness = DWSMTestHarness(this, powerLossControlSource = source)
         try {
             selectPowerSettings(cap = 20, nominal = 12)
             val lease = startTrackedCableSet(harness, targetReps = 12)
@@ -194,15 +246,11 @@ class PowerLossExecutionTargetPropagationTest {
             assertEquals(12, harness.coordinator.repCount.value.workingReps)
             assertIs<WorkoutState.Active>(harness.coordinator.workoutState.value, "the nominal is not a stop condition")
 
-            // Neither must the power policy stop at the nominal.
-            repeat(12) { index ->
-                harness.activeSessionEngine.evaluatePowerLossForRep(
-                    lease,
-                    isWarmup = false,
-                    repNumber = index + 1,
-                )
-            }
-            runCurrent()
+            // Neither must the power policy stop at the nominal: twelve steady lifts.
+            harness.beginWorkingAttempts(source)
+            repeat(12) { source.stream.lift() }
+            harness.pumpMonitorSample()
+            assertEquals(12, harness.coordinator.powerLossHud.value.currentAttemptOrdinal)
             assertIs<WorkoutState.Active>(harness.coordinator.workoutState.value)
             assertNull(harness.activeSessionEngine.claimedCompletion(lease))
         } finally {
@@ -213,24 +261,18 @@ class PowerLossExecutionTargetPropagationTest {
     // ===== (f) cap enforcement is independent of telemetry =====
 
     @Test
-    fun `cap stop fires with telemetry invalid or unavailable`() = runTest {
-        val harness = DWSMTestHarness(this, powerLossControlSource = SyntheticPowerControlSource { null })
+    fun `cap stop fires on attempts with invalid telemetry`() = runTest {
+        val source = SyntheticPowerControlSource()
+        val harness = DWSMTestHarness(this, powerLossControlSource = source)
         try {
             selectPowerSettings(cap = 3, nominal = 12)
             val lease = startTrackedCableSet(harness, targetReps = 12)
-            harness.coordinator._repCount.value = RepCount(workingReps = 3, totalReps = 3, isWarmupComplete = true)
 
-            // Three working attempts with entirely unusable power telemetry (no
-            // sealed concentric window, unknown ROM) — only the cap can stop, and
-            // it must (SD4).
-            repeat(3) { index ->
-                harness.activeSessionEngine.evaluatePowerLossForRep(
-                    lease,
-                    isWarmup = false,
-                    repNumber = index + 1,
-                )
-            }
-            runCurrent()
+            // Three working attempts whose reads each have a hole: no usable power and
+            // unknown ROM. Only the cap can stop, and it must (SD4).
+            harness.beginWorkingAttempts(source)
+            repeat(3) { source.stream.lift(beforeTop = { missing() }) }
+            harness.pumpMonitorSample()
             advanceUntilIdle()
             assertEquals(SetEndReason.MAX_REPS_BACKSTOP, persistedReason(harness, lease))
             assertEquals(
@@ -238,6 +280,28 @@ class PowerLossExecutionTargetPropagationTest {
                 assertNotNull(harness.activeSessionEngine.claimedCompletion(lease)).reason,
                 "the immutable winner is the cap even with no valid telemetry",
             )
+        } finally {
+            harness.cleanup()
+        }
+    }
+
+    @Test
+    fun `cap stop fires from the rep count with no telemetry`() = runTest {
+        val source = SyntheticPowerControlSource()
+        val harness = DWSMTestHarness(this, powerLossControlSource = source)
+        try {
+            selectPowerSettings(cap = 3, nominal = 12)
+            val lease = startTrackedCableSet(harness, targetReps = 12)
+            val cutover = assertNotNull(lease.activationCutoverTimestampMs)
+            harness.fakeBleRepo.setHandleState(com.devil.phoenixproject.data.repository.HandleState.Moving)
+            runCurrent()
+            // The monitor stream yields nothing; the machine counts three working reps.
+            harness.fakeBleRepo.emitRepNotification(
+                harness.modernRepPacket(repsSetCount = 3, repsSetTotal = 3, timestamp = cutover + 1),
+            )
+            runCurrent()
+            advanceUntilIdle()
+            assertEquals(SetEndReason.MAX_REPS_BACKSTOP, persistedReason(harness, lease))
         } finally {
             harness.cleanup()
         }
@@ -327,8 +391,9 @@ class PowerLossExecutionTargetPropagationTest {
     // ===== (b) stale execution/lease rejection =====
 
     @Test
-    fun `stale execution lease cannot complete or evaluate power loss`() = runTest {
-        val harness = DWSMTestHarness(this, powerLossControlSource = SyntheticPowerControlSource())
+    fun `stale execution lease cannot complete and its monitor reads never reach the next set`() = runTest {
+        val source = SyntheticPowerControlSource()
+        val harness = DWSMTestHarness(this, powerLossControlSource = source)
         try {
             selectPowerSettings(cap = 20, nominal = 12)
             val staleLease = startTrackedCableSet(harness, targetReps = 12)
@@ -338,6 +403,10 @@ class PowerLossExecutionTargetPropagationTest {
             harness.dwsm.stopWorkout(exitingWorkout = true)
             runCurrent()
             advanceUntilIdle()
+            // Lifts journalled between the sets: a strong one, then a 50% drop.
+            source.stream.rest(samples = 20)
+            source.stream.lift(velocityAMmS = 500f)
+            source.stream.lift(velocityAMmS = 250f)
             harness.dwsm.startWorkout(skipCountdown = true)
             runCurrent()
             advanceUntilIdle()
@@ -355,10 +424,11 @@ class PowerLossExecutionTargetPropagationTest {
             )
             assertNull(harness.activeSessionEngine.claimedCompletion(lease))
 
-            // A stale power-loss evaluation can neither trigger nor latch anything.
-            harness.activeSessionEngine.evaluatePowerLossForRep(staleLease, isWarmup = false, repNumber = 1)
-            runCurrent()
+            // The successor dropped the reads journalled before its Start: they can neither
+            // set its reference nor trigger a stop.
+            harness.pumpMonitorSample()
             advanceUntilIdle()
+            assertEquals(0, harness.coordinator.powerLossHud.value.currentAttemptOrdinal)
             assertIs<WorkoutState.Active>(harness.coordinator.workoutState.value)
             assertNull(harness.activeSessionEngine.claimedCompletion(lease))
         } finally {
@@ -421,7 +491,8 @@ class PowerLossExecutionTargetPropagationTest {
 
     @Test
     fun `rep mode keeps nominal encoding and target reps reached`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val source = SyntheticPowerControlSource()
+        val harness = DWSMTestHarness(this, powerLossControlSource = source)
         try {
             // No POWER settings: the default runtime is inert REP.
             val lease = startTrackedCableSet(harness, targetReps = 8)
@@ -434,12 +505,17 @@ class PowerLossExecutionTargetPropagationTest {
                 "REP bytes stay nominal plus warmup — byte-identical to today",
             )
 
-            // Power-loss evaluation is inert under REP.
-            harness.coordinator._repCount.value = RepCount(workingReps = 2, totalReps = 2, isWarmupComplete = true)
-            harness.activeSessionEngine.evaluatePowerLossForRep(lease, isWarmup = false, repNumber = 1)
-            runCurrent()
+            // The power-loss target is inert under REP: a 50% power drop on the monitor
+            // stream changes nothing, and the stream is never even read.
+            source.stream.rest(samples = 20)
+            source.stream.lift(velocityAMmS = 500f)
+            source.stream.lift(velocityAMmS = 250f)
+            harness.pumpMonitorSample()
             assertIs<WorkoutState.Active>(harness.coordinator.workoutState.value)
             assertNull(harness.activeSessionEngine.claimedCompletion(lease))
+            assertEquals(0, source.signalReads, "REP sets never ask for the power signal")
+            assertEquals(0, source.drains, "REP sets never drain the power stream")
+            assertFalse(harness.coordinator.powerLossHud.value.powerActive)
 
             // WORKOUT_COMPLETE keeps its legacy TARGET_REPS_REACHED meaning.
             harness.coordinator._repCount.value = RepCount(workingReps = 8, totalReps = 8, isWarmupComplete = true)
@@ -456,7 +532,8 @@ class PowerLossExecutionTargetPropagationTest {
 
     @Test
     fun `impossible power plan fails safe to inert rep behavior`() = runTest {
-        val harness = DWSMTestHarness(this, powerLossControlSource = SyntheticPowerControlSource())
+        val source = SyntheticPowerControlSource()
+        val harness = DWSMTestHarness(this, powerLossControlSource = source)
         try {
             // 255 cannot fit the finite PROGRAM byte alongside the warmup buffer.
             selectPowerSettings(cap = 255, nominal = 12)
@@ -470,17 +547,16 @@ class PowerLossExecutionTargetPropagationTest {
                 "the set fails safe to inert REP encoding",
             )
 
-            repeat(3) { index ->
-                harness.activeSessionEngine.evaluatePowerLossForRep(
-                    lease,
-                    isWarmup = false,
-                    repNumber = index + 1,
-                )
-            }
-            runCurrent()
+            assertEquals(PowerLossFallbackReason.PLAN_REJECTED, lease.powerFallbackReason)
+
+            source.stream.rest(samples = 20)
+            source.stream.lift(velocityAMmS = 500f)
+            repeat(2) { source.stream.lift(velocityAMmS = 250f) }
+            harness.pumpMonitorSample()
             advanceUntilIdle()
             assertIs<WorkoutState.Active>(harness.coordinator.workoutState.value, "no POWER stop may fire")
             assertNull(harness.activeSessionEngine.claimedCompletion(lease))
+            assertEquals(0, source.drains)
         } finally {
             harness.cleanup()
         }
@@ -490,7 +566,7 @@ class PowerLossExecutionTargetPropagationTest {
 
     @Test
     fun `unlimited identity keeps its sentinel and caps in app`() = runTest {
-        val harness = DWSMTestHarness(this, powerLossControlSource = SyntheticPowerControlSource { null })
+        val harness = DWSMTestHarness(this, powerLossControlSource = SyntheticPowerControlSource())
         try {
             selectPowerSettings(cap = 3, nominal = null)
             harness.fakeBleRepo.simulateConnect("Vee_Test")
@@ -520,15 +596,19 @@ class PowerLossExecutionTargetPropagationTest {
             )
             assertEquals(3, lease.effectiveWorkingRepTarget, "the cap is enforced in-app")
 
-            // The in-app cap fires at the frozen backstop even with no telemetry.
-            harness.coordinator._repCount.value = RepCount(workingReps = 3, totalReps = 3, isWarmupComplete = true)
-            repeat(3) { index ->
-                harness.activeSessionEngine.evaluatePowerLossForRep(
-                    lease,
-                    isWarmup = false,
-                    repNumber = index + 1,
-                )
-            }
+            // The in-app cap fires at the frozen backstop from the machine's working-rep
+            // count, with no power telemetry at all.
+            val cutover = assertNotNull(lease.activationCutoverTimestampMs)
+            harness.fakeBleRepo.setHandleState(com.devil.phoenixproject.data.repository.HandleState.Moving)
+            runCurrent()
+            harness.fakeBleRepo.emitRepNotification(
+                harness.modernRepPacket(repsSetCount = 2, repsSetTotal = 252, timestamp = cutover + 1),
+            )
+            runCurrent()
+            assertIs<WorkoutState.Active>(harness.coordinator.workoutState.value, "below the cap the set runs on")
+            harness.fakeBleRepo.emitRepNotification(
+                harness.modernRepPacket(repsSetCount = 3, repsSetTotal = 252, timestamp = cutover + 2),
+            )
             runCurrent()
             advanceUntilIdle()
             assertEquals(SetEndReason.MAX_REPS_BACKSTOP, persistedReason(harness, lease))

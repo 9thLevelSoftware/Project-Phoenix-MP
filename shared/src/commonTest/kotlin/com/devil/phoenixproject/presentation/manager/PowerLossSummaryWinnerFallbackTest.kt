@@ -10,6 +10,7 @@ import com.devil.phoenixproject.domain.powerloss.ProtocolRepBounds
 import com.devil.phoenixproject.domain.powerloss.TargetMode
 import com.devil.phoenixproject.presentation.powerloss.PowerLossSummaryVariant
 import com.devil.phoenixproject.presentation.powerloss.PowerLossUiCopy
+import com.devil.phoenixproject.presentation.powerloss.enOrNull
 import com.devil.phoenixproject.presentation.powerloss.powerLossSummaryUi
 import com.devil.phoenixproject.presentation.powerloss.powerLossSummaryVariant
 import kotlin.test.Test
@@ -80,7 +81,7 @@ class PowerLossSummaryWinnerFallbackTest {
 
         val ui = powerLossSummaryUi(facts)
         assertEquals(PowerLossSummaryVariant.MAX_REPS_BACKSTOP, powerLossSummaryVariant(facts))
-        assertEquals("Stopped at 20 working reps — max-reps limit", ui.headline)
+        assertEquals("Stopped at 20 working reps — max-reps limit", ui.headline.enOrNull())
         assertEquals(PowerLossUiCopy.summaryClarification(20, 20), ui.clarification)
     }
 

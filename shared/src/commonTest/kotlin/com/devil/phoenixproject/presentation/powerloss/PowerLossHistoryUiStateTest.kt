@@ -8,6 +8,7 @@ import com.devil.phoenixproject.domain.powerloss.TargetMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -54,34 +55,47 @@ class PowerLossHistoryUiStateTest {
     @Test
     fun `single-session view keeps attempt-only trigger rows visible`() {
         val set = powerLossHistorySet(evidence)
-        assertTrue(set.coreRows.any { it.startsWith("9 ") || it.startsWith("9 ·") }, set.coreRows.toString())
         assertEquals(
-            "Working attempt 9 · Trigger observation — no completed rep recorded",
-            set.triggerOnlyRow,
+            listOf(
+                "Attempt 1 • 285 W • 0% • Completed",
+                "Attempt 2 • 300 W • 0% • Completed • Best",
+                "Attempt 9 • 237 W • 21% • Pending, not confirmed complete • Trigger • Near limit",
+            ),
+            set.coreRows.map { it.en() },
         )
-        assertEquals("Target 20% · Max 20 working reps · Consecutive requirement off", set.headerLine)
+        assertEquals(
+            listOf("Working attempt 9 • trigger observation, no completed rep recorded"),
+            set.triggerOnlyRows.map { it.en() },
+        )
+        assertEquals("Target 20% • Max 20 working reps • Consecutive requirement off", set.headerLine.en())
+        assertEquals(
+            "Detailed power data is stored on this device and is not synced to the portal.",
+            set.disclosure.en(),
+        )
     }
 
     @Test
     fun `attempt-only row shows pending status and trigger badge`() {
         val table = powerLossHistorySet(evidence).table
-        val triggerRow = table.rows.first { it.attemptLabel == "9" }
-        assertEquals("Pending — not confirmed complete", triggerRow.statusText)
-        assertTrue(triggerRow.badges.contains("Trigger"), triggerRow.badges.toString())
-        assertTrue(triggerRow.badges.contains("Best").not(), "Trigger 21% below best rep 2 is not Best")
+        val triggerRow = table.rows.first { it.ordinal == 9 }
+        assertEquals("Attempt 9", triggerRow.attemptLabel.en())
+        assertEquals("Pending, not confirmed complete", triggerRow.statusText.en())
+        val badges = triggerRow.badges.map { it.en() }
+        assertTrue(badges.contains("Trigger"), badges.toString())
+        assertFalse(badges.contains("Best"), "Trigger 21% below best rep 2 is not Best")
     }
 
     @Test
     fun `missing data shows an em dash with a reason - never fabricated zeros`() {
         val table = powerLossHistorySet(evidence).table
-        val triggerRow = table.rows.first { it.attemptLabel == "9" }
-        // Interrupted eccentric: null, not 0 W.
-        assertEquals("—", triggerRow.eccentricText)
-        assertEquals(
-            "Not recorded — set ended before lowering completed",
-            triggerRow.eccentricMissingReason,
-        )
-        assertFalse(triggerRow.eccentricText.contains("0 W"))
+        val triggerRow = table.rows.first { it.ordinal == 9 }
+        // Interrupted lowering: no value and no detail line, never 0 W.
+        assertNull(triggerRow.eccentricText)
+        val details = triggerRow.detailLines.map { it.en() }
+        assertFalse(details.any { it.startsWith("Lowering power") }, details.toString())
+        // Unknown lifting time stays a dash.
+        assertEquals("—", triggerRow.concentricText.en())
+        assertTrue(details.contains("Lifting time: —"), details.toString())
     }
 
     @Test
@@ -96,7 +110,8 @@ class PowerLossHistoryUiStateTest {
             nearLimitLossPercent = 15,
             activeCables = setOf(PowerCable.A, PowerCable.B),
         ).rows.single()
-        assertEquals("0 W", row.eccentricText)
+        assertEquals("0 W", row.eccentricText.enOrNull())
+        assertTrue(row.detailLines.map { it.en() }.contains("Lowering power: 0 W"))
     }
 
     @Test
@@ -125,15 +140,27 @@ class PowerLossHistoryUiStateTest {
             nearLimitLossPercent = 15,
             activeCables = setOf(PowerCable.A, PowerCable.B),
         ).rows.single()
-        assertEquals("3", row.attemptLabel)
-        assertEquals("294 W", row.mcpText)
-        assertEquals("2%", row.lossAtDecisionText)
-        assertEquals("2", row.referenceAtDecisionText)
-        assertEquals("500 mm · 100% of reference", row.romAText)
-        assertEquals("500 mm · 100% of reference", row.romBText)
-        assertEquals("0.8 s", row.concentricText)
-        assertEquals("210 W", row.eccentricText)
-        assertEquals("Completed", row.statusText)
+        assertEquals("Attempt 3", row.attemptLabel.en())
+        assertEquals("294 W", row.mcpText.en())
+        assertEquals("2%", row.lossAtDecisionText.en())
+        assertEquals("rep 2", row.referenceAtDecisionText.en())
+        assertEquals("500 mm • 100% of reference", row.romAText.en())
+        assertEquals("500 mm • 100% of reference", row.romBText.en())
+        assertEquals("0.8 s", row.concentricText.en())
+        assertEquals("210 W", row.eccentricText.enOrNull())
+        assertEquals("Completed", row.statusText.en())
+        assertEquals("Attempt 3 • 294 W • 2% • Completed", row.coreLine.en())
+        assertEquals(
+            listOf(
+                "Reference at decision: rep 2",
+                "Range, cable A: 500 mm • 100% of reference",
+                "Range, cable B: 500 mm • 100% of reference",
+                "Lifting time: 0.8 s",
+                "Lowering power: 210 W",
+                "Status: Completed",
+            ),
+            row.detailLines.map { it.en() },
+        )
     }
 
     @Test
@@ -156,8 +183,8 @@ class PowerLossHistoryUiStateTest {
             nearLimitLossPercent = 15,
             activeCables = setOf(PowerCable.A),
         ).rows.single()
-        assertEquals("480 mm · Unavailable — reference not established", row.romAText)
-        assertEquals("Not active", row.romBText)
+        assertEquals("480 mm • Unavailable, reference not established", row.romAText.en())
+        assertEquals("Not active", row.romBText.en())
     }
 
     @Test
@@ -178,9 +205,11 @@ class PowerLossHistoryUiStateTest {
             nearLimitLossPercent = 15,
             activeCables = setOf(PowerCable.A, PowerCable.B),
         ).rows.single()
-        assertEquals("—", row.mcpText)
-        assertEquals("sample gap", row.mcpMissingReason)
-        assertTrue(row.badges.contains("Invalid"))
+        assertEquals("—", row.mcpText.en())
+        assertEquals("—", row.lossAtDecisionText.en())
+        assertEquals("sample gap", row.mcpMissingReason.enOrNull())
+        assertTrue(row.badges.map { it.en() }.contains("Invalid"))
+        assertTrue(row.detailLines.map { it.en() }.contains("Data quality: sample gap"))
     }
 
     @Test
@@ -196,8 +225,9 @@ class PowerLossHistoryUiStateTest {
             nearLimitLossPercent = 15,
             activeCables = setOf(PowerCable.A, PowerCable.B),
         )
-        assertTrue(table.rows[0].badges.contains("Best"))
-        assertTrue(table.rows[1].badges.contains("Near-limit"))
+        assertEquals(listOf("Best"), table.rows[0].badges.map { it.en() })
+        assertEquals(listOf("Near limit"), table.rows[1].badges.map { it.en() })
+        assertEquals("Mean concentric power (MCP) in watts", table.caption.en())
     }
 
     @Test

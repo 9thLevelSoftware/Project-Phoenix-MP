@@ -42,12 +42,31 @@ class MetricPollingEngineTest {
             val reads = engine.powerMonitor.drain()
             assertEquals(listOf(1, 2, 3), reads.map { it.packet?.firmwareVelA })
             assertTrue(reads.all { it.packet?.firmwareVelB == -32 && !it.statusPresent })
-            assertFalse(engine.powerMonitor.snapshot().pairedSamplesValidated)
+            assertEquals(false, engine.powerMonitor.snapshot().signedVelocityFormat, "16-byte packets carry no signed velocity layout")
             fake.monitorReadFailure = IllegalStateException("read failed")
             advanceTimeBy(15)
             assertEquals(MonitorReadQuality.READ_FAILURE, engine.powerMonitor.drain().single().quality)
             engine.stopAll()
             assertNull(engine.powerMonitor.snapshot().epoch)
+        }
+    }
+
+    @Test
+    fun `26-byte monitor packets report the signed velocity format`() = runTest {
+        withConnectedEngine { engine, fake ->
+            var tick = 0
+            fake.monitorResponse = {
+                ByteArray(SIGNED_VELOCITY_MONITOR_PACKET_BYTES).also { bytes ->
+                    bytes[0] = (++tick).toByte()
+                    bytes[12] = 40
+                }
+            }
+            engine.startMonitorPolling(fake)
+            advanceTimeBy(35)
+            assertTrue(engine.powerMonitor.drainBatch().observations.isNotEmpty())
+            assertEquals(true, engine.powerMonitor.signedVelocityFormat)
+            engine.stopAll()
+            assertEquals(true, engine.powerMonitor.snapshot().signedVelocityFormat, "the known format outlives the poll")
         }
     }
 

@@ -1,7 +1,6 @@
 package com.devil.phoenixproject.presentation.manager
 
 import com.devil.phoenixproject.domain.model.ProgramMode
-import com.devil.phoenixproject.domain.model.RepCount
 import com.devil.phoenixproject.domain.model.SetEndReason
 import com.devil.phoenixproject.domain.model.WorkoutParameters
 import com.devil.phoenixproject.domain.model.WorkoutState
@@ -73,22 +72,21 @@ class PowerLossHudSetBoundaryResetTest {
 
     @Test
     fun `completion clears the frozen power hud before the next set`() = runTest {
-        val harness = DWSMTestHarness(this, powerLossControlSource = SyntheticPowerControlSource())
+        val source = SyntheticPowerControlSource()
+        val harness = DWSMTestHarness(this, powerLossControlSource = source)
         try {
             // Keep the summary observable after advanceUntilIdle drains virtual time.
             harness.setActiveSummaryCountdownSeconds(0)
             selectPowerSettings(cap = 20, nominal = 12)
             val lease = startTrackedCableSet(harness, targetReps = 12)
 
-            // A rep publishes the live panel: it belongs to this set only.
-            harness.activeSessionEngine.evaluatePowerLossForRep(
-                lease,
-                isWarmup = false,
-                repNumber = 1,
-            )
-            runCurrent()
+            // A sealed lifting attempt publishes the live panel: it belongs to this set only.
+            harness.beginWorkingAttempts(source)
+            source.stream.lift()
+            harness.pumpMonitorSample()
             val frozen = harness.coordinator.powerLossHud.value
             assertTrue(frozen.powerActive, "the live panel is published for the active set")
+            assertEquals(1, frozen.currentAttemptOrdinal)
 
             // Complete the set at the frozen cap through the production counter
             // path (machine WORKOUT_COMPLETE → MAX_REPS_BACKSTOP completion).
@@ -141,10 +139,12 @@ class PowerLossHudSetBoundaryResetTest {
             selectPowerSettings(cap = 20, nominal = 12)
             startTrackedCableSet(harness, targetReps = 12)
 
+            // The new set's panel is its own: armed with its config, no attempt yet.
             val hud = harness.coordinator.powerLossHud.value
-            assertFalse(hud.powerActive, "the new set's HUD starts clean before any rep")
+            assertTrue(hud.powerActive, "the new set's panel is armed with its own config")
             assertFalse(hud.endingSet, "the previous set's Ending set state never leaks")
             assertEquals(0, hud.currentAttemptOrdinal)
+            assertEquals(0, hud.completedRepCount)
         } finally {
             harness.cleanup()
         }
@@ -152,26 +152,18 @@ class PowerLossHudSetBoundaryResetTest {
 
     @Test
     fun `ending set stays visible until the completed transition`() = runTest {
-        val harness = DWSMTestHarness(this, powerLossControlSource = SyntheticPowerControlSource { if (it == 1) 500f else 250f })
+        val source = SyntheticPowerControlSource()
+        val harness = DWSMTestHarness(this, powerLossControlSource = source)
         try {
             selectPowerSettings(cap = 20, nominal = 12)
             val lease = startTrackedCableSet(harness, targetReps = 12)
 
-            // Rep 1 establishes the reference (130.8 W); rep 2 loses 50% and
+            // Attempt 1 establishes the reference (196.2 W); attempt 2 loses 50% and
             // trips the 20% threshold (earliest fatigue trigger: 2nd attempt).
-            // The production counter state at the trigger mirrors the two
-            // completed working reps the rep packets would have counted.
-            harness.coordinator._repCount.value = RepCount(workingReps = 2, totalReps = 2, isWarmupComplete = true)
-            harness.activeSessionEngine.evaluatePowerLossForRep(
-                lease,
-                isWarmup = false,
-                repNumber = 1,
-            )
-            harness.activeSessionEngine.evaluatePowerLossForRep(
-                lease,
-                isWarmup = false,
-                repNumber = 2,
-            )
+            harness.beginWorkingAttempts(source)
+            source.stream.lift(velocityAMmS = 500f)
+            source.stream.lift(velocityAMmS = 250f)
+            harness.deliverMonitorSampleWithoutRunning()
 
             // SD6: the committed stop state is distinct from the completed
             // transition — `Ending set…` is visible while the set is stopping.
