@@ -20,6 +20,8 @@ import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.percentLabel
 import com.devil.phoenixproject.domain.powerloss.PowerLossProtocolFamily
 import com.devil.phoenixproject.presentation.powerloss.PowerLossConfigDraftState
+import com.devil.phoenixproject.presentation.powerloss.PowerLossUiCopy
+import com.devil.phoenixproject.presentation.powerloss.resolve
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
 import com.devil.phoenixproject.presentation.util.WeightDisplayFormatter
 import com.devil.phoenixproject.ui.theme.Spacing
@@ -221,8 +223,17 @@ fun ExerciseConfigModal(
             }
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        PowerLossSetTargetSection(draft = powerDraft, onDraftChange = { powerDraft = it })
+        // Issue #1392: the set target (Rep target | Power-loss target) for this exercise.
+        Column {
+            PhoenixSectionTitle(PowerLossUiCopy.SECTION_HEADING.resolve())
+            PhoenixGroupCard {
+                PowerLossSetTargetSection(
+                    draft = powerDraft,
+                    onDraftChange = { powerDraft = it },
+                    showTitle = false,
+                )
+            }
+        }
     }
 }
 

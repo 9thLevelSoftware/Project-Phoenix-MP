@@ -1,5 +1,6 @@
 package com.devil.phoenixproject.presentation.powerloss
 
+import com.devil.phoenixproject.domain.powerloss.McpQualityReason
 import com.devil.phoenixproject.domain.powerloss.PowerCable
 import com.devil.phoenixproject.domain.powerloss.PowerLossAttemptRecord
 import com.devil.phoenixproject.domain.powerloss.PowerLossSetEvidence
@@ -14,34 +15,36 @@ import com.devil.phoenixproject.domain.powerloss.SampleQualityMarkers
  * shows `—` with a reason — NEVER a fabricated zero.
  */
 data class PowerLossAttemptRowUi(
-    val attemptLabel: String,
-    val mcpText: String,
-    val mcpMissingReason: String?,
-    val lossAtDecisionText: String,
-    val referenceAtDecisionText: String,
-    val romAText: String,
-    val romBText: String,
-    val concentricText: String,
-    val eccentricText: String,
-    val eccentricMissingReason: String?,
-    val statusText: String,
-    val badges: List<String>,
+    val ordinal: Int,
+    val attemptLabel: PowerLossText,
+    val mcpText: PowerLossText,
+    val mcpMissingReason: PowerLossText?,
+    val lossAtDecisionText: PowerLossText,
+    val referenceAtDecisionText: PowerLossText,
+    val romAText: PowerLossText,
+    val romBText: PowerLossText,
+    val concentricText: PowerLossText,
+    /** Lowering power, or null when it was not measured (it is never shown as 0 W). */
+    val eccentricText: PowerLossText?,
+    val statusText: PowerLossText,
+    val badges: List<PowerLossText>,
     /** Expandable detail lines (`label` to `value`). */
-    val details: List<Pair<String, String>>,
+    val details: List<Pair<PowerLossText, PowerLossText>>,
 ) {
     /** Compact single-line core row (small screens; no horizontal scrolling). */
-    val coreLine: String
-        get() = listOf(attemptLabel, mcpText, lossAtDecisionText, statusText + badgeSuffix).joinToString(" · ")
+    val coreLine: PowerLossText
+        get() = PowerLossText.Joined(listOf(attemptLabel, mcpText, lossAtDecisionText, statusText) + badges)
 
-    private val badgeSuffix: String
-        get() = if (badges.isEmpty()) "" else " (" + badges.joinToString(", ") + ")"
+    /** Detail lines as `Label: value`. */
+    val detailLines: List<PowerLossText>
+        get() = details.map { (label, value) -> PowerLossUiCopy.detail(label, value) }
 }
 
 /** One set's per-attempt table (summary `Power details` and history expand). */
 data class PowerLossRepTableUi(
-    val caption: String = PowerLossUiCopy.DETAILS_CAPTION,
+    val caption: PowerLossText = PowerLossUiCopy.DETAILS_CAPTION,
     val rows: List<PowerLossAttemptRowUi>,
-    val coreRows: List<String>,
+    val coreRows: List<PowerLossText>,
 )
 
 /**
@@ -81,6 +84,7 @@ private fun attemptRow(
     val loss = record.lossPercentAtDecision
     val mcpMissing = record.mcpWatts == null
     val qualityReason = record.quality.reasonText()
+    val missing = PowerLossUiCopy.MISSING
 
     val badges = buildList {
         if (record.workingConcentricOrdinal == bestWorkingOrdinal) add(PowerLossUiCopy.BADGE_BEST)
@@ -89,80 +93,70 @@ private fun attemptRow(
         if (mcpMissing) add(PowerLossUiCopy.BADGE_INVALID)
     }
 
-    val romAText = romCableText(record.romAMm, record.romAPercentOfReference, record.romTrustworthy, activeCables.contains(PowerCable.A))
-    val romBText = romCableText(record.romBMm, record.romBPercentOfReference, record.romTrustworthy, activeCables.contains(PowerCable.B))
+    val romAText = romCableText(record.romAMm, record.romAPercentOfReference, record.romTrustworthy, PowerCable.A in activeCables)
+    val romBText = romCableText(record.romBMm, record.romBPercentOfReference, record.romTrustworthy, PowerCable.B in activeCables)
+    val concentricText = record.concentricDurationMs?.let { PowerLossUiCopy.seconds(it) } ?: missing
+    // Lowering power is shown only when it was measured; a measured zero stays 0 W.
+    val eccentricText = record.eccentricPowerWatts?.let { PowerLossUiCopy.watts(it) }
+    val referenceText = record.referenceWorkingOrdinal?.let { PowerLossCopy.REP_NUMBER.text(it) } ?: missing
 
     val details = buildList {
-        add(PowerLossUiCopy.COL_REFERENCE to (record.referenceWorkingOrdinal?.toString() ?: PowerLossUiCopy.MISSING))
-        add(PowerLossUiCopy.COL_ROM_A to romAText)
-        add(PowerLossUiCopy.COL_ROM_B to romBText)
-        add(
-            PowerLossUiCopy.COL_CONCENTRIC to
-                (record.concentricDurationMs?.let { formatMs(it) } ?: PowerLossUiCopy.MISSING),
-        )
-        add(PowerLossUiCopy.COL_ECCENTRIC to eccentricText(record))
+        add(PowerLossUiCopy.COL_REFERENCE to referenceText)
+        add(PowerLossUiCopy.romColumn(PowerCable.A) to romAText)
+        add(PowerLossUiCopy.romColumn(PowerCable.B) to romBText)
+        add(PowerLossUiCopy.COL_CONCENTRIC to concentricText)
+        if (eccentricText != null) add(PowerLossUiCopy.COL_ECCENTRIC to eccentricText)
         add(PowerLossUiCopy.COL_STATUS to statusText(record))
-        if (qualityReason != null) add("Quality" to qualityReason)
-        if (record.shortRom) add("Short range of motion" to "Qualified — trusted short ROM")
-        if (record.powerLossQualified) add("Power loss" to "Qualified at decision")
+        if (qualityReason != null) add(PowerLossUiCopy.COL_QUALITY to qualityReason)
+        if (record.shortRom) add(PowerLossUiCopy.COL_SHORT_ROM to PowerLossUiCopy.QUALIFIED_SHORT_ROM)
+        if (record.powerLossQualified) add(PowerLossUiCopy.COL_POWER_LOSS to PowerLossUiCopy.QUALIFIED_AT_DECISION)
     }
 
     return PowerLossAttemptRowUi(
-        attemptLabel = record.workingConcentricOrdinal.toString(),
-        mcpText = record.mcpWatts?.let { "${it.toInt()} W" } ?: PowerLossUiCopy.MISSING,
+        ordinal = record.workingConcentricOrdinal,
+        attemptLabel = PowerLossUiCopy.attemptLabel(record.workingConcentricOrdinal),
+        mcpText = record.mcpWatts?.let { PowerLossUiCopy.watts(it) } ?: missing,
         mcpMissingReason = if (mcpMissing) qualityReason else null,
-        lossAtDecisionText = loss?.let { "${displayPercent(it)}%" } ?: PowerLossUiCopy.MISSING,
-        referenceAtDecisionText = record.referenceWorkingOrdinal?.toString() ?: PowerLossUiCopy.MISSING,
+        lossAtDecisionText = loss?.let { PowerLossUiCopy.percent(displayPercent(it)) } ?: missing,
+        referenceAtDecisionText = referenceText,
         romAText = romAText,
         romBText = romBText,
-        concentricText = record.concentricDurationMs?.let { formatMs(it) } ?: PowerLossUiCopy.MISSING,
-        eccentricText = eccentricText(record),
-        eccentricMissingReason = if (record.eccentricPowerWatts == null) {
-            PowerLossUiCopy.ECCENTRIC_INTERRUPTED
-        } else {
-            null
-        },
+        concentricText = concentricText,
+        eccentricText = eccentricText,
         statusText = statusText(record),
         badges = badges,
         details = details,
     )
 }
 
-private fun statusText(record: PowerLossAttemptRecord): String =
+private fun statusText(record: PowerLossAttemptRecord): PowerLossText =
     if (record.completed) PowerLossUiCopy.STATUS_COMPLETED else PowerLossUiCopy.STATUS_PENDING
-
-private fun eccentricText(record: PowerLossAttemptRecord): String = when {
-    // Interrupted eccentric is null, not 0 W (SD: never fabricate zeros).
-    record.eccentricPowerWatts == null -> PowerLossUiCopy.MISSING
-    // A true measured zero stays 0 W.
-    else -> "${record.eccentricPowerWatts.toInt()} W"
-}
 
 private fun romCableText(
     romMm: Float?,
     percentOfReference: Float?,
     trustworthy: Boolean,
     active: Boolean,
-): String = when {
+): PowerLossText = when {
     !active -> PowerLossUiCopy.CABLE_INACTIVE
     romMm == null -> PowerLossUiCopy.MISSING
-    !trustworthy || percentOfReference == null -> "${romMm.toInt()} mm · ${PowerLossUiCopy.ROM_UNTRUSTED}"
-    else -> "${romMm.toInt()} mm · ${percentOfReference.toInt()}% of reference"
-}
-
-internal fun formatMs(ms: Long): String {
-    val seconds = ms / 1000
-    val tenths = (ms % 1000) / 100
-    return "$seconds.$tenths s"
+    !trustworthy || percentOfReference == null ->
+        joined(PowerLossUiCopy.millimeters(romMm), PowerLossUiCopy.ROM_UNTRUSTED)
+    else -> joined(PowerLossUiCopy.millimeters(romMm), PowerLossUiCopy.romPercentOfReference(percentOfReference.toInt()))
 }
 
 /** Enumerable quality reason text for a missing metric (ui-spec quality vocabulary). */
-internal fun SampleQualityMarkers.reasonText(): String? = buildList {
-    if (gapBefore) add("sample gap")
-    if (stale) add("stale data")
-    if (rejected) add("rejected sample")
-    if (clamped) add("clamped sample")
-}.joinToString(", ").takeIf { it.isNotEmpty() }
+internal fun SampleQualityMarkers.reasonText(): PowerLossText? {
+    val reasons = buildList {
+        if (gapBefore) add(PowerLossUiCopy.qualityReason(McpQualityReason.SAMPLE_GAP))
+        if (stale) add(PowerLossUiCopy.qualityReason(McpQualityReason.STALE_DATA))
+        if (rejected) add(PowerLossUiCopy.qualityReason(McpQualityReason.REJECTED_SAMPLE))
+        if (clamped) add(PowerLossCopy.REASON_CLAMPED_SAMPLE.text())
+        if (insufficientSamples) add(PowerLossUiCopy.qualityReason(McpQualityReason.INSUFFICIENT_SAMPLES))
+        if (phaseUncertain) add(PowerLossUiCopy.qualityReason(McpQualityReason.WARMUP_BOUNDARY_UNCERTAIN))
+    }
+    return if (reasons.isEmpty()) null else PowerLossText.Joined(reasons, PowerLossText.LIST)
+}
 
 /**
  * History projection for one or more sessions (grouped or single-session view).
@@ -172,11 +166,11 @@ internal fun SampleQualityMarkers.reasonText(): String? = buildList {
 data class PowerLossHistorySetUi(
     val sessionId: String,
     val setId: String,
-    val headerLine: String,
-    val coreRows: List<String>,
+    val headerLine: PowerLossText,
+    val coreRows: List<PowerLossText>,
     val table: PowerLossRepTableUi,
-    val triggerOnlyRow: String?,
-    val disclosure: String = PowerLossUiCopy.SUMMARY_DISCLOSURE,
+    val triggerOnlyRows: List<PowerLossText>,
+    val disclosure: PowerLossText = PowerLossUiCopy.SUMMARY_DISCLOSURE,
 )
 
 fun powerLossHistorySet(evidence: PowerLossSetEvidence): PowerLossHistorySetUi {
@@ -193,8 +187,7 @@ fun powerLossHistorySet(evidence: PowerLossSetEvidence): PowerLossHistorySetUi {
     )
     val triggerOnly = evidence.attempts
         .filter { !it.completed }
-        .joinToString("\n") { "${PowerLossUiCopy.COL_ATTEMPT} ${it.workingConcentricOrdinal} · ${PowerLossUiCopy.TRIGGER_ONLY_ROW_NOTE}" }
-        .takeIf { it.isNotEmpty() }
+        .map { PowerLossUiCopy.triggerOnlyRow(it.workingConcentricOrdinal) }
     return PowerLossHistorySetUi(
         sessionId = evidence.sessionId,
         setId = evidence.setId,
@@ -205,6 +198,6 @@ fun powerLossHistorySet(evidence: PowerLossSetEvidence): PowerLossHistorySetUi {
         ),
         coreRows = table.coreRows,
         table = table,
-        triggerOnlyRow = triggerOnly,
+        triggerOnlyRows = triggerOnly,
     )
 }

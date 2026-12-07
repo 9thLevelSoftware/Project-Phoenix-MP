@@ -1,230 +1,264 @@
 package com.devil.phoenixproject.presentation.powerloss
 
+import com.devil.phoenixproject.domain.powerloss.McpQualityReason
+import com.devil.phoenixproject.domain.powerloss.PowerCable
+import com.devil.phoenixproject.domain.powerloss.PowerLossConfig
+import com.devil.phoenixproject.domain.powerloss.PowerLossFallbackReason
+
 /**
- * Issue #1392 — canonical power-loss UI copy (P5).
+ * Issue #1392 — canonical power-loss UI copy (P5), as localizable [PowerLossText].
  *
- * Every string here is fixed by `prototype/design/ui-spec.md` §3–§7 and corrected
- * by signoff SD6 (which wins on conflict). Tests assert these strings verbatim.
- *
- * Copy contains NO physiological/RPE/efficacy claims and NO verified-audible-playback
- * claims (spec §1). Never localize by string-splitting: preset labels carry invisible
- * word joiners so `10%` and `Custom` cannot break across lines (SD6).
+ * The wording lives in `composeResources` (`power_loss_*`, six locales); this object only picks
+ * the key and its arguments. Copy contains no physiological, RPE or efficacy claims and no claim
+ * that a cue was audibly played (spec §1).
  */
 object PowerLossUiCopy {
 
-    /** Invisible word joiner (U+2060): blocks line breaks without changing glyphs. */
-    const val WJ: String = "\u2060"
-
     // ── Config section (ui-spec §3) ────────────────────────────────────────────
-    const val SECTION_HEADING = "Set target"
-    const val REP_TARGET_LABEL = "Rep target"
-    const val POWER_TARGET_LABEL = "Power-loss target"
+    val SECTION_HEADING = PowerLossCopy.SECTION_HEADING.text()
+    val REP_TARGET_LABEL = PowerLossCopy.REP_TARGET_LABEL.text()
+    val POWER_TARGET_LABEL = PowerLossCopy.POWER_TARGET_LABEL.text()
+    val REP_HELPER = PowerLossCopy.REP_HELPER.text()
+    val POWER_LEAD = PowerLossCopy.POWER_LEAD.text()
+    val POWER_HELP = PowerLossCopy.POWER_HELP.text()
+    val THRESHOLD_LABEL = PowerLossCopy.THRESHOLD_LABEL.text()
+    val CUSTOM_THRESHOLD_LABEL = PowerLossCopy.CUSTOM_THRESHOLD_LABEL.text()
+    val CUSTOM_THRESHOLD_HELPER = PowerLossCopy.CUSTOM_THRESHOLD_HELPER.text(
+        PowerLossConfig.MIN_THRESHOLD_PERCENT,
+        PowerLossConfig.MAX_THRESHOLD_PERCENT,
+    )
+    val CUSTOM_THRESHOLD_ERROR = PowerLossCopy.CUSTOM_THRESHOLD_ERROR.text(
+        PowerLossConfig.MIN_THRESHOLD_PERCENT,
+        PowerLossConfig.MAX_THRESHOLD_PERCENT,
+    )
+    val HIGH_THRESHOLD_TITLE = PowerLossCopy.HIGH_THRESHOLD_TITLE.text()
 
-    const val REP_HELPER = "End at your rep target."
-
-    const val POWER_LEAD = "End when lifting power drops from your best working rep."
-    const val POWER_HELP =
-        "Mean Concentric Power (MCP) averages the combined lifting power of the active cables. " +
-            "Warm-ups do not set the best rep. Power is checked after each lifting phase, not continuously."
-
-    const val THRESHOLD_LABEL = "Power-loss threshold"
-    const val CUSTOM_THRESHOLD_LABEL = "Custom threshold (%)"
-    const val CUSTOM_THRESHOLD_HELPER = "Whole number from 5 to 40."
-    const val CUSTOM_THRESHOLD_ERROR = "Enter a whole number from 5 to 40."
-
-    const val HIGH_THRESHOLD_TITLE = "High power-loss threshold"
-    const val HIGH_THRESHOLD_BODY =
-        "Above 35% allows a larger drop before the set ends. Consider a lower threshold."
-
-    const val MAX_WORKING_REPS_LABEL = "Max working reps"
-    const val MAX_WORKING_REPS_HELPER =
-        "The set ends at this limit even if power data is unavailable. Warm-ups are not included."
+    /** The caution starts above this threshold (36–40 show it; 35 does not). */
+    const val HIGH_THRESHOLD_CAUTION_ABOVE: Int = 35
+    val HIGH_THRESHOLD_BODY = PowerLossCopy.HIGH_THRESHOLD_BODY.text(HIGH_THRESHOLD_CAUTION_ABOVE)
+    val MAX_WORKING_REPS_LABEL = PowerLossCopy.MAX_WORKING_REPS_LABEL.text()
+    val MAX_WORKING_REPS_HELPER = PowerLossCopy.MAX_WORKING_REPS_HELPER.text()
 
     /** Dynamic bound helper: `Enter 2–{maxAllowed} working reps.` (en dash). */
-    fun maxWorkingRepsError(maxAllowed: Int): String = "Enter 2–$maxAllowed working reps."
+    fun maxWorkingRepsError(maxAllowed: Int): PowerLossText =
+        PowerLossCopy.MAX_WORKING_REPS_ERROR.text(PowerLossConfig.MIN_MAX_WORKING_REPS, maxAllowed)
 
-    const val TWO_CONSECUTIVE_LABEL = "Require 2 consecutive reps"
-    const val TWO_CONSECUTIVE_OFF_HELPER =
-        "One qualifying working rep can end the set, starting with the second working attempt."
+    val TWO_CONSECUTIVE_LABEL = PowerLossCopy.TWO_CONSECUTIVE_LABEL.text()
+    val TWO_CONSECUTIVE_OFF_HELPER = PowerLossCopy.TWO_CONSECUTIVE_OFF_HELPER.text()
 
     /**
      * SD1-corrected helper: an unavailable attempt resets the streak only when the
      * observation has NEITHER trustworthy qualifying reason — not any null-MCP
      * observation (a trusted short-ROM observation may still qualify with missing power).
      */
-    const val TWO_CONSECUTIVE_ON_HELPER =
-        "Two adjacent qualifying attempts are required. Either power loss or short range of motion " +
-            "can qualify. An attempt with neither qualifying reason — including an unavailable " +
-            "attempt — resets the count. The max-reps limit still applies."
+    val TWO_CONSECUTIVE_ON_HELPER = PowerLossCopy.TWO_CONSECUTIVE_ON_HELPER.text()
 
-    const val SHORT_ROM_SAFEGUARD =
-        "Short range of motion also counts: below 85% of the best rep\u2019s movement on either active cable."
-    const val SHORT_ROM_SAFEGUARD_HELP =
-        "A valid power baseline and at least two observed working lifting attempts are required. " +
-            "Missing power alone does not count as fatigue. Initial range checks may be limited " +
-            "until a trustworthy reference is available."
+    /** Short-ROM bound shown to the user (percent of the reference ROM). */
+    const val SHORT_ROM_PERCENT: Int = 85
+    val SHORT_ROM_SAFEGUARD = PowerLossCopy.SHORT_ROM_SAFEGUARD.text(SHORT_ROM_PERCENT)
+    val SHORT_ROM_SAFEGUARD_HELP = PowerLossCopy.SHORT_ROM_SAFEGUARD_HELP.text()
+    val ECHO_NOTE = PowerLossCopy.ECHO_NOTE.text()
+    val NEAR_LIMIT_CUE_HELP = PowerLossCopy.NEAR_LIMIT_CUE_HELP.text()
+    val LOCAL_DATA_DISCLOSURE = PowerLossCopy.LOCAL_DATA_DISCLOSURE.text()
+    val POWER_ACTIVE_BADGE = PowerLossCopy.POWER_ACTIVE_BADGE.text()
+    val MISSING = PowerLossCopy.MISSING.text()
 
-    const val ECHO_NOTE = "Stopping uses lifting power only. Lowering power is logged separately when available."
-
-    const val NEAR_LIMIT_CUE_PREFIX = "Near-limit cue: "
-    const val NEAR_LIMIT_CUE_SUFFIX = "% loss"
-    const val NEAR_LIMIT_CUE_FIRST_POSITIVE = "Near-limit cue: first positive power loss"
-    const val NEAR_LIMIT_CUE_HELP =
-        "Plays once on a valid positive loss, if sound is enabled. A set-ending cue takes priority."
-
-    const val LOCAL_DATA_DISCLOSURE =
-        "Power-loss settings and detailed results stay on this device. Use backup or power-data " +
-            "export to move them; they are not synced to the portal."
-
-    const val SAVED_REPS_HEADER_PREFIX = "Saved reps: "
-    const val POWER_ACTIVE_BADGE = "Power-loss target active"
-    const val SAVED_REP_READBACK_SUFFIX = " (not used for this set)"
-    const val SAVED_REP_READBACK_PREFIX = "Saved rep target: "
-
-    /** `Near-limit cue: {max(0, T−5)}% loss`; at 5% the baseline is not promised a beep. */
-    fun nearLimitCueReadback(thresholdPercent: Int): String {
+    /** `Near-limit cue at {max(0, T−5)}% loss`; at 5% the baseline is not promised a beep. */
+    fun nearLimitCueReadback(thresholdPercent: Int): PowerLossText {
         val cue = maxOf(0, thresholdPercent - 5)
-        return if (cue == 0) NEAR_LIMIT_CUE_FIRST_POSITIVE else "$NEAR_LIMIT_CUE_PREFIX$cue$NEAR_LIMIT_CUE_SUFFIX"
+        return if (cue == 0) {
+            PowerLossCopy.NEAR_LIMIT_CUE_FIRST_POSITIVE.text()
+        } else {
+            PowerLossCopy.NEAR_LIMIT_CUE.text(cue)
+        }
     }
 
     /** `Saved reps: 12` header fact (SD6). */
-    fun savedRepsHeader(savedNominalReps: Int?): String =
-        SAVED_REPS_HEADER_PREFIX + (savedNominalReps?.toString() ?: "—")
+    fun savedRepsHeader(savedNominalReps: Int?): PowerLossText =
+        PowerLossCopy.SAVED_REPS_HEADER.text(savedNominalReps ?: MISSING)
 
     /** `Saved rep target: 12 (not used for this set)` POWER readback. */
-    fun savedRepReadback(savedNominalReps: Int?): String =
-        SAVED_REP_READBACK_PREFIX + (savedNominalReps?.toString() ?: "—") + SAVED_REP_READBACK_SUFFIX
+    fun savedRepReadback(savedNominalReps: Int?): PowerLossText =
+        PowerLossCopy.SAVED_REP_READBACK.text(savedNominalReps ?: MISSING)
 
     // ── Draft/apply semantics (ui-spec §3) ─────────────────────────────────────
-    const val MODE_CONFIRMATION_TITLE = "Use Rep target for this mode?"
-    const val MODE_CONFIRMATION_BODY_PREFIX = "Power-loss target is not available for "
-    const val MODE_CONFIRMATION_BODY_SUFFIX = ". Your power-loss settings will be kept, but will not apply."
-    const val MODE_CONFIRMATION_CANCEL = "Keep current mode"
-    const val MODE_CONFIRMATION_CONFIRM = "Use Rep target"
-
-    fun modeConfirmationBody(modeLabel: String): String =
-        MODE_CONFIRMATION_BODY_PREFIX + modeLabel + MODE_CONFIRMATION_BODY_SUFFIX
-
-    const val INCOMPATIBLE_SAVED_BANNER = "Power-loss target is not active in this mode."
-    const val CAPABILITY_UNAVAILABLE = "Power-loss target unavailable for this trainer."
-    const val CAPABILITY_UNAVAILABLE_SECONDARY = "Use Rep target to continue."
-
-    const val TARGET_LOCKED = "Target locked for this set. Edit before the next set."
-    const val TARGET_LOCKED_SHORT = "Target locked for this set."
+    val MODE_CONFIRMATION_TITLE = PowerLossCopy.MODE_CONFIRMATION_TITLE.text()
+    val MODE_CONFIRMATION_BODY = PowerLossCopy.MODE_CONFIRMATION_BODY.text()
+    val MODE_CONFIRMATION_CANCEL = PowerLossCopy.MODE_CONFIRMATION_CANCEL.text()
+    val MODE_CONFIRMATION_CONFIRM = PowerLossCopy.MODE_CONFIRMATION_CONFIRM.text()
+    val INCOMPATIBLE_SAVED_BANNER = PowerLossCopy.INCOMPATIBLE_SAVED_BANNER.text()
+    val CAPABILITY_UNAVAILABLE = PowerLossCopy.CAPABILITY_UNAVAILABLE.text()
+    val CAPABILITY_UNAVAILABLE_SECONDARY = PowerLossCopy.CAPABILITY_UNAVAILABLE_SECONDARY.text()
+    val TARGET_LOCKED = PowerLossCopy.TARGET_LOCKED.text()
+    val TARGET_LOCKED_SHORT = PowerLossCopy.TARGET_LOCKED_SHORT.text()
 
     // ── Active HUD (ui-spec §4) ────────────────────────────────────────────────
-    const val HUD_POWER_PANEL_LABEL = "Power loss"
-    const val HUD_BELOW_TARGET = "Below target"
-    const val HUD_NEAR_LIMIT = "Near power-loss target"
-    const val HUD_WARMUP = "Warm-up — building movement reference"
-    const val HUD_WARMUP_NOTE = "Warm-ups do not set best power."
-    const val HUD_NO_BASELINE = "Waiting for valid lifting power"
-    const val HUD_FIRST_ATTEMPT_NOTE = "Monitoring starts with the second working attempt."
-    const val HUD_INVALID_POWER_PREFIX = "Power unavailable — "
-    const val HUD_LAST_VALID_PREFIX = "Last valid · attempt "
-    const val HUD_CAP_AND_STOP_ACTIVE = "Max-reps limit and manual stop remain active."
-    const val HUD_ROM_REFERENCE_LIMITED = "Initial movement reference limited"
-    const val HUD_ROM_REFERENCE_LIMITED_NOTE =
-        "Range checks may be limited until a trustworthy reference is available."
-    const val HUD_ENDING_SET = "Ending set…"
-    const val HUD_REFERENCE_RESET = "Power reference reset"
-    const val HUD_INTERRUPTED = "This set was interrupted. Restart the set to build a new reference."
-    const val HUD_CONSECUTIVE_QUALIFYING_PREFIX = "Qualifying attempts: "
-    const val HUD_CONSECUTIVE_OF = " of 2"
-    const val HUD_QUALIFYING_POWER_LOSS = "Power loss reached"
-    const val HUD_QUALIFYING_SHORT_ROM = "Short range of motion"
-    const val HUD_QUALIFYING_RESET = "Qualifying count reset"
-    const val HUD_LATEST_POWER_PREFIX = "Latest lifting power "
-    const val HUD_BEST_PREFIX = "Best: rep "
-    const val HUD_NEW_BEST_PREFIX = "New best · rep "
-    const val HUD_SHORT_ROM_PREFIX = "Short range of motion · "
+    val HUD_POWER_PANEL_LABEL = PowerLossCopy.HUD_POWER_PANEL_LABEL.text()
+    val HUD_BELOW_TARGET = PowerLossCopy.HUD_BELOW_TARGET.text()
+    val HUD_NEAR_LIMIT = PowerLossCopy.HUD_NEAR_LIMIT.text()
+    val HUD_WARMUP = PowerLossCopy.HUD_WARMUP.text()
+    val HUD_WARMUP_NOTE = PowerLossCopy.HUD_WARMUP_NOTE.text()
+    val HUD_NO_BASELINE = PowerLossCopy.HUD_NO_BASELINE.text()
+    val HUD_FIRST_ATTEMPT_NOTE = PowerLossCopy.HUD_FIRST_ATTEMPT_NOTE.text()
+    val HUD_CAP_AND_STOP_ACTIVE = PowerLossCopy.HUD_CAP_AND_STOP_ACTIVE.text()
+    val HUD_ROM_REFERENCE_LIMITED = PowerLossCopy.HUD_ROM_REFERENCE_LIMITED.text()
+    val HUD_ROM_REFERENCE_LIMITED_NOTE = PowerLossCopy.HUD_ROM_REFERENCE_LIMITED_NOTE.text()
+    val HUD_ENDING_SET = PowerLossCopy.HUD_ENDING_SET.text()
+    val HUD_REFERENCE_RESET = PowerLossCopy.HUD_REFERENCE_RESET.text()
+    val HUD_INTERRUPTED = PowerLossCopy.HUD_INTERRUPTED.text()
+    val HUD_FALLBACK_TITLE = PowerLossCopy.HUD_FALLBACK_TITLE.text()
 
-    /** `Power-loss target · 20%` readback (never `9 / 12`). */
-    fun hudTargetReadback(thresholdPercent: Int): String = "Power-loss target · $thresholdPercent%"
+    /** `Power-loss target • 20%` readback (never `9 / 12`). */
+    fun hudTargetReadback(thresholdPercent: Int): PowerLossText =
+        PowerLossCopy.HUD_TARGET_READBACK.text(thresholdPercent)
 
-    /** `Max 20 working reps` readback; empty when no finite cap applies. */
-    fun hudCapReadback(maxWorkingReps: Int?): String =
-        maxWorkingReps?.let { "Max $it working reps" } ?: ""
+    /** `Max 20 working reps` readback; null when no finite cap applies. */
+    fun hudCapReadback(maxWorkingReps: Int?): PowerLossText? =
+        maxWorkingReps?.let { PowerLossCopy.HUD_CAP_READBACK.text(it) }
 
-    /** `Target 20% · cue from 15%` (cue line is the near-limit threshold). */
-    fun hudThresholdLine(thresholdPercent: Int, nearLimitLossPercent: Int): String =
-        "Target $thresholdPercent% · cue from $nearLimitLossPercent%"
+    /** `Target 20% • cue from 15%` (cue line is the near-limit threshold). */
+    fun hudThresholdLine(thresholdPercent: Int, nearLimitLossPercent: Int): PowerLossText =
+        PowerLossCopy.HUD_THRESHOLD_LINE.text(thresholdPercent, nearLimitLossPercent)
 
-    /** `8 completed reps · attempt 9 not confirmed complete` (SD6 — completed from actualReps). */
-    fun hudPendingLine(completedRepCount: Int, attemptOrdinal: Int): String =
-        "$completedRepCount completed reps · attempt $attemptOrdinal not confirmed complete"
+    /** `8 completed reps • attempt 9 not confirmed complete` (SD6 — completed from actualReps). */
+    fun hudPendingLine(completedRepCount: Int, attemptOrdinal: Int): PowerLossText =
+        PowerLossCopy.HUD_PENDING_LINE.text(completedRepCount, attemptOrdinal)
 
-    /** `Working attempt 9 · lifting phase complete`. */
-    fun hudCompletedAttemptLine(attemptOrdinal: Int): String =
-        "Working attempt $attemptOrdinal · lifting phase complete"
+    /** `Working attempt 9 • lifting phase complete`. */
+    fun hudCompletedAttemptLine(attemptOrdinal: Int): PowerLossText =
+        PowerLossCopy.HUD_COMPLETED_ATTEMPT_LINE.text(attemptOrdinal)
 
-    /** `Cable A 82% of reference` fragment. */
-    fun cableRomFragment(cableLabel: String, percentOfReference: Int): String =
-        "$cableLabel $percentOfReference% of reference"
+    /** `Cable A: 82% of reference`. */
+    fun cableRomFragment(cable: PowerCable, percentOfReference: Int): PowerLossText =
+        PowerLossCopy.CABLE_ROM.text(cable.name, percentOfReference)
+
+    /** `Power unavailable: sample gap.` */
+    fun hudInvalidPower(reason: McpQualityReason): PowerLossText =
+        PowerLossCopy.HUD_INVALID_POWER.text(qualityReason(reason))
+
+    /** `Last valid: attempt 7`. */
+    fun hudLastValid(attemptOrdinal: Int): PowerLossText = PowerLossCopy.HUD_LAST_VALID.text(attemptOrdinal)
+
+    /** `Qualifying attempts: 1 of 2`. */
+    fun hudQualifying(count: Int): PowerLossText = PowerLossCopy.HUD_QUALIFYING_COUNT.text(count, 2)
+
+    /** `Latest lifting power: 237 W` or `Latest lifting power: —`. */
+    fun hudLatestPower(latestWatts: Float?): PowerLossText =
+        PowerLossCopy.HUD_LATEST_POWER.text(latestWatts?.let { watts(it) } ?: MISSING)
+
+    /** `Best: rep 2 • 300 W` or `Best: —`. */
+    fun hudBest(referenceOrdinal: Int?, bestWatts: Float?): PowerLossText {
+        val value = if (referenceOrdinal != null && bestWatts != null) {
+            joined(PowerLossCopy.REP_NUMBER.text(referenceOrdinal), watts(bestWatts))
+        } else {
+            MISSING
+        }
+        return PowerLossCopy.HUD_BEST.text(value)
+    }
+
+    /** `Short range of motion • Cable A: 82% of reference`. */
+    fun hudShortRom(fragments: List<PowerLossText>): PowerLossText =
+        PowerLossCopy.HUD_SHORT_ROM.text(PowerLossText.Joined(fragments))
+
+    /** Why a set saved with a power-loss target runs to its rep target instead. */
+    fun fallbackReason(reason: PowerLossFallbackReason): PowerLossText = when (reason) {
+        PowerLossFallbackReason.SIGNAL_UNAVAILABLE -> PowerLossCopy.HUD_FALLBACK_SIGNAL_UNAVAILABLE.text()
+        PowerLossFallbackReason.MODE_NOT_SUPPORTED -> PowerLossCopy.HUD_FALLBACK_MODE_NOT_SUPPORTED.text()
+        PowerLossFallbackReason.PLAN_REJECTED -> PowerLossCopy.HUD_FALLBACK_PLAN_REJECTED.text()
+    }
+
+    /** Lower-case quality reason fragment (`sample gap`). */
+    fun qualityReason(reason: McpQualityReason): PowerLossText = when (reason) {
+        McpQualityReason.SAMPLE_GAP -> PowerLossCopy.REASON_SAMPLE_GAP
+        McpQualityReason.STALE_DATA -> PowerLossCopy.REASON_STALE_DATA
+        McpQualityReason.REJECTED_SAMPLE -> PowerLossCopy.REASON_REJECTED_SAMPLE
+        McpQualityReason.BUFFER_OVERFLOW -> PowerLossCopy.REASON_BUFFER_OVERFLOW
+        McpQualityReason.INSUFFICIENT_SAMPLES -> PowerLossCopy.REASON_INSUFFICIENT_SAMPLES
+        McpQualityReason.PHASE_UNAVAILABLE -> PowerLossCopy.REASON_PHASE_UNAVAILABLE
+        McpQualityReason.WARMUP_BOUNDARY_UNCERTAIN -> PowerLossCopy.REASON_WARMUP_BOUNDARY_UNCERTAIN
+    }.text()
+
+    // ── Units ─────────────────────────────────────────────────────────────────
+    fun watts(value: Float): PowerLossText = PowerLossCopy.WATTS.text(value.toInt())
+    fun percent(value: Int): PowerLossText = PowerLossCopy.PERCENT.text(value)
+    fun millimeters(value: Float): PowerLossText = PowerLossCopy.MILLIMETERS.text(value.toInt())
+
+    /** `1.2 s` (the resource carries the locale's decimal separator). */
+    fun seconds(ms: Long): PowerLossText =
+        PowerLossCopy.SECONDS_TENTHS.text((ms / 1000).toInt(), ((ms % 1000) / 100).toInt())
+
+    /** `Label: value` (French spacing lives in the resource). */
+    fun detail(label: PowerLossText, value: PowerLossText): PowerLossText = PowerLossCopy.DETAIL_PAIR.text(label, value)
 
     // ── Summary (ui-spec §6) ───────────────────────────────────────────────────
     /** SD6: the headline renders ONLY with this adjacent clarification. */
-    fun summaryClarification(completedRepCount: Int, stoppedAtAttempt: Int?): String =
-        "$completedRepCount completed reps · lifting attempt ${stoppedAtAttempt ?: "—"}"
+    fun summaryClarification(completedRepCount: Int, stoppedAtAttempt: Int?): PowerLossText =
+        PowerLossCopy.SUMMARY_CLARIFICATION.text(completedRepCount, stoppedAtAttempt ?: MISSING)
 
-    fun summaryConfigLine(thresholdPercent: Int, maxWorkingReps: Int?, requireTwoConsecutive: Boolean): String {
-        val cap = maxWorkingReps?.let { "Max $it working reps" } ?: "Max reps —"
-        val consecutive = if (requireTwoConsecutive) "Consecutive requirement on" else "Consecutive requirement off"
-        return "Target $thresholdPercent% · $cap · $consecutive"
-    }
+    fun summaryConfigLine(thresholdPercent: Int, maxWorkingReps: Int?, requireTwoConsecutive: Boolean): PowerLossText =
+        PowerLossCopy.SUMMARY_CONFIG_LINE.text(
+            thresholdPercent,
+            hudCapReadback(maxWorkingReps) ?: PowerLossCopy.SUMMARY_CAP_UNSET.text(),
+            if (requireTwoConsecutive) PowerLossCopy.CONSECUTIVE_ON.text() else PowerLossCopy.CONSECUTIVE_OFF.text(),
+        )
 
-    const val SUMMARY_HELP =
-        "Rep numbers here refer to working lifting attempts. The final attempt may not have a confirmed lowering phase."
-    const val SUMMARY_UNAVAILABLE = "Power-loss details unavailable for this set."
-    const val SUMMARY_MANUAL = "Set stopped manually"
-    const val SUMMARY_SHORT_ROM_PREFIX = "Stopped at attempt "
-    const val SUMMARY_SHORT_ROM_SUFFIX = " — short range of motion"
-    const val SUMMARY_MAX_REPS_SUFFIX = " — max-reps limit"
-    const val SUMMARY_DISCLOSURE =
-        "Detailed power data is stored on this device, not synced to the portal."
+    val SUMMARY_HELP = PowerLossCopy.SUMMARY_HELP.text()
+    val SUMMARY_UNAVAILABLE = PowerLossCopy.SUMMARY_UNAVAILABLE.text()
+    val SUMMARY_MANUAL = PowerLossCopy.SUMMARY_MANUAL.text()
+    val SUMMARY_DISCLOSURE = PowerLossCopy.SUMMARY_DISCLOSURE.text()
 
     /** `Stopped at rep 9 — 21% power loss (best: rep 2)` (display-rounded loss). */
-    fun summaryPowerLossHeadline(stoppedAtAttempt: Int, lossPercentDisplay: Int, bestWorkingOrdinal: Int?): String {
-        val best = bestWorkingOrdinal?.let { " (best: rep $it)" } ?: ""
-        return "Stopped at rep $stoppedAtAttempt — $lossPercentDisplay% power loss$best"
-    }
+    fun summaryPowerLossHeadline(stoppedAtAttempt: Int, lossPercentDisplay: Int, bestWorkingOrdinal: Int?): PowerLossText =
+        if (bestWorkingOrdinal != null) {
+            PowerLossCopy.SUMMARY_POWER_LOSS_HEADLINE.text(stoppedAtAttempt, lossPercentDisplay, bestWorkingOrdinal)
+        } else {
+            PowerLossCopy.SUMMARY_POWER_LOSS_HEADLINE_NO_BEST.text(stoppedAtAttempt, lossPercentDisplay)
+        }
 
     /** `Stopped at attempt 9 — short range of motion`. */
-    fun summaryShortRomHeadline(stoppedAtAttempt: Int): String =
-        SUMMARY_SHORT_ROM_PREFIX + stoppedAtAttempt + SUMMARY_SHORT_ROM_SUFFIX
+    fun summaryShortRomHeadline(stoppedAtAttempt: Int): PowerLossText =
+        PowerLossCopy.SUMMARY_SHORT_ROM_HEADLINE.text(stoppedAtAttempt)
 
     /** `Stopped at 20 working reps — max-reps limit`. */
-    fun summaryMaxRepsHeadline(maxWorkingReps: Int): String =
-        "Stopped at $maxWorkingReps working reps" + SUMMARY_MAX_REPS_SUFFIX
+    fun summaryMaxRepsHeadline(maxWorkingReps: Int): PowerLossText =
+        PowerLossCopy.SUMMARY_MAX_REPS_HEADLINE.text(maxWorkingReps)
+
+    /** `Loss at stop: 18% (measured, not the stop cause).` */
+    fun summaryLossAtStop(lossPercentDisplay: Int): PowerLossText =
+        PowerLossCopy.SUMMARY_LOSS_AT_STOP.text(lossPercentDisplay)
 
     // ── History / per-rep details (ui-spec §6) ─────────────────────────────────
-    const val DETAILS_EXPAND_LABEL = "Power details"
-    const val DETAILS_CAPTION = "Mean Concentric Power (MCP) · W"
-    const val COL_ATTEMPT = "Working attempt"
-    const val COL_MCP = "MCP (W)"
-    const val COL_LOSS = "Loss at decision"
-    const val COL_REFERENCE = "Reference at decision"
-    const val COL_ROM_A = "ROM A"
-    const val COL_ROM_B = "ROM B"
-    const val COL_CONCENTRIC = "Concentric"
-    const val COL_ECCENTRIC = "Eccentric"
-    const val COL_STATUS = "Status"
-    const val BADGE_BEST = "Best"
-    const val BADGE_TRIGGER = "Trigger"
-    const val BADGE_NEAR_LIMIT = "Near-limit"
-    const val BADGE_INVALID = "Invalid"
-    const val STATUS_COMPLETED = "Completed"
-    const val STATUS_PENDING = "Pending — not confirmed complete"
-    const val MISSING = "—"
-    const val ECCENTRIC_INTERRUPTED = "Not recorded — set ended before lowering completed"
-    const val CABLE_INACTIVE = "Not active"
-    const val ROM_UNTRUSTED = "Unavailable — reference not established"
-    const val TRIGGER_ONLY_ROW_NOTE = "Trigger observation — no completed rep recorded"
+    val DETAILS_EXPAND_LABEL = PowerLossCopy.DETAILS_EXPAND_LABEL.text()
+    val DETAILS_SHOW = PowerLossCopy.DETAILS_SHOW.text()
+    val DETAILS_HIDE = PowerLossCopy.DETAILS_HIDE.text()
+    val DETAILS_CAPTION = PowerLossCopy.DETAILS_CAPTION.text()
+    val COL_LOSS = PowerLossCopy.COL_LOSS.text()
+    val COL_REFERENCE = PowerLossCopy.COL_REFERENCE.text()
+    val COL_CONCENTRIC = PowerLossCopy.COL_CONCENTRIC.text()
+    val COL_ECCENTRIC = PowerLossCopy.COL_ECCENTRIC.text()
+    val COL_STATUS = PowerLossCopy.COL_STATUS.text()
+    val COL_QUALITY = PowerLossCopy.COL_QUALITY.text()
+    val COL_SHORT_ROM = PowerLossCopy.COL_SHORT_ROM.text()
+    val COL_POWER_LOSS = PowerLossCopy.COL_POWER_LOSS.text()
+    val QUALIFIED_SHORT_ROM = PowerLossCopy.QUALIFIED_SHORT_ROM.text()
+    val QUALIFIED_AT_DECISION = PowerLossCopy.QUALIFIED_AT_DECISION.text()
+    val BADGE_BEST = PowerLossCopy.BADGE_BEST.text()
+    val BADGE_TRIGGER = PowerLossCopy.BADGE_TRIGGER.text()
+    val BADGE_NEAR_LIMIT = PowerLossCopy.BADGE_NEAR_LIMIT.text()
+    val BADGE_INVALID = PowerLossCopy.BADGE_INVALID.text()
+    val STATUS_COMPLETED = PowerLossCopy.STATUS_COMPLETED.text()
+    val STATUS_PENDING = PowerLossCopy.STATUS_PENDING.text()
+    val CABLE_INACTIVE = PowerLossCopy.CABLE_INACTIVE.text()
+    val ROM_UNTRUSTED = PowerLossCopy.ROM_UNTRUSTED.text()
+
+    fun attemptLabel(ordinal: Int): PowerLossText = PowerLossCopy.ATTEMPT_LABEL.text(ordinal)
+    fun romColumn(cable: PowerCable): PowerLossText = PowerLossCopy.COL_ROM_CABLE.text(cable.name)
+    fun romPercentOfReference(percent: Int): PowerLossText = PowerLossCopy.ROM_PERCENT_OF_REFERENCE.text(percent)
+    fun triggerOnlyRow(ordinal: Int): PowerLossText = PowerLossCopy.TRIGGER_ONLY_ROW.text(ordinal)
 
     // ── Export (ui-spec §6) ────────────────────────────────────────────────────
-    const val EXPORT_ENTRY = "Export power data"
-    const val LEGACY_EXPORT_DISCLOSURE =
-        "This format does not include power-loss settings or per-attempt details. Use power-data export to keep them."
-    const val LEGACY_EXPORT_CHOOSE_POWER = "Choose power-data export"
-    const val LEGACY_EXPORT_CONTINUE = "Export without power details"
+    val EXPORT_ENTRY = PowerLossCopy.EXPORT_ENTRY.text()
+    val LEGACY_EXPORT_TITLE = PowerLossCopy.LEGACY_EXPORT_TITLE.text()
+    val LEGACY_EXPORT_DISCLOSURE = PowerLossCopy.LEGACY_EXPORT_DISCLOSURE.text()
+    val LEGACY_EXPORT_CONTINUE = PowerLossCopy.LEGACY_EXPORT_CONTINUE.text()
 }

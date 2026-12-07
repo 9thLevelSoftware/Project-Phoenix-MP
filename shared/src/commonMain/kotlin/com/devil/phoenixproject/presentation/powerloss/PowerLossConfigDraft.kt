@@ -57,14 +57,14 @@ data class PowerLossConfigDraftState(
     val highThresholdCautionVisible: Boolean
         get() = draft.thresholdPercent in HIGH_THRESHOLD_CAUTION_MIN..PowerLossConfig.MAX_THRESHOLD_PERCENT
 
-    val customThresholdError: String?
+    val customThresholdError: PowerLossText?
         get() = if (customSelected && parseCustomThreshold() == null) {
             PowerLossUiCopy.CUSTOM_THRESHOLD_ERROR
         } else {
             null
         }
 
-    val maxRepsError: String?
+    val maxRepsError: PowerLossText?
         get() {
             val parsed = parseMaxReps() ?: return PowerLossUiCopy.maxWorkingRepsError(maxAllowedWorkingReps)
             return if (parsed < PowerLossConfig.MIN_MAX_WORKING_REPS || parsed > maxAllowedWorkingReps) {
@@ -81,7 +81,7 @@ data class PowerLossConfigDraftState(
             maxRepsError == null &&
             (effectiveTargetMode != TargetMode.POWER || capabilityAvailable)
 
-    val nearLimitCueReadback: String
+    val nearLimitCueReadback: PowerLossText
         get() = PowerLossUiCopy.nearLimitCueReadback(draft.thresholdPercent)
 
     /** Preset chips with SD6 nonbreaking labels. */
@@ -203,7 +203,7 @@ data class PowerLossConfigDraftState(
         }
 
     companion object {
-        const val HIGH_THRESHOLD_CAUTION_MIN = 36
+        const val HIGH_THRESHOLD_CAUTION_MIN = PowerLossUiCopy.HIGH_THRESHOLD_CAUTION_ABOVE + 1
 
         /**
          * Draft seeded from an existing per-exercise config (profile-loaded or template).
@@ -238,27 +238,27 @@ enum class ThresholdPreset(val percent: Int) {
     CUSTOM(20),
     ;
 
-    /** SD6: numeric-unit labels are nonbreaking — `10%` never splits into `10` / `%`. */
-    fun nonbreakingLabel(): String = when (this) {
-        CUSTOM -> "Cus${PowerLossUiCopy.WJ}tom"
-        else -> "${percent}${PowerLossUiCopy.WJ}%"
+    /** SD6: numeric-unit labels are nonbreaking — the resource keeps `10%` on one line. */
+    fun nonbreakingLabel(): PowerLossText = when (this) {
+        CUSTOM -> PowerLossCopy.PRESET_CUSTOM.text()
+        else -> PowerLossCopy.PRESET_PERCENT.text(percent)
     }
 }
 
 /** Selected preset chip presentation state. */
 data class PresetChip(
     val preset: ThresholdPreset,
-    val label: String,
+    val label: PowerLossText,
     val selected: Boolean,
 )
 
 /** Pending unsupported-mode confirmation dialog (ui-spec §3). */
 data class ModeConfirmation(
     val targetModeRequested: TargetMode,
-    val title: String = PowerLossUiCopy.MODE_CONFIRMATION_TITLE,
-    val body: String = PowerLossUiCopy.modeConfirmationBody("this mode"),
-    val cancelAction: String = PowerLossUiCopy.MODE_CONFIRMATION_CANCEL,
-    val confirmAction: String = PowerLossUiCopy.MODE_CONFIRMATION_CONFIRM,
+    val title: PowerLossText = PowerLossUiCopy.MODE_CONFIRMATION_TITLE,
+    val body: PowerLossText = PowerLossUiCopy.MODE_CONFIRMATION_BODY,
+    val cancelAction: PowerLossText = PowerLossUiCopy.MODE_CONFIRMATION_CANCEL,
+    val confirmAction: PowerLossText = PowerLossUiCopy.MODE_CONFIRMATION_CONFIRM,
 )
 
 /**

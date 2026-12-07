@@ -108,6 +108,8 @@ import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
 import com.devil.phoenixproject.presentation.components.PhoenixSectionTitle
 import com.devil.phoenixproject.presentation.components.PhoenixSegmentedControl
 import com.devil.phoenixproject.presentation.components.PowerLossSetTargetSection
+import com.devil.phoenixproject.presentation.powerloss.PowerLossUiCopy
+import com.devil.phoenixproject.presentation.powerloss.resolve
 import com.devil.phoenixproject.presentation.components.PhoenixSheetHeader
 import com.devil.phoenixproject.presentation.components.ProgressionSlider
 import com.devil.phoenixproject.presentation.components.ResponsiveSegmentedSelector
@@ -493,10 +495,15 @@ fun ExerciseEditBottomSheet(
                 // atomically on Save; the active set never edits its target.
                 if (showCableOnlyExerciseControls) {
                     val powerDraft by viewModel.powerLossDraft.collectAsState()
-                    PowerLossSetTargetSection(
-                        draft = powerDraft,
-                        onDraftChange = viewModel::onPowerLossDraftChange,
-                    )
+                    ConfigSection(PowerLossUiCopy.SECTION_HEADING.resolve()) {
+                        PhoenixGroupCard {
+                            PowerLossSetTargetSection(
+                                draft = powerDraft,
+                                onDraftChange = viewModel::onPowerLossDraftChange,
+                                showTitle = false,
+                            )
+                        }
+                    }
                 }
 
                 ConfigSection(stringResource(Res.string.exercise_edit_section_rest)) {

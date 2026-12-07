@@ -9,19 +9,20 @@ package com.devil.phoenixproject.presentation.powerloss
  * parity and never fabricates data.
  */
 data class PowerLossExportUi(
-    val entryLabel: String = PowerLossUiCopy.EXPORT_ENTRY,
-    val legacyOmissionDisclosure: String = PowerLossUiCopy.LEGACY_EXPORT_DISCLOSURE,
-    val choosePowerDataExportAction: String = PowerLossUiCopy.LEGACY_EXPORT_CHOOSE_POWER,
-    val exportWithoutPowerDetailsAction: String = PowerLossUiCopy.LEGACY_EXPORT_CONTINUE,
-    val localDataDisclosure: String = PowerLossUiCopy.LOCAL_DATA_DISCLOSURE,
+    val entryLabel: PowerLossText = PowerLossUiCopy.EXPORT_ENTRY,
+    val legacyOmissionDisclosure: PowerLossText = PowerLossUiCopy.LEGACY_EXPORT_DISCLOSURE,
+    val choosePowerDataExportAction: PowerLossText = PowerLossUiCopy.EXPORT_ENTRY,
+    val exportWithoutPowerDetailsAction: PowerLossText = PowerLossUiCopy.LEGACY_EXPORT_CONTINUE,
+    val localDataDisclosure: PowerLossText = PowerLossUiCopy.LOCAL_DATA_DISCLOSURE,
 )
 
 /** Pending legacy-export confirmation dialog state. */
 data class LegacyExportConfirmationUi(
     val visible: Boolean,
-    val disclosure: String = PowerLossUiCopy.LEGACY_EXPORT_DISCLOSURE,
-    val primaryAction: String = PowerLossUiCopy.LEGACY_EXPORT_CHOOSE_POWER,
-    val secondaryAction: String = PowerLossUiCopy.LEGACY_EXPORT_CONTINUE,
+    val title: PowerLossText = PowerLossUiCopy.LEGACY_EXPORT_TITLE,
+    val disclosure: PowerLossText = PowerLossUiCopy.LEGACY_EXPORT_DISCLOSURE,
+    val primaryAction: PowerLossText = PowerLossUiCopy.EXPORT_ENTRY,
+    val secondaryAction: PowerLossText = PowerLossUiCopy.LEGACY_EXPORT_CONTINUE,
 )
 
 /** Show the omission disclosure before any legacy export run. */

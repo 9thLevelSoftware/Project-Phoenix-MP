@@ -30,7 +30,6 @@ import com.devil.phoenixproject.data.repository.ExerciseRepository
 import com.devil.phoenixproject.domain.model.*
 import com.devil.phoenixproject.domain.model.BiomechanicsRepResult
 import com.devil.phoenixproject.domain.powerloss.PowerLossHudState
-import com.devil.phoenixproject.presentation.powerloss.PowerLossHudUi
 import com.devil.phoenixproject.presentation.powerloss.PowerLossUiFacts
 import com.devil.phoenixproject.presentation.powerloss.powerLossHudUi
 import com.devil.phoenixproject.presentation.components.AnimatedRepCounter
@@ -39,6 +38,7 @@ import com.devil.phoenixproject.presentation.components.EnhancedCablePositionBar
 import com.devil.phoenixproject.presentation.components.ExerciseDemoImage
 import com.devil.phoenixproject.presentation.components.ExpandedForceCurve
 import com.devil.phoenixproject.presentation.components.ForceCurveMiniGraph
+import com.devil.phoenixproject.presentation.components.PowerLossHudPanel
 import com.devil.phoenixproject.presentation.components.StableRepProgress
 import com.devil.phoenixproject.presentation.util.LocalWeightTextScale
 import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
@@ -50,6 +50,7 @@ import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.presentation.util.scaledForWeightValue
 import com.devil.phoenixproject.presentation.util.setTypeLabel
 import com.devil.phoenixproject.ui.theme.AccessibilityTheme
+import com.devil.phoenixproject.ui.theme.Spacing
 import com.devil.phoenixproject.ui.theme.velocityZoneColor
 import com.devil.phoenixproject.ui.theme.velocityZoneLabel
 import com.devil.phoenixproject.ui.theme.workoutCounterStyle
@@ -176,8 +177,13 @@ fun WorkoutHud(
                             val totalSets = currentRoutineExercise?.setReps?.size ?: 0
 
                             Column(modifier = Modifier.fillMaxSize()) {
-                                if (powerLossHud.visible) {
-                                    PowerLossHudReadout(hud = powerLossHud)
+                                // Issue #1392: the power-loss panel, or the notice that this set
+                                // runs to its rep target although a power-loss target is saved.
+                                if (powerLossHud.visible || powerLossHud.fallbackNotice != null) {
+                                    PowerLossHudPanel(
+                                        hud = powerLossHud,
+                                        modifier = Modifier.padding(horizontal = Spacing.medium, vertical = Spacing.small),
+                                    )
                                 }
                                 ExecutionPage(
                                     metric = metric,
@@ -1325,110 +1331,6 @@ private fun ExerciseTimerControls(
                 stringResource(Res.string.rest_reset),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-            )
-        }
-    }
-}
-
-/**
- * Issue #1392 — power-loss HUD readout (ui-spec §4).
- *
- * `Power-loss target · 20%` / `Max 20 working reps` (never a nominal `9 / 12`
- * fraction) plus the completed-vs-attempt identity line, rendered strictly from
- * [PowerLossHudUi] facts. Missing data shows `—` with a reason, never a zero.
- */
-@Composable
-private fun PowerLossHudReadout(hud: PowerLossHudUi) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(
-                text = hud.targetReadback,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            if (hud.capReadback.isNotEmpty()) {
-                Text(
-                    text = hud.capReadback,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        // Issue #1392 (P5 readback): the active set is read-only — the target is
-        // edited before the next set, never from active-set UI.
-        Text(
-            text = com.devil.phoenixproject.presentation.powerloss.PowerLossUiCopy.TARGET_LOCKED,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = hud.completedLine,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        // Issue #1392 (ui-spec §4 power panel): label + primary loss, latest
-        // lifting power, best-rep line, threshold line and the status text.
-        // Strictly the projection's facts — missing data renders `—` with a
-        // reason, never a fabricated zero (SD6).
-        Text(
-            text = "Power loss",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = hud.lossDisplay,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = hud.statusLine,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (hud.nearLimit) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-        }
-        Text(
-            text = hud.latestPowerLine,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = hud.bestLine,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = hud.thresholdLine,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        // Conditional SD6 facts: invalid power + last-valid identity, trusted
-        // short-ROM detail, warm-up note, committed Ending set… state.
-        listOfNotNull(
-            hud.invalidPowerLine,
-            hud.lastValidLine,
-            hud.shortRomLine,
-            hud.referenceLimitedNote,
-            hud.warmupNote,
-            hud.endingLine,
-            hud.referenceResetLine,
-        ).forEach { line ->
-            Text(
-                text = line,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

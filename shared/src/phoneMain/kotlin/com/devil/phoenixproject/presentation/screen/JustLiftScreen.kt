@@ -104,6 +104,7 @@ import com.devil.phoenixproject.domain.model.echoLevelLabel
 import com.devil.phoenixproject.domain.model.toWorkoutMode
 import com.devil.phoenixproject.domain.powerloss.PowerLossProtocolFamily
 import com.devil.phoenixproject.presentation.components.CompactNumberPicker
+import com.devil.phoenixproject.presentation.components.PhoenixGroupCard
 import com.devil.phoenixproject.presentation.components.PowerLossSetTargetSection
 import com.devil.phoenixproject.presentation.components.PowerLossTargetReadbackCard
 import com.devil.phoenixproject.presentation.components.ProgressionSlider
@@ -820,11 +821,7 @@ fun JustLiftScreen(navController: NavController, viewModel: MainViewModel) {
             }
 
             // Set target and readback for the next execution, below the mode/load controls.
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                shape = MaterialTheme.shapes.medium,
-            ) {
+            PhoenixGroupCard {
                 PowerLossSetTargetSection(
                     draft = powerDraft,
                     onDraftChange = { powerDraft = it },

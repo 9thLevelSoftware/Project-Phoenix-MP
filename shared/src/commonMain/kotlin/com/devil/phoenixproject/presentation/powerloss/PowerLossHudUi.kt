@@ -1,6 +1,5 @@
 package com.devil.phoenixproject.presentation.powerloss
 
-import com.devil.phoenixproject.domain.powerloss.PowerCable
 import com.devil.phoenixproject.domain.powerloss.PowerLossHudState
 
 /**
@@ -17,28 +16,34 @@ import com.devil.phoenixproject.domain.powerloss.PowerLossHudState
 data class PowerLossHudUi(
     /** False for REP sets — the panel renders nothing (REP regression unchanged). */
     val visible: Boolean,
-    val targetReadback: String,
-    val capReadback: String,
-    /** `8 completed reps · attempt 9 not confirmed complete` or the completed-attempt line. */
-    val completedLine: String,
-    val statusLine: String,
-    val lossDisplay: String,
-    val latestPowerLine: String,
-    val bestLine: String,
-    val thresholdLine: String,
+    val targetReadback: PowerLossText?,
+    val capReadback: PowerLossText?,
+    /** `8 completed reps • attempt 9 not confirmed complete` or the completed-attempt line. */
+    val completedLine: PowerLossText?,
+    val statusLine: PowerLossText?,
+    val lossDisplay: PowerLossText,
+    val latestPowerLine: PowerLossText?,
+    val bestLine: PowerLossText?,
+    val thresholdLine: PowerLossText?,
     val nearLimit: Boolean,
     /** Once-only cue identity: cue already emitted for this set. */
     val nearLimitCueEmitted: Boolean,
-    val invalidPowerLine: String?,
-    val lastValidLine: String?,
-    val shortRomLine: String?,
-    val endingLine: String?,
-    val referenceResetLine: String?,
+    val invalidPowerLine: PowerLossText?,
+    val lastValidLine: PowerLossText?,
+    val shortRomLine: PowerLossText?,
+    val endingLine: PowerLossText?,
+    val referenceResetLine: PowerLossText?,
     /** E04 caveat while the reference's ROM/mask is untrusted (ui-spec §4). */
-    val referenceLimitedNote: String? = null,
-    val lockedNote: String = PowerLossUiCopy.TARGET_LOCKED,
-    val warmupNote: String? = null,
-    val capAndStopActive: String = PowerLossUiCopy.HUD_CAP_AND_STOP_ACTIVE,
+    val referenceLimitedNote: PowerLossText? = null,
+    val lockedNote: PowerLossText = PowerLossUiCopy.TARGET_LOCKED,
+    val warmupNote: PowerLossText? = null,
+    /** Shown with an invalid-power line: the backstop and manual stop still end the set. */
+    val capAndStopActive: PowerLossText = PowerLossUiCopy.HUD_CAP_AND_STOP_ACTIVE,
+    /**
+     * Set when the exercise is saved with a power-loss target but this set runs to its rep
+     * target; [visible] is false and the HUD shows only this notice.
+     */
+    val fallbackNotice: PowerLossText? = null,
 ) {
     /** SD6 readback identity: never a nominal-rep `9 / 12` fraction. */
     val nominalRepFractionHidden: Boolean get() = true
@@ -64,7 +69,9 @@ fun powerLossHudUi(
     bestWatts: Float? = null,
     qualifyingCount: Int? = null,
 ): PowerLossHudUi {
-    if (!state.powerActive) return inactiveHudUi()
+    if (!state.powerActive) {
+        return inactiveHudUi(fallbackNotice = state.fallbackReason?.let { PowerLossUiCopy.fallbackReason(it) })
+    }
 
     val attempt = state.currentAttemptOrdinal
     val completed = state.completedRepCount
@@ -79,30 +86,19 @@ fun powerLossHudUi(
     val shortRomLine = state.cableRomPercentOfReference.entries
         .filter { it.value < SHORT_ROM_REFERENCE_PERCENT }
         .sortedBy { it.key.name }
-        .joinToString(" · ") { (cable, percent) ->
-            PowerLossUiCopy.cableRomFragment(cableLabel(cable), percent.toInt())
-        }
+        .map { (cable, percent) -> PowerLossUiCopy.cableRomFragment(cable, percent.toInt()) }
         .takeIf { it.isNotEmpty() }
-        ?.let { PowerLossUiCopy.HUD_SHORT_ROM_PREFIX + it }
+        ?.let { PowerLossUiCopy.hudShortRom(it) }
 
-    val invalidPowerLine = state.invalidPowerReason?.let {
-        PowerLossUiCopy.HUD_INVALID_POWER_PREFIX + it
-    }
-    val lastValidLine = state.lastValidAttemptOrdinal?.let {
-        PowerLossUiCopy.HUD_LAST_VALID_PREFIX + it
-    }
+    val invalidPowerLine = state.invalidPowerReason?.let { PowerLossUiCopy.hudInvalidPower(it) }
+    val lastValidLine = state.lastValidAttemptOrdinal?.let { PowerLossUiCopy.hudLastValid(it) }
 
-    val lossDisplay = state.lastLossPercent?.let { "${displayPercent(it)}%" } ?: PowerLossUiCopy.MISSING
-    val latestPowerLine = if (latestPowerWatts != null) {
-        PowerLossUiCopy.HUD_LATEST_POWER_PREFIX + "${latestPowerWatts.toInt()} W"
-    } else {
-        PowerLossUiCopy.HUD_LATEST_POWER_PREFIX + PowerLossUiCopy.MISSING
-    }
-    val bestLine = if (state.referenceEstablished && bestWatts != null) {
-        PowerLossUiCopy.HUD_BEST_PREFIX + "${state.referenceWorkingOrdinal ?: "—"} · ${bestWatts.toInt()} W"
-    } else {
-        PowerLossUiCopy.HUD_BEST_PREFIX + PowerLossUiCopy.MISSING
-    }
+    val lossDisplay = state.lastLossPercent?.let { PowerLossUiCopy.percent(displayPercent(it)) } ?: PowerLossUiCopy.MISSING
+    val latestPowerLine = PowerLossUiCopy.hudLatestPower(latestPowerWatts)
+    val bestLine = PowerLossUiCopy.hudBest(
+        referenceOrdinal = state.referenceWorkingOrdinal.takeIf { state.referenceEstablished },
+        bestWatts = bestWatts.takeIf { state.referenceEstablished },
+    )
 
     val nearLimit = state.lastLossPercent != null &&
         state.lastLossPercent > 0f &&
@@ -114,8 +110,7 @@ fun powerLossHudUi(
         interrupted -> PowerLossUiCopy.HUD_INTERRUPTED
         invalidPowerLine != null -> invalidPowerLine
         !state.referenceEstablished -> PowerLossUiCopy.HUD_NO_BASELINE
-        qualifyingCount != null && qualifyingCount > 0 ->
-            PowerLossUiCopy.HUD_CONSECUTIVE_QUALIFYING_PREFIX + qualifyingCount + PowerLossUiCopy.HUD_CONSECUTIVE_OF
+        qualifyingCount != null && qualifyingCount > 0 -> PowerLossUiCopy.hudQualifying(qualifyingCount)
         nearLimit -> PowerLossUiCopy.HUD_NEAR_LIMIT
         // E04 (ui-spec §4 `Initial ROM/mask uncertain`): while the reference's
         // ROM/mask is untrusted the generic first-attempt/normal states do not
@@ -140,35 +135,23 @@ fun powerLossHudUi(
         invalidPowerLine = invalidPowerLine,
         lastValidLine = lastValidLine,
         shortRomLine = shortRomLine,
-        endingLine = if (state.endingSet) {
-            PowerLossUiCopy.HUD_ENDING_SET
-        } else {
-            null
-        },
-        referenceResetLine = if (interrupted) {
-            PowerLossUiCopy.HUD_REFERENCE_RESET
-        } else {
-            null
-        },
-        referenceLimitedNote = if (referenceRomUncertain) {
-            PowerLossUiCopy.HUD_ROM_REFERENCE_LIMITED_NOTE
-        } else {
-            null
-        },
+        endingLine = if (state.endingSet) PowerLossUiCopy.HUD_ENDING_SET else null,
+        referenceResetLine = if (interrupted) PowerLossUiCopy.HUD_REFERENCE_RESET else null,
+        referenceLimitedNote = if (referenceRomUncertain) PowerLossUiCopy.HUD_ROM_REFERENCE_LIMITED_NOTE else null,
         warmupNote = if (warmupActive) PowerLossUiCopy.HUD_WARMUP_NOTE else null,
     )
 }
 
-private fun inactiveHudUi(): PowerLossHudUi = PowerLossHudUi(
+private fun inactiveHudUi(fallbackNotice: PowerLossText? = null): PowerLossHudUi = PowerLossHudUi(
     visible = false,
-    targetReadback = "",
-    capReadback = "",
-    completedLine = "",
-    statusLine = "",
+    targetReadback = null,
+    capReadback = null,
+    completedLine = null,
+    statusLine = null,
     lossDisplay = PowerLossUiCopy.MISSING,
-    latestPowerLine = "",
-    bestLine = "",
-    thresholdLine = "",
+    latestPowerLine = null,
+    bestLine = null,
+    thresholdLine = null,
     nearLimit = false,
     nearLimitCueEmitted = false,
     invalidPowerLine = null,
@@ -176,6 +159,7 @@ private fun inactiveHudUi(): PowerLossHudUi = PowerLossHudUi(
     shortRomLine = null,
     endingLine = null,
     referenceResetLine = null,
+    fallbackNotice = fallbackNotice,
 )
 
 /** Display-only rounding to whole percent, clamped 0–100 (never used for decisions). */
@@ -183,8 +167,3 @@ internal fun displayPercent(value: Float): Int = value.coerceIn(0f, 100f).toInt(
 
 /** Strictly below 85% of the reference ROM is short on an active cable; equality is not (SD2). */
 internal const val SHORT_ROM_REFERENCE_PERCENT: Float = 85f
-
-private fun cableLabel(cable: PowerCable): String = when (cable) {
-    PowerCable.A -> "Cable A"
-    PowerCable.B -> "Cable B"
-}

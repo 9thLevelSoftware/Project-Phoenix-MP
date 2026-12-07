@@ -23,11 +23,11 @@ import com.devil.phoenixproject.domain.powerloss.TargetMode
 data class PowerLossTargetReadbackUi(
     /** False for plain REP sets — the card renders nothing. */
     val visible: Boolean,
-    val lines: List<String>,
-    val targetLockedLine: String?,
-    val savedRepsLine: String?,
-    val powerActiveBadge: String?,
-    val dormantBanner: String?,
+    val lines: List<PowerLossText>,
+    val targetLockedLine: PowerLossText?,
+    val savedRepsLine: PowerLossText?,
+    val powerActiveBadge: PowerLossText?,
+    val dormantBanner: PowerLossText?,
 ) {
     val targetLocked: Boolean get() = targetLockedLine != null
 
@@ -64,7 +64,7 @@ fun powerLossTargetReadback(
             lines = listOfNotNull(
                 lockedLine,
                 PowerLossUiCopy.hudTargetReadback(config.thresholdPercent),
-                PowerLossUiCopy.hudCapReadback(config.maxWorkingReps).takeIf { it.isNotEmpty() },
+                PowerLossUiCopy.hudCapReadback(config.maxWorkingReps),
                 savedRepsLine,
                 badge,
             ),

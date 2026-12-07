@@ -1,5 +1,6 @@
 package com.devil.phoenixproject.presentation.powerloss
 
+import com.devil.phoenixproject.domain.powerloss.PowerCable
 import com.devil.phoenixproject.domain.powerloss.PowerLossAttemptRecord
 import com.devil.phoenixproject.domain.powerloss.PowerLossSetSummaryFacts
 import com.devil.phoenixproject.domain.powerloss.PowerStopReason
@@ -15,22 +16,25 @@ import com.devil.phoenixproject.domain.powerloss.PowerStopReason
  */
 data class PowerLossSummaryUi(
     /** Null when no power block should render (plain REP sets — regression unchanged). */
-    val headline: String?,
+    val headline: PowerLossText?,
     /** SD6 clarification; must render adjacent to [headline] whenever [headline] != null. */
-    val clarification: String?,
-    val configLine: String,
-    val helpLine: String = PowerLossUiCopy.SUMMARY_HELP,
-    val secondaryLine: String? = null,
-    val unavailableLine: String? = null,
-    val disclosure: String = PowerLossUiCopy.SUMMARY_DISCLOSURE,
+    val clarification: PowerLossText?,
+    val configLine: PowerLossText,
+    val helpLine: PowerLossText = PowerLossUiCopy.SUMMARY_HELP,
+    val secondaryLine: PowerLossText? = null,
+    val unavailableLine: PowerLossText? = null,
+    val disclosure: PowerLossText = PowerLossUiCopy.SUMMARY_DISCLOSURE,
     val table: PowerLossRepTableUi,
-    val savedRepsHeader: String,
-    val powerActiveBadge: String?,
-    val savedRepReadback: String?,
+    val savedRepsHeader: PowerLossText,
+    val powerActiveBadge: PowerLossText?,
+    val savedRepReadback: PowerLossText?,
 ) {
-    /** SD6 invariant: headline never renders without its clarification. */
-    val headlineWithClarification: String?
-        get() = if (headline == null) null else "$headline\n${clarification.orEmpty()}"
+    /**
+     * SD6 invariant: the headline never renders without its clarification. The UI renders
+     * these two lines together, in this order.
+     */
+    val headlineWithClarification: List<PowerLossText>?
+        get() = if (headline == null) null else listOfNotNull(headline, clarification)
 }
 
 /** Enumerated summary variants (mutually exclusive headline forms). */
@@ -59,11 +63,7 @@ fun powerLossSummaryUi(
     facts: PowerLossSetSummaryFacts,
     savedNominalReps: Int? = facts.savedNominalReps,
     endedManually: Boolean = false,
-    activeCables: Set<com.devil.phoenixproject.domain.powerloss.PowerCable> =
-        setOf(
-            com.devil.phoenixproject.domain.powerloss.PowerCable.A,
-            com.devil.phoenixproject.domain.powerloss.PowerCable.B,
-        ),
+    activeCables: Set<PowerCable> = setOf(PowerCable.A, PowerCable.B),
 ): PowerLossSummaryUi {
     val variant = powerLossSummaryVariant(facts)
     val stoppedAt = facts.stoppedAtWorkingAttempt
@@ -123,9 +123,7 @@ fun powerLossSummaryUi(
             )
         }
         PowerLossSummaryVariant.MAX_REPS_BACKSTOP -> {
-            val secondary = facts.lossPercentAtStop?.let {
-                "Loss at stop: ${displayPercent(it)}% — measured, not the stop cause"
-            }
+            val secondary = facts.lossPercentAtStop?.let { PowerLossUiCopy.summaryLossAtStop(displayPercent(it)) }
             PowerLossSummaryUi(
                 headline = PowerLossUiCopy.summaryMaxRepsHeadline(facts.maxWorkingReps ?: facts.completedRepCount),
                 clarification = PowerLossUiCopy.summaryClarification(facts.completedRepCount, stoppedAt),
@@ -161,13 +159,13 @@ fun powerLossSummaryUi(
 }
 
 /**
- * SHORT_ROM secondary facts: `Cable A: 82% of reference · best: rep 2`. Missing
- * MCP/loss stays unavailable — a ROM deficit is never converted into a loss.
+ * SHORT_ROM secondary facts: `Cable A: 82% of reference • Cable B: 100% of reference`.
+ * Missing MCP/loss stays unavailable — a ROM deficit is never converted into a loss.
  */
-private fun secondaryRomFacts(trigger: PowerLossAttemptRecord?): String {
-    val cableText = listOfNotNull(
-        trigger?.romAPercentOfReference?.let { "Cable A: ${it.toInt()}% of reference" },
-        trigger?.romBPercentOfReference?.let { "Cable B: ${it.toInt()}% of reference" },
-    ).joinToString(" · ")
-    return cableText
+private fun secondaryRomFacts(trigger: PowerLossAttemptRecord?): PowerLossText? {
+    val fragments = listOfNotNull(
+        trigger?.romAPercentOfReference?.let { PowerLossUiCopy.cableRomFragment(PowerCable.A, it.toInt()) },
+        trigger?.romBPercentOfReference?.let { PowerLossUiCopy.cableRomFragment(PowerCable.B, it.toInt()) },
+    )
+    return if (fragments.isEmpty()) null else PowerLossText.Joined(fragments)
 }
