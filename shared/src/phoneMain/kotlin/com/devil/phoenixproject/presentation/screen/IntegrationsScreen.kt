@@ -162,6 +162,33 @@ fun IntegrationsScreen(
         )
     }
 
+    // ── Power-history file saver (issue #1392 `Export power data`) ────────────
+    var triggerPowerSave by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.powerExportResult) {
+        if (uiState.powerExportResult != null) {
+            triggerPowerSave = true
+        }
+    }
+
+    if (triggerPowerSave && uiState.powerExportResult != null) {
+        val filePicker = rememberFilePicker()
+        val powerExport = uiState.powerExportResult!!
+        filePicker.LaunchFileSaver(
+            fileName = powerExport.displayName,
+            content = powerExport.content,
+            onSaved = { path ->
+                triggerPowerSave = false
+                viewModel.clearPowerExportContent()
+                if (path != null) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Power data saved successfully")
+                    }
+                }
+            },
+        )
+    }
+
     // ── CSV file picker (import) ──────────────────────────────────────────────
     var triggerCsvImport by remember { mutableStateOf(false) }
 
@@ -553,6 +580,7 @@ fun IntegrationsScreen(
                             modifier = if (stackControls) Modifier else Modifier.width(150.dp),
                         )
                     }
+<<<<<<< ours
 
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -567,6 +595,145 @@ fun IntegrationsScreen(
                             icon = Icons.Default.Upload,
                             enabled = !uiState.isExporting,
                             loading = uiState.isExporting,
+=======
+
+                }
+
+                Text(
+                    stringResource(Res.string.integrations_export_weight_unit),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val kgUnitLabel = stringResource(Res.string.label_kg)
+                val lbsUnitLabel = stringResource(Res.string.label_lbs)
+                ResponsiveSegmentedSelector(
+                    options = listOf(WeightUnit.KG, WeightUnit.LB),
+                    selectedOption = csvWeightUnit,
+                    onSelect = { csvWeightUnit = it },
+                    labelForOption = { unit -> if (unit == WeightUnit.KG) kgUnitLabel else lbsUnitLabel },
+                )
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    OutlinedButton(
+                        onClick = { viewModel.requestLegacyExport() },
+                        enabled = !uiState.isExporting,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                    ) {
+                        if (uiState.isExporting) {
+                            LoadingIndicator(LoadingIndicatorSize.Small)
+                        } else {
+                            Icon(
+                                Icons.Default.Upload,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                stringResource(Res.string.integrations_export_csv),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { triggerCsvImport = true },
+                        enabled = !uiState.isImporting,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                    ) {
+                        if (uiState.isImporting) {
+                            LoadingIndicator(LoadingIndicatorSize.Small)
+                        } else {
+                            Icon(
+                                Icons.Default.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                stringResource(Res.string.integrations_import_csv),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                val powerLossExportUi = remember { com.devil.phoenixproject.presentation.powerloss.PowerLossExportUi() }
+                OutlinedButton(
+                    onClick = { viewModel.exportPowerData() },
+                    enabled = !uiState.isPowerExporting && !uiState.isExporting,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    if (uiState.isPowerExporting) {
+                        LoadingIndicator(LoadingIndicatorSize.Small)
+                    } else {
+                        Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(powerLossExportUi.entryLabel, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                Text(
+                    powerLossExportUi.localDataDisclosure,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                uiState.legacyExportConfirmation?.let { confirmation ->
+                    AlertDialog(
+                        onDismissRequest = { viewModel.dismissLegacyExportConfirmation() },
+                        text = { Text(confirmation.disclosure) },
+                        confirmButton = {
+                            TextButton(onClick = { viewModel.choosePowerDataExport() }) {
+                                Text(confirmation.primaryAction)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { viewModel.exportWithoutPowerDetails(csvWeightUnit) }) {
+                                Text(confirmation.secondaryAction)
+                            }
+                        },
+                    )
+                }
+            }
+
+            // ── External Activities navigation link ───────────────────────────
+            ExpressiveCard(
+                onClick = onNavigateToExternalData,
+                modifier = Modifier.fillMaxWidth(),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(Spacing.medium),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+                ) {
+                    SectionHeaderIconBadge(
+                        imageVector = Icons.AutoMirrored.Filled.List,
+                        contentDescription = null,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(Res.string.integrations_data_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+>>>>>>> theirs
                         )
                         PhoenixButton(
                             label = stringResource(Res.string.integrations_import_csv),

@@ -107,6 +107,7 @@ import com.devil.phoenixproject.presentation.components.PhoenixRowSurface
 import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
 import com.devil.phoenixproject.presentation.components.PhoenixSectionTitle
 import com.devil.phoenixproject.presentation.components.PhoenixSegmentedControl
+import com.devil.phoenixproject.presentation.components.PowerLossSetTargetSection
 import com.devil.phoenixproject.presentation.components.PhoenixSheetHeader
 import com.devil.phoenixproject.presentation.components.ProgressionSlider
 import com.devil.phoenixproject.presentation.components.ResponsiveSegmentedSelector
@@ -486,6 +487,17 @@ fun ExerciseEditBottomSheet(
                     onDeleteSet = viewModel::deleteSet,
                     onRepeatCountChange = viewModel::onRepeatCountChange, // Issue #667
                 )
+
+                // Issue #1392: the set target (Rep target | Power-loss target) sits beside the rep
+                // settings. Edits run through the pure draft state machine and commit
+                // atomically on Save; the active set never edits its target.
+                if (showCableOnlyExerciseControls) {
+                    val powerDraft by viewModel.powerLossDraft.collectAsState()
+                    PowerLossSetTargetSection(
+                        draft = powerDraft,
+                        onDraftChange = viewModel::onPowerLossDraftChange,
+                    )
+                }
 
                 ConfigSection(stringResource(Res.string.exercise_edit_section_rest)) {
                     PhoenixGroupCard {

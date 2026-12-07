@@ -23,7 +23,7 @@ import org.robolectric.annotation.SQLiteMode
 
 /**
  * Android-driver reproduction of a canonical 1.0.8 (v59) database opening in the
- * current build (v66). The old DDL is pinned to the released tag, not reconstructed from today's
+ * current build (v73). The old DDL is pinned to the released tag, not reconstructed from today's
  * schema. Native SQLite exercises Android's open-helper callbacks without JDBC.
  *
  * SDK 35 is a representative Pixel 9 platform, not evidence of the reporting
@@ -45,7 +45,7 @@ class Android109UpgradeTest {
 
     @Test
     fun v108Database_upgradesThroughProductionDriver_andReopensWithOldAndNewData() {
-        assertEquals(71L, PhoenixDatabase.Schema.version, "Revisit this release-specific fixture when the schema advances")
+        assertEquals(73L, PhoenixDatabase.Schema.version, "Revisit this release-specific fixture when the schema advances")
         seedReleased108Database()
 
         val upgraded = DriverFactory(context).createDriver()
@@ -136,7 +136,7 @@ class Android109UpgradeTest {
     }
 
     private fun assertHealthyUpgrade(driver: SqlDriver) {
-        assertEquals(71L, driver.longValue("PRAGMA user_version"))
+        assertEquals(73L, driver.longValue("PRAGMA user_version"))
         assertEquals(1L, driver.longValue("SELECT COUNT(*) FROM pragma_table_info('RepMetric') WHERE name = 'power_method'"))
         assertEquals("ok", driver.textValue("PRAGMA quick_check"))
         assertEquals(1L, driver.longValue("PRAGMA foreign_keys"))
