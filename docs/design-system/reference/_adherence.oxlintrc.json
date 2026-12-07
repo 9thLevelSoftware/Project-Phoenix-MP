@@ -1,0 +1,429 @@
+{
+  "plugins": [
+    "react",
+    "import"
+  ],
+  "rules": {
+    "react/forbid-elements": [
+      "warn",
+      {
+        "forbid": []
+      }
+    ],
+    "no-restricted-imports": [
+      "warn",
+      {
+        "patterns": [
+          {
+            "group": [
+              "components/core/**",
+              "components/home/**",
+              "components/shell/**",
+              "ui_kits/app/**"
+            ],
+            "message": "Import design-system components from 'index.js', not component internals."
+          }
+        ]
+      }
+    ],
+    "no-restricted-syntax": [
+      "warn",
+      {
+        "selector": "Literal[value=/#[0-9a-fA-F]{3,8}\\b/]",
+        "message": "Raw hex color — use a design-system color token via var()."
+      },
+      {
+        "selector": "Literal[value=/\\b\\d+px\\b/]",
+        "message": "Raw px value — use a design-system spacing token via var()."
+      },
+      {
+        "selector": "Literal[value=/font-family\\s*:\\s*(?!['\\\"]?(?:Material Icons|Material Icons Outlined))/i]",
+        "message": "Font not provided by the design system. Available: Material Icons, Material Icons Outlined."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='ActionButton'] > JSXAttribute > JSXIdentifier[name!=/^(?:variant|label|supportingText|icon|iconOutlined|iconAnimation|height|key|ref|className|style|children)$/]",
+        "message": "<ActionButton> doesn't accept that prop. Declared props: variant, label, supportingText, icon, iconOutlined, iconAnimation, height."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='ActionButton'] > JSXAttribute[name.name='variant'] > Literal[value!=/^(?:primary|secondary|fire)$/]",
+        "message": "<ActionButton> variant must be one of 'primary' | 'secondary' | 'fire'."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='ActionButton'] > JSXAttribute[name.name='iconAnimation'] > Literal[value!=/^(?:none|pulse|rotate|tilt)$/]",
+        "message": "<ActionButton> iconAnimation must be one of 'none' | 'pulse' | 'rotate' | 'tilt'."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='ActivityRow'] > JSXAttribute > JSXIdentifier[name!=/^(?:title|detail|timestamp|onClick|key|ref|className|style|children)$/]",
+        "message": "<ActivityRow> doesn't accept that prop. Declared props: title, detail, timestamp, onClick."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='BottomNavItem'] > JSXAttribute > JSXIdentifier[name!=/^(?:id|label|icon|badgeColor|key|ref|className|style|children)$/]",
+        "message": "<BottomNavItem> doesn't accept that prop. Declared props: id, label, icon, badgeColor."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='Card'] > JSXAttribute > JSXIdentifier[name!=/^(?:interactive|children|key|ref|className|style|children)$/]",
+        "message": "<Card> doesn't accept that prop. Declared props: interactive, children."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='ConnectionPill'] > JSXAttribute > JSXIdentifier[name!=/^(?:state|compact|key|ref|className|style|children)$/]",
+        "message": "<ConnectionPill> doesn't accept that prop. Declared props: state, compact."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='ConnectionPill'] > JSXAttribute[name.name='state'] > Literal[value!=/^(?:disconnected|connecting|connected|error)$/]",
+        "message": "<ConnectionPill> state must be one of 'disconnected' | 'connecting' | 'connected' | 'error'."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='CycleContextRow'] > JSXAttribute > JSXIdentifier[name!=/^(?:cycleName|dayNumber|dayName|routineName|key|ref|className|style|children)$/]",
+        "message": "<CycleContextRow> doesn't accept that prop. Declared props: cycleName, dayNumber, dayName, routineName."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='Icon'] > JSXAttribute > JSXIdentifier[name!=/^(?:name|outlined|size|key|ref|className|style|children)$/]",
+        "message": "<Icon> doesn't accept that prop. Declared props: name, outlined, size."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='SyncStatusIcon'] > JSXAttribute > JSXIdentifier[name!=/^(?:state|key|ref|className|style|children)$/]",
+        "message": "<SyncStatusIcon> doesn't accept that prop. Declared props: state."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='SyncStatusIcon'] > JSXAttribute[name.name='state'] > Literal[value!=/^(?:idle|syncing|success|partial|error)$/]",
+        "message": "<SyncStatusIcon> state must be one of 'idle' | 'syncing' | 'success' | 'partial' | 'error'."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='TopBar'] > JSXAttribute > JSXIdentifier[name!=/^(?:title|subtitle|onBack|children|key|ref|className|style|children)$/]",
+        "message": "<TopBar> doesn't accept that prop. Declared props: title, subtitle, onBack, children."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='WeekStrip'] > JSXAttribute > JSXIdentifier[name!=/^(?:active|today|streak|key|ref|className|style|children)$/]",
+        "message": "<WeekStrip> doesn't accept that prop. Declared props: active, today, streak."
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": [
+        "**/index.js"
+      ],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    }
+  ],
+  "x-omelette": {
+    "components": {
+      "ActionButton": {
+        "replaces": []
+      },
+      "ActivityRow": {
+        "replaces": []
+      },
+      "BottomNavItem": {
+        "replaces": []
+      },
+      "Card": {
+        "replaces": []
+      },
+      "ConnectionPill": {
+        "replaces": []
+      },
+      "CycleContextRow": {
+        "replaces": []
+      },
+      "Icon": {
+        "replaces": []
+      },
+      "SyncStatusIcon": {
+        "replaces": []
+      },
+      "TopBar": {
+        "replaces": []
+      },
+      "WeekStrip": {
+        "replaces": []
+      }
+    },
+    "tokens": [
+      "--accent",
+      "--action-h-primary",
+      "--action-h-shortcut",
+      "--background",
+      "--bottom-nav-h",
+      "--brand-grad",
+      "--brand-grad-end",
+      "--brand-grad-start",
+      "--celebration-bg",
+      "--conn-blue",
+      "--conn-green",
+      "--conn-red",
+      "--data-intensity",
+      "--data-volume",
+      "--dur-press",
+      "--elev-2",
+      "--elev-3",
+      "--elev-8",
+      "--error",
+      "--error-container",
+      "--fire-base-1",
+      "--fire-base-2",
+      "--fire-base-3",
+      "--fire-bg",
+      "--fire-spark-cool",
+      "--fire-spark-hot",
+      "--fire-spark-mid",
+      "--flame-orange",
+      "--flame-red",
+      "--flame-yellow",
+      "--font-sans",
+      "--forge-green",
+      "--home-gap",
+      "--home-max-width",
+      "--home-pad-x",
+      "--launch-gap",
+      "--ls-all-caps",
+      "--ls-body-large",
+      "--ls-body-medium",
+      "--ls-body-small",
+      "--ls-display-large",
+      "--ls-label-large",
+      "--ls-label-medium",
+      "--ls-label-small",
+      "--ls-title-medium",
+      "--ls-title-small",
+      "--on-background",
+      "--on-error",
+      "--on-error-container",
+      "--on-primary",
+      "--on-primary-container",
+      "--on-secondary",
+      "--on-secondary-container",
+      "--on-success",
+      "--on-surface",
+      "--on-surface-variant",
+      "--on-tertiary",
+      "--on-tertiary-container",
+      "--outline",
+      "--outline-variant",
+      "--outline-variant-65",
+      "--press-scale-action",
+      "--press-scale-card",
+      "--primary",
+      "--primary-22",
+      "--primary-30",
+      "--primary-container",
+      "--radius-action",
+      "--radius-action-primary",
+      "--radius-full",
+      "--radius-lg",
+      "--radius-md",
+      "--radius-sm",
+      "--radius-xl",
+      "--radius-xs",
+      "--screen-bg",
+      "--secondary",
+      "--secondary-container",
+      "--signal-error",
+      "--signal-info",
+      "--signal-success",
+      "--signal-warning",
+      "--slate-200",
+      "--slate-400",
+      "--slate-50",
+      "--slate-700",
+      "--slate-800",
+      "--slate-900",
+      "--slate-950",
+      "--space-huge",
+      "--space-lg",
+      "--space-md",
+      "--space-sm",
+      "--space-xl",
+      "--space-xs",
+      "--spring-bouncy",
+      "--spring-snappy",
+      "--success",
+      "--superset-amber",
+      "--superset-green",
+      "--superset-indigo",
+      "--superset-pink",
+      "--surface",
+      "--surface-bright",
+      "--surface-card",
+      "--surface-chrome-bottom",
+      "--surface-chrome-top",
+      "--surface-container",
+      "--surface-container-high",
+      "--surface-container-highest",
+      "--surface-container-low",
+      "--surface-container-lowest",
+      "--surface-dim",
+      "--surface-row",
+      "--surface-variant",
+      "--tertiary",
+      "--tertiary-container",
+      "--text-body",
+      "--text-heading",
+      "--text-muted",
+      "--top-bar-h",
+      "--touch-min",
+      "--type-body-large",
+      "--type-body-medium",
+      "--type-body-small",
+      "--type-display-large",
+      "--type-display-medium",
+      "--type-display-small",
+      "--type-headline-large",
+      "--type-headline-medium",
+      "--type-headline-small",
+      "--type-label-large",
+      "--type-label-medium",
+      "--type-label-small",
+      "--type-title-large",
+      "--type-title-medium",
+      "--type-title-small",
+      "--type-workout-counter"
+    ],
+    "tokenKinds": {
+      "--slate-950": "color",
+      "--slate-900": "color",
+      "--slate-800": "color",
+      "--slate-700": "color",
+      "--slate-400": "color",
+      "--slate-200": "color",
+      "--slate-50": "color",
+      "--flame-orange": "color",
+      "--flame-yellow": "color",
+      "--flame-red": "color",
+      "--fire-base-1": "color",
+      "--fire-base-2": "color",
+      "--fire-base-3": "color",
+      "--fire-spark-hot": "color",
+      "--fire-spark-mid": "color",
+      "--fire-spark-cool": "color",
+      "--brand-grad-start": "color",
+      "--brand-grad-end": "color",
+      "--forge-green": "color",
+      "--signal-success": "color",
+      "--signal-error": "color",
+      "--signal-warning": "color",
+      "--signal-info": "color",
+      "--conn-blue": "color",
+      "--conn-green": "color",
+      "--conn-red": "color",
+      "--data-volume": "color",
+      "--data-intensity": "color",
+      "--superset-indigo": "color",
+      "--superset-pink": "color",
+      "--superset-green": "color",
+      "--superset-amber": "color",
+      "--primary": "color",
+      "--on-primary": "color",
+      "--primary-container": "color",
+      "--on-primary-container": "color",
+      "--secondary": "color",
+      "--on-secondary": "color",
+      "--secondary-container": "color",
+      "--on-secondary-container": "color",
+      "--tertiary": "color",
+      "--on-tertiary": "color",
+      "--tertiary-container": "color",
+      "--on-tertiary-container": "color",
+      "--background": "color",
+      "--on-background": "color",
+      "--surface": "color",
+      "--on-surface": "color",
+      "--surface-variant": "color",
+      "--on-surface-variant": "color",
+      "--surface-dim": "color",
+      "--surface-bright": "color",
+      "--surface-container-lowest": "color",
+      "--surface-container-low": "color",
+      "--surface-container": "color",
+      "--surface-container-high": "color",
+      "--surface-container-highest": "color",
+      "--error": "color",
+      "--on-error": "color",
+      "--error-container": "color",
+      "--on-error-container": "color",
+      "--outline": "color",
+      "--outline-variant": "color",
+      "--success": "color",
+      "--on-success": "color",
+      "--primary-22": "color",
+      "--primary-30": "color",
+      "--outline-variant-65": "color",
+      "--screen-bg": "color",
+      "--celebration-bg": "color",
+      "--fire-bg": "color",
+      "--brand-grad": "color",
+      "--text-heading": "font",
+      "--text-body": "font",
+      "--text-muted": "font",
+      "--surface-row": "color",
+      "--surface-card": "color",
+      "--surface-chrome-top": "color",
+      "--surface-chrome-bottom": "color",
+      "--accent": "color",
+      "--font-sans": "font",
+      "--type-display-large": "font",
+      "--type-display-medium": "font",
+      "--type-display-small": "font",
+      "--type-headline-large": "font",
+      "--type-headline-medium": "font",
+      "--type-headline-small": "font",
+      "--type-title-large": "font",
+      "--type-title-medium": "font",
+      "--type-title-small": "font",
+      "--type-body-large": "font",
+      "--type-body-medium": "font",
+      "--type-body-small": "font",
+      "--type-label-large": "font",
+      "--type-label-medium": "font",
+      "--type-label-small": "font",
+      "--type-workout-counter": "font",
+      "--ls-display-large": "font",
+      "--ls-title-medium": "font",
+      "--ls-title-small": "font",
+      "--ls-body-large": "font",
+      "--ls-body-medium": "font",
+      "--ls-body-small": "font",
+      "--ls-label-large": "font",
+      "--ls-label-medium": "font",
+      "--ls-label-small": "font",
+      "--ls-all-caps": "font",
+      "--space-xs": "spacing",
+      "--space-sm": "spacing",
+      "--space-md": "spacing",
+      "--space-lg": "spacing",
+      "--space-xl": "spacing",
+      "--space-huge": "spacing",
+      "--home-pad-x": "spacing",
+      "--home-gap": "spacing",
+      "--launch-gap": "spacing",
+      "--home-max-width": "spacing",
+      "--touch-min": "spacing",
+      "--action-h-primary": "spacing",
+      "--action-h-shortcut": "spacing",
+      "--bottom-nav-h": "spacing",
+      "--top-bar-h": "spacing",
+      "--radius-xs": "radius",
+      "--radius-sm": "radius",
+      "--radius-md": "radius",
+      "--radius-lg": "radius",
+      "--radius-xl": "radius",
+      "--radius-action": "radius",
+      "--radius-action-primary": "radius",
+      "--radius-full": "radius",
+      "--elev-2": "shadow",
+      "--elev-3": "shadow",
+      "--elev-8": "shadow",
+      "--spring-bouncy": "other",
+      "--spring-snappy": "other",
+      "--dur-press": "other",
+      "--press-scale-action": "other",
+      "--press-scale-card": "other"
+    },
+    "fontFamilies": [
+      "Material Icons",
+      "Material Icons Outlined"
+    ]
+  }
+}
