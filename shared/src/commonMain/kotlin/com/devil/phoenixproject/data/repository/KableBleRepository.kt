@@ -18,6 +18,7 @@ import com.devil.phoenixproject.data.ble.parseRepPacket
 import com.devil.phoenixproject.domain.model.ConnectionState
 import com.devil.phoenixproject.domain.model.HeuristicStatistics
 import com.devil.phoenixproject.domain.model.WorkoutMetric
+import com.devil.phoenixproject.domain.model.elapsedRealtimeMillis
 import com.devil.phoenixproject.util.BlePacketFactory
 import com.devil.phoenixproject.util.rethrowIfCancellation
 import com.juul.kable.Advertisement
@@ -55,6 +56,8 @@ class KableBleRepository internal constructor(
     dispatcher: CoroutineDispatcher,
     advertisements: () -> Flow<Advertisement>,
     createPeripheral: (Advertisement) -> Peripheral,
+    /** Monotonic clock for the monitor polling-loss window (issue #1490); tests pass virtual time. */
+    monotonicNowMs: () -> Long = ::elapsedRealtimeMillis,
 ) : BleRepository {
     constructor() : this(
         dispatcher = Dispatchers.Default,
@@ -156,8 +159,9 @@ class KableBleRepository internal constructor(
             emitted
         },
         onHeuristicData = { stats -> _heuristicData.value = stats },
-        onConnectionLost = { connectionManager.handleUnexpectedConnectionLost("monitor_polling_timeout") },
+        onConnectionLost = { peripheral, attempt, generation -> connectionManager.handleUnexpectedConnectionLost(peripheral, attempt, generation, "monitor_polling_timeout") },
         onDiagnosticData = { packet -> publishDiagnostics(packet) },
+        monotonicNowMs = monotonicNowMs,
     )
 
     // ConnectionManager declared LAST (depends on all above modules for init-order safety)

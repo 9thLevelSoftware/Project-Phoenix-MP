@@ -1,6 +1,7 @@
 package com.devil.phoenixproject.data.repository
 
 import com.devil.phoenixproject.data.local.ConnectionLogEntity
+import com.devil.phoenixproject.data.ble.BleFirstLossDiagnostics
 import com.devil.phoenixproject.util.withPlatformLock
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -56,6 +57,7 @@ object LogEventType {
  * Singleton instance used by BLE manager and ViewModel.
  */
 class ConnectionLogRepository {
+    internal val firstLossDiagnostics = BleFirstLossDiagnostics()
 
     companion object {
         /** Maximum number of logs to keep in memory */
@@ -165,12 +167,14 @@ class ConnectionLogRepository {
      */
     fun clearAll() {
         _logs.value = emptyList()
+        firstLossDiagnostics.clear()
     }
 
     /**
      * Enable or disable logging.
      */
     fun setEnabled(enabled: Boolean) {
+        firstLossDiagnostics.setEnabled(enabled)
         _isEnabled.value = enabled
     }
 
@@ -182,6 +186,8 @@ class ConnectionLogRepository {
         sb.appendLine("=== Connection Logs ===")
         sb.appendLine("Exported: ${formatTimestamp(currentTimeMillis())}")
         sb.appendLine("Total entries: ${_logs.value.size}")
+        sb.appendLine("=== BLE first-loss diagnostics (up to 20) ===")
+        firstLossDiagnostics.export().forEach { record -> sb.appendLine(record.toString()) }
         sb.appendLine()
 
         _logs.value.forEach { log ->

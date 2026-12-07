@@ -108,6 +108,16 @@ object BleConstants {
         const val WAITING_FOR_REST_TIMEOUT_MS = 3000L
         const val MAX_CONSECUTIVE_TIMEOUTS = 5
 
+        /**
+         * Issue #1490: monitor polling is declared lost only after [MAX_CONSECUTIVE_TIMEOUTS]
+         * consecutive failures AND this long without one successful read. Five timeouts take
+         * about as long (5 x [HEARTBEAT_READ_TIMEOUT_MS] plus retry gaps), which was the budget
+         * before 1.1.2. Since then fast read errors also count, so without this floor a burst of
+         * errors while the phone's radio re-arranges for other devices (earbuds) made the app
+         * drop the trainer itself within a second.
+         */
+        const val MONITOR_LOSS_WINDOW_MS = 7_500L
+
         // Reps notification subscription resilience.
         // RCA (2026-06-28): the reps CCCD (descriptor) write is issued by Kable's
         // observe() flow OUTSIDE BleOperationQueue, so it can race other in-flight

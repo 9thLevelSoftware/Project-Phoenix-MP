@@ -316,6 +316,9 @@ private fun HudTopBar(connectionState: ConnectionState, workoutMode: String, onS
         WindowWidthSizeClass.Compact -> 64.dp
     }
     val stopWorkoutLabel = stringResource(Res.string.cd_stop_workout)
+    val connectionLabel = stringResource(
+        if (connectionState is ConnectionState.Connected) Res.string.cd_trainer_connected else Res.string.cd_trainer_disconnected,
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -333,6 +336,7 @@ private fun HudTopBar(connectionState: ConnectionState, workoutMode: String, onS
             Box(
                 modifier = Modifier
                     .size(12.dp)
+                    .semantics { contentDescription = connectionLabel }
                     .clip(CircleShape)
                     .background(
                         if (connectionState is ConnectionState.Connected) AccessibilityTheme.colors.success else AccessibilityTheme.colors.error,

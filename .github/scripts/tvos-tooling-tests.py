@@ -764,6 +764,7 @@ class ToolingTests(unittest.TestCase):
                             "CONFIGURATION": "Release", "BUILT_PRODUCTS_DIR": str(self.root / "Products")}
         result = subprocess.run(["bash", str(ROOT / ".github/scripts/tvos-framework.sh")], env=env, capture_output=True)
         self.assertEqual(result.returncode, 42)
+        self.assertIn(b"error: TV framework gradle-link exited 42", result.stderr)
         self.assertFalse((self.root / "Products").exists())
 
     def test_xcode_phase_is_configuration_aware_and_has_no_inline_debug_fallback(self):

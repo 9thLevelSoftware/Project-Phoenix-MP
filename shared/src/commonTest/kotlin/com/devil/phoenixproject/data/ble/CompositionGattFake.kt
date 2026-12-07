@@ -73,6 +73,7 @@ internal class CompositionGattFake(
     var disconnectReturnGate: CompletableDeferred<Unit>? = null
     var readGate: CompletableDeferred<Unit>? = null
     var monitorReadFailure: Exception? = null
+    var monitorData: ByteArray = ByteArray(16)
     var writeFailure: Exception? = null
 
     /** Optional authoritative service-discovery override (SD2 enumeration tests). */
@@ -185,7 +186,7 @@ internal class CompositionGattFake(
                 BleConstants.MONITOR_UUID -> {
                     monitorReadFailure?.let { throw it }
                     readGate?.await()
-                    ByteArray(16)
+                    monitorData.copyOf()
                 }
                 BleConstants.DIAGNOSTIC_UUID -> ByteArray(18).also {
                     it[0] = 42
