@@ -68,6 +68,8 @@ class PowerLossMonitorStreamEngineTest {
             harness.beginWorkingAttempts(source)
             // Attempt 1 is the best; 2 and 3 stay under 20% loss; attempt 4 loses 24%.
             listOf(500f, 480f, 450f, 380f).forEach { source.stream.lift(velocityAMmS = it) }
+            // The machine has counted the lifts before the stopping one.
+            harness.countMachineWorkingReps(3)
             harness.pumpMonitorSample()
 
             // More, weaker attempts after the stop decide nothing.
@@ -146,6 +148,7 @@ class PowerLossMonitorStreamEngineTest {
             harness.beginWorkingAttempts(source)
             // 30% on attempt 2 alone does not stop; attempt 3 recovers and resets the streak.
             listOf(500f, 350f, 480f, 350f).forEach { source.stream.lift(velocityAMmS = it) }
+            harness.countMachineWorkingReps(4)
             harness.pumpMonitorSample()
             assertIs<WorkoutState.Active>(harness.coordinator.workoutState.value)
             assertEquals(1, harness.coordinator.powerLossHud.value.qualifyingCount)
@@ -172,6 +175,7 @@ class PowerLossMonitorStreamEngineTest {
             source.stream.lift(romAMm = 400f)
             // 340 mm is exactly 85% of the reference: not short.
             source.stream.lift(romAMm = 340f)
+            harness.countMachineWorkingReps(3)
             harness.pumpMonitorSample()
             assertIs<WorkoutState.Active>(harness.coordinator.workoutState.value, "equality is not short")
             source.stream.lift(romAMm = 300f)

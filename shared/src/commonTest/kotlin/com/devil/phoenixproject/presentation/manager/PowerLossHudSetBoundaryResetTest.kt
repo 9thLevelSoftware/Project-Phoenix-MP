@@ -163,6 +163,8 @@ class PowerLossHudSetBoundaryResetTest {
             harness.beginWorkingAttempts(source)
             source.stream.lift(velocityAMmS = 500f)
             source.stream.lift(velocityAMmS = 250f)
+            // The machine has counted attempt 1; the stop comes at the top of attempt 2.
+            harness.countMachineWorkingReps(1)
             harness.deliverMonitorSampleWithoutRunning()
 
             // SD6: the committed stop state is distinct from the completed

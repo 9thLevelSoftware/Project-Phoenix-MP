@@ -98,6 +98,35 @@ internal suspend fun DWSMTestHarness.completeMachineWarmup() {
 }
 
 /**
+ * The machine reports working reps up to [workingReps], as it does when the handles return to the
+ * bottom of each lift. The power-loss target decides at the top of a lift, so by the time it stops
+ * a set the machine has counted every earlier lift but not the stopping one. A set the machine
+ * counted no working reps for is not saved, so a test that expects a saved set must report them.
+ */
+internal suspend fun DWSMTestHarness.countMachineWorkingReps(workingReps: Int) {
+    val lease = activeSessionEngine.currentExecutionLeaseForTest()
+    val cutover = requireNotNull(lease.activationCutoverTimestampMs)
+    val warmup = coordinator.repCount.value.warmupReps
+    for (workingRep in coordinator.repCount.value.workingReps + 1..workingReps) {
+        repPacketOffsetMs += 1
+        fakeBleRepo.emitRepNotification(
+            modernRepPacket(
+                repsSetCount = workingRep,
+                repsSetTotal = lease.effectiveWorkingRepTarget,
+                timestamp = cutover + repPacketOffsetMs,
+                topCounter = warmup + workingRep,
+                completeCounter = warmup + workingRep,
+                repsRomCount = warmup,
+            ),
+        )
+        testScope.runCurrent()
+    }
+    check(coordinator.repCount.value.workingReps == workingReps) {
+        "The machine did not count $workingReps working reps: ${coordinator.repCount.value}"
+    }
+}
+
+/**
  * Completes the machine warm-up, lets the engine observe its end on the monitor path, then rests
  * past the warm-up boundary margin so the next lifts are working attempts.
  */

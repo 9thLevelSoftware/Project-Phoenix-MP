@@ -272,6 +272,9 @@ class PowerLossExecutionTargetPropagationTest {
             // unknown ROM. Only the cap can stop, and it must (SD4).
             harness.beginWorkingAttempts(source)
             repeat(3) { source.stream.lift(beforeTop = { missing() }) }
+            // The machine has counted two of them, so the rep count alone cannot reach the cap:
+            // the third attempt's seal must stop the set.
+            harness.countMachineWorkingReps(2)
             harness.pumpMonitorSample()
             advanceUntilIdle()
             assertEquals(SetEndReason.MAX_REPS_BACKSTOP, persistedReason(harness, lease))
