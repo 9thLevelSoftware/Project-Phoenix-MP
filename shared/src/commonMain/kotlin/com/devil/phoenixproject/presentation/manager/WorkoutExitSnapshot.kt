@@ -388,6 +388,11 @@ internal data class WorkoutExitSnapshot(
     val shouldUpdateCycleProgress: Boolean,
     val cycleId: String?,
     val cycleDayNumber: Int?,
+    /**
+     * Issue #1494: set when this snapshot is the routine run's terminal step and credits its
+     * cycle day. The run's later Complete Routine then leaves the credit to this saved set.
+     */
+    val routineCycleCredit: RoutineCycleCreditKey? = null,
     val postSaveInput: PostSaveWorkoutInput,
     /**
      * Issue #1392 — frozen power-loss evidence captured at the leased-completion latch
@@ -401,6 +406,13 @@ internal data class WorkoutExitSnapshot(
      * (rep velocities, ROM, power).
      */
     val metricUnitVersion: Int = METRIC_UNIT_VERSION_MM,
+)
+
+/** Issue #1494: the routine run and cycle day a saved terminal set credits. */
+internal data class RoutineCycleCreditKey(
+    val routineSessionId: String,
+    val cycleId: String,
+    val dayNumber: Int,
 )
 
 internal data class WorkoutExecutionContext(

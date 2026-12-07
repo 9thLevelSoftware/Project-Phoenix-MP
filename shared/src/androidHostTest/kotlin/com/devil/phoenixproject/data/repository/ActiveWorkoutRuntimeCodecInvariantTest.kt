@@ -155,6 +155,16 @@ class ActiveWorkoutRuntimeCodecInvariantTest {
                 "active state carries paused seconds",
                 source.with("pausedRestRemainingSeconds", JsonPrimitive(10)),
             ),
+            case("cycle id without cycle day", source.with("cycleId", JsonPrimitive("cycle-a"))),
+            case("cycle day without cycle id", source.with("cycleDayNumber", JsonPrimitive(1))),
+            case(
+                "blank cycle id",
+                source.with("cycleId", JsonPrimitive(" ")).with("cycleDayNumber", JsonPrimitive(1)),
+            ),
+            case(
+                "non-positive cycle day",
+                source.with("cycleId", JsonPrimitive("cycle-a")).with("cycleDayNumber", JsonPrimitive(0)),
+            ),
         )
 
         assertEveryDocumentCaseIsCorrupt(cases)

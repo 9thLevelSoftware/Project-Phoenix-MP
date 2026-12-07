@@ -63,6 +63,28 @@ class SqlDelightActiveWorkoutRuntimeRepositoryTest {
     }
 
     @Test
+    fun cycleIdentityRoundTripsAndDocumentsWrittenWithoutItStillLoad() = runTest {
+        // Issue #1494: a cycle run's day travels with its runtime document.
+        val cycleRun = runtime().copy(cycleId = "cycle-a", cycleDayNumber = 3)
+        repository.replace("profile-a", "routine-session-a", cycleRun)
+        assertEquals(
+            cycleRun,
+            assertIs<ActiveWorkoutRuntimeLoadResult.Loaded>(repository.load("profile-a", "routine-session-a")).document,
+        )
+
+        // A version-2 payload from before the fields existed decodes with no cycle identity.
+        val legacy = JsonObject(objectJson() - "cycleId" - "cycleDayNumber")
+        assertTrue("cycleId" !in legacy && "cycleDayNumber" !in legacy)
+        insertRaw(documentVersion = 2, payload = legacy)
+        val loaded = assertIs<ActiveWorkoutRuntimeLoadResult.Loaded>(
+            repository.load("profile-a", "routine-session-a"),
+        ).document
+        assertEquals(runtime(), loaded)
+        assertEquals(null, loaded.cycleId)
+        assertEquals(null, loaded.cycleDayNumber)
+    }
+
+    @Test
     fun loadReturnsMissingWhenTheExactKeyHasNoRow() = runTest {
         assertIs<ActiveWorkoutRuntimeLoadResult.Missing>(repository.load("profile-a", "routine-session-a"))
     }
