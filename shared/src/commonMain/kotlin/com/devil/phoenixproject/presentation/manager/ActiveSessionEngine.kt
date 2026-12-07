@@ -6494,7 +6494,24 @@ class ActiveSessionEngine(
             coordinator._workoutState.value is WorkoutState.Active
         ) {
             handleSetCompletion(lease, repTargetEndReason(lease))
+        } else if (
+            powerLossCapReachedByRepCount(lease) &&
+            executionGuard.isCurrent(lease) &&
+            coordinator._workoutState.value is WorkoutState.Active
+        ) {
+            handleSetCompletion(lease, SetEndReason.MAX_REPS_BACKSTOP)
         }
+    }
+
+    /**
+     * Issue #1392 (SD4): a POWER set's max-reps backstop holds even when the monitor stream
+     * yields no lifting attempts. A finite identity carries the cap in the PROGRAM frame and
+     * the counter completes there; Just Lift and AMRAP keep the unlimited wire identity, so
+     * the app stops at the cap from the machine's working-rep count.
+     */
+    private fun powerLossCapReachedByRepCount(lease: ExecutionLease): Boolean {
+        val plan = lease.targetPlan ?: return false
+        return plan.capStopAtWorkingAttempt(coordinator._repCount.value.workingReps)
     }
 
     private fun logRepDrop(lease: ExecutionLease, reason: String, notification: RepNotification) {
