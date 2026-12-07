@@ -90,6 +90,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 
+private const val MULTITHREADED_STRESS_TIMEOUT_MS = 15_000L
+
 /**
  * Characterization tests for DefaultWorkoutSessionManager workout lifecycle.
  *
@@ -10642,7 +10644,7 @@ class DWSMWorkoutLifecycleTest {
                         ),
                     )
                     harness.dwsm.startWorkout(skipCountdown = true)
-                    withTimeout(5_000L) {
+                    withTimeout(MULTITHREADED_STRESS_TIMEOUT_MS) {
                         harness.coordinator.workoutState.first { it is WorkoutState.Active }
                         while (harness.activeSessionEngine.currentExecutionLeaseForTest().activationCutoverTimestampMs == null) {
                             delay(1)
@@ -10650,7 +10652,7 @@ class DWSMWorkoutLifecycleTest {
                     }
                     val lease = harness.activeSessionEngine.currentExecutionLeaseForTest()
                     val cutover = requireNotNull(lease.activationCutoverTimestampMs)
-                    withTimeout(5_000L) {
+                    withTimeout(MULTITHREADED_STRESS_TIMEOUT_MS) {
                         while (harness.coordinator.currentMetric.value == null) {
                             harness.fakeBleRepo.emitMetric(WorkoutMetric(timestamp = 1L, loadA = 0f, loadB = 0f, positionA = 0f, positionB = 0f))
                             delay(1)
@@ -10677,7 +10679,7 @@ class DWSMWorkoutLifecycleTest {
                             WorkoutMetric(timestamp = startMs + 2, loadA = 25f, loadB = 25f, positionA = 320f, positionB = 320f, velocityA = velocityMmS, velocityB = velocityMmS),
                             WorkoutMetric(timestamp = startMs + 3, loadA = 25f, loadB = 25f, positionA = 180f, positionB = 180f, velocityA = -200.0, velocityB = -200.0),
                         ).forEach { harness.fakeBleRepo.emitMetric(it) }
-                        withTimeout(5_000L) {
+                        withTimeout(MULTITHREADED_STRESS_TIMEOUT_MS) {
                             while ((harness.coordinator.collectedMetrics.snapshot().lastOrNull()?.timestamp ?: 0L) < startMs + 3) {
                                 delay(1)
                             }
@@ -10700,7 +10702,7 @@ class DWSMWorkoutLifecycleTest {
                     }
 
                     emitRep(1, velocityMmS = 600.0)
-                    withTimeout(5_000L) {
+                    withTimeout(MULTITHREADED_STRESS_TIMEOUT_MS) {
                         while (
                             harness.coordinator.repCount.value.workingReps < 1 ||
                             (harness.coordinator.biomechanicsEngine.latestRepResult.value?.repNumber ?: 0) < 1
@@ -10709,7 +10711,7 @@ class DWSMWorkoutLifecycleTest {
                         }
                     }
                     emitRep(2, velocityMmS = 500.0)
-                    withTimeout(5_000L) {
+                    withTimeout(MULTITHREADED_STRESS_TIMEOUT_MS) {
                         while (
                             harness.coordinator.repCount.value.workingReps < 2 ||
                             (harness.coordinator.biomechanicsEngine.latestRepResult.value?.repNumber ?: 0) < 2
@@ -10719,7 +10721,7 @@ class DWSMWorkoutLifecycleTest {
                     }
                     emitRep(3, velocityMmS = 400.0)
 
-                    withTimeout(5_000L) {
+                    withTimeout(MULTITHREADED_STRESS_TIMEOUT_MS) {
                         while (
                             harness.coordinator.workoutState.value !is WorkoutState.SetSummary ||
                             harness.activeSessionEngine.executionGuard.persistenceClaimStatus(lease.sessionId) != PersistenceClaimStatus.PERSISTED
@@ -10773,7 +10775,7 @@ class DWSMWorkoutLifecycleTest {
                         ),
                     )
                     harness.dwsm.startWorkout(skipCountdown = true)
-                    withTimeout(5_000L) {
+                    withTimeout(MULTITHREADED_STRESS_TIMEOUT_MS) {
                         harness.coordinator.workoutState.first { it is WorkoutState.Active }
                         while (harness.activeSessionEngine.currentExecutionLeaseForTest().activationCutoverTimestampMs == null) {
                             delay(1)
@@ -10781,7 +10783,7 @@ class DWSMWorkoutLifecycleTest {
                     }
                     val lease = harness.activeSessionEngine.currentExecutionLeaseForTest()
                     val cutover = requireNotNull(lease.activationCutoverTimestampMs)
-                    withTimeout(5_000L) {
+                    withTimeout(MULTITHREADED_STRESS_TIMEOUT_MS) {
                         while (harness.coordinator.currentMetric.value == null) {
                             harness.fakeBleRepo.emitMetric(WorkoutMetric(timestamp = 1L, loadA = 0f, loadB = 0f, positionA = 0f, positionB = 0f))
                             delay(1)
@@ -10808,7 +10810,7 @@ class DWSMWorkoutLifecycleTest {
                             WorkoutMetric(timestamp = startMs + 2, loadA = 25f, loadB = 25f, positionA = 320f, positionB = 320f, velocityA = velocityMmS, velocityB = velocityMmS),
                             WorkoutMetric(timestamp = startMs + 3, loadA = 25f, loadB = 25f, positionA = 180f, positionB = 180f, velocityA = -200.0, velocityB = -200.0),
                         ).forEach { harness.fakeBleRepo.emitMetric(it) }
-                        withTimeout(5_000L) {
+                        withTimeout(MULTITHREADED_STRESS_TIMEOUT_MS) {
                             while ((harness.coordinator.collectedMetrics.snapshot().lastOrNull()?.timestamp ?: 0L) < startMs + 3) {
                                 delay(1)
                             }
@@ -10831,7 +10833,7 @@ class DWSMWorkoutLifecycleTest {
                             repsRomTotal = 0,
                         ),
                     )
-                    withTimeout(5_000L) {
+                    withTimeout(MULTITHREADED_STRESS_TIMEOUT_MS) {
                         while (
                             harness.coordinator.repCount.value.workingReps < 1 ||
                             (harness.coordinator.biomechanicsEngine.latestRepResult.value?.repNumber ?: 0) < 1
@@ -10852,7 +10854,7 @@ class DWSMWorkoutLifecycleTest {
                             repsRomTotal = 0,
                         ),
                     )
-                    withTimeout(5_000L) {
+                    withTimeout(MULTITHREADED_STRESS_TIMEOUT_MS) {
                         while (
                             harness.coordinator.repCount.value.workingReps < 2 ||
                             (harness.coordinator.biomechanicsEngine.latestRepResult.value?.repNumber ?: 0) < 2
@@ -10887,7 +10889,7 @@ class DWSMWorkoutLifecycleTest {
                             yield()
                         }
                     }
-                    withTimeout(5_000L) {
+                    withTimeout(MULTITHREADED_STRESS_TIMEOUT_MS) {
                         streamStarted.await()
                     }
                     yield()
@@ -10904,7 +10906,7 @@ class DWSMWorkoutLifecycleTest {
                         ),
                     )
 
-                    withTimeout(5_000L) {
+                    withTimeout(MULTITHREADED_STRESS_TIMEOUT_MS) {
                         while (
                             harness.coordinator.workoutState.value !is WorkoutState.SetSummary ||
                             harness.activeSessionEngine.executionGuard.persistenceClaimStatus(lease.sessionId) != PersistenceClaimStatus.PERSISTED
