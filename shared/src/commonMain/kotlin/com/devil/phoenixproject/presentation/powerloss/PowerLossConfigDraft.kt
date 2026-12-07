@@ -164,6 +164,14 @@ data class PowerLossConfigDraftState(
         copy(draft = draft.copy(requireTwoConsecutive = enabled))
 
     /**
+     * What a routine or template exercise stores for the committed setting. A Rep target drops
+     * the seeded rep count, so an untouched Rep target saves as the inert default (no config row,
+     * version 2 routine CSV) while dormant power-loss settings the user chose are kept.
+     */
+    val savedConfig: PowerLossConfig
+        get() = if (committed.targetMode == TargetMode.POWER) committed else committed.copy(savedNominalReps = null)
+
+    /**
      * Apply: validate all effective fields and commit atomically. Returns the
      * committed state, or this state unchanged when validation fails.
      */

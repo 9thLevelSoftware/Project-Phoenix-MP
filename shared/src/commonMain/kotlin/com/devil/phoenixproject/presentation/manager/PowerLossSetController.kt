@@ -23,6 +23,7 @@ import com.devil.phoenixproject.domain.powerloss.PowerStopReason
 import com.devil.phoenixproject.domain.powerloss.RawMonitorBatch
 import com.devil.phoenixproject.domain.powerloss.SampleQualityMarkers
 import com.devil.phoenixproject.domain.powerloss.TargetMode
+import com.devil.phoenixproject.util.Constants
 import com.devil.phoenixproject.util.WorkoutCommandValidator
 import kotlinx.atomicfu.locks.reentrantLock
 import kotlinx.atomicfu.locks.withLock
@@ -457,6 +458,13 @@ internal fun protocolFamilyOf(mode: ProgramMode, isJustLift: Boolean) =
 
 /** Issue #1392 (SD4): PROGRAM frame finite total-rep byte bound (working + warmup reps). */
 internal const val PROGRAM_TOTAL_REP_BYTE_MAX: Int = WorkoutCommandValidator.MAX_FINITE_REP_BYTE
+
+/**
+ * Issue #1392: the largest max-reps cap every start path can carry. The PROGRAM frame's rep
+ * byte holds the cap plus the warm-up reps forced onto every cable set, so editors bound the cap
+ * with this and a saved cap never falls back to the rep target at set start.
+ */
+internal const val MAX_POWER_LOSS_CAP: Int = PROGRAM_TOTAL_REP_BYTE_MAX - Constants.DEFAULT_WARMUP_REPS
 
 /**
  * Issue #1392 (P3 remainder) — derive the ONE frozen

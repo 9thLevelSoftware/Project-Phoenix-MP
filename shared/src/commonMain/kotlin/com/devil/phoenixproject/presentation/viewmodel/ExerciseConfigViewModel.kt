@@ -395,8 +395,7 @@ class ExerciseConfigViewModel constructor(
                 savedNominalReps = exercise.powerLoss.savedNominalReps
                     ?: exercise.setReps.firstOrNull(),
             ),
-            maxAllowedWorkingReps = (254 - exercise.warmupSets.size)
-                .coerceAtLeast(com.devil.phoenixproject.domain.powerloss.PowerLossConfig.MIN_MAX_WORKING_REPS),
+            maxAllowedWorkingReps = com.devil.phoenixproject.presentation.manager.MAX_POWER_LOSS_CAP,
             protocolFamily = currentPowerLossFamily(_selectedMode.value),
         )
 
@@ -1154,7 +1153,15 @@ class ExerciseConfigViewModel constructor(
             scalingBasis = _scalingBasis.value,
             // Issue #1392: Apply commits the Set-target draft atomically into the
             // saved exercise (config load/edit/save + copy/equality round-trip).
-            powerLoss = _powerLossDraft.value.apply().committed,
+            // A Rep target saves as the inert default; a Power-loss target's saved rep count
+            // follows the sets saved with it rather than the value seeded when editing began.
+            powerLoss = _powerLossDraft.value.apply().savedConfig.let { saved ->
+                if (saved.targetMode == com.devil.phoenixproject.domain.powerloss.TargetMode.POWER) {
+                    saved.copy(savedNominalReps = expanded.reps.firstOrNull() ?: saved.savedNominalReps)
+                } else {
+                    saved
+                }
+            },
             // Warm-up sets (Issue #30)
             warmupSets = _warmupSets.value,
             defaultRackItemIds = _defaultRackItemIds.value,

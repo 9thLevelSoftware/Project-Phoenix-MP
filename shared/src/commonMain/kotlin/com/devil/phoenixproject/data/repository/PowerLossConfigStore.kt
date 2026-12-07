@@ -11,7 +11,7 @@ import kotlinx.serialization.json.Json
  * Issue #1392 (packet P4 remainder) — durable per-exercise power-loss target config.
  *
  * One row per routine exercise in the additive `PowerLossExerciseConfig` table
- * (migration 65). Contract invariants:
+ * (migration 72). Contract invariants:
  *
  *  - **Absent row = inert default:** [PowerLossConfig.DEFAULT] — REP_TARGET with
  *    nulls, never fabricated zeros. Legacy rows keep their REP meaning.
@@ -39,9 +39,9 @@ internal object PowerLossConfigStore {
     const val FORMAT_VERSION: Int = 1
 
     /**
-     * Persist [config] for one routine exercise. A default config removes any row
-     * (absent = default), so the table only ever carries real user intent. Runs
-     * inside the caller's transaction.
+     * Persist [config] for one routine exercise. A config without user settings
+     * ([PowerLossConfig.carriesUserSettings]) removes any row (absent = default), so the
+     * table only ever carries real user intent. Runs inside the caller's transaction.
      */
     internal fun writeConfig(
         queries: PhoenixDatabaseQueries,
@@ -50,7 +50,7 @@ internal object PowerLossConfigStore {
         nowMs: Long,
     ) {
         queries.deletePowerLossExerciseConfig(routineExerciseId)
-        if (config == PowerLossConfig.DEFAULT) return
+        if (!config.carriesUserSettings) return
         queries.insertPowerLossExerciseConfigIfAbsent(
             routine_exercise_id = routineExerciseId,
             format_version = FORMAT_VERSION.toLong(),

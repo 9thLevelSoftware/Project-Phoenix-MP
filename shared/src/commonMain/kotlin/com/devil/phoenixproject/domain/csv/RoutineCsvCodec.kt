@@ -167,7 +167,9 @@ object RoutineCsvCodec {
         val reasons = exportBlockers(routine)
         if (reasons.isNotEmpty()) return RoutineCsvExportResult.Blocked(reasons)
 
-        val usesPowerLossConfig = routine.exercises.any { it.powerLoss != PowerLossConfig.DEFAULT }
+        // Version 2 stays readable by older app versions, so only settings the user chose
+        // (see PowerLossConfig.carriesUserSettings) move a routine to version 3.
+        val usesPowerLossConfig = routine.exercises.any { it.powerLoss.carriesUserSettings }
         val versionLine = if (usesPowerLossConfig) {
             RoutineCsvFormat.VERSION_V3_LINE
         } else {

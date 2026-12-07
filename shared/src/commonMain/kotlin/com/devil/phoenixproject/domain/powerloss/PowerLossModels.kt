@@ -63,6 +63,15 @@ data class PowerLossConfig(
     /** This config or null when any field is out of range. */
     fun validated(): PowerLossConfig? = takeIf { isValid() }
 
+    /**
+     * True when this config holds something the user set: a Power-loss target, or Rep-target
+     * settings kept dormant for a later switch. A Rep target's saved rep count alone is not a
+     * setting (the set's own reps are its target), so such a config is stored and exported as
+     * the inert default: no config row, and the version 2 routine CSV older app versions read.
+     */
+    val carriesUserSettings: Boolean
+        get() = targetMode == TargetMode.POWER || copy(savedNominalReps = null) != DEFAULT
+
     companion object {
         const val MIN_THRESHOLD_PERCENT = 5
         const val MAX_THRESHOLD_PERCENT = 40

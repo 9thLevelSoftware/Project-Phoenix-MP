@@ -19,6 +19,7 @@ import kotlin.math.roundToInt
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.percentLabel
 import com.devil.phoenixproject.domain.powerloss.PowerLossProtocolFamily
+import com.devil.phoenixproject.domain.powerloss.TargetMode
 import com.devil.phoenixproject.presentation.powerloss.PowerLossConfigDraftState
 import com.devil.phoenixproject.presentation.powerloss.PowerLossUiCopy
 import com.devil.phoenixproject.presentation.powerloss.resolve
@@ -60,7 +61,7 @@ fun ExerciseConfigModal(
     // No default: a caller that forgot it would silently get the widest (Trainer+) ceiling.
     planningMaxWeightPerCableKg: Float,
     // Callers with an execution plan supply its protocol-specific working-rep ceiling.
-    maxAllowedWorkingReps: Int = 254,
+    maxAllowedWorkingReps: Int = com.devil.phoenixproject.presentation.manager.MAX_POWER_LOSS_CAP,
     weightUnit: WeightUnit = WeightUnit.KG,
     kgToDisplay: (Float, WeightUnit) -> Float = { kg, unit ->
         WeightDisplayFormatter.toPerCableDisplayWeight(kg, unit)
@@ -116,7 +117,15 @@ fun ExerciseConfigModal(
 
                 else -> config
             }
-            onConfirm(modeConfig.copy(powerLoss = committed.committed))
+            // A Power-loss target's saved rep count follows the template's reps, not an older save.
+            val savedPowerLoss = committed.savedConfig.let { saved ->
+                if (saved.targetMode == TargetMode.POWER) {
+                    saved.copy(savedNominalReps = templateReps ?: saved.savedNominalReps)
+                } else {
+                    saved
+                }
+            }
+            onConfirm(modeConfig.copy(powerLoss = savedPowerLoss))
         },
         dismissLabel = stringResource(Res.string.action_cancel),
     ) {

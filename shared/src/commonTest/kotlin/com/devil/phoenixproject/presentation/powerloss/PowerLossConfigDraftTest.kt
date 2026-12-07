@@ -177,6 +177,28 @@ class PowerLossConfigDraftTest {
     }
 
     @Test
+    fun `a rep target saves as the inert default unless power-loss settings were kept`() {
+        // Seeded the way the editors seed it: the set's reps become the saved rep count.
+        val untouched = draft(PowerLossConfig(savedNominalReps = 10)).apply()
+        assertEquals(PowerLossConfig.DEFAULT, untouched.savedConfig)
+        assertFalse(untouched.savedConfig.carriesUserSettings)
+
+        val dormant = draft(PowerLossConfig(thresholdPercent = 30, savedNominalReps = 10)).apply()
+        assertEquals(PowerLossConfig(thresholdPercent = 30), dormant.savedConfig)
+        assertTrue(dormant.savedConfig.carriesUserSettings)
+
+        val switchedBack = draft(PowerLossConfig(targetMode = TargetMode.POWER, savedNominalReps = 10))
+            .selectTargetMode(TargetMode.REP_TARGET)
+            .apply()
+        assertEquals(TargetMode.REP_TARGET, switchedBack.committed.targetMode)
+        assertEquals(PowerLossConfig.DEFAULT, switchedBack.savedConfig, "Default values with no power target are inert")
+
+        val power = draft(PowerLossConfig(targetMode = TargetMode.POWER, savedNominalReps = 10)).apply()
+        assertEquals(PowerLossConfig(targetMode = TargetMode.POWER, savedNominalReps = 10), power.savedConfig)
+        assertTrue(power.savedConfig.carriesUserSettings)
+    }
+
+    @Test
     fun `unsupported-mode switch demands confirmation and cancellation preserves state`() {
         val state = draft(family = PowerLossProtocolFamily.UNSUPPORTED)
         val confirmed = state.selectTargetMode(TargetMode.POWER)

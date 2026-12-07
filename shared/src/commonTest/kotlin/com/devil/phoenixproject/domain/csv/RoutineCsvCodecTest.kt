@@ -548,6 +548,29 @@ class RoutineCsvCodecTest {
     }
 
     @Test
+    fun aRepTargetWithOnlyItsSeededRepCountStillExportsAsVersion2() {
+        // The editors seed a Rep target's saved rep count from the set's reps; that alone is no setting.
+        val seeded = sampleRoutine().let { base ->
+            base.copy(exercises = base.exercises.map { it.copy(powerLoss = PowerLossConfig(savedNominalReps = 8)) })
+        }
+        val exported = assertIs<RoutineCsvExportResult.Exported>(RoutineCsvCodec.encode(seeded, null, null))
+        assertTrue(exported.content.startsWith(RoutineCsvFormat.VERSION_V2_LINE), "Older app versions can import it")
+        parsed(exported.content).single().exercises.forEach { assertEquals(PowerLossConfig.DEFAULT, it.powerLoss) }
+
+        // Dormant Rep-target settings the user chose still need version 3.
+        val dormant = sampleRoutine().let { base ->
+            base.copy(
+                exercises = base.exercises.map {
+                    it.copy(powerLoss = PowerLossConfig(thresholdPercent = 30, savedNominalReps = 8))
+                },
+            )
+        }
+        val exportedDormant = assertIs<RoutineCsvExportResult.Exported>(RoutineCsvCodec.encode(dormant, null, null))
+        assertTrue(exportedDormant.content.startsWith(RoutineCsvFormat.VERSION_V3_LINE))
+        assertEquals(30, parsed(exportedDormant.content).single().exercises.first().powerLoss.thresholdPercent)
+    }
+
+    @Test
     fun version1And2RowsKeepTheInertRepDefaultsWithNullsNotZeros() {
         val draft = parsed(fileV2(rowV2())).single().exercises.single()
         assertEquals(TargetMode.REP_TARGET, draft.powerLoss.targetMode)

@@ -167,7 +167,7 @@ fun JustLiftScreen(navController: NavController, viewModel: MainViewModel) {
         mutableStateOf(
             PowerLossConfigDraftState.seededFrom(
                 config = workoutParameters.powerLoss,
-                maxAllowedWorkingReps = 254,
+                maxAllowedWorkingReps = com.devil.phoenixproject.presentation.manager.MAX_POWER_LOSS_CAP,
                 protocolFamily = PowerLossProtocolFamily.of(
                     workoutParameters.programMode,
                     isJustLiftExecutionStyle = true,

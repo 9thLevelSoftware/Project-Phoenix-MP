@@ -315,6 +315,31 @@ class RoutineCsvImportRepositoryTest {
     }
 
     @Test
+    fun aRepTargetWithOnlyItsSeededRepCountStoresNoConfigRow() = runTest {
+        // The editors seed a Rep target's saved rep count from the set's reps; that alone is no setting.
+        val seeded = routine("r-seeded", "Seeded day").let { base ->
+            base.copy(exercises = base.exercises.map { it.copy(powerLoss = PowerLossConfig(savedNominalReps = 5)) })
+        }
+
+        repository.saveRoutine(seeded)
+
+        assertTrue(database.phoenixDatabaseQueries.selectAllPowerLossExerciseConfigs().executeAsList().isEmpty())
+        assertEquals(PowerLossConfig.DEFAULT, repository.getRoutineById("r-seeded")!!.exercises.single().powerLoss)
+
+        // Rep-target settings the user chose are kept, with the rep count they were saved with.
+        val dormant = seeded.copy(
+            exercises = seeded.exercises.map { it.copy(powerLoss = PowerLossConfig(thresholdPercent = 30, savedNominalReps = 5)) },
+        )
+        repository.saveRoutine(dormant)
+
+        assertEquals(1, database.phoenixDatabaseQueries.selectAllPowerLossExerciseConfigs().executeAsList().size)
+        assertEquals(
+            PowerLossConfig(thresholdPercent = 30, savedNominalReps = 5),
+            repository.getRoutineById("r-seeded")!!.exercises.single().powerLoss,
+        )
+    }
+
+    @Test
     fun legacyRowsKeepInertRepDefaultsWithNullsNotZeros() = runTest {
         repository.saveRoutine(routine("r-legacy", "Legacy day"))
 
