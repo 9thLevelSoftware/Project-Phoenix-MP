@@ -94,6 +94,8 @@ class KableBleConnectionManagerTest {
                 manager.handleUnexpectedConnectionLost(p, attempt, generation)
             },
             isDebugBuild = { false },
+            // Issue #1490: the polling-loss window runs on virtual time like the read timeouts.
+            monotonicNowMs = { testScheduler.currentTime },
         )
         manager = KableBleConnectionManager(
             scope = scope, logRepo = ConnectionLogRepository.instance, bleQueue = BleOperationQueue(),
@@ -134,11 +136,19 @@ class KableBleConnectionManagerTest {
                     fake.readGate = CompletableDeferred()
                     advanceTimeBy(3_101)
                     fake.monitorReadFailure = IllegalStateException("monitor failure")
+                    // Issue #1490: errors count toward the streak, but the loss waits for
+                    // MONITOR_LOSS_WINDOW_MS since the last successful read (before the timeouts).
                     advanceTimeBy(1_000)
+                    runCurrent()
+                    assertFalse(callbackEntered.isCompleted, "fast errors inside the window must not drop the trainer")
+                    advanceTimeBy(3_600)
                 }
                 else -> {
                     fake.monitorReadFailure = IllegalStateException("monitor failure")
                     advanceTimeBy(1_000)
+                    runCurrent()
+                    assertFalse(callbackEntered.isCompleted, "fast errors inside the window must not drop the trainer")
+                    advanceTimeBy(6_700)
                 }
             }
             runCurrent()
@@ -150,7 +160,8 @@ class KableBleConnectionManagerTest {
                 runCurrent()
                 assertEquals(1, diagnostics.export().size)
                 assertEquals(BleLossSource.POLLING, diagnostics.export().single().source)
-                assertEquals(5, diagnostics.export().single().errors)
+                // Errors keep arriving every retry gap until the loss window closes (#1490).
+                assertTrue(diagnostics.export().single().errors >= 5)
                 assertEquals(1, stateChanges.count { it is ConnectionState.Disconnected })
                 assertEquals(1, requests.size)
                 return@runTest
@@ -166,11 +177,21 @@ class KableBleConnectionManagerTest {
             }
             assertEquals(BleLossSource.POLLING, diagnostics.latest()?.source)
             val loss = diagnostics.export().single()
-            assertEquals(5, loss.timeouts + loss.errors)
-            if (fault == "timeout") assertEquals(5, loss.timeouts)
-            if (fault == "mixed") {
-                assertEquals(2, loss.timeouts)
-                assertEquals(3, loss.errors)
+            assertTrue(loss.timeouts + loss.errors >= 5)
+            when (fault) {
+                "timeout" -> {
+                    assertEquals(5, loss.timeouts)
+                    assertEquals(0, loss.errors)
+                }
+                // Issue #1490: errors kept counting until the loss window closed.
+                "mixed" -> {
+                    assertEquals(2, loss.timeouts)
+                    assertTrue(loss.errors > 3, "errors: ${loss.errors}")
+                }
+                else -> {
+                    assertEquals(0, loss.timeouts)
+                    assertTrue(loss.errors >= 5, "errors: ${loss.errors}")
+                }
             }
             assertEquals(1, stateChanges.count { it is ConnectionState.Disconnected })
             assertEquals(1, fake.disconnectCalls)

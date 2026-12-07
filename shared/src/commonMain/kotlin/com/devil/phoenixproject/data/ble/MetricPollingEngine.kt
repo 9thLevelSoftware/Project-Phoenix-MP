@@ -4,6 +4,7 @@ import co.touchlab.kermit.Logger
 import com.devil.phoenixproject.domain.model.HeuristicStatistics
 import com.devil.phoenixproject.domain.model.WorkoutMetric
 import com.devil.phoenixproject.domain.model.currentTimeMillis
+import com.devil.phoenixproject.domain.model.elapsedRealtimeMillis
 import com.devil.phoenixproject.util.BleConstants
 import com.devil.phoenixproject.util.DeviceInfo
 import com.devil.phoenixproject.util.rethrowIfCancellation
@@ -37,7 +38,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * [stopAll] cancels every loop.
  *
  * Timeout disconnect (POLL-03): After [BleConstants.Timing.MAX_CONSECUTIVE_TIMEOUTS] consecutive
- * monitor read timeouts, [onConnectionLost] is invoked to trigger a full disconnect.
+ * monitor read failures (timeouts or errors) that also span at least
+ * [BleConstants.Timing.MONITOR_LOSS_WINDOW_MS] without a successful read (issue #1490),
+ * [onConnectionLost] is invoked to trigger a full disconnect.
  */
 internal data class PollingLossNotice(
     val attempt: BleFirstLossDiagnostics.Attempt?,
@@ -54,6 +57,8 @@ class MetricPollingEngine(
     private val onConnectionLost: suspend (Peripheral, Any?, Any) -> Unit,
     private val onDiagnosticData: (DiagnosticPacket) -> Unit = {},
     private val isDebugBuild: () -> Boolean = { DeviceInfo.isDebugBuild },
+    /** Monotonic milliseconds for the polling-loss window (issue #1490). */
+    private val monotonicNowMs: () -> Long = ::elapsedRealtimeMillis,
 ) {
     private val log = Logger.withTag("MetricPollingEngine")
     private val monitorOwnershipLock = reentrantLock()
@@ -174,6 +179,10 @@ class MetricPollingEngine(
 
                 var failCount = 0
                 var successCount = 0L
+                // Issue #1490: the loss window runs from the last successful read; the start
+                // of this generation counts as one, so a failing first read still gets it.
+                var lastSuccessAtMs = monotonicNowMs()
+                val tickOrder = MonitorTickOrder()
                 attempt?.resetStreak()
                 consecutiveTimeouts = 0
                 log.i {
@@ -198,7 +207,8 @@ class MetricPollingEngine(
                                 attempt?.error(error)
                                 failCount++
                             }
-                            val reached = consecutiveTimeouts + failCount >= BleConstants.Timing.MAX_CONSECUTIVE_TIMEOUTS
+                            val reached = consecutiveTimeouts + failCount >= BleConstants.Timing.MAX_CONSECUTIVE_TIMEOUTS &&
+                                monotonicNowMs() - lastSuccessAtMs >= BleConstants.Timing.MONITOR_LOSS_WINDOW_MS
                             return reached to if (reached) PollingLossNotice(attempt, attempt?.snapshot(currentTimeMillis())) else null
                         }
                         if (attempt != null) attempt.observePolling { observe() } else observe()
@@ -215,10 +225,11 @@ class MetricPollingEngine(
                                 attempt?.success(currentTimeMillis())
                                 successCount++
                                 consecutiveTimeouts = 0
+                                lastSuccessAtMs = monotonicNowMs()
                                 if (successCount == 1L || successCount % 500 == 0L) {
                                     log.i { "Monitor poll SUCCESS #$successCount, data size: ${data.size}" }
                                 }
-                                parseMonitorData(data)
+                                parseMonitorData(data, tickOrder)
                                 failCount = 0
                                 // NO DELAY on success — BLE response time naturally rate-limits
                             } else {
@@ -488,13 +499,19 @@ class MetricPollingEngine(
      * Parse monitor data by delegating to MonitorDataProcessor and HandleStateDetector.
      * Processing pipeline: read -> parse -> process -> detect -> emit.
      */
-    private fun parseMonitorData(data: ByteArray) {
+    private fun parseMonitorData(data: ByteArray, tickOrder: MonitorTickOrder) {
         // Hardware validation: capture raw bytes for protocol analysis (debug builds only)
         BlePacketCapture.onPacket(data)
 
         val packet = parseMonitorPacket(data)
         if (packet == null) {
             log.w { "Monitor data too short: ${data.size} bytes" }
+            return
+        }
+        // Issue #1490: the read still proved the link alive, but an older sample than the
+        // one already published must not be published again.
+        if (!tickOrder.accept(packet.ticks)) {
+            log.w { "Dropped stale monitor sample (ticks=${packet.ticks})" }
             return
         }
 
@@ -569,5 +586,37 @@ class MetricPollingEngine(
             e.rethrowIfCancellation()
             log.w { "Heartbeat no-op write failed: ${e.message}" }
         }
+    }
+}
+
+/**
+ * Issue #1490: orders monitor samples by firmware ticks within one polling generation.
+ *
+ * A read that timed out can still complete later and answer a newer read with its older
+ * sample. Such a sample is rejected. The same sample read twice (equal ticks) still passes,
+ * as before. Comparison is modulo 2^32, so the 32-bit tick counter may wrap. If
+ * [RESYNC_AFTER] samples in a row are older, the firmware has started a new timeline (a
+ * stale callback is a single late sample, never a run), so the order resyncs to it rather
+ * than drop live data.
+ */
+internal class MonitorTickOrder {
+    private var last: Long? = null
+    private var consecutiveRejected = 0
+
+    fun accept(ticks: Long): Boolean {
+        val previous = last
+        if (previous != null) {
+            val delta = (ticks - previous) and TICK_MASK
+            if (delta >= HALF_RANGE && ++consecutiveRejected < RESYNC_AFTER) return false
+        }
+        consecutiveRejected = 0
+        last = ticks and TICK_MASK
+        return true
+    }
+
+    private companion object {
+        const val TICK_MASK = 0xFFFF_FFFFL
+        const val HALF_RANGE = 0x8000_0000L
+        const val RESYNC_AFTER = 3
     }
 }

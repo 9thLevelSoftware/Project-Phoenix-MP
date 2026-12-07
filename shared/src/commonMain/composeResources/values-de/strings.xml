@@ -528,6 +528,8 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
     <string name="cd_bluetooth_lost">Bluetooth-Verbindung unterbrochen</string>
     <string name="cd_connection_error">Verbindungsfehler</string>
     <string name="cd_connection_lost">Verbindung verloren</string>
+    <string name="cd_trainer_connected">Trainer verbunden</string>
+    <string name="cd_trainer_disconnected">Trainer getrennt</string>
 
     <!-- Navigation / Actions -->
     <string name="cd_back">Zurück</string>

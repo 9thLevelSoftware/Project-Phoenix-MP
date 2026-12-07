@@ -515,6 +515,8 @@
     <string name="cd_bluetooth_lost">Bluetooth connection lost</string>
     <string name="cd_connection_error">Connection error</string>
     <string name="cd_connection_lost">Connection lost</string>
+    <string name="cd_trainer_connected">Trainer connected</string>
+    <string name="cd_trainer_disconnected">Trainer disconnected</string>
 
     <!-- Navigation / Actions -->
     <string name="cd_back">Back</string>

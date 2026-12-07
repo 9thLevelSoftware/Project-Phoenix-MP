@@ -114,7 +114,7 @@ class Issue1490AudioPollingIntegrationTest {
             assertTrue(states.last() is ConnectionState.Connected)
             assertTrue(metrics.isNotEmpty(), "monitor must produce metrics before injection")
             waitForIdle()
-            onNodeWithContentDescription("Connected").assertIsDisplayed()
+            onNodeWithContentDescription("Trainer connected").assertIsDisplayed()
             onNodeWithText("10 kg").assertIsDisplayed()
             val connectedStateIndex = states.lastIndex
 
@@ -156,7 +156,7 @@ class Issue1490AudioPollingIntegrationTest {
             runCurrent()
             assertTrue(metrics.size > metricsBeforeFailure, "fresh monitor metrics must resume after the failure")
             waitForIdle()
-            onNodeWithContentDescription("Connected").assertIsDisplayed()
+            onNodeWithContentDescription("Trainer connected").assertIsDisplayed()
             onNodeWithText("20 kg").assertIsDisplayed()
             val recoveredMetrics = metrics.size
             post(UIApplicationDidBecomeActiveNotification, "app_active")
@@ -171,7 +171,7 @@ class Issue1490AudioPollingIntegrationTest {
             runCurrent()
             assertTrue(states.last() is ConnectionState.Disconnected || states.last() is ConnectionState.Error)
             waitForIdle()
-            onNodeWithContentDescription("Disconnected").assertIsDisplayed()
+            onNodeWithContentDescription("Trainer disconnected").assertIsDisplayed()
         } finally {
             audio.release()
             scope.cancel()

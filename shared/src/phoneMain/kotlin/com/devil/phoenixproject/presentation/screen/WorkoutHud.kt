@@ -317,7 +317,7 @@ private fun HudTopBar(connectionState: ConnectionState, workoutMode: String, onS
     }
     val stopWorkoutLabel = stringResource(Res.string.cd_stop_workout)
     val connectionLabel = stringResource(
-        if (connectionState is ConnectionState.Connected) Res.string.hrm_status_connected else Res.string.hrm_status_disconnected,
+        if (connectionState is ConnectionState.Connected) Res.string.cd_trainer_connected else Res.string.cd_trainer_disconnected,
     )
     Row(
         modifier = Modifier

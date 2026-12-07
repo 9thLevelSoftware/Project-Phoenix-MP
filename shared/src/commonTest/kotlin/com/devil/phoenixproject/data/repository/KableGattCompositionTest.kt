@@ -83,6 +83,8 @@ abstract class KableGattCompositionContract {
                     peripherals += it
                 }
             },
+            // Issue #1490: the polling-loss window runs on the test's virtual clock.
+            monotonicNowMs = { scope.testScheduler.currentTime },
         )
 
         suspend fun close() {
@@ -1190,7 +1192,15 @@ abstract class KableGattCompositionContract {
             val p = connectChosen(f)
             p.monitorReadFailure = IllegalStateException("GATT read failed")
 
+            // Issue #1490: fast errors alone no longer drop the trainer inside the loss window.
             advanceTimeBy(2_000L)
+            runCurrent()
+            assertTrue(f.repository.connectionState.value is ConnectionState.Connected)
+            assertTrue(requests.isEmpty())
+            assertEquals(0, p.disconnectCalls)
+
+            // Sustained failure past MONITOR_LOSS_WINDOW_MS since the last good read is a loss.
+            advanceTimeBy(6_000L)
             runCurrent()
 
             assertEquals(ConnectionState.Disconnected, f.repository.connectionState.value)
