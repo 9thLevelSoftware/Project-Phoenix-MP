@@ -516,6 +516,8 @@
     <string name="cd_bluetooth_lost">Se perdió la conexión Bluetooth</string>
     <string name="cd_connection_error">Error de conexión</string>
     <string name="cd_connection_lost">Conexión perdida</string>
+    <string name="cd_trainer_connected">Máquina conectada</string>
+    <string name="cd_trainer_disconnected">Máquina desconectada</string>
 
     <!-- Navigation / Actions -->
     <string name="cd_back">Atrás</string>

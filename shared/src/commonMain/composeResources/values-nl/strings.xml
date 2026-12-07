@@ -525,6 +525,8 @@
     <string name="cd_bluetooth_lost">Bluetooth-verbinding verloren</string>
     <string name="cd_connection_error">Verbindingsfout</string>
     <string name="cd_connection_lost">Verbinding verloren</string>
+    <string name="cd_trainer_connected">Trainer verbonden</string>
+    <string name="cd_trainer_disconnected">Trainer niet verbonden</string>
 
     <!-- Navigation / Actions -->
     <string name="cd_back">Terug</string>

@@ -520,6 +520,8 @@
     <string name="cd_bluetooth_lost">Connessione Bluetooth persa</string>
     <string name="cd_connection_error">Errore di connessione</string>
     <string name="cd_connection_lost">Connessione persa</string>
+    <string name="cd_trainer_connected">Trainer connesso</string>
+    <string name="cd_trainer_disconnected">Trainer disconnesso</string>
     <!-- Navigation / Actions -->
     <string name="cd_back">Indietro</string>
     <string name="cd_close">Chiudi</string>

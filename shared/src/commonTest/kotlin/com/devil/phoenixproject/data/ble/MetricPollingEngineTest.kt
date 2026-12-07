@@ -11,13 +11,17 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Tests for MetricPollingEngine job lifecycle and timeout handling using [CompositionGattFake].
@@ -25,10 +29,38 @@ import kotlinx.coroutines.test.runTest
 @OptIn(ExperimentalCoroutinesApi::class)
 class MetricPollingEngineTest {
 
+    @Test
+    fun `stop during monitor dispatch cannot leave an unowned polling job`() = runTest {
+        val delegate = StandardTestDispatcher(testScheduler)
+        var onDispatch: (() -> Unit)? = null
+        val dispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                onDispatch?.also { onDispatch = null; it() }
+                delegate.dispatch(context, block)
+            }
+        }
+        val (engine, scope) = createTestEngine(dispatcher)
+        val fake = CompositionGattFake(CompositionAdvertisement(), delegate)
+        fake.connect()
+        runCurrent()
+        try {
+            onDispatch = { engine.stopAll() }
+            engine.startMonitorPolling(fake)
+            runCurrent()
+            assertFalse(engine.isJobActive(MetricPollingEngine.PollingType.MONITOR))
+        } finally {
+            engine.stopAll()
+            fake.close()
+            scope.cancel()
+        }
+    }
+
     private fun createTestEngine(
         dispatcher: CoroutineDispatcher,
         onConnectionLost: suspend () -> Unit = {},
         onDiagnosticData: (DiagnosticPacket) -> Unit = {},
+        onMetric: (com.devil.phoenixproject.domain.model.WorkoutMetric) -> Unit = {},
+        monotonicNowMs: () -> Long = { 0L },
     ): Pair<MetricPollingEngine, CoroutineScope> {
         val testScope = CoroutineScope(SupervisorJob() + dispatcher)
         val engine = MetricPollingEngine(
@@ -36,11 +68,15 @@ class MetricPollingEngineTest {
             bleQueue = BleOperationQueue(),
             monitorProcessor = MonitorDataProcessor(),
             handleDetector = HandleStateDetector(),
-            onMetricEmit = { true },
+            onMetricEmit = { onMetric(it); true },
             onHeuristicData = {},
-            onConnectionLost = onConnectionLost,
+            onConnectionLost = { _, notice, _ ->
+                (notice as? PollingLossNotice)?.let { pending -> pending.snapshot?.let { pending.attempt?.accept(it) } }
+                onConnectionLost()
+            },
             onDiagnosticData = onDiagnosticData,
             isDebugBuild = { false },
+            monotonicNowMs = monotonicNowMs,
         )
         return engine to testScope
     }
@@ -48,6 +84,7 @@ class MetricPollingEngineTest {
     private suspend fun TestScope.withConnectedEngine(
         onConnectionLost: suspend () -> Unit = {},
         onDiagnosticData: (DiagnosticPacket) -> Unit = {},
+        onMetric: (com.devil.phoenixproject.domain.model.WorkoutMetric) -> Unit = {},
         block: suspend (MetricPollingEngine, CompositionGattFake) -> Unit,
     ) {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -55,6 +92,9 @@ class MetricPollingEngineTest {
             dispatcher = dispatcher,
             onConnectionLost = onConnectionLost,
             onDiagnosticData = onDiagnosticData,
+            onMetric = onMetric,
+            // Virtual time drives the #1490 loss window exactly like the read timeouts.
+            monotonicNowMs = { testScheduler.currentTime },
         )
         val fake = CompositionGattFake(CompositionAdvertisement(), dispatcher)
         fake.connect()
@@ -297,9 +337,37 @@ class MetricPollingEngineTest {
     // =========================================================================
 
     @Test
+    fun `queued loss from old monitor does not fire after restart on same peripheral`() = runTest {
+        var losses = 0
+        withConnectedEngine(onConnectionLost = { losses++ }) { engine, fake ->
+            val diagnostics = BleFirstLossDiagnostics()
+            val attempt = diagnostics.beginAttempt()
+            engine.lossAttempt = attempt
+            fake.readGate = CompletableDeferred()
+            engine.startMonitorPolling(fake)
+            // Enter the fifth read; its timeout is already queued at t=7700.
+            advanceTimeBy(6201)
+            runCurrent()
+            launch {
+                delay(1499)
+                engine.startMonitorPolling(fake)
+                attempt.loss(BleLossSource.PERIPHERAL, 7701)
+            }
+            runCurrent() // queue restart after the fifth timeout, before its loss callback
+            advanceTimeBy(1499)
+            runCurrent()
+            assertEquals(BleLossSource.PERIPHERAL, diagnostics.latest()?.source)
+            assertEquals(0, losses, "A restarted monitor owns the connection, not the queued old loss")
+            assertTrue(engine.isJobActive(MetricPollingEngine.PollingType.MONITOR))
+        }
+    }
+
+    @Test
     fun `consecutive timeouts trigger disconnect after MAX_CONSECUTIVE_TIMEOUTS`() = runTest {
         var connectionLostCalled = false
         withConnectedEngine(onConnectionLost = { connectionLostCalled = true }) { engine, fake ->
+            val diagnostics = BleFirstLossDiagnostics()
+            engine.lossAttempt = diagnostics.beginAttempt()
             fake.readGate = CompletableDeferred()
             engine.startMonitorPolling(fake)
 
@@ -310,6 +378,9 @@ class MetricPollingEngineTest {
                 connectionLostCalled,
                 "onConnectionLost should be called after MAX_CONSECUTIVE_TIMEOUTS",
             )
+            assertEquals(BleLossSource.POLLING, diagnostics.latest()?.source)
+            assertEquals(5, diagnostics.latest()?.timeouts)
+            assertEquals(0, diagnostics.latest()?.errors)
         }
     }
 
@@ -358,6 +429,119 @@ class MetricPollingEngineTest {
     }
 
     @Test
+    fun `mixed timeouts and errors report the real monitor streak`() = runTest {
+        var losses = 0
+        withConnectedEngine(onConnectionLost = { losses++ }) { engine, fake ->
+            val diagnostics = BleFirstLossDiagnostics()
+            engine.lossAttempt = diagnostics.beginAttempt()
+            fake.readGate = CompletableDeferred()
+            engine.startMonitorPolling(fake)
+            advanceTimeBy(3101)
+            fake.monitorReadFailure = IllegalStateException("private address")
+            advanceTimeBy(300)
+            runCurrent()
+            // Issue #1490: five fast failures alone no longer drop the trainer.
+            assertEquals(0, losses)
+            // Still no successful read once the loss window has passed: the streak is lost.
+            advanceTimeBy(4_300)
+            runCurrent()
+            assertEquals(1, losses)
+            val loss = assertNotNull(diagnostics.latest())
+            assertEquals(2, loss.timeouts)
+            assertTrue(loss.errors > 3, "errors kept counting through the window: ${loss.errors}")
+            assertEquals("other", loss.errorCategory)
+            assertFalse(loss.toString().contains("private"))
+        }
+    }
+
+    @Test
+    fun `fast read errors that recover keep the trainer and only sustained silence drops it`() = runTest {
+        // Issue #1490: while the phone's radio re-arranges for earbuds, monitor reads can fail
+        // fast for a moment. Before this fix five such errors dropped the trainer in ~300 ms.
+        var losses = 0
+        withConnectedEngine(onConnectionLost = { losses++ }) { engine, fake ->
+            fake.monitorReadFailure = IllegalStateException("gatt busy")
+            engine.startMonitorPolling(fake)
+            advanceTimeBy(1_000)
+            runCurrent()
+            assertEquals(0, losses, "a one-second error burst must not drop the trainer")
+
+            fake.monitorReadFailure = null
+            advanceTimeBy(500)
+            runCurrent()
+            assertEquals(0, losses)
+            assertTrue(engine.isJobActive(MetricPollingEngine.PollingType.MONITOR))
+
+            // The window restarts at the last successful read (t~1500), not at polling start.
+            fake.monitorReadFailure = IllegalStateException("gatt busy")
+            advanceTimeBy(7_300)
+            runCurrent()
+            assertEquals(0, losses, "still inside the window since the last successful read")
+            advanceTimeBy(400)
+            runCurrent()
+            assertEquals(1, losses, "sustained failure past the window is a loss")
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertEquals(1, losses, "the loss is reported once")
+        }
+    }
+
+    @Test
+    fun `an older monitor sample from a late read is not published`() = runTest {
+        // Issue #1490 trace: a read that timed out completed later and answered a newer read
+        // with its old sample. The link is alive, but the old sample must not be republished.
+        val emitted = mutableListOf<Long>()
+        withConnectedEngine(onMetric = { emitted += it.ticks }) { engine, fake ->
+            var gate = CompletableDeferred<Unit>()
+            fake.readGate = gate
+            engine.startMonitorPolling(fake)
+            advanceTimeBy(20)
+            runCurrent()
+            for (ticks in listOf(100L, 50L, 200L)) {
+                fake.monitorData = monitorPacket(ticks)
+                val released = gate
+                gate = CompletableDeferred()
+                fake.readGate = gate
+                released.complete(Unit)
+                advanceTimeBy(20)
+                runCurrent()
+            }
+            assertEquals(listOf(100L, 200L), emitted)
+        }
+    }
+
+    @Test
+    fun `monitor tick order rejects older samples and survives wrap and a new timeline`() {
+        val order = MonitorTickOrder()
+        assertTrue(order.accept(1_000L))
+        assertTrue(order.accept(1_000L), "the same sample read twice still passes")
+        assertFalse(order.accept(999L), "an older sample is stale")
+        assertTrue(order.accept(1_001L))
+
+        // The 32-bit counter wraps: zero follows 0xFFFFFFFF.
+        val wrapping = MonitorTickOrder()
+        assertTrue(wrapping.accept(0xFFFF_FFF0L))
+        assertTrue(wrapping.accept(5L))
+        assertFalse(wrapping.accept(0xFFFF_FFF8L))
+
+        // A run of older samples is a new firmware timeline, not a late read: resync to it.
+        val restarted = MonitorTickOrder()
+        assertTrue(restarted.accept(50_000L))
+        assertFalse(restarted.accept(10L))
+        assertFalse(restarted.accept(20L))
+        assertTrue(restarted.accept(30L))
+        assertTrue(restarted.accept(40L))
+        assertFalse(restarted.accept(35L))
+    }
+
+    private fun monitorPacket(ticks: Long): ByteArray = ByteArray(16).also { bytes ->
+        bytes[0] = (ticks and 0xFF).toByte()
+        bytes[1] = ((ticks shr 8) and 0xFF).toByte()
+        bytes[2] = ((ticks shr 16) and 0xFF).toByte()
+        bytes[3] = ((ticks shr 24) and 0xFF).toByte()
+    }
+
+    @Test
     fun `parseDiagnosticData emits parsed diagnostic packet`() = runTest {
         var emitted: DiagnosticPacket? = null
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -396,8 +580,10 @@ class MetricPollingEngineTest {
             handleDetector = handleDetector,
             onMetricEmit = { true },
             onHeuristicData = {},
-            onConnectionLost = {},
+            onConnectionLost = { _, _, _ -> },
             isDebugBuild = { false },
+            // Host tests have no android.os.SystemClock; use the scheduler's virtual time.
+            monotonicNowMs = { testScheduler.currentTime },
         )
         val fake = CompositionGattFake(CompositionAdvertisement(), dispatcher)
 
