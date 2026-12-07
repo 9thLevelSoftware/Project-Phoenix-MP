@@ -1,6 +1,8 @@
 package com.devil.phoenixproject.presentation.powerloss
 
 import com.devil.phoenixproject.domain.model.ProgramMode
+import com.devil.phoenixproject.domain.model.RoutineExercise
+import com.devil.phoenixproject.domain.model.WorkoutParameters
 import com.devil.phoenixproject.domain.powerloss.PowerLossConfig
 import com.devil.phoenixproject.domain.powerloss.PowerLossProtocolFamily
 import com.devil.phoenixproject.domain.powerloss.TargetMode
@@ -37,6 +39,30 @@ internal fun powerLossRuntimeSettingsFor(
         // Signal availability is read from the trainer at set start (ActiveSessionEngine).
     )
 }
+
+/**
+ * The power-loss settings for one routine set: the exercise's own config (inert for timed and
+ * bodyweight exercises), the mode in [params], and the set's own rep target as the saved nominal
+ * (none for AMRAP). Every path that prepares or starts a routine set uses this, so Set Ready,
+ * autoplay into the next set or exercise, the rest timer and retries all read the target the
+ * destination exercise was configured with, never the previous exercise's.
+ */
+internal fun powerLossRuntimeSettingsForRoutineSet(
+    exercise: RoutineExercise,
+    params: WorkoutParameters,
+): PowerLossRuntimeSettings = powerLossRuntimeSettingsFor(
+    config = powerLossExecutionConfigFor(exercise),
+    mode = params.programMode,
+    isJustLiftExecutionStyle = false,
+    savedNominalReps = if (params.isAMRAP) null else params.reps.takeIf { it >= 1 },
+)
+
+/** [exercise]'s power-loss config as a routine set executes it (see [powerLossExecutionConfig]). */
+internal fun powerLossExecutionConfigFor(exercise: RoutineExercise): PowerLossConfig = powerLossExecutionConfig(
+    config = exercise.powerLoss,
+    isTimed = exercise.duration != null,
+    isBodyweight = exercise.exercise.isBodyweight,
+)
 
 /**
  * Strict reader for persisted target-mode strings: an unknown value NEVER arms

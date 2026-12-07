@@ -115,6 +115,8 @@ import com.devil.phoenixproject.domain.powerloss.PowerLossConfig
 import com.devil.phoenixproject.domain.powerloss.PowerLossDecision
 import com.devil.phoenixproject.domain.powerloss.PowerLossHudState
 import com.devil.phoenixproject.domain.powerloss.TargetMode
+import com.devil.phoenixproject.presentation.powerloss.powerLossExecutionConfigFor
+import com.devil.phoenixproject.presentation.powerloss.powerLossRuntimeSettingsForRoutineSet
 import com.devil.phoenixproject.util.rethrowIfCancellation
 import kotlin.concurrent.Volatile
 import kotlin.math.abs
@@ -8529,7 +8531,18 @@ class ActiveSessionEngine(
         // and fails safe to inert REP behavior.
         // Issue #1392: POWER arms only when the trainer's monitor packets carry signed
         // per-cable velocity. Otherwise the set runs to its rep target and the HUD says why.
-        val powerRuntimeAtStart = coordinator.powerLossRuntimeSettings.value
+        // A routine set (single-exercise runs included) arms the target of the exercise it
+        // belongs to, whichever path started it: Set Ready, autoplay into the next set or
+        // exercise, the rest timer or a retry. The seam follows, so the HUD and read-backs
+        // show the same settings. A set outside a routine (Just Lift) keeps the settings
+        // published from its parameters.
+        val routineExerciseAtStart = currentExercise.takeUnless { isJustLiftMode || seedParams.isJustLift }
+        val powerRuntimeAtStart = if (routineExerciseAtStart != null) {
+            powerLossRuntimeSettingsForRoutineSet(routineExerciseAtStart, seedParams)
+                .also(coordinator::updatePowerLossSettings)
+        } else {
+            coordinator.powerLossRuntimeSettings.value
+        }
         val powerSignalAtStart = powerRuntimeAtStart.targetMode == TargetMode.POWER &&
             powerLossControlSource.signalAvailable()
         val frozenTargetPlan = deriveFrozenExecutionTargetPlan(
@@ -12815,6 +12828,11 @@ class ActiveSessionEngine(
                         warmupReps = if (nextExerciseIsBodyweight) 0 else Constants.DEFAULT_WARMUP_REPS,
                         stopAtTop = exerciseForNextSet.stopAtTop,
                         repCountTiming = exerciseForNextSet.repCountTiming,
+                        // Issue #1392: the next set's power-loss target, never the finished set's.
+                        powerLoss = powerLossExecutionConfigFor(exerciseForNextSet),
+                    )
+                    coordinator.updatePowerLossSettings(
+                        powerLossRuntimeSettingsForRoutineSet(exerciseForNextSet, coordinator._workoutParameters.value),
                     )
                     Logger.d { "startRestTimer: Issue #203 - Updated params for next set: ${exerciseForNextSet.exercise.name}, setIdx=$nextSetIdx, isAMRAP=$nextIsAMRAP, nextSetReps=$nextSetReps" }
                 }
@@ -13980,6 +13998,11 @@ class ActiveSessionEngine(
                 warmupReps = if (nextIsBodyweight) 0 else Constants.DEFAULT_WARMUP_REPS,
                 stopAtTop = nextExercise.stopAtTop,
                 repCountTiming = nextExercise.repCountTiming,
+                // Issue #1392: the destination's power-loss target travels with its parameters.
+                powerLoss = powerLossExecutionConfigFor(nextExercise),
+            )
+            coordinator.updatePowerLossSettings(
+                powerLossRuntimeSettingsForRoutineSet(nextExercise, coordinator._workoutParameters.value),
             )
             Logger.d {
                 "startNextSetOrExercise: Issue #203 - progressionKg=${nextExercise.progressionKg}kg for " +
