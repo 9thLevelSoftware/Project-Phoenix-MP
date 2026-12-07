@@ -201,6 +201,7 @@ internal object PowerHistoryExportCodec {
             put("gapBefore", JsonPrimitive(attempt.quality.gapBefore))
             put("insufficientSamples", JsonPrimitive(attempt.quality.insufficientSamples))
             put("phaseUncertain", JsonPrimitive(attempt.quality.phaseUncertain))
+            put("phaseUnavailable", JsonPrimitive(attempt.quality.phaseUnavailable))
         })
         put("shortRom", JsonPrimitive(attempt.shortRom))
         put("powerLossQualified", JsonPrimitive(attempt.powerLossQualified))
@@ -231,6 +232,7 @@ internal object PowerHistoryExportCodec {
                 // Added after the first v1 documents: absent reads as false.
                 insufficientSamples = quality.optionalBool("insufficientSamples"),
                 phaseUncertain = quality.optionalBool("phaseUncertain"),
+                phaseUnavailable = quality.optionalBool("phaseUnavailable"),
             ),
             shortRom = obj.bool("shortRom"),
             powerLossQualified = obj.bool("powerLossQualified"),

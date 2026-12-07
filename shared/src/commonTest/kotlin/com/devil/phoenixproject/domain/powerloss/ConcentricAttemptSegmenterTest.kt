@@ -287,6 +287,47 @@ class ConcentricAttemptSegmenterTest {
         assertEquals(250f, attempt.romBMm)
     }
 
+    @Test
+    fun `a resting cable's jitter never joins the open attempt`() {
+        workingStream()
+        // A lifts; B rests but its velocity flickers above the start threshold.
+        stream.sample(velocityA = 500f, positionA = 0f, velocityB = 0f, positionB = 0f)
+        stream.sample(velocityA = 500f, positionA = 100f, velocityB = 12f, positionB = 2f)
+        stream.sample(velocityA = 500f, positionA = 200f, velocityB = -3f, positionB = 1f)
+        stream.sample(velocityA = 500f, positionA = 300f, velocityB = 12f, positionB = 3f)
+        stream.sample(velocityA = 500f, positionA = 400f, velocityB = 0f, positionB = 2f)
+        stream.sample(velocityA = 0f, positionA = 400f, velocityB = 12f, positionB = 4f)
+        // A reverses while B still reads forward: B never travelled, so it does not hold the top.
+        stream.sample(velocityA = -300f, positionA = 300f, velocityB = 12f, positionB = 5f)
+        val attempt = singleAttempt()
+        assertEquals(setOf(PowerCable.A), attempt.engagedCables)
+        assertEquals(setOf(PowerCable.A), attempt.liftingCables)
+        assertEquals(400f, attempt.romAMm)
+        assertEquals(5, attempt.mcp.sampleCount)
+        assertNotNull(attempt.mcp.mcpWatts)
+    }
+
+    @Test
+    fun `a late cable joins once it has risen 15 mm - 14 mm does not`() {
+        workingStream()
+        stream.sample(velocityA = 500f, positionA = 0f, velocityB = 0f, positionB = 0f)
+        stream.sample(velocityA = 500f, positionA = 200f, velocityB = 500f, positionB = 14f)
+        stream.sample(velocityA = 500f, positionA = 400f, velocityB = 0f, positionB = 14f)
+        stream.sample(velocityA = 0f, positionA = 400f, velocityB = 0f, positionB = 14f)
+        stream.sample(velocityA = -300f, positionA = 300f, velocityB = 0f, positionB = 14f)
+        assertEquals(setOf(PowerCable.A), singleAttempt().engagedCables)
+
+        stream.rest(3)
+        stream.sample(velocityA = 500f, positionA = 0f, velocityB = 0f, positionB = 0f)
+        stream.sample(velocityA = 500f, positionA = 200f, velocityB = 500f, positionB = 15f)
+        stream.sample(velocityA = 500f, positionA = 400f, velocityB = 0f, positionB = 15f)
+        stream.sample(velocityA = 0f, positionA = 400f, velocityB = 0f, positionB = 15f)
+        stream.sample(velocityA = -300f, positionA = 300f, velocityB = 0f, positionB = 15f)
+        assertEquals(emptyList(), drainAttempts(), "B joined, so the top waits for B to turn too")
+        stream.sample(velocityA = -300f, positionA = 200f, velocityB = -300f, positionB = 0f)
+        assertEquals(setOf(PowerCable.A, PowerCable.B), singleAttempt().engagedCables)
+    }
+
     // ── Firmware ticks ─────────────────────────────────────────────────────────
 
     @Test
@@ -332,6 +373,47 @@ class ConcentricAttemptSegmenterTest {
         stream.rest(3)
         stream.lift()
         assertMcp(mcpWatts(20f, 500f), singleAttempt())
+    }
+
+    @Test
+    fun `two backward ticks in a row are stale reads and the clock keeps its order`() {
+        workingStream()
+        stream.lift {
+            val ticks = lastTicks
+            sample(velocityA = 500f, positionA = 400f, ticks = ticks - 2)
+            sample(velocityA = 500f, positionA = 400f, ticks = ticks - 1)
+            lastTicks = ticks
+        }
+        val attempt = singleAttempt()
+        assertEquals(2, segmenter.staleReadsDropped)
+        assertUnavailable(McpQualityReason.STALE_DATA, attempt)
+
+        stream.lift()
+        assertMcp(mcpWatts(20f, 500f), singleAttempt())
+    }
+
+    @Test
+    fun `three backward ticks in a row resync the clock to a firmware restart`() {
+        workingStream()
+        stream.sample(velocityA = 500f, positionA = 0f)
+        stream.sample(velocityA = 500f, positionA = 100f)
+        // The firmware clock restarts from zero: every later read is older than the last one.
+        stream.lastTicks = 0L
+        stream.sample(velocityA = 500f, positionA = 200f)
+        stream.sample(velocityA = 500f, positionA = 300f)
+        assertEquals(emptyList(), drainAttempts())
+        assertEquals(2, segmenter.staleReadsDropped)
+        stream.sample(velocityA = 500f, positionA = 400f)
+        stream.lower(romAMm = 400f, romBMm = 400f)
+        val attempt = singleAttempt()
+        assertEquals(2, segmenter.staleReadsDropped, "The third backward read resyncs instead")
+        assertTrue(attempt.quality.stale)
+        assertUnavailable(McpQualityReason.SAMPLE_GAP, attempt)
+
+        // Live data follows the new clock rather than being dropped as stale for good.
+        stream.lift()
+        assertMcp(mcpWatts(20f, 500f), singleAttempt())
+        assertEquals(2, segmenter.staleReadsDropped)
     }
 
     // ── Holes in the stream ────────────────────────────────────────────────────
@@ -446,6 +528,154 @@ class ConcentricAttemptSegmenterTest {
             lastTicks = ticks
         }
         assertUnavailable(McpQualityReason.STALE_DATA, singleAttempt())
+    }
+
+    // ── Lost lifting phase ─────────────────────────────────────────────────────
+
+    private fun assertTimedOut(attempt: ConcentricAttempt) {
+        assertUnavailable(McpQualityReason.PHASE_UNAVAILABLE, attempt)
+        assertTrue(attempt.quality.phaseUnavailable)
+    }
+
+    @Test
+    fun `lifting without progress for 5 s closes the attempt as unavailable - 10 ms less does not`() {
+        workingStream()
+        stream.sample(velocityA = 500f, positionA = 0f)
+        stream.sample(velocityA = 500f, positionA = 100f)
+        // The last progress: a further rise of at least 15 mm.
+        stream.sample(velocityA = 500f, positionA = 200f)
+        // Still reading forward but getting nowhere: 499 reads, 10 ms apart.
+        repeat(499) { stream.sample(velocityA = 20f, positionA = 200f) }
+        assertEquals(emptyList(), drainAttempts())
+        stream.sample(velocityA = 20f, positionA = 200f)
+        val attempt = singleAttempt()
+        assertTimedOut(attempt)
+        assertEquals(1, segmenter.attemptsTimedOut)
+
+        // The stream must rest before the next attempt is trusted; then lifts are measured again.
+        stream.lower(romAMm = 200f, romBMm = 200f)
+        stream.lift()
+        assertMcp(mcpWatts(20f, 500f), singleAttempt())
+        assertEquals(1, segmenter.attemptsTimedOut)
+    }
+
+    @Test
+    fun `an attempt that times out mid-lift lets the next one start untrusted`() {
+        workingStream()
+        stream.sample(velocityA = 500f, positionA = 0f)
+        stream.sample(velocityA = 500f, positionA = 200f)
+        repeat(499) { stream.sample(velocityA = 20f, positionA = 200f) }
+        // The timeout read itself still lifts: it opens the next attempt, which has no rest before it.
+        stream.sample(velocityA = 20f, positionA = 200f)
+        stream.sample(velocityA = 500f, positionA = 300f)
+        stream.sample(velocityA = 500f, positionA = 400f)
+        stream.lower(romAMm = 400f, romBMm = 400f)
+        val attempts = drainAttempts()
+        assertEquals(2, attempts.size, attempts.toString())
+        assertTimedOut(attempts[0])
+        assertUnavailable(McpQualityReason.SAMPLE_GAP, attempts[1])
+    }
+
+    @Test
+    fun `holding still at the top is not a stall`() {
+        workingStream()
+        listOf(0f, 100f, 200f, 300f, 400f).forEach { stream.sample(velocityA = 500f, positionA = it) }
+        // A 10 s pause at the top, then the lowering.
+        repeat(1_000) { stream.sample(velocityA = 0f, positionA = 400f) }
+        stream.sample(velocityA = -300f, positionA = 300f)
+        val attempt = singleAttempt()
+        assertMcp(mcpWatts(20f, 500f), attempt)
+        assertEquals(400f, attempt.romAMm)
+        assertEquals(0, segmenter.attemptsTimedOut)
+    }
+
+    @Test
+    fun `no attempt stays open 30 s - a hold at the top included`() {
+        workingStream()
+        listOf(0f, 100f, 200f, 300f, 400f).forEach { stream.sample(velocityA = 500f, positionA = it) }
+        // The attempt started at the first lifting read; this is 29.99 s after it.
+        repeat(2_995) { stream.sample(velocityA = 0f, positionA = 400f) }
+        assertEquals(emptyList(), drainAttempts())
+        stream.sample(velocityA = 0f, positionA = 400f)
+        assertTimedOut(singleAttempt())
+    }
+
+    @Test
+    fun `a handle twitch that never travels times out as noise`() {
+        workingStream()
+        // B twitches forward and settles without ever turning clearly.
+        stream.sample(velocityA = 0f, positionA = 0f, velocityB = 12f, positionB = 1f)
+        repeat(499) { stream.sample(velocityA = 0f, positionA = 0f, velocityB = 0f, positionB = 1f) }
+        assertEquals(emptyList(), drainAttempts())
+        stream.sample(velocityA = 0f, positionA = 0f, velocityB = 0f, positionB = 1f)
+        assertEquals(emptyList(), drainAttempts())
+        assertEquals(1, segmenter.noiseAttemptsDropped)
+        assertEquals(0, segmenter.attemptsTimedOut)
+
+        // The next lift is its own attempt, not merged into the twitch.
+        stream.rest(3, positionB = 1f)
+        stream.lift()
+        val attempt = singleAttempt()
+        assertMcp(mcpWatts(20f, 500f), attempt)
+        assertEquals(6, attempt.mcp.sampleCount)
+    }
+
+    /** One arm rises 0 → 400 mm while the other lowers 400 → 0 mm, 10 reads. */
+    private fun alternate(rising: PowerCable) {
+        for (i in 0 until 10) {
+            val up = 400f * i / 9
+            val down = 400f - up
+            if (rising == PowerCable.A) {
+                stream.sample(velocityA = 500f, positionA = up, velocityB = -500f, positionB = down)
+            } else {
+                stream.sample(velocityA = -500f, positionA = down, velocityB = 500f, positionB = up)
+            }
+        }
+    }
+
+    @Test
+    fun `alternating single-arm lifts seal one attempt per arm`() {
+        workingStream()
+        listOf(0f, 100f, 200f, 300f, 400f).forEach {
+            stream.sample(velocityA = 500f, positionA = it, velocityB = 0f, positionB = 0f)
+        }
+        // Each arm starts up from the bottom as the other starts down from the top.
+        repeat(10) { alternate(if (it % 2 == 0) PowerCable.B else PowerCable.A) }
+        val attempts = drainAttempts()
+        assertEquals(10, attempts.size, "The last arm's lift is still open")
+        attempts.forEachIndexed { i, attempt ->
+            assertEquals(setOf(if (i % 2 == 0) PowerCable.A else PowerCable.B), attempt.engagedCables)
+            assertMcp(mcpWatts(20f, 500f, 20f, 0f), attempt)
+        }
+        assertEquals(0, segmenter.attemptsTimedOut)
+    }
+
+    /** A cable on a 20-read cycle: 12 reads up 0 → 400 mm, then 8 reads down. */
+    private fun cycle(phase: Int): Pair<Float, Float> {
+        val t = phase % 20
+        return if (t < 12) 400f * t / 11 to 500f else 400f * (20 - t) / 9 to -500f
+    }
+
+    @Test
+    fun `overlapping arms that never turn together time out and are never measured`() {
+        workingStream()
+        // Each arm starts up two reads before the other reaches its top: never both lowering.
+        for (read in 0 until 1_600) {
+            val (positionA, velocityA) = cycle(read)
+            val (positionB, velocityB) = if (read < 10) 0f to 0f else cycle(read - 10)
+            stream.sample(velocityA = velocityA, positionA = positionA, velocityB = velocityB, positionB = positionB)
+        }
+        val attempts = drainAttempts()
+        assertTrue(attempts.isNotEmpty(), "The merged attempt cannot stay open forever")
+        assertTimedOut(attempts.first())
+        attempts.forEach { assertNull(it.mcp.mcpWatts, "No loss is ever measured from merged lifts: $it") }
+        assertEquals(attempts.size, segmenter.attemptsTimedOut)
+
+        // Once the arms rest, lifts are measured again.
+        stream.rest(3)
+        stream.lift()
+        val after = drainAttempts()
+        assertMcp(mcpWatts(20f, 500f), after.last())
     }
 
     // ── Warm-up boundary ───────────────────────────────────────────────────────

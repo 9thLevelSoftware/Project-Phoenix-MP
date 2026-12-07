@@ -57,8 +57,13 @@ data class SampleQualityMarkers(
     val insufficientSamples: Boolean = false,
     /** Started within the warm-up boundary margin: never a reference, never qualifying. */
     val phaseUncertain: Boolean = false,
+    /**
+     * The lifting phase was lost: the attempt never reached a confirmed top within the
+     * segmenter's limits and was closed by its timeout, so its samples may span several lifts.
+     */
+    val phaseUnavailable: Boolean = false,
 ) {
-    val contaminated: Boolean get() = clamped || rejected || stale || gapBefore
+    val contaminated: Boolean get() = clamped || rejected || stale || gapBefore || phaseUnavailable
 }
 
 /**

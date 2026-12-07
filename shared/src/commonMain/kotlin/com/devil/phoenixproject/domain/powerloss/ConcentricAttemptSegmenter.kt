@@ -12,10 +12,14 @@ import kotlin.math.max
  *
  * - **Clock.** Firmware ticks order the samples. A tick that does not advance is a re-read of a
  *   packet already seen and is dropped; a tick that runs backwards inside an attempt marks it
- *   stale. A drop of more than half the 32-bit range is a counter wrap, treated as a
- *   discontinuity. Host time is only used for gaps and for the warm-up boundary.
+ *   stale. [TICK_RESYNC_BACKWARD_READS] backward reads in a row mean the firmware clock
+ *   restarted (a late answer is a single read, never a run): the clock resyncs to the new count
+ *   and the restart is a discontinuity. A drop of more than half the 32-bit range is a counter
+ *   wrap, also a discontinuity. Host time is only used for gaps, the attempt timeout and the
+ *   warm-up boundary.
  * - **Start.** An attempt starts when any cable's signed firmware velocity exceeds
- *   [startVelocityMmS]. A cable that starts moving forward later joins the open attempt.
+ *   [startVelocityMmS]. A cable that starts moving forward later joins the open attempt once it
+ *   has risen [minTravelMm] within it, so a resting handle's jitter never holds an attempt open.
  * - **Seal.** The attempt seals at the top turnaround: every engaged cable has stopped moving
  *   forward (velocity at or below 0) after positive progress, and then has clearly reversed,
  *   by lowering faster than [startVelocityMmS] or by dropping [turnaroundConfirmMm] below its
@@ -25,6 +29,13 @@ import kotlin.math.max
  * - **MCP V1.** The arithmetic mean over the attempt's concentric samples of
  *   `9.81 / 1000 × Σ load × max(v, 0)` watts, loads in kg per cable and v in mm/s.
  * - **ROM.** Per cable, the largest rise in position during the attempt (mm).
+ * - **Timeout.** An attempt must keep making progress: an engaged cable rising [minTravelMm]
+ *   past its best so far. Holding still at the top is not a stall. An attempt that goes
+ *   [noProgressTimeoutMs] without progress while not at its top, or stays open
+ *   [maxAttemptDurationMs] in all, has lost the lifting phase (alternating single-arm reps
+ *   that never all turn together, for example). It is sealed with MCP and ROM unavailable
+ *   ([McpQualityReason.PHASE_UNAVAILABLE]) and is never a loss; the stream must then show a
+ *   resting read before the next attempt is trusted.
  * - **Quality.** A sample gap, a failed or rejected read, a backwards tick, a dropped journal
  *   slice or a poll restart inside an attempt contaminates it: MCP and ROM become unavailable
  *   with the reason recorded. A loss is never computed from contaminated data. The same holds
@@ -42,9 +53,15 @@ class ConcentricAttemptSegmenter(
     private val minAttemptDisplacementMm: Float = MIN_ATTEMPT_DISPLACEMENT_MM,
     private val turnaroundConfirmMm: Float = TURNAROUND_CONFIRM_MM,
     private val warmupBoundaryUncertaintyMs: Long = WARMUP_BOUNDARY_UNCERTAINTY_MS,
+    private val minTravelMm: Float = MIN_TRAVEL_MM,
+    private val noProgressTimeoutMs: Long = NO_PROGRESS_TIMEOUT_MS,
+    private val maxAttemptDurationMs: Long = MAX_ATTEMPT_DURATION_MS,
 ) {
     private var epoch: Long? = null
     private var lastTicks: Long? = null
+
+    /** Backward-tick reads in a row since the last read that kept the clock order. */
+    private var backwardTickRun = 0
     private var warmupCompleteAtNs: Long? = null
     private var open: OpenAttempt? = null
 
@@ -62,6 +79,10 @@ class ConcentricAttemptSegmenter(
     var noiseAttemptsDropped: Int = 0
         private set
 
+    /** Lifting attempts closed by the timeout, with MCP unavailable. */
+    var attemptsTimedOut: Int = 0
+        private set
+
     /** Host time at which the app observed warm-up completion, or null before then. */
     val warmupObservedAtNs: Long? get() = warmupCompleteAtNs
 
@@ -73,11 +94,13 @@ class ConcentricAttemptSegmenter(
     fun reset() {
         epoch = null
         lastTicks = null
+        backwardTickRun = 0
         warmupCompleteAtNs = null
         open = null
         awaitingRest = true
         staleReadsDropped = 0
         noiseAttemptsDropped = 0
+        attemptsTimedOut = 0
     }
 
     /** Feeds one drained journal slice in order; returns the attempts it sealed, in order. */
@@ -87,6 +110,7 @@ class ConcentricAttemptSegmenter(
             // Reads were dropped before this slice: nothing spanning the hole can be trusted.
             open?.overflowed = true
             lastTicks = null
+            backwardTickRun = 0
             awaitingRest = true
         }
         for (observation in batch.observations) {
@@ -96,12 +120,23 @@ class ConcentricAttemptSegmenter(
     }
 
     private fun accept(observation: RawMonitorObservation): ConcentricAttempt? {
+        segment(observation)?.let { return it }
+        val attempt = open ?: return null
+        if (!attempt.expiredAt(observation.hostTimeNs)) return null
+        // The lifting phase was lost: close the attempt without a measurement.
+        open = null
+        awaitingRest = true
+        return attempt.sealTimedOut(observation.hostTimeNs)
+    }
+
+    private fun segment(observation: RawMonitorObservation): ConcentricAttempt? {
         val current = open
         if (epoch != observation.pollEpoch) {
             // A poll restart: the previous epoch's continuity ends here.
             if (epoch != null) current?.gap = true
             epoch = observation.pollEpoch
             lastTicks = null
+            backwardTickRun = 0
             awaitingRest = true
         }
         when (observation.kind) {
@@ -119,16 +154,26 @@ class ConcentricAttemptSegmenter(
         }
         val previousTicks = lastTicks
         if (previousTicks != null && observation.ticks <= previousTicks) {
+            val backward = observation.ticks < previousTicks
             if (previousTicks - observation.ticks > TICK_WRAP_THRESHOLD) {
                 // Firmware counter wrapped: accept, but the attempt spans a discontinuity.
                 current?.gap = true
                 awaitingRest = true
+            } else if (backward && ++backwardTickRun >= TICK_RESYNC_BACKWARD_READS) {
+                // The firmware clock restarted: follow the new count rather than drop live data.
+                current?.gap = true
+                awaitingRest = true
             } else {
                 staleReadsDropped++
-                if (observation.ticks < previousTicks) current?.stale = true
+                if (backward) {
+                    current?.stale = true
+                } else {
+                    backwardTickRun = 0
+                }
                 return null
             }
         }
+        backwardTickRun = 0
         lastTicks = observation.ticks
         if (observation.hostGap) {
             current?.gap = true
@@ -174,6 +219,12 @@ class ConcentricAttemptSegmenter(
         private var powerSumWatts = 0.0
         private var concentricSamples = 0
         private var turnaroundSeen = false
+
+        /** Per cable, the rise at its last progress step. */
+        private val progressMark = floatArrayOf(0f, 0f)
+        private var progressed = false
+        private var lastProgressNs = start.hostTimeNs
+        private var lastSampleTicks = start.ticks
         var gap = false
         var stale = false
         var rejected = false
@@ -186,11 +237,15 @@ class ConcentricAttemptSegmenter(
         fun advance(observation: RawMonitorObservation): ConcentricAttempt? {
             val forward = forwardCables(observation)
             trackPositions(observation)
-            if (!engaged.containsAll(forward)) {
-                // A cable that starts lifting while the attempt is open joins it.
-                engaged += forward
+            lastSampleTicks = observation.ticks
+            val joining = forward.filter { it !in engaged && maxRise[it.ordinal] >= minTravelMm }
+            if (joining.isNotEmpty()) {
+                // A cable that starts lifting while the attempt is open joins it once it has
+                // really travelled; a resting handle's jitter never does.
+                engaged += joining
                 turnaroundSeen = false
             }
+            trackProgress(observation)
             val stillLifting = engaged.any { velocityOf(observation, it) > 0f }
             if (!turnaroundSeen) {
                 if (stillLifting) {
@@ -206,7 +261,32 @@ class ConcentricAttemptSegmenter(
             }
             if (!reversalConfirmed(observation)) return null
             open = null
-            return seal(observation)
+            return seal(sealHostNs = observation.hostTimeNs, sealTicks = observation.ticks, timedOut = false)
+        }
+
+        /** Closes an attempt that lost the lifting phase: never measured, never a loss. */
+        fun sealTimedOut(nowNs: Long): ConcentricAttempt? =
+            seal(sealHostNs = nowNs, sealTicks = lastSampleTicks, timedOut = true)
+
+        /**
+         * True once the attempt has lost the lifting phase: [noProgressTimeoutMs] without
+         * progress while it is not holding at its top, or [maxAttemptDurationMs] open in all.
+         */
+        fun expiredAt(nowNs: Long): Boolean {
+            if (nowNs - startNs >= maxAttemptDurationMs * NANOS_PER_MILLI) return true
+            val holdingAtTop = progressed && turnaroundSeen
+            return !holdingAtTop && nowNs - lastProgressNs >= noProgressTimeoutMs * NANOS_PER_MILLI
+        }
+
+        private fun trackProgress(observation: RawMonitorObservation) {
+            for (cable in engaged) {
+                val i = cable.ordinal
+                if (maxRise[i] - progressMark[i] >= minTravelMm) {
+                    progressMark[i] = maxRise[i]
+                    progressed = true
+                    lastProgressNs = observation.hostTimeNs
+                }
+            }
         }
 
         private fun reversalConfirmed(observation: RawMonitorObservation): Boolean = engaged.all { cable ->
@@ -232,21 +312,24 @@ class ConcentricAttemptSegmenter(
             }
         }
 
-        private fun seal(end: RawMonitorObservation): ConcentricAttempt? {
+        private fun seal(sealHostNs: Long, sealTicks: Long, timedOut: Boolean): ConcentricAttempt? {
             if (maxRise.max() < minAttemptDisplacementMm) {
                 noiseAttemptsDropped++
                 return null
             }
+            if (timedOut) attemptsTimedOut++
             val quality = SampleQualityMarkers(
                 rejected = rejected,
                 stale = stale,
                 gapBefore = gap || overflowed,
+                phaseUnavailable = timedOut,
             )
             val mcp = when {
                 overflowed -> McpComputation.unavailable(McpQualityReason.BUFFER_OVERFLOW, concentricSamples)
                 gap -> McpComputation.unavailable(McpQualityReason.SAMPLE_GAP, concentricSamples)
                 stale -> McpComputation.unavailable(McpQualityReason.STALE_DATA, concentricSamples)
                 rejected -> McpComputation.unavailable(McpQualityReason.REJECTED_SAMPLE, concentricSamples)
+                timedOut -> McpComputation.unavailable(McpQualityReason.PHASE_UNAVAILABLE, concentricSamples)
                 concentricSamples < ValidatedPairedSample.MIN_SAMPLES ->
                     McpComputation.unavailable(McpQualityReason.INSUFFICIENT_SAMPLES, concentricSamples)
                 else -> McpComputation(
@@ -260,9 +343,9 @@ class ConcentricAttemptSegmenter(
                 pollEpoch = pollEpoch,
                 phase = classify(startNs),
                 startHostNs = startNs,
-                sealHostNs = end.hostTimeNs,
+                sealHostNs = sealHostNs,
                 startTicks = startTicks,
-                sealTicks = end.ticks,
+                sealTicks = sealTicks,
                 mcp = mcp,
                 romAMm = maxRise[PowerCable.A.ordinal].takeIf { trusted },
                 romBMm = maxRise[PowerCable.B.ordinal].takeIf { trusted },
@@ -290,6 +373,22 @@ class ConcentricAttemptSegmenter(
 
         /** A tick drop larger than this is a 32-bit counter wrap, not a stale read. */
         const val TICK_WRAP_THRESHOLD = 0x8000_0000L
+
+        /** Backward-tick reads in a row that mean the firmware clock restarted (as #1490's order). */
+        const val TICK_RESYNC_BACKWARD_READS = 3
+
+        /**
+         * Smallest rise that is real cable travel rather than handle jitter (mm): a late cable
+         * must rise this far to join an open attempt, and each further rise this large by an
+         * engaged cable is progress.
+         */
+        const val MIN_TRAVEL_MM = 15f
+
+        /** An attempt that goes this long without progress, other than holding at its top, is lost (ms). */
+        const val NO_PROGRESS_TIMEOUT_MS = 5_000L
+
+        /** No attempt stays open longer than this, a hold at the top included (ms). */
+        const val MAX_ATTEMPT_DURATION_MS = 30_000L
 
         private const val NANOS_PER_MILLI = 1_000_000L
 

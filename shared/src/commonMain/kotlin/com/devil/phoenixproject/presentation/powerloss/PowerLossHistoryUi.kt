@@ -154,6 +154,7 @@ internal fun SampleQualityMarkers.reasonText(): PowerLossText? {
         if (clamped) add(PowerLossCopy.REASON_CLAMPED_SAMPLE.text())
         if (insufficientSamples) add(PowerLossUiCopy.qualityReason(McpQualityReason.INSUFFICIENT_SAMPLES))
         if (phaseUncertain) add(PowerLossUiCopy.qualityReason(McpQualityReason.WARMUP_BOUNDARY_UNCERTAIN))
+        if (phaseUnavailable) add(PowerLossUiCopy.qualityReason(McpQualityReason.PHASE_UNAVAILABLE))
     }
     return if (reasons.isEmpty()) null else PowerLossText.Joined(reasons, PowerLossText.LIST)
 }
