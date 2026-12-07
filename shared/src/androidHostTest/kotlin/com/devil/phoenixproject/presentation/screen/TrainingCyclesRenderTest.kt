@@ -82,6 +82,7 @@ class TrainingCyclesRenderTest {
         current: Int = 3,
         selected: Int = current,
         progressLoaded: Boolean = true,
+        completedDays: Set<Int> = emptySet(),
         missing: List<String> = emptyList(),
         cycle: TrainingCycle = active,
     ) = PhoenixScreenBackground {
@@ -90,7 +91,7 @@ class TrainingCyclesRenderTest {
             activeCycleId = cycle.id,
             activeCard = cycle,
             cycleProgress = if (progressLoaded) {
-                mapOf(active.id to CycleProgress.create(cycleId = active.id, currentDayNumber = current))
+                mapOf(active.id to CycleProgress.create(cycleId = active.id, currentDayNumber = current, completedDays = completedDays))
             } else {
                 emptyMap()
             },
@@ -121,6 +122,23 @@ class TrainingCyclesRenderTest {
     private fun assertEvents(vararg expected: String) {
         rule.waitForIdle()
         assertEquals(expected.toList(), events)
+    }
+
+    @Test
+    fun completedCurrentWorkoutOffersRepeat() {
+        rule.setScreen(ThemeMode.DARK) { Cycles(completedDays = setOf(3)) }
+        rule.onNodeWithText("COMPLETED • DAY 3 OF 5").assertExists()
+        rule.onNodeWithContentDescription("Day 3, completed", ignoreCase = true).assertExists()
+        rule.onNodeWithContentDescription("Start Workout", substring = true, ignoreCase = true).assertDoesNotExist()
+        click("Repeat workout")
+        assertEvents("start:legs:c:3")
+    }
+
+    @Test
+    fun loadingIsNotReportedAsUpNext() {
+        rule.setScreen(ThemeMode.DARK) { Cycles(progressLoaded = false) }
+        rule.onNodeWithText("LOADING…", substring = true).assertExists()
+        rule.onNodeWithText("UP NEXT", substring = true).assertDoesNotExist()
     }
 
     @Test

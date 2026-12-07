@@ -92,6 +92,7 @@ import com.devil.phoenixproject.domain.model.WorkoutMode
 import com.devil.phoenixproject.domain.model.WorkoutPhase
 import com.devil.phoenixproject.domain.model.echoLevelLabel
 import com.devil.phoenixproject.domain.usecase.RoutineScalingBaselineSource
+
 import com.devil.phoenixproject.presentation.components.CompactNumberPicker
 import com.devil.phoenixproject.presentation.components.EquipmentRackSelectionCard
 import com.devil.phoenixproject.presentation.components.ExerciseDemoImage
@@ -206,6 +207,7 @@ fun ExerciseEditBottomSheet(
     val exerciseType by viewModel.exerciseType.collectAsState()
     val setMode by viewModel.setMode.collectAsState()
     val sets by viewModel.sets.collectAsState()
+    val rowPercentages by viewModel.rowPercentages.collectAsState()
     val selectedMode by viewModel.selectedMode.collectAsState()
     val weightChange by viewModel.weightChange.collectAsState()
     val rest by viewModel.rest.collectAsState()
@@ -453,7 +455,7 @@ fun ExerciseEditBottomSheet(
                         baselineWeightKg = baselineWeightKg,
                         hasAnyBaseline = hasAnyBaseline,
                         baselineSourceMessage = baselineSourceMessage,
-                        baselineSourceLabel = sharedBaseline?.source?.displayLabel,
+                        baselineSource = sharedBaseline?.source,
                         weightUnit = weightUnit,
                         formatWeight = formatWeight,
                         onUsePercentOfPRChange = viewModel::onUsePercentOfPRChange,
@@ -466,6 +468,8 @@ fun ExerciseEditBottomSheet(
                 // per-set controls below it (routines-1).
                 SetsConfiguration(
                     sets = sets,
+                    rowPercentages = rowPercentages,
+                    defaultPercent = if (usePercentOfPR) weightPercentOfPR else null,
                     setMode = setMode,
                     exerciseType = exerciseType,
                     weightSuffix = weightSuffix,
@@ -809,6 +813,8 @@ private fun SetModeToggle(
 @Composable
 private fun SetsConfiguration(
     sets: List<SetConfiguration>,
+    rowPercentages: Map<String, Int?>,
+    defaultPercent: Int?,
     setMode: SetMode,
     exerciseType: ExerciseType,
     weightSuffix: String,
@@ -837,6 +843,7 @@ private fun SetsConfiguration(
             key(setConfig.id) {
                 SetRow(
                     setConfig = setConfig,
+                    differsFromDefault = differsFromExerciseDefault(rowPercentages[setConfig.id], defaultPercent),
                     setMode = setMode,
                     exerciseType = exerciseType,
                     weightSuffix = weightSuffix,
@@ -874,6 +881,7 @@ private fun SetsConfiguration(
 @Composable
 internal fun SetRow(
     setConfig: SetConfiguration,
+    differsFromDefault: Boolean = false,
     setMode: SetMode,
     exerciseType: ExerciseType,
     weightSuffix: String,
@@ -908,6 +916,13 @@ internal fun SetRow(
                 fontWeight = FontWeight.Bold,
             )
             // Issue #667: ×N badge for repeated sets
+            if (differsFromDefault) {
+                Text(
+                    text = " · " + stringResource(Res.string.exercise_edit_differs_from_default),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             if (repeatCount > 1) {
                 Text(
                     " ×$repeatCount",
@@ -1295,7 +1310,7 @@ internal fun WeightConfigurationCard(
      */
     hasAnyBaseline: Boolean = baselineWeightKg != null,
     baselineSourceMessage: String? = null,
-    baselineSourceLabel: String? = null,
+    baselineSource: RoutineScalingBaselineSource? = null,
     weightUnit: WeightUnit,
     formatWeight: (Float, WeightUnit) -> String,
     onUsePercentOfPRChange: (Boolean) -> Unit,
@@ -1319,27 +1334,20 @@ internal fun WeightConfigurationCard(
                     )
                     // Subtitle: describes which baseline will be used
                     Text(
-                        text = when {
-                            baselineWeightKg != null && effectiveScalingBasis == ScalingBasis.ESTIMATED_1RM ->
-                                stringResource(
-                                    Res.string.exercise_edit_scale_from_1rm,
-                                    baselineSourceLabel ?: stringResource(Res.string.exercise_edit_selected_1rm_baseline),
-                                )
-
-                            baselineWeightKg != null && effectiveScalingBasis == ScalingBasis.MAX_VOLUME_PR ->
-                                stringResource(Res.string.exercise_edit_scale_from_max_volume)
-
-                            baselineWeightKg != null && effectiveScalingBasis == ScalingBasis.MAX_WEIGHT_PR ->
-                                stringResource(Res.string.exercise_edit_scale_from_max_weight)
-
-                            currentExercisePR != null ->
-                                stringResource(
-                                    Res.string.exercise_edit_scale_from_phase_pr,
-                                    currentExercisePR.phase.displayLabel().lowercase(),
-                                )
-
-                            else ->
-                                stringResource(Res.string.exercise_edit_no_baseline_selected)
+                        text = when (scalingSubtitle(effectiveScalingBasis, baselineWeightKg != null, baselineSource)) {
+                            ScalingSubtitle.UNAVAILABLE -> stringResource(Res.string.exercise_edit_no_baseline_selected)
+                            ScalingSubtitle.RESOLVED_SOURCE -> stringResource(
+                                Res.string.exercise_edit_basis_and_source,
+                                stringResource(when (effectiveScalingBasis) {
+                                    ScalingBasis.MAX_WEIGHT_PR -> Res.string.exercise_edit_basis_max_weight
+                                    ScalingBasis.MAX_VOLUME_PR -> Res.string.exercise_edit_basis_max_volume
+                                    ScalingBasis.ESTIMATED_1RM -> Res.string.exercise_edit_basis_est_1rm
+                                }),
+                                baselineSource!!.displayLabel,
+                            )
+                            ScalingSubtitle.MAX_WEIGHT -> stringResource(Res.string.exercise_edit_scale_from_max_weight)
+                            ScalingSubtitle.MAX_VOLUME -> stringResource(Res.string.exercise_edit_scale_from_max_volume)
+                            ScalingSubtitle.ESTIMATED -> stringResource(Res.string.exercise_edit_scale_from_1rm, stringResource(Res.string.exercise_edit_selected_1rm_baseline))
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1392,6 +1400,7 @@ internal fun WeightConfigurationCard(
 
                 if (baselineWeightKg != null) {
                     Spacer(modifier = Modifier.height(Spacing.medium))
+                    PhoenixMutedText(stringResource(Res.string.exercise_edit_exercise_default))
 
                     // Resolved weight from the selected basis's baseline (not always max-weight PR)
                     val resolvedWeight = (baselineWeightKg * weightPercentOfPR / 100f)
@@ -1417,10 +1426,9 @@ internal fun WeightConfigurationCard(
                                 )
 
                                 ScalingBasis.MAX_WEIGHT_PR -> stringResource(
-                                    Res.string.exercise_edit_percent_of_phase_pr,
+                                    Res.string.exercise_edit_percent_of_basis,
                                     weightPercentOfPR,
-                                    currentExercisePR?.phase?.displayLabel()
-                                        ?: stringResource(Res.string.exercise_edit_max_weight_short),
+                                    stringResource(Res.string.exercise_edit_basis_max_weight),
                                 )
                             },
                             style = MaterialTheme.typography.titleSmall,

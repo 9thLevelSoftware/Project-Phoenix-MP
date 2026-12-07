@@ -209,6 +209,16 @@ class ExerciseConfigViewModel constructor(
 
     private var setWeightsPercentOfPR: List<Int> = emptyList()
     private val pendingPercentOfPREditWeights = mutableMapOf<String, Float>()
+    private val _rowPercentages = MutableStateFlow<Map<String, Int?>>(emptyMap())
+    val rowPercentages: StateFlow<Map<String, Int?>> = _rowPercentages.asStateFlow()
+
+    private fun publishRowPercentages() {
+        _rowPercentages.value = _sets.value.mapIndexedNotNull { index, set ->
+            setWeightsPercentOfPR.getOrNull(index)?.let { percent ->
+                set.id to if (set.id in pendingPercentOfPREditWeights) null else percent
+            }
+        }.toMap()
+    }
 
     // Warm-up sets state (Issue #30)
     private val _warmupSets = MutableStateFlow<List<WarmupSet>>(emptyList())
@@ -327,6 +337,7 @@ class ExerciseConfigViewModel constructor(
             setCount = initialSets.size,
             fallbackPercent = exercise.weightPercentOfPR,
         )
+        publishRowPercentages()
 
         // Warm-up sets (Issue #30)
         _warmupSets.value = exercise.warmupSets
@@ -696,6 +707,7 @@ class ExerciseConfigViewModel constructor(
             ensureSetWeightPercentages()
             syncSetWeightsToPercentOfPR()
         }
+        publishRowPercentages()
     }
 
     fun onWeightPercentOfPRChange(percent: Int) {
@@ -704,11 +716,11 @@ class ExerciseConfigViewModel constructor(
         _weightPercentOfPR.value = coercedPercent
         if (_usePercentOfPR.value) {
             ensureSetWeightPercentages()
-            if (setWeightsPercentOfPR.all { it == previousPercent }) {
-                setWeightsPercentOfPR = List(_sets.value.size) { coercedPercent }
-                pendingPercentOfPREditWeights.clear()
+            setWeightsPercentOfPR = setWeightsPercentOfPR.map { rowPercent ->
+                if (rowPercent == previousPercent) coercedPercent else rowPercent
             }
             syncSetWeightsToPercentOfPR()
+            publishRowPercentages()
         }
     }
 
@@ -860,6 +872,7 @@ class ExerciseConfigViewModel constructor(
             rememberAbsoluteSetWeight(setIndex, displayWeight)
         }
         pendingPercentOfPREditWeights.clear()
+        publishRowPercentages()
     }
 
     private fun updateSetPercentFromDisplayWeight(setIndex: Int, displayWeight: Float, baselineKg: Float): Int {
@@ -899,6 +912,7 @@ class ExerciseConfigViewModel constructor(
             if (index == setIndex) set.copy(weightPerCable = nextWeight) else set
         }
         rememberAbsoluteSetWeight(setIndex, weight)
+        publishRowPercentages()
     }
 
     fun updateDuration(setId: String, duration: Int) {
@@ -933,6 +947,7 @@ class ExerciseConfigViewModel constructor(
             setWeightsPercentOfPR = setWeightsPercentOfPR + _weightPercentOfPR.value.coerceIn(50, 120)
             syncSetWeightsToPercentOfPR()
         }
+        publishRowPercentages()
     }
 
     fun deleteSet(index: Int) {
@@ -950,6 +965,7 @@ class ExerciseConfigViewModel constructor(
         if (_usePercentOfPR.value) {
             syncSetWeightsToPercentOfPR()
         }
+        publishRowPercentages()
     }
 
     // Issue #667: Set repetition support
