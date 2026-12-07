@@ -156,11 +156,16 @@ class CycleCompletionSqlIntegrationTest {
             advanceUntilIdle()
             val before = assertNotNull(repository.getCycleProgress(cycle.id))
 
-            // Ending after the first exercise trains only part of the day: no credit, and
-            // the ended run leaves no cycle identity behind for a later standalone set.
+            // Ending before any rep of the final exercise trains only part of the day: no
+            // credit, and the ended run leaves no cycle identity behind for a later standalone
+            // set. The summary countdown has already autoplayed into the final exercise, so
+            // this is the terminal step stopped with zero reps.
             assertTrue(h.dwsm.loadRoutineFromCycleAsync(routine.id, cycle.id, 1))
             advanceUntilIdle()
             completeSet(h, 0)
+            assertTrue(h.coordinator.workoutState.value is WorkoutState.Active)
+            assertEquals(1, h.coordinator.currentExerciseIndex.value)
+            assertEquals(0, h.coordinator.repCount.value.workingReps)
             h.dwsm.stopWorkout(exitingWorkout = true)
             settle(h)
             assertTrue(h.coordinator.workoutState.value is WorkoutState.Idle)

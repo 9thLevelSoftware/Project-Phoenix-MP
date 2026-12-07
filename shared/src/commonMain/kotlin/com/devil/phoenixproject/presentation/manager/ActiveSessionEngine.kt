@@ -9764,7 +9764,13 @@ class ActiveSessionEngine(
             isAmrap = params.isAMRAP,
         ).deepCopyForExitSnapshot()
         val isRoutineSet = context.routineSessionId != null
+        // Issue #1494: only a final set that was actually performed ends the run here. Ending
+        // the workout as soon as the final exercise starts (0 reps) abandons the day.
+        val performedTerminalSet = isValidCompletedSession(session) ||
+            completion.reason == SetEndReason.TARGET_REPS_REACHED ||
+            completion.reason == SetEndReason.TIMER_EXPIRED
         val endsRoutineRun = isRoutineSet &&
+            performedTerminalSet &&
             context.routineId != null &&
             context.routineId == coordinator._loadedRoutine.value?.id &&
             isTerminalRoutineStepAt(exerciseIndex, setIndex)
