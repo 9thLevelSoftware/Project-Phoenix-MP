@@ -8942,10 +8942,13 @@ class DWSMWorkoutLifecycleTest {
             releaseClear.complete(Unit)
             advanceUntilIdle()
 
+            // Issue #1494: the saved terminal set credits the day it captured (cycle A) before
+            // the replacement, and the final transition leaves that credit to it. Nothing is
+            // ever submitted for the replacement cycle.
             assertEquals<List<Triple<String, String, ActiveCycleAction>>>(listOf(Triple("default", cycleA.id, ActiveCycleAction.Complete(1))), harness.fakeTrainingCycleRepo.activeActionAttempts)
-            assertEquals(emptySet(), harness.fakeTrainingCycleRepo.getCycleProgress(cycleA.id)?.completedDays)
+            assertEquals(setOf(1), harness.fakeTrainingCycleRepo.getCycleProgress(cycleA.id)?.completedDays)
             assertEquals(emptySet(), harness.fakeTrainingCycleRepo.getCycleProgress(cycleB.id)?.completedDays)
-            assertNull(harness.coordinator.cycleDayCompletionEvent.value)
+            assertEquals(1, harness.coordinator.cycleDayCompletionEvent.value?.dayNumber)
             assertEquals(cycleB.id, harness.coordinator.activeCycleId)
             assertEquals(1, harness.coordinator.activeCycleDayNumber)
         } finally {

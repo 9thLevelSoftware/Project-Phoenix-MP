@@ -942,8 +942,10 @@ class ActiveSessionEngine(
                 exerciseIndex = document.sourceExerciseIndex,
                 setIndex = document.sourceSetIndex,
                 launchOrigin = handle.launchOrigin,
-                cycleId = handle.cycleId,
-                cycleDayNumber = handle.cycleDayNumber,
+                // Issue #1494: the run's own cycle identity wins over the entry point's, so a
+                // cycle run resumed from Daily Routines still credits its day.
+                cycleId = document.cycleId ?: handle.cycleId,
+                cycleDayNumber = if (document.cycleId != null) document.cycleDayNumber else handle.cycleDayNumber,
             )
         } catch (error: CancellationException) {
             throw error
@@ -1710,6 +1712,12 @@ class ActiveSessionEngine(
     private val connectionLogRepository = ConnectionLogRepository.instance
     internal val executionGuard = WorkoutExecutionGuard(::logExecutionEvent)
     private var executionContext: WorkoutExecutionContext? = null
+
+    /**
+     * Issue #1494: the cycle day the current routine run's saved terminal set credits. Complete
+     * Routine skips its own attempt for that run and day, so a run makes one credit attempt.
+     */
+    private var terminalRoutineCycleCredit: RoutineCycleCreditKey? = null
     private val bodyweightCompletionGate = BodyweightCompletionGate()
     private val biomechanicsContext = atomic<ExecutionBiomechanicsContext?>(null)
     @Volatile
@@ -7542,6 +7550,7 @@ class ActiveSessionEngine(
     private fun shouldUpdateCycleProgressAfterSavedSet(
         cycleId: String? = coordinator.activeCycleId,
         dayNumber: Int? = coordinator.activeCycleDayNumber,
+        endsRoutineRun: Boolean = false,
     ): Boolean {
         if (cycleId == null || dayNumber == null) {
             return false
@@ -7549,7 +7558,26 @@ class ActiveSessionEngine(
 
         // Routine completion is now decided from the one cached, durably-plan-owned
         // successor.  An exit snapshot must not navigate or advance a cycle early.
-        return coordinator._loadedRoutine.value == null
+        // Issue #1494: the routine's terminal step is the exception. Once that set is
+        // saved the day has been trained, and "End workout" from the held summary, or the
+        // app dying there, never reaches completeRoutineRun. Its later credit attempt is
+        // then a no-op (ActiveCycleAction.Complete rejects an already-completed day).
+        return coordinator._loadedRoutine.value == null || endsRoutineRun
+    }
+
+    /**
+     * Issue #1494: true when ([exerciseIndex], [setIndex]) is the last step of the loaded
+     * routine run. This uses the live successor query, not the transition cache: when a
+     * set's exit snapshot is captured, the cache can still describe the transition into
+     * that set rather than out of it.
+     */
+    private fun isTerminalRoutineStepAt(exerciseIndex: Int, setIndex: Int): Boolean {
+        val routine = coordinator._loadedRoutine.value ?: return false
+        if (routine.id.startsWith(DefaultWorkoutSessionManager.TEMP_SINGLE_EXERCISE_PREFIX)) return false
+        if (coordinator._workoutParameters.value.isJustLift) return false
+        if (routine.exercises.getOrNull(exerciseIndex) == null) return false
+        val delegate = flowDelegate ?: return false
+        return delegate.getNextStepForRecovery(routine, exerciseIndex, setIndex) == null
     }
 
     private suspend fun updateCycleProgressIfNeeded(
@@ -9736,9 +9764,20 @@ class ActiveSessionEngine(
             isAmrap = params.isAMRAP,
         ).deepCopyForExitSnapshot()
         val isRoutineSet = context.routineSessionId != null
+        // Issue #1494: only a final set that was actually performed ends the run here. Ending
+        // the workout as soon as the final exercise starts (0 reps) abandons the day.
+        val performedTerminalSet = isValidCompletedSession(session) ||
+            completion.reason == SetEndReason.TARGET_REPS_REACHED ||
+            completion.reason == SetEndReason.TIMER_EXPIRED
+        val endsRoutineRun = isRoutineSet &&
+            performedTerminalSet &&
+            context.routineId != null &&
+            context.routineId == coordinator._loadedRoutine.value?.id &&
+            isTerminalRoutineStepAt(exerciseIndex, setIndex)
         val shouldUpdateCycleProgress = shouldUpdateCycleProgressAfterSavedSet(
             cycleId = context.cycleId,
             dayNumber = context.cycleDayNumber,
+            endsRoutineRun = endsRoutineRun,
         )
         // Issue #714: capture Just Lift defaults from the pre-teardown params
         // so automatic completion persists the user's confirmed Just Lift mode.
@@ -9767,6 +9806,18 @@ class ActiveSessionEngine(
             shouldUpdateCycleProgress = shouldUpdateCycleProgress,
             cycleId = context.cycleId.takeIf { shouldUpdateCycleProgress },
             cycleDayNumber = context.cycleDayNumber.takeIf { shouldUpdateCycleProgress },
+            routineCycleCredit = if (endsRoutineRun && shouldUpdateCycleProgress) {
+                val routineSessionId = context.routineSessionId
+                val cycleId = context.cycleId
+                val dayNumber = context.cycleDayNumber
+                if (routineSessionId != null && cycleId != null && dayNumber != null) {
+                    RoutineCycleCreditKey(routineSessionId, cycleId, dayNumber)
+                } else {
+                    null
+                }
+            } else {
+                null
+            },
             postSaveInput = PostSaveWorkoutInput(
                 profileId = lease.profileId,
                 exerciseId = params.selectedExerciseId,
@@ -9784,6 +9835,7 @@ class ActiveSessionEngine(
     }
 
     private fun applyRoutineBookkeepingAtCapture(snapshot: WorkoutExitSnapshot) {
+        snapshot.routineCycleCredit?.let { terminalRoutineCycleCredit = it }
         if (!snapshot.shouldAccumulateRoutineCalories || !executionGuard.isCurrent(snapshot.lease)) return
         snapshot.session.estimatedCalories?.takeIf { it > 0f }?.let { calories ->
             coordinator.routineAccumulatedCalories += calories
@@ -10171,6 +10223,11 @@ class ActiveSessionEngine(
         coordinator._completedRoutineSetKeys.value = emptySet()
         coordinator.preWarmupWorkingParameters = null
         coordinator.routineLaunchOrigin = null
+        // Issue #1494: an ended routine run must not leave its cycle day behind. With no
+        // routine loaded, the next standalone set would otherwise credit that day.
+        coordinator.activeCycleId = null
+        coordinator.activeCycleDayNumber = null
+        terminalRoutineCycleCredit = null
     }
 
     private fun captureRuntimeCleanupTarget(
@@ -13141,6 +13198,7 @@ class ActiveSessionEngine(
             nextAttemptNumber = completion.attemptNumber + 1,
             acceptedDropCount = completion.acceptedDropCount,
         )
+        val cycleIdentity = runtimeCycleIdentityFor(completion)
         return ActiveWorkoutRuntimeDocument(
             profileId = identity.profileId,
             routineId = identity.routineId,
@@ -13166,7 +13224,21 @@ class ActiveSessionEngine(
             restTransitionPlan = buildRestTransitionPlan(normalAdvance, eligibility),
             restDeadlineEpochMs = null,
             originalRestDurationSeconds = restDurationSeconds.coerceAtLeast(0),
+            cycleId = cycleIdentity?.first,
+            cycleDayNumber = cycleIdentity?.second,
         )
+    }
+
+    /** Issue #1494: the cycle day a completed routine set belongs to, for the runtime document. */
+    private fun runtimeCycleIdentityFor(completion: SetExecutionCompletion): Pair<String, Int>? {
+        val context = executionContext?.takeIf {
+            it.lease.executionId == completion.lease.executionId &&
+                it.lease.sessionId == completion.lease.sessionId
+        }
+        val cycleId = if (context != null) context.cycleId else coordinator.activeCycleId
+        val dayNumber = if (context != null) context.cycleDayNumber else coordinator.activeCycleDayNumber
+        if (cycleId.isNullOrBlank() || dayNumber == null || dayNumber <= 0) return null
+        return cycleId to dayNumber
     }
 
     private fun hasCompletionRestAuthority(completion: SetExecutionCompletion): Boolean {
@@ -13449,9 +13521,21 @@ class ActiveSessionEngine(
         pendingRestRackSelections.clear()
         coordinator._userAdjustedWeightDuringRest = false
         supersedeConfigurationInputIntent()
+        // Issue #1494: when this run's terminal set was saved with the day's credit, that
+        // save owns it; only the coordinator's cycle fields are released here.
+        val creditOwnedBySavedTerminalSet = terminalRoutineCycleCredit?.let { credit ->
+            credit.routineSessionId == coordinator.currentRoutineSessionId &&
+                credit.cycleId == cachedCycleId &&
+                credit.dayNumber == cachedCycleDayNumber
+        } == true
+        terminalRoutineCycleCredit = null
         scope.launch {
             try {
-                updateCycleProgressIfNeeded(expectedProfileId, cachedCycleId, cachedCycleDayNumber)
+                updateCycleProgressIfNeeded(
+                    profileId = expectedProfileId.takeUnless { creditOwnedBySavedTerminalSet },
+                    cycleId = cachedCycleId,
+                    dayNumber = cachedCycleDayNumber,
+                )
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
                 Logger.e(e) { "Failed to update cycle progress on routine completion" }

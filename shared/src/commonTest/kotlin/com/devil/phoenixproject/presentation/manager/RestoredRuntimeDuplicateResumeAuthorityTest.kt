@@ -82,6 +82,48 @@ class RestoredRuntimeDuplicateResumeAuthorityTest {
         }
     }
 
+    @Test
+    fun `Daily Resume of a cycle run restores the cycle day from the runtime document`() = runTest {
+        // Issue #1494: the Daily Routines entry point carries no cycle context, so the run's
+        // own document is the only record of which cycle day it is training.
+        val harness = DWSMTestHarness(this)
+        try {
+            val installed = installRuntime(
+                harness = harness,
+                routineSessionId = "daily-resume-cycle-run",
+                dormantTimer = DormantTimer.PAUSED,
+                cycle = "cycle-1494" to 2,
+            )
+            assertNull(installed.handle.cycleId)
+            assertIs<ActiveWorkoutRuntimeResumeResult.RestoredRest>(harness.dwsm.resumeRoutine(installed.handle))
+            runCurrent()
+            assertEquals("cycle-1494", harness.coordinator.activeCycleId)
+            assertEquals(2, harness.coordinator.activeCycleDayNumber)
+        } finally {
+            harness.cleanup()
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun `Daily Resume of a run outside any cycle restores no cycle day`() = runTest {
+        val harness = DWSMTestHarness(this)
+        try {
+            val installed = installRuntime(
+                harness = harness,
+                routineSessionId = "daily-resume-plain-run",
+                dormantTimer = DormantTimer.PAUSED,
+            )
+            assertIs<ActiveWorkoutRuntimeResumeResult.RestoredRest>(harness.dwsm.resumeRoutine(installed.handle))
+            runCurrent()
+            assertNull(harness.coordinator.activeCycleId)
+            assertNull(harness.coordinator.activeCycleDayNumber)
+        } finally {
+            harness.cleanup()
+            runCurrent()
+        }
+    }
+
     private enum class DormantTimer { PAUSED, EXPIRED }
 
     private data class InstalledRuntime(
@@ -146,6 +188,7 @@ class RestoredRuntimeDuplicateResumeAuthorityTest {
         harness: DWSMTestHarness,
         routineSessionId: String,
         dormantTimer: DormantTimer,
+        cycle: Pair<String, Int>? = null,
     ): InstalledRuntime {
         harness.fakeBleRepo.simulateConnect("Vee_Test")
         val routine = WorkoutStateFixtures.createTestRoutine(
@@ -170,7 +213,7 @@ class RestoredRuntimeDuplicateResumeAuthorityTest {
             logicalSetKey = logicalSetKey,
             dormantTimer = dormantTimer,
             nowEpochMs = harness.nowMs,
-        )
+        ).copy(cycleId = cycle?.first, cycleDayNumber = cycle?.second)
         harness.fakeCompletedSetRepo.setSessionRoutine(sourceStableSessionId, routineSessionId)
         harness.fakeCompletedSetRepo.insertCompletedSet(
             CompletedSet(
