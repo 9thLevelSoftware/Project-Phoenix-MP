@@ -101,8 +101,11 @@ class PartnerWorkoutSqlIntegrationTest {
         withContext(Dispatchers.Default.limitedParallelism(1)) { withTimeout(5_000) { block() } }
 
     /** Lifts the SetReady set to its target and leaves its summary showing. */
-    private fun TestScope.liftSet(h: DWSMTestHarness, reps: Int = 8): String {
+    private suspend fun TestScope.liftSet(h: DWSMTestHarness, reps: Int = 8): String {
         h.dwsm.startSetFromReady()
+        advanceUntilIdle()
+        // The start reads the set's attempt number from SQL on the IO dispatcher first.
+        awaitIo { h.coordinator.workoutState.first { it is WorkoutState.Active } }
         advanceUntilIdle()
         assertIs<WorkoutState.Active>(h.coordinator.workoutState.value)
         val lease = h.activeSessionEngine.currentExecutionLeaseForTest()
