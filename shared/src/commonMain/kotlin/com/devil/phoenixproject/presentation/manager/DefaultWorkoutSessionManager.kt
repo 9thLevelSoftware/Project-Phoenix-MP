@@ -494,11 +494,11 @@ class DefaultWorkoutSessionManager(
             override fun showRoutineComplete() = routineFlowManager.showRoutineComplete()
             override fun getCurrentExercise(): RoutineExercise? = routineFlowManager.getCurrentExercise()
             override fun getNextStepForRecovery(routine: Routine, exerciseIndex: Int, setIndex: Int): Pair<Int, Int>? =
-                routineFlowManager.getNextStep(routine, exerciseIndex, setIndex)
+                successorStep(routine, exerciseIndex, setIndex)
             override fun getNextStep(routine: Routine, exerciseIndex: Int, setIndex: Int): Pair<Int, Int>? {
                 restTransitionNavigationLookupsForTest++
                 restTransitionNavigationLookupObserverForTest?.invoke()
-                return routineFlowManager.getNextStep(routine, exerciseIndex, setIndex)
+                return successorStep(routine, exerciseIndex, setIndex)
             }
             override fun isSameExercise(a: RoutineExercise, b: RoutineExercise): Boolean = routineFlowManager.isSameExercise(a, b)
             override fun isInSuperset(): Boolean = routineFlowManager.isInSuperset()
@@ -539,7 +539,8 @@ class DefaultWorkoutSessionManager(
                                 hrmBleManager.updateSessionPhase(phase)
                             }
                             is WorkoutState.Completed, WorkoutState.RoutineComplete -> {
-                                if (hrmBleManager.isConnected.value) {
+                                // Issue #1428: no cool-down for a set whose lifter did not wear the strap.
+                                if (hrmBleManager.isConnected.value && coordinator.lastCapturedSetRecordedHeartRate) {
                                     hrmBleManager.endSessionRecording()
                                 }
                             }
@@ -565,7 +566,8 @@ class DefaultWorkoutSessionManager(
                 try {
                     coordinator.routineFlowState.collect { flowState ->
                         if (flowState is RoutineFlowState.Complete) {
-                            if (hrmBleManager.isConnected.value) {
+                            // Issue #1428: see the workout-state collector above.
+                            if (hrmBleManager.isConnected.value && coordinator.lastCapturedSetRecordedHeartRate) {
                                 hrmBleManager.endSessionRecording()
                             }
                         }
@@ -1071,6 +1073,21 @@ class DefaultWorkoutSessionManager(
     fun setReadyPrev() = routineFlowManager.setReadyPrev()
     fun setReadySkip() = routineFlowManager.setReadySkip()
 
+    /** Issue #1428: finish the routine from the final step's SetReady (a skipped last turn). */
+    fun finishRoutineFromSetReady(): Boolean = routineFlowManager.finishRoutineFromSetReady()
+
+    /**
+     * Issue #1428: the step that follows ([exerciseIndex], [setIndex]). A partner workout
+     * repeats the same step while another lifter still has a turn on it; everything else is
+     * the routine's own superset-aware order.
+     */
+    private fun successorStep(routine: Routine, exerciseIndex: Int, setIndex: Int): Pair<Int, Int>? {
+        if (coordinator.partnerPolicy?.repeatsStep(exerciseIndex, setIndex) == true) {
+            return exerciseIndex to setIndex
+        }
+        return routineFlowManager.getNextStep(routine, exerciseIndex, setIndex)
+    }
+
     // ===== Step Navigation — delegated to RoutineFlowManager =====
 
     fun hasNextStep(exerciseIndex: Int, setIndex: Int): Boolean = routineFlowManager.hasNextStep(exerciseIndex, setIndex)
@@ -1375,7 +1392,7 @@ class DefaultWorkoutSessionManager(
                 summaryAutoAdvanceJob = null
 
                 val routine = coordinator._loadedRoutine.value
-                val autoplay = settingsManager.autoplayEnabled.value
+                val autoplay = activeSessionEngine.effectiveAutoplay()
 
                 // Issue #209: If we have a loaded routine, force isJustLift = false
                 val isJustLift = if (routine != null) {
@@ -1427,7 +1444,7 @@ class DefaultWorkoutSessionManager(
 
                     // Check if there are ANY more steps using superset-aware navigation
                     restTransitionNavigationLookupsForTest++
-                    val nextStep = routineFlowManager.getNextStep(
+                    val nextStep = successorStep(
                         routine,
                         coordinator._currentExerciseIndex.value,
                         coordinator._currentSetIndex.value,

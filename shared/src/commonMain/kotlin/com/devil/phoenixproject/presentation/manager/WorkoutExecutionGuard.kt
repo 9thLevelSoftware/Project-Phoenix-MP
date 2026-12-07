@@ -58,6 +58,8 @@ internal data class ExecutionSeed(
     val isAmrap: Boolean = false,
     val isTimedCable: Boolean = false,
     val usesUnlimitedRepTarget: Boolean = false,
+    /** Issue #1428: who the set belongs to in a partner workout; null for every solo set. */
+    val attribution: SetAttribution? = null,
 )
 
 internal data class ExecutionLease(
@@ -72,6 +74,8 @@ internal data class ExecutionLease(
     val isTimedCable: Boolean,
     val usesUnlimitedRepTarget: Boolean = false,
     val activationCutoverTimestampMs: Long? = null,
+    /** Issue #1428: see [ExecutionSeed.attribution]. [profileId] stays the routine owner. */
+    val attribution: SetAttribution? = null,
 )
 
 internal sealed interface PersistenceClaimResult {
@@ -414,6 +418,7 @@ internal class WorkoutExecutionGuard(
             isAmrap = seed.isAmrap,
             isTimedCable = seed.isTimedCable,
             usesUnlimitedRepTarget = seed.usesUnlimitedRepTarget,
+            attribution = seed.attribution,
         )
         currentLeaseRef.value?.let { outgoingLease ->
             if (sameIdentity(completionClaim?.lease, outgoingLease)) {

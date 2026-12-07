@@ -408,6 +408,11 @@ internal data class WorkoutExecutionContext(
     val cycleId: String?,
     val cycleDayNumber: Int?,
     val completionFacts: SetExecutionActivationFacts,
+    /**
+     * Issue #1428: the attempt number a partner's saved set records in their OWN routine
+     * session. Null for every other set, which records [SetExecutionActivationFacts.attemptNumber].
+     */
+    val savedAttemptNumber: Int? = null,
 )
 
 internal data class PostSaveWorkoutInput(
