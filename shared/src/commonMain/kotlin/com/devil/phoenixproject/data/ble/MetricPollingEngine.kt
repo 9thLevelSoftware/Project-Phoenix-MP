@@ -240,6 +240,11 @@ class MetricPollingEngine(
                             } else {
                                 powerMonitor.finish(read, MonitorReadQuality.TIMEOUT)
                                 val (reached, notice) = recordFailure(null) ?: return@withLock
+                                if (consecutiveTimeouts <= 3 || consecutiveTimeouts % 10 == 0) {
+                                    log.w {
+                                        "Monitor read timed out (${BleConstants.Timing.HEARTBEAT_READ_TIMEOUT_MS}ms) - consecutive: $consecutiveTimeouts"
+                                    }
+                                }
                                 if (reached) {
                                     log.e { "Too many consecutive monitor failures (timeouts=$consecutiveTimeouts, errors=$failCount), triggering connection lost" }
                                     scope.launch {
@@ -255,6 +260,7 @@ class MetricPollingEngine(
                             kotlinx.coroutines.currentCoroutineContext().ensureActive()
                             powerMonitor.finish(read, MonitorReadQuality.TIMEOUT)
                             val (reached, notice) = recordFailure(null) ?: return@withLock
+                            log.w { "Monitor read timeout exception - consecutive: $consecutiveTimeouts" }
                             if (reached) {
                                 log.e { "Too many consecutive monitor failures (timeouts=$consecutiveTimeouts, errors=$failCount), triggering connection lost" }
                                 scope.launch {
@@ -269,6 +275,10 @@ class MetricPollingEngine(
                             powerMonitor.finish(read, if (e is kotlinx.coroutines.CancellationException) MonitorReadQuality.CANCELLED else MonitorReadQuality.READ_FAILURE)
                             e.rethrowIfCancellation()
                             val (reached, notice) = recordFailure(e) ?: return@withLock
+                            if (failCount <= 5 || failCount % 50 == 0) {
+                                // Class name only: exception messages can carry peripheral identifiers.
+                                log.w { "Monitor poll FAILED #$failCount: ${e::class.simpleName}" }
+                            }
                             if (reached) {
                                 log.e { "Too many consecutive monitor failures (timeouts=$consecutiveTimeouts, errors=$failCount), triggering connection lost" }
                                 scope.launch {

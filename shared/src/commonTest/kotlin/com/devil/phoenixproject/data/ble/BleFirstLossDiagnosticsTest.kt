@@ -186,4 +186,45 @@ class BleFirstLossDiagnosticsTest {
         diagnostics.beginAttempt()
         assertNull(diagnostics.latest())
     }
+
+    @Test
+    fun `peripheral loss keeps the disconnect status`() {
+        val diagnostics = BleFirstLossDiagnostics()
+        diagnostics.beginAttempt().loss(BleLossSource.PERIPHERAL, 10, "Connection Limit Reached")
+        assertEquals("Connection Limit Reached", diagnostics.latest()?.disconnectStatus)
+    }
+
+    @Test
+    fun `peripheral status is attached to a pending polling observation`() {
+        val diagnostics = BleFirstLossDiagnostics()
+        val attempt = diagnostics.beginAttempt()
+        attempt.timeout()
+        attempt.snapshot(10)!!
+        attempt.loss(BleLossSource.PERIPHERAL, 20, "Timeout")
+        val record = diagnostics.latest()!!
+        assertEquals(BleLossSource.POLLING, record.source)
+        assertEquals(10, record.lossAt)
+        assertEquals("Timeout", record.disconnectStatus)
+    }
+
+    @Test
+    fun `kable failures get their own categories`() {
+        val diagnostics = BleFirstLossDiagnostics()
+        val attempt = diagnostics.beginAttempt()
+        attempt.error(com.juul.kable.NotConnectedException("peripheral 00:11:22"))
+        attempt.loss(BleLossSource.POLLING, 1)
+        assertEquals("not_connected", diagnostics.latest()?.errorCategory)
+    }
+
+    @Test
+    fun `accepted polling loss keeps the link state`() {
+        val diagnostics = BleFirstLossDiagnostics()
+        val attempt = diagnostics.beginAttempt()
+        repeat(5) { attempt.timeout() }
+        val pending = attempt.snapshot(10)!!
+        attempt.accept(pending, "connected")
+        val record = diagnostics.latest()!!
+        assertEquals(BleLossSource.POLLING, record.source)
+        assertEquals("connected", record.linkStateAtLoss)
+    }
 }

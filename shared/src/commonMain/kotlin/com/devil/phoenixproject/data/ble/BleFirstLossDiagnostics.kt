@@ -1,5 +1,9 @@
 package com.devil.phoenixproject.data.ble
 
+import com.juul.kable.GattRequestRejectedException
+import com.juul.kable.GattStatusException
+import com.juul.kable.NotConnectedException
+import com.juul.kable.UnmetRequirementException
 import kotlinx.atomicfu.locks.reentrantLock
 import kotlinx.atomicfu.locks.withLock
 
@@ -14,6 +18,10 @@ internal data class BleFirstLossRecord(
     val readyAt: Long?,
     val lastSuccessAt: Long?,
     val lossAt: Long,
+    /** Kable's State.Disconnected status (e.g. "Connection Limit Reached"); null for polling losses. */
+    val disconnectStatus: String? = null,
+    /** Kable's view of the link when polling gave up: tells a stalled read path from a dead link. */
+    val linkStateAtLoss: String? = null,
 )
 
 /** Bounded snapshots without device identifiers. First loss means first observed by this collector,
@@ -71,6 +79,10 @@ internal class BleFirstLossDiagnostics {
             if (enabled && current === this && record == null) {
                 errors++
                 category = when {
+                    error is NotConnectedException -> "not_connected"
+                    error is GattStatusException -> "gatt_status_${error.status}"
+                    error is GattRequestRejectedException -> "gatt_rejected"
+                    error is UnmetRequirementException -> "unmet_requirement"
                     error::class.simpleName == "SecurityException" -> "security"
                     error is IllegalArgumentException -> "invalid_argument"
                     else -> "other"
@@ -81,18 +93,20 @@ internal class BleFirstLossDiagnostics {
             if (!enabled || current !== this || record != null) null
             else PendingLoss(this, BleFirstLossRecord(id, BleLossSource.POLLING, timeouts, errors, category, readyAt, lastSuccessAt, at), revision).also { pending = it }
         }
-        fun accept(snapshot: PendingLoss) = lock.withLock {
+        fun accept(snapshot: PendingLoss, linkState: String? = null) = lock.withLock {
             if (snapshot.attempt === this && snapshot.revision == revision && pending === snapshot && record == null && enabled && current === this) {
                 pending = null
-                record = snapshot.record
-                records.add(snapshot.record)
+                val accepted = snapshot.record.copy(linkStateAtLoss = linkState)
+                record = accepted
+                records.add(accepted)
                 if (records.size > 20) records.removeAt(0)
             }
         }
         fun discardPending() = lock.withLock { pending = null }
-        fun loss(source: BleLossSource, at: Long) = lock.withLock {
+        fun loss(source: BleLossSource, at: Long, disconnectStatus: String? = null) = lock.withLock {
             if (record == null && enabled && current === this) {
-                record = pending?.record ?: BleFirstLossRecord(id, source, timeouts, errors, category, readyAt, lastSuccessAt, at)
+                record = pending?.record?.copy(disconnectStatus = disconnectStatus)
+                    ?: BleFirstLossRecord(id, source, timeouts, errors, category, readyAt, lastSuccessAt, at, disconnectStatus)
                 pending = null
                 records.add(record!!)
                 if (records.size > 20) records.removeAt(0)

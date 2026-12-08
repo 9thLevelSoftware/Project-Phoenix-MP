@@ -187,7 +187,10 @@ class ConnectionLogRepository {
         sb.appendLine("Exported: ${formatTimestamp(currentTimeMillis())}")
         sb.appendLine("Total entries: ${_logs.value.size}")
         sb.appendLine("=== BLE first-loss diagnostics (up to 20) ===")
-        firstLossDiagnostics.export().forEach { record -> sb.appendLine(record.toString()) }
+        // Local time lines the record up with the entries below; lossAt keeps millisecond precision.
+        firstLossDiagnostics.export().forEach { record ->
+            sb.appendLine("$record lossLocal=${formatTimestamp(record.lossAt)}")
+        }
         sb.appendLine()
 
         _logs.value.forEach { log ->
