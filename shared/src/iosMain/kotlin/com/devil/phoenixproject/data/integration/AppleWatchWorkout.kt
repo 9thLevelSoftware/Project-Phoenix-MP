@@ -38,6 +38,7 @@ import platform.HealthKit.HKWorkoutConfiguration
 import platform.HealthKit.HKWorkoutSession
 import platform.HealthKit.HKWorkoutSessionDelegateProtocol
 import platform.HealthKit.HKWorkoutSessionLocationTypeIndoor
+import platform.HealthKit.HKWorkoutSessionLocationTypeUnknown
 import platform.HealthKit.HKWorkoutSessionState
 import platform.HealthKit.HKWorkoutSessionStateEnded
 import platform.HealthKit.meterUnit
@@ -143,10 +144,12 @@ internal object AppleWatchWorkout : WatchLink {
         }
     }
 
-    private fun launch(workoutId: Long, attempt: Int) {
+    private fun launch(workoutId: Long, attempt: Int, automatic: Boolean) {
         val configuration = HKWorkoutConfiguration().apply {
             activityType = HKWorkoutActivityTypeTraditionalStrengthTraining
-            locationType = HKWorkoutSessionLocationTypeIndoor
+            // The watch builds its own (indoor) configuration; an unknown location marks Phoenix's own relaunch,
+            // which the watch ignores for a workout the user ended on it.
+            locationType = if (automatic) HKWorkoutSessionLocationTypeUnknown else HKWorkoutSessionLocationTypeIndoor
             // The only free field a launch configuration carries. The watch reads the id and starts its
             // session without it, so it never reaches Apple Health.
             lapLength = HKQuantity.quantityWithUnit(HKUnit.meterUnit(), doubleValue = workoutId.toDouble())
@@ -160,7 +163,8 @@ internal object AppleWatchWorkout : WatchLink {
                 if (healthStore.authorizationStatusForType(HKObjectType.workoutType()) != HKAuthorizationStatusSharingAuthorized) {
                     record(WatchLogLevel.WARNING, "iPhone Health access to save workouts is not granted to Phoenix")
                 }
-                // The workout may have ended, or been launched again, while the authorization sheet was open.
+                // The workout may have ended, been launched again, or (for an automatic relaunch) started its
+                // recovery or been ended on the watch while the authorization sheet was open.
                 if (!tracker.isCurrentAttempt(workoutId, attempt)) {
                     return@launch record(WatchLogLevel.INFO, "Apple Watch launch for workout $workoutId skipped: superseded")
                 }
@@ -207,13 +211,13 @@ internal object AppleWatchWorkout : WatchLink {
             fromState: HKWorkoutSessionState,
             date: NSDate,
         ) {
-            if (didChangeToState == HKWorkoutSessionStateEnded) scope.launch { tracker.detach(workoutSession, "ended") }
+            if (didChangeToState == HKWorkoutSessionStateEnded) scope.launch { tracker.detach(workoutSession, "ended", final = true) }
         }
 
         @ObjCSignatureOverride
         override fun workoutSession(workoutSession: HKWorkoutSession, didFailWithError: NSError) {
             val reason = "failed: ${didFailWithError.localizedDescription}"
-            scope.launch { tracker.detach(workoutSession, reason) }
+            scope.launch { tracker.detach(workoutSession, reason, final = true) }
         }
 
         @ObjCSignatureOverride
