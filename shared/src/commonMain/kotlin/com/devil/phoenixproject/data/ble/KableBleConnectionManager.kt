@@ -1018,10 +1018,19 @@ class KableBleConnectionManager(
                             if (!hasPhysicalConnection) return@onEach // Initial state before connect().
                             val deviceName = device.name
                             val deviceAddress = device.address
-                            logRepo.info(LogEventType.DISCONNECT, "Device disconnected", deviceName, deviceAddress)
+                            // Status carries no identifiers: a fixed label or an integer platform code.
+                            val disconnectStatus = state.status?.toString()
+                            logRepo.info(
+                                LogEventType.DISCONNECT,
+                                if (disconnectStatus != null) "Device disconnected ($disconnectStatus)" else "Device disconnected",
+                                deviceName,
+                                deviceAddress,
+                            )
                             val shouldRequestReconnect = advertisementLock.withLock {
                                 if (!ownsConnection() || !hasPhysicalConnection) return@onEach
-                                if (!isExplicitDisconnect) lossAttempt?.loss(BleLossSource.PERIPHERAL, currentTimeMillis())
+                                if (!isExplicitDisconnect) {
+                                    lossAttempt?.loss(BleLossSource.PERIPHERAL, currentTimeMillis(), disconnectStatus)
+                                }
                                 val reconnect = wasReadyConnected && !isExplicitDisconnect && deviceAddress.isNotEmpty()
                                 // Issue #333 (v10 ready gate): fail the gate so a connect
                                 // attempt waiting on ready-up surfaces the disconnect
@@ -1713,6 +1722,14 @@ class KableBleConnectionManager(
      * Emits [onReconnectionRequested] once (without setting [isExplicitDisconnect]) and shuts down
      * polling/observers/discoMode before disconnecting the peripheral so [State.Disconnected] does not double-emit.
      */
+    /** Fixed labels only; Kable's Connected carries a scope and must not be stringified. */
+    private fun linkStateLabel(state: State): String = when (state) {
+        is State.Connecting -> "connecting"
+        is State.Connected -> "connected"
+        State.Disconnecting -> "disconnecting"
+        is State.Disconnected -> "disconnected" + (state.status?.let { "($it)" } ?: "")
+    }
+
     private data class LossContext(val name: String, val address: String, val ready: Boolean, val epoch: Long, val scanGeneration: Long)
 
     suspend fun handleUnexpectedConnectionLost(p: Peripheral, attempt: Any?, generation: Any, reason: String = "monitor_polling_timeout") {
@@ -1725,7 +1742,7 @@ class KableBleConnectionManager(
                 val hadReadyConnection = wasReadyConnected
                 val hadPhysical = hasPhysicalConnection
                 if ((!hadReadyConnection && !hadPhysical) || isExplicitDisconnect) return@withMonitorOwnership null
-                notice.snapshot?.let { notice.attempt?.accept(it) }
+                notice.snapshot?.let { notice.attempt?.accept(it, linkStateLabel(p.state.value)) }
                 val lossEpoch = teardownEpoch.value
 
                 log.w { "Unexpected connection lost ($reason) for $deviceName ($deviceAddress)" }
