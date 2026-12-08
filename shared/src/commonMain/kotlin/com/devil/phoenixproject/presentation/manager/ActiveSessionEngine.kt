@@ -8979,13 +8979,14 @@ class ActiveSessionEngine(
                     }
                     repFreshnessGate.resetFor(activeLease)
                     if (!executionGuard.isCurrent(activeLease)) return@launch
+                    // Clear before Active is published (see the cable start path).
+                    coordinator.collectedMetrics.clear()
                     coordinator._workoutState.value = WorkoutState.Active
                     requestSetBoundary()
                     coordinator.workoutStartTime = currentTimeMillis()
                     if (coordinator._loadedRoutine.value != null && coordinator.routineStartTime == 0L) {
                         coordinator.routineStartTime = coordinator.workoutStartTime
                     }
-                    coordinator.collectedMetrics.clear()
                     coordinator._hapticEvents.emit(HapticEvent.WORKOUT_START)
                     if (!hasCurrentAuthority(activeLease, "bodyweight_start_after_haptic")) return@launch
 
@@ -9438,6 +9439,10 @@ class ActiveSessionEngine(
                         },
                     ) { activatedLease ->
                         repFreshnessGate.resetFor(activatedLease)
+                        // Clear before Active is published: metrics are collected whenever the
+                        // state is Active, so a clear after it discarded this set's first samples
+                        // (a whole rep when this coroutine was descheduled).
+                        coordinator.collectedMetrics.clear()
                         coordinator._workoutState.value = WorkoutState.Active
                         retryStartCommitted = retryRequest != null
                     }
@@ -9503,7 +9508,6 @@ class ActiveSessionEngine(
                 if (coordinator._loadedRoutine.value != null && coordinator.routineStartTime == 0L) {
                     coordinator.routineStartTime = coordinator.workoutStartTime
                 }
-                coordinator.collectedMetrics.clear()
                 coordinator._hapticEvents.emit(HapticEvent.WORKOUT_START)
                 if (!hasCurrentAuthority(activeLease, "cable_start_after_haptic")) return@launch
 
