@@ -23,12 +23,28 @@ private const val MAX_RETAINED_SESSIONS = 8
 /** A launched workout whose watch has not reported within this long is logged as unanswered. */
 internal const val WATCH_REPLY_TIMEOUT_MS = 60_000L
 
+/**
+ * A recording watch sends heart rate, and a heartbeat every 10 s. When the current watch session sends
+ * nothing for this long it is treated as stopped, even if HealthKit reported no state change.
+ */
+internal const val WATCH_SILENCE_MS = 30_000L
+
+/** A watch workout lost mid-workout is relaunched automatically this many times per Phoenix workout; Retry stays offered. */
+internal const val WATCH_AUTO_RELAUNCH_LIMIT = 3
+
+/** Wait before an automatic relaunch, so a session that is only reconnecting can come back by itself first. */
+internal const val WATCH_AUTO_RELAUNCH_DELAY_MS = 5_000L
+
+/** The [WatchWorkoutMessage.endedOnWatch] reason for the End button on the watch: the user meant it, so no relaunch. */
+internal const val WATCH_ENDED_BY_USER = "user"
+
 internal enum class WatchLogLevel { INFO, WARNING }
 
 /**
  * One JSON message on the mirrored session. Every message names the Phoenix [workoutId] it belongs to.
  * Watch → phone: [started] once the watch is recording (with the [lapLength] it was launched with), then
- * [heartRate] measured at [timeMs], and [watchError] for each failure on the watch.
+ * [heartRate] measured at [timeMs], an [alive] heartbeat, [watchError] for each failure on the watch, and
+ * [endedOnWatch] (the reason) when the watch ends the workout without being told to.
  * Phone → watch: [end], or [endAtMs] (wall clock) for a workout recording its recovery, so the watch ends
  * it even if the phone is suspended.
  */
@@ -42,6 +58,8 @@ internal data class WatchWorkoutMessage(
     val lapLength: Double? = null,
     val watchError: String? = null,
     val endAtMs: Long? = null,
+    val alive: Boolean? = null,
+    val endedOnWatch: String? = null,
 )
 
 /**
@@ -69,6 +87,12 @@ internal class WatchWorkoutTracker<S : Any>(
     private var lastMismatchLogged: Long? = null
     private var recoveryEndsAtMs: Long? = null
     private var recoveryDeadlineSentTo: S? = null
+    /** Fires when the current mirror goes silent. */
+    private var silence: Job? = null
+    private var autoRelaunch: Job? = null
+    private var autoRelaunches = 0
+    /** Sessions that ended or failed. They can never record again, so a late message must not revive one. */
+    private val deadSessions = ArrayDeque<S>()
     /** Every mirrored session handed to the phone, held from handoff until it ends or disconnects. */
     private val retained = ArrayDeque<S>()
     /**
@@ -88,6 +112,7 @@ internal class WatchWorkoutTracker<S : Any>(
         recoveryDeadlineSentTo = null
         endedWorkouts.remove(workoutId)
         loggedHeartRate = false
+        autoRelaunches = 0
         log(WatchLogLevel.INFO, "Phoenix workout $workoutId started; launching the Apple Watch workout")
         launchCurrent(workoutId)
     }
@@ -112,6 +137,7 @@ internal class WatchWorkoutTracker<S : Any>(
     fun relaunch(): Boolean {
         val workoutId = currentId ?: return false
         log(WatchLogLevel.INFO, "Connect watch: launching the Apple Watch again for workout $workoutId")
+        autoRelaunches = 0
         launchCurrent(workoutId)
         return true
     }
@@ -127,6 +153,8 @@ internal class WatchWorkoutTracker<S : Any>(
     }
 
     private fun launchCurrent(workoutId: Long) {
+        autoRelaunch?.cancel()
+        autoRelaunch = null
         heardFromWatch = false
         _state.value = WatchLinkState.Connecting
         val launchAttempt = ++attempt
@@ -150,6 +178,7 @@ internal class WatchWorkoutTracker<S : Any>(
         currentId = null
         replyTimeout?.cancel()
         replyTimeout = null
+        stopWatching()
         log(
             WatchLogLevel.INFO,
             if (mirror != null) "Phoenix workout $workoutId ended; sending end to the Apple Watch"
@@ -177,7 +206,8 @@ internal class WatchWorkoutTracker<S : Any>(
 
     /** A message from a mirrored watch session, new or reconnected. Its id decides where it belongs. */
     fun receive(session: S, message: WatchWorkoutMessage) {
-        retain(session)
+        val dead = isDead(session)
+        if (!dead) retain(session)
         message.watchError?.let { error ->
             log(WatchLogLevel.WARNING, "Apple Watch (workout ${message.workoutId}): $error")
             if (message.workoutId == currentId) {
@@ -188,6 +218,21 @@ internal class WatchWorkoutTracker<S : Any>(
             if (message.started != true && message.heartRate == null) return
         }
         val workoutId = message.workoutId ?: return
+        // An ended or failed session cannot record: a message it sent before ending (it may arrive after the
+        // state change) must not make it the mirror again and show the watch as connected.
+        if (dead) return
+        message.endedOnWatch?.let { reason ->
+            markDead(session)
+            if (workoutId != currentId) return
+            heardFromWatch = true
+            log(WatchLogLevel.WARNING, "Apple Watch ended workout $workoutId itself ($reason)")
+            if (mirror === session) dropMirror()
+            watchLost(
+                if (reason == WATCH_ENDED_BY_USER) "ended on the watch" else "watch workout ended ($reason)",
+                relaunch = reason != WATCH_ENDED_BY_USER,
+            )
+            return
+        }
         if (workoutId != currentId) {
             // A workout Phoenix already ended (its end was lost, or it reconnected): end it again.
             if (message.started == true || workoutId != lastMismatchLogged) {
@@ -207,19 +252,87 @@ internal class WatchWorkoutTracker<S : Any>(
             _state.value = WatchLinkState.Connected
             log(WatchLogLevel.INFO, "Apple Watch workout $workoutId is recording" + (message.lapLength?.let { " (lapLength $it)" } ?: ""))
         }
+        if (message.alive == true) _state.value = WatchLinkState.Connected
         mirror = session
+        heard(session, workoutId)
         sendRecoveryDeadline(session)
         forwardHeartRate(workoutId, message)
     }
 
-    /** The session ended, failed or disconnected: release it, and stop using it as the mirror. */
-    fun detach(session: S, reason: String) {
+    /**
+     * The session ended or failed ([final]: it can never record again), or disconnected (it may reconnect):
+     * release it, and stop using it as the mirror. Losing the mirror mid-workout relaunches the watch.
+     */
+    fun detach(session: S, reason: String, final: Boolean = false) {
         retained.removeAll { it === session }
+        if (final) markDead(session)
         if (mirror === session) {
             log(WatchLogLevel.WARNING, "Apple Watch session for workout $currentId $reason")
             dropMirror()
-            if (currentId != null) _state.value = WatchLinkState.Failed("watch session $reason")
+            if (currentId != null) watchLost("watch session $reason", relaunch = true)
         }
+    }
+
+    /** The current mirror sent a message: it is alive, so any pending relaunch is moot; watch for silence. */
+    private fun heard(session: S, workoutId: Long) {
+        autoRelaunch?.cancel()
+        autoRelaunch = null
+        silence?.cancel()
+        silence = scope.launch {
+            delay(WATCH_SILENCE_MS)
+            if (currentId != workoutId || mirror !== session) return@launch
+            log(
+                WatchLogLevel.WARNING,
+                "No message from the Apple Watch for workout $workoutId in ${WATCH_SILENCE_MS / 1000} s; treating its workout as stopped",
+            )
+            dropMirror()
+            watchLost("watch stopped responding", relaunch = true)
+        }
+    }
+
+    /**
+     * The watch workout of the running Phoenix workout stopped. Shown as failed (with Retry), and launched
+     * again after a short wait unless the user ended it on the watch, the workout is recording its recovery,
+     * or the automatic attempts are used up.
+     */
+    private fun watchLost(reason: String, relaunch: Boolean) {
+        silence?.cancel()
+        silence = null
+        val workoutId = currentId ?: return
+        _state.value = WatchLinkState.Failed(reason)
+        if (!relaunch || recoveryEndsAtMs != null) return
+        if (autoRelaunches >= WATCH_AUTO_RELAUNCH_LIMIT) {
+            log(WatchLogLevel.WARNING, "Apple Watch workout $workoutId lost again; not relaunching automatically (tap Retry)")
+            return
+        }
+        val relaunchNumber = ++autoRelaunches
+        autoRelaunch?.cancel()
+        autoRelaunch = scope.launch {
+            delay(WATCH_AUTO_RELAUNCH_DELAY_MS)
+            // The session reconnected and spoke meanwhile, or the workout ended.
+            if (currentId != workoutId || mirror != null) return@launch
+            log(
+                WatchLogLevel.INFO,
+                "Relaunching the Apple Watch for workout $workoutId automatically ($relaunchNumber of $WATCH_AUTO_RELAUNCH_LIMIT)",
+            )
+            launchCurrent(workoutId)
+        }
+    }
+
+    private fun stopWatching() {
+        silence?.cancel()
+        silence = null
+        autoRelaunch?.cancel()
+        autoRelaunch = null
+    }
+
+    private fun isDead(session: S): Boolean = deadSessions.any { it === session }
+
+    /** Still retained until HealthKit reports its end ([detach]). */
+    private fun markDead(session: S) {
+        if (isDead(session)) return
+        deadSessions.addLast(session)
+        if (deadSessions.size > MAX_RETAINED_SESSIONS * 2) deadSessions.removeFirst()
     }
 
     private fun dropMirror() {

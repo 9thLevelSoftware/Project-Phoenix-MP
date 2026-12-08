@@ -207,13 +207,13 @@ internal object AppleWatchWorkout : WatchLink {
             fromState: HKWorkoutSessionState,
             date: NSDate,
         ) {
-            if (didChangeToState == HKWorkoutSessionStateEnded) scope.launch { tracker.detach(workoutSession, "ended") }
+            if (didChangeToState == HKWorkoutSessionStateEnded) scope.launch { tracker.detach(workoutSession, "ended", final = true) }
         }
 
         @ObjCSignatureOverride
         override fun workoutSession(workoutSession: HKWorkoutSession, didFailWithError: NSError) {
             val reason = "failed: ${didFailWithError.localizedDescription}"
-            scope.launch { tracker.detach(workoutSession, reason) }
+            scope.launch { tracker.detach(workoutSession, reason, final = true) }
         }
 
         @ObjCSignatureOverride

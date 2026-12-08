@@ -1,6 +1,7 @@
 package com.devil.phoenixproject.presentation.manager
 
 import com.devil.phoenixproject.data.ble.HrmBleManager
+import com.devil.phoenixproject.domain.model.SetEndReason
 import com.devil.phoenixproject.domain.model.WorkoutState
 import com.devil.phoenixproject.testutil.DWSMTestHarness
 import com.devil.phoenixproject.testutil.WorkoutStateFixtures.createTestRoutine
@@ -358,6 +359,74 @@ class PhoenixWorkoutLifecycleTest {
     }
 
     // ---- Engine ----
+
+    /**
+     * 2026-12-07 field report: the watch workout stopped after the last set of the first exercise, while the
+     * rest screen showed the next one. One Phoenix workout must span every set and exercise of a routine,
+     * through each rest and Set Ready, until End Workout.
+     */
+    @Test
+    fun oneWorkoutSpansEveryExerciseOfARoutineUntilEndWorkout() = runTest {
+        val harness = DWSMTestHarness(this)
+        try {
+            val coordinator = harness.coordinator
+            val events = record(coordinator.phoenixWorkout, recovering = true)
+            harness.fakeBleRepo.simulateConnect("Vee_Test")
+            harness.setActiveSummaryCountdownSeconds(-1)
+            val source = createTestRoutine(exerciseCount = 2, setsPerExercise = 2)
+            val routine = source.copy(
+                // Both cable exercises (the fixture's second is bodyweight, which waits for a rep entry).
+                exercises = source.exercises.map {
+                    it.copy(exercise = source.exercises[0].exercise, setRestSeconds = List(it.setReps.size) { 60 })
+                },
+            )
+            routine.exercises.forEach { harness.fakeExerciseRepo.addExercise(it.exercise) }
+            harness.dwsm.loadRoutine(routine)
+            advanceUntilIdle()
+            harness.dwsm.enterSetReady(0, 0)
+            coordinator.phoenixWorkout.begin(justLift = false) // the Set Ready screen opened
+            val started = assertIs<PhoenixWorkoutEvent.Started>(events.single())
+
+            val visited = mutableListOf<Pair<Int, Int>>()
+            harness.dwsm.startWorkout(skipCountdown = true)
+            advanceUntilIdle()
+            repeat(4) { set ->
+                assertEquals(WorkoutState.Active, coordinator.workoutState.value, "set $set")
+                visited += coordinator.currentExerciseIndex.value to coordinator.currentSetIndex.value
+                harness.activeSessionEngine.handleSetCompletion(
+                    harness.activeSessionEngine.currentExecutionLeaseForTest(),
+                    SetEndReason.TARGET_REPS_REACHED,
+                )
+                advanceTimeBy(1_000)
+                runCurrent()
+                if (set == 3) return@repeat
+
+                val rest = assertIs<WorkoutState.Resting>(coordinator.workoutState.value, "set $set")
+                // The screen the user saw: rest with Up Next, and the main-tab check the app runs on navigation.
+                coordinator.endPhoenixWorkoutOutsideSession()
+                assertEquals(listOf<PhoenixWorkoutEvent>(started), events, "rest after set $set (next ${rest.nextExerciseName})")
+
+                val plan = assertIs<RestTransitionPlan.NormalAdvance>(harness.restTransitionPlan.value)
+                harness.dwsm.applyRestTransitionAwait(RestTransitionCommand.SkipRest(plan.actionIdentity()))
+                advanceUntilIdle()
+                if (coordinator.workoutState.value != WorkoutState.Active) {
+                    // The next exercise waits at Set Ready; opening it and starting the set continue the workout.
+                    coordinator.phoenixWorkout.begin(justLift = false)
+                    harness.dwsm.startWorkout(skipCountdown = true)
+                    advanceUntilIdle()
+                }
+            }
+            assertEquals(listOf(0 to 0, 0 to 1, 1 to 0, 1 to 1), visited)
+            assertEquals(listOf<PhoenixWorkoutEvent>(started), events, "no end or restart between exercises")
+
+            harness.dwsm.stopWorkout(exitingWorkout = true)
+            advanceUntilIdle()
+            assertEquals(started.workoutId, events.last().workoutId)
+            assertIsNot<PhoenixWorkoutEvent.Started>(events.last(), "End Workout ends (or starts the recovery of) that workout")
+        } finally {
+            harness.cleanup()
+        }
+    }
 
     @Test
     fun backingOutDuringInitializingNeverStartsAWorkout() = runTest {

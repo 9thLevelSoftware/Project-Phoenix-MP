@@ -18,7 +18,15 @@ struct WatchWorkoutMessage: Codable {
     var watchError: String?
     /// iPhone → watch: the workout is recording its recovery; end it at this time (epoch ms) if no `end` came.
     var endAtMs: Int64?
+    /// Watch → iPhone: a heartbeat every `heartbeatInterval` while recording, so Phoenix notices a silent watch.
+    var alive: Bool?
+    /// Watch → iPhone: the watch ended the workout without an `end` from Phoenix, and why
+    /// (`endedByUser` for the End button). Phoenix relaunches the watch unless the user ended it.
+    var endedOnWatch: String?
 }
+
+/// The `endedOnWatch` reason for the End button; matches `WATCH_ENDED_BY_USER` in the iOS app.
+let endedByUser = "user"
 
 /// The Phoenix workout id Phoenix put in the launch configuration's `lapLength`: a whole number from 1
 /// to 2^24 - 1, or nil.
@@ -38,6 +46,9 @@ final class WorkoutManager: NSObject, ObservableObject {
 
     /// Waits between attempts to mirror to the iPhone: four attempts over about 30 s.
     private static let mirroringRetryDelays: [Int] = [3, 7, 20]
+
+    /// Phoenix treats a watch that sends nothing for 30 s as stopped; heart rate alone can pause.
+    private static let heartbeatInterval: Duration = .seconds(10)
 
     @Published private(set) var heartRate: Double?
     @Published private(set) var startDate: Date?
@@ -59,6 +70,11 @@ final class WorkoutManager: NSObject, ObservableObject {
     private var durationCap: Task<Void, Never>?
     /// Ends a recovering workout at the time Phoenix sent, in case Phoenix is suspended and its `end` never comes.
     private var recoveryEnd: Task<Void, Never>?
+    private var heartbeat: Task<Void, Never>?
+    /// Why the watch is ending the workout itself; nil when Phoenix ended it (it already knows).
+    private var endReason: String?
+    /// Phoenix sent `end` (or its recovery deadline passed), so the watch reports nothing back.
+    private var endedByPhone = false
     /// Recovered sessions being saved while another workout runs, each waiting for its stop to take effect.
     private var stopWaiters: [ObjectIdentifier: CheckedContinuation<Date, Never>] = [:]
     /// The raw lap length of the current launch, reported to Phoenix with `started`.
@@ -109,30 +125,46 @@ final class WorkoutManager: NSObject, ObservableObject {
             return
         }
         logger.info("Launched for Phoenix workout \(id)")
-        if id == workoutId, isRunning, let session {
-            // Phoenix launched again for the same workout (Connect watch): announce it again.
+        if id == workoutId, isRunning, !isEnding, let session {
+            // Phoenix launched again for the same workout (Connect watch, or it lost touch): announce it again.
             logger.info("Already recording Phoenix workout \(id); announcing it again")
             return await send(WatchWorkoutMessage(workoutId: id, started: true, lapLength: launchLapLength), over: session)
         }
-        if id == workoutId || id == pendingWorkoutId { return }
+        if id == pendingWorkoutId { return }
+        if id == workoutId, isEnding {
+            // Phoenix relaunched the workout the watch is ending by itself: record it again once this one is saved.
+            logger.info("Phoenix relaunched workout \(id) while it ends; restarting it once saved")
+            pendingWorkoutId = id
+            return
+        }
+        if id == workoutId { return }
         launchLapLength = configuration.lapLength?.doubleValue(for: .meter())
         if isStarting || session != nil {
             pendingWorkoutId = id
-            end()
+            // Phoenix ended the current workout before starting this one.
+            endedByPhone = true
+            end(reason: nil)
             return
         }
         await run(id)
     }
 
-    /// Ends the workout: it stops and saves once recording, or is abandoned while still starting.
-    func end() {
+    /// The End button on the watch.
+    func endByUser() {
+        end(reason: endedByUser)
+    }
+
+    /// Ends the workout: it stops and saves once recording, or is abandoned while still starting. [reason] is
+    /// sent to Phoenix when the watch, not Phoenix, ends it; nil when Phoenix asked.
+    func end(reason: String?) {
         if isStarting {
             stopRequested = true
             return
         }
         guard let session, !isEnding else { return }
         isEnding = true
-        logger.info("Ending workout session")
+        endReason = reason
+        logger.info("Ending workout session (\(reason ?? "ended by Phoenix"))")
         if session.state == .running || session.state == .paused {
             session.stopActivity(with: .now)
         } else {
@@ -203,7 +235,7 @@ final class WorkoutManager: NSObject, ObservableObject {
         logger.info("Workout session started for Phoenix workout \(id)")
         if stopRequested {
             // Stopped while starting, but recording: end cleanly so it saves.
-            end()
+            end(reason: "stopped while starting")
         }
         await send(WatchWorkoutMessage(workoutId: id, started: true, lapLength: launchLapLength), over: session)
     }
@@ -292,7 +324,15 @@ final class WorkoutManager: NSObject, ObservableObject {
             try? await Task.sleep(for: .seconds(remaining))
             guard !Task.isCancelled, let self, self.session === session else { return }
             self.logger.info("Workout reached the 3 hour limit; ending")
-            self.end()
+            self.end(reason: "3 hour limit")
+        }
+        heartbeat?.cancel()
+        heartbeat = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.heartbeatInterval)
+                guard !Task.isCancelled, let self, self.session === session, self.isRunning, !self.isEnding else { return }
+                await self.send(WatchWorkoutMessage(workoutId: self.workoutId, alive: true), over: session)
+            }
         }
     }
 
@@ -308,6 +348,14 @@ final class WorkoutManager: NSObject, ObservableObject {
         guard session === self.session, !isStarting, let builder, !isFinishing else { return }
         isFinishing = true
         isEnding = true
+        if endReason == nil, !endedByPhone {
+            // Stopped without end(): by the system or a failure.
+            endReason = "stopped"
+        }
+        if let reason = endReason {
+            // Tell Phoenix first, while the mirror is still up: it shows the watch as stopped and relaunches it.
+            await send(WatchWorkoutMessage(workoutId: workoutId, endedOnWatch: reason), over: session)
+        }
         var saved = false
         do {
             try await builder.endCollection(at: date)
@@ -333,6 +381,10 @@ final class WorkoutManager: NSObject, ObservableObject {
         durationCap = nil
         recoveryEnd?.cancel()
         recoveryEnd = nil
+        heartbeat?.cancel()
+        heartbeat = nil
+        endReason = nil
+        endedByPhone = false
         UserDefaults.standard.removeObject(forKey: Self.workoutIdKey)
         workoutId = nil
         launchLapLength = nil
@@ -355,6 +407,7 @@ final class WorkoutManager: NSObject, ObservableObject {
         if isStarting {
             stopRequested = true
         } else {
+            if endReason == nil, !endedByPhone { endReason = "failed: \(error.localizedDescription)" }
             await finish(session, at: .now)
         }
     }
@@ -364,7 +417,8 @@ final class WorkoutManager: NSObject, ObservableObject {
         // An end for another workout is stale: this one is Phoenix's current or has its own end coming.
         if messages.contains(where: { $0.end == true && $0.workoutId == workoutId }) {
             logger.info("iPhone ended the workout")
-            end()
+            endedByPhone = true
+            end(reason: nil)
         }
         if let endAtMs = messages.last(where: { $0.workoutId == workoutId && $0.endAtMs != nil })?.endAtMs {
             endRecovery(at: endAtMs, of: workoutId)
@@ -378,7 +432,9 @@ final class WorkoutManager: NSObject, ObservableObject {
             try? await Task.sleep(for: .seconds(wait))
             guard !Task.isCancelled, let self, self.workoutId == id else { return }
             self.logger.info("Recovery deadline reached without an end from the iPhone; ending")
-            self.end()
+            // Phoenix already ended it, or is suspended: an ended-on-watch report would be ignored.
+            self.endedByPhone = true
+            self.end(reason: nil)
         }
     }
 
@@ -392,7 +448,8 @@ final class WorkoutManager: NSObject, ObservableObject {
     }
 
     private func didCollect(heartRate bpm: Double, at date: Date, from builder: HKLiveWorkoutBuilder) async {
-        guard builder === self.builder, isRunning, let session else { return }
+        // Nothing after the stop: a late sample must not look like a live workout to Phoenix.
+        guard builder === self.builder, isRunning, !isEnding, let session else { return }
         heartRate = bpm
         await send(WatchWorkoutMessage(workoutId: workoutId, heartRate: bpm, timeMs: date.epochMs), over: session)
     }
