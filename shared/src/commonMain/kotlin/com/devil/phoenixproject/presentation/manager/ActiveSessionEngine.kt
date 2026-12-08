@@ -8950,10 +8950,15 @@ class ActiveSessionEngine(
                                 // normalization therefore did not change either value on the
                                 // trainer. Freeze the original start metadata so an active-set
                                 // edit intended for the next set cannot rewrite this completion.
+                                // The Echo level and eccentric load in this frame are what the
+                                // set ran with; the coordinator's copy can change mid-set.
                                 context.copy(
                                     completionFacts = context.completionFacts.copy(
                                         executedWeightPerCableKg = warmupOverrideParams.weightPerCableKg,
                                         executedProgressionKg = bleParams.progressionRegressionKg,
+                                        executedEchoLevel = commandParams.echoLevel,
+                                        executedEccentricLoad = commandParams.eccentricLoad,
+                                        executedProgramMode = commandParams.programMode,
                                     ),
                                 )
                             } else {
@@ -8978,6 +8983,7 @@ class ActiveSessionEngine(
                                     completionFacts = context.completionFacts.copy(
                                         executedWeightPerCableKg = executedWeight,
                                         executedProgressionKg = commandParams.progressionRegressionKg,
+                                        executedProgramMode = commandParams.programMode,
                                     ),
                                 )
                             }
@@ -9382,6 +9388,11 @@ class ActiveSessionEngine(
         val lease = completion.lease
         val params = coordinator._workoutParameters.value
         val executedParams = params.withExecutedCommand(completion)
+        // The mode the set ran in, frozen at set start (from the accepted start frame when one
+        // went out). The coordinator's params can be switched mid-set for the next set, so the
+        // saved mode, Echo trust flag, Echo load columns and PR mode never read them.
+        val setMode = completion.recordedProgramMode
+        val setIsEcho = setMode == ProgramMode.Echo
         // What the machine was COMMANDED with, which is what a completed set
         // records. Read once, because all three consumers share it: the session
         // row (History, the portal's rep-based `estimatedOneRepMaxKg` and — for
@@ -9438,7 +9449,7 @@ class ActiveSessionEngine(
             repCount = repCount.workingReps,
             fallbackWeightKg = recordedWeightPerCableKg,
             configuredWeightKgPerCable = recordedWeightPerCableKg,
-            isEchoMode = params.isEchoMode,
+            isEchoMode = setIsEcho,
             warmupRepsCount = repCount.warmupReps,
             workingRepsCount = repCount.workingReps,
             warmupCompleteTimeMs = coordinator.warmupCompleteTimeMs,
@@ -9486,11 +9497,11 @@ class ActiveSessionEngine(
         // non-null 0 sentinel -> "Load unavailable", never the configured seed.
         // An Echo entry swapped to a bodyweight alternate ran as a plain bodyweight set: it
         // records as one (mode and load), not as an Echo set with no measured load.
-        val swappedEchoToBodyweight = lease.isBodyweight && params.isEchoMode && currentExercise?.swappedFrom != null
-        val recordsAsEcho = params.isEchoMode && !swappedEchoToBodyweight
+        val swappedEchoToBodyweight = lease.isBodyweight && setIsEcho && currentExercise?.swappedFrom != null
+        val recordsAsEcho = setIsEcho && !swappedEchoToBodyweight
         val completedSetWeightKg = when {
             lease.isBodyweight -> savedWeightKg
-            params.isEchoMode -> EchoAchievedLoadResolver.fromSummary(summary) ?: 0f
+            setIsEcho -> EchoAchievedLoadResolver.fromSummary(summary) ?: 0f
             else -> recordedWeightPerCableKg
         }
         // Issue #1182: the session's MEASURED column records the same achieved Echo peak
@@ -9503,9 +9514,18 @@ class ActiveSessionEngine(
         val session = WorkoutSession(
             id = lease.sessionId,
             timestamp = timing.startMs,
-            mode = if (swappedEchoToBodyweight) ProgramMode.OldSchool.displayName else params.programMode.displayName,
+            mode = if (swappedEchoToBodyweight) ProgramMode.OldSchool.displayName else setMode.displayName,
             reps = params.reps,
             weightPerCableKg = recordedWeightPerCableKg,
+            // The Echo settings in the start frame the trainer accepted. The coordinator's
+            // params can be edited mid-set, so they are not what ran. With no Echo frame
+            // (bodyweight, or a set whose command never went out) the row keeps the model
+            // defaults and is not marked recorded, so exports write plain `Echo`.
+            eccentricLoad = (completion.executedEccentricLoad ?: params.eccentricLoad).percentage,
+            echoLevel = (completion.executedEchoLevel ?: params.echoLevel).levelValue,
+            echoSettingsRecorded = recordsAsEcho &&
+                completion.executedEchoLevel != null &&
+                completion.executedEccentricLoad != null,
             // The program frame carries progression verbatim (BlePacketFactory
             // 0x5C) and nothing bounds it, so the request IS the command here.
             progressionKg = executedParams.progressionRegressionKg,
@@ -9541,10 +9561,10 @@ class ActiveSessionEngine(
             counterweightKg = rackAdjustment.counterweightKg,
             rackItemsJson = coordinator.currentRackItemsJson,
             estimatedCalories = summary.estimatedCalories,
-            warmupAvgWeightKg = if (params.isEchoMode) summary.warmupAvgWeightKg else null,
-            workingAvgWeightKg = if (params.isEchoMode) summary.workingAvgWeightKg else null,
-            burnoutAvgWeightKg = if (params.isEchoMode) summary.burnoutAvgWeightKg else null,
-            peakWeightKg = if (params.isEchoMode) summary.peakWeightKg else null,
+            warmupAvgWeightKg = if (setIsEcho) summary.warmupAvgWeightKg else null,
+            workingAvgWeightKg = if (setIsEcho) summary.workingAvgWeightKg else null,
+            burnoutAvgWeightKg = if (setIsEcho) summary.burnoutAvgWeightKg else null,
+            peakWeightKg = if (setIsEcho) summary.peakWeightKg else null,
             rpe = coordinator._currentSetRpe.value,
             avgMcvMmS = biomechanicsSummary?.avgMcvMmS,
             avgAsymmetryPercent = biomechanicsSummary?.avgAsymmetryPercent,
@@ -9636,9 +9656,9 @@ class ActiveSessionEngine(
                 workingReps = repCount.workingReps,
                 achievedWeightKg = summary.heaviestLiftKgPerCable,
                 volumeWeightKg = savedWeightKg,
-                programMode = params.programMode,
+                programMode = setMode,
                 isJustLift = params.isJustLift,
-                isEchoMode = params.isEchoMode,
+                isEchoMode = setIsEcho,
                 peakConcentricForceKg = maxOf(summary.peakForceConcentricA, summary.peakForceConcentricB),
                 peakEccentricForceKg = maxOf(summary.peakForceEccentricA, summary.peakForceEccentricB),
                 sessionMcvMmS = session.avgMcvMmS,
@@ -11175,6 +11195,12 @@ class ActiveSessionEngine(
                     params,
                     legacyContext?.completionFacts?.executedWeightPerCableKg,
                 )
+                // The mode frozen at set start; a mid-set mode edit is for the next set. Only
+                // without a context for this set does the row fall back to the live params.
+                val legacySetMode = legacyContext?.completionFacts?.recordedProgramMode ?: params.programMode
+                val legacySetIsEcho = legacySetMode == ProgramMode.Echo
+                val legacyExecutedEchoLevel = legacyContext?.completionFacts?.executedEchoLevel
+                val legacyExecutedEccentricLoad = legacyContext?.completionFacts?.executedEccentricLoad
                 val legacyLogicalSetKey = legacyContext?.completionFacts?.routineIdentity?.logicalSetKey
                     ?: coordinator.currentRoutineSessionId?.let { routineSessionId ->
                         currentExercise?.let { exercise ->
@@ -11196,7 +11222,7 @@ class ActiveSessionEngine(
                     repCount = repCount.totalReps,
                     fallbackWeightKg = recordedWeightPerCableKg,
                     configuredWeightKgPerCable = recordedWeightPerCableKg,
-                    isEchoMode = params.isEchoMode,
+                    isEchoMode = legacySetIsEcho,
                     warmupRepsCount = repCount.warmupReps,
                     workingRepsCount = repCount.workingReps,
                     warmupCompleteTimeMs = coordinator.warmupCompleteTimeMs,
@@ -11237,12 +11263,19 @@ class ActiveSessionEngine(
                 // Issue #1182: Echo records the achieved peak (measured column + set row),
                 // with the non-null 0 sentinel when unmeasured; non-Echo is unchanged.
                 // Shared rule with the exit-snapshot path: [recordedHeaviestKg].
-                val recordedHeaviestKgPerCable = summary.recordedHeaviestKg(params.isEchoMode)
+                val recordedHeaviestKgPerCable = summary.recordedHeaviestKg(legacySetIsEcho)
                 val session = WorkoutSession(
                     timestamp = timing.startMs,
-                    mode = params.programMode.displayName,
+                    mode = legacySetMode.displayName,
                     reps = params.reps,
                     weightPerCableKg = recordedWeightPerCableKg,
+                    // Only the start frame's Echo settings count as recorded; without a
+                    // frozen start frame for this set the row is saved as plain Echo.
+                    eccentricLoad = (legacyExecutedEccentricLoad ?: params.eccentricLoad).percentage,
+                    echoLevel = (legacyExecutedEchoLevel ?: params.echoLevel).levelValue,
+                    echoSettingsRecorded = legacySetIsEcho &&
+                        legacyExecutedEchoLevel != null &&
+                        legacyExecutedEccentricLoad != null,
                     totalReps = repCount.totalReps,
                     workingReps = repCount.workingReps,
                     warmupReps = repCount.warmupReps,
@@ -11274,10 +11307,10 @@ class ActiveSessionEngine(
                     counterweightKg = rackAdjustment.counterweightKg,
                     rackItemsJson = coordinator.currentRackItemsJson,
                     estimatedCalories = summary.estimatedCalories,
-                    warmupAvgWeightKg = if (params.isEchoMode) summary.warmupAvgWeightKg else null,
-                    workingAvgWeightKg = if (params.isEchoMode) summary.workingAvgWeightKg else null,
-                    burnoutAvgWeightKg = if (params.isEchoMode) summary.burnoutAvgWeightKg else null,
-                    peakWeightKg = if (params.isEchoMode) summary.peakWeightKg else null,
+                    warmupAvgWeightKg = if (legacySetIsEcho) summary.warmupAvgWeightKg else null,
+                    workingAvgWeightKg = if (legacySetIsEcho) summary.workingAvgWeightKg else null,
+                    burnoutAvgWeightKg = if (legacySetIsEcho) summary.burnoutAvgWeightKg else null,
+                    peakWeightKg = if (legacySetIsEcho) summary.peakWeightKg else null,
                     rpe = coordinator._currentSetRpe.value,
                     avgMcvMmS = bioSummary?.avgMcvMmS,
                     avgAsymmetryPercent = bioSummary?.avgAsymmetryPercent,
@@ -11309,7 +11342,7 @@ class ActiveSessionEngine(
                         actualReps = repCount.workingReps,
                         // Issue #1182: Echo records achieved load (measured peak per cable),
                         // never the configured/command seed; non-Echo is unchanged.
-                        actualWeightKg = if (params.isEchoMode) {
+                        actualWeightKg = if (legacySetIsEcho) {
                             recordedHeaviestKgPerCable
                         } else {
                             recordedWeightPerCableKg
@@ -11385,9 +11418,9 @@ class ActiveSessionEngine(
                     workingReps = repCount.workingReps,
                     achievedWeightKg = summary.heaviestLiftKgPerCable,
                     volumeWeightKg = recordedWeightPerCableKg,
-                    programMode = params.programMode,
+                    programMode = legacySetMode,
                     isJustLift = isJustLift,
-                    isEchoMode = params.isEchoMode,
+                    isEchoMode = legacySetIsEcho,
                     peakConcentricForceKg = maxOf(summary.peakForceConcentricA, summary.peakForceConcentricB),
                     peakEccentricForceKg = maxOf(summary.peakForceEccentricA, summary.peakForceEccentricB),
                     // FP-6: PRs follow the session's owning profile.

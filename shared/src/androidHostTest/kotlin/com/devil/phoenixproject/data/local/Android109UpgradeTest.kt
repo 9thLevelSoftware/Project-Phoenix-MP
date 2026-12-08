@@ -45,7 +45,7 @@ class Android109UpgradeTest {
 
     @Test
     fun v108Database_upgradesThroughProductionDriver_andReopensWithOldAndNewData() {
-        assertEquals(66L, PhoenixDatabase.Schema.version, "Revisit this release-specific fixture when the schema advances")
+        assertEquals(67L, PhoenixDatabase.Schema.version, "Revisit this release-specific fixture when the schema advances")
         seedReleased108Database()
 
         val upgraded = DriverFactory(context).createDriver()

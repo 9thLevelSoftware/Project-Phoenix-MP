@@ -1535,6 +1535,11 @@ WHERE gs.rowid = (
         "ALTER TABLE WorkoutSession ADD COLUMN baselineHeartRateBpm INTEGER",
     )
 
+    // Migration 66: flag for sessions whose Echo level/eccentric load are real. Mirrors 66.sqm exactly.
+    66 -> listOf(
+        "ALTER TABLE WorkoutSession ADD COLUMN echoSettingsRecorded INTEGER NOT NULL DEFAULT 0 CHECK(echoSettingsRecorded IN (0, 1))",
+    )
+
     else -> emptyList()
 }
 

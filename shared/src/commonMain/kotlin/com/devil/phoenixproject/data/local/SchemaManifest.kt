@@ -1090,7 +1090,7 @@ internal val manifestTables: List<SchemaTableOperation> = listOf(
     // cableCount (m13), profile_id (m21), display_multiplier (m29), rack context (m33),
     // portalOrigin (m48), local/synced_sync_generation (m49),
     // routineModifierApplied (m62; unknown legacy/imported rows fail closed),
-    // baselineHeartRateBpm (m65)
+    // baselineHeartRateBpm (m65), echoSettingsRecorded (m66)
     SchemaTableOperation(
         table = "WorkoutSession",
         createSql = """
@@ -1163,7 +1163,8 @@ internal val manifestTables: List<SchemaTableOperation> = listOf(
                 maxTorsoPitchDeg REAL,
                 maxTorsoRollDeg REAL,
                 routineModifierApplied INTEGER NOT NULL DEFAULT 1 CHECK(routineModifierApplied IN (0, 1)),
-                baselineHeartRateBpm INTEGER
+                baselineHeartRateBpm INTEGER,
+                echoSettingsRecorded INTEGER NOT NULL DEFAULT 0 CHECK(echoSettingsRecorded IN (0, 1))
             )
         """.trimIndent(),
     ),
@@ -1987,6 +1988,11 @@ internal val manifestColumns: List<SchemaHealOperation> = listOf(
         "ALTER TABLE WorkoutSession ADD COLUMN routineModifierApplied INTEGER NOT NULL DEFAULT 1 CHECK(routineModifierApplied IN (0, 1))",
     ),
     SchemaHealOperation("WorkoutSession", "baselineHeartRateBpm", "ALTER TABLE WorkoutSession ADD COLUMN baselineHeartRateBpm INTEGER"),
+    SchemaHealOperation(
+        "WorkoutSession",
+        "echoSettingsRecorded",
+        "ALTER TABLE WorkoutSession ADD COLUMN echoSettingsRecorded INTEGER NOT NULL DEFAULT 0 CHECK(echoSettingsRecorded IN (0, 1))",
+    ),
 
     // ── MetricSample (8 columns) ─────────────────────────────────────────
     // Migration 59: Polar H10 intra-set synchronized telemetry & torso biomechanics

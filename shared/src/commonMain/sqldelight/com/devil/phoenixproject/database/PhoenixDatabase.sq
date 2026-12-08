@@ -137,7 +137,10 @@ CREATE TABLE WorkoutSession (
     -- whether a one-shot routine modifier was applied. Fail closed for 1RM inputs.
     routineModifierApplied INTEGER NOT NULL DEFAULT 1 CHECK(routineModifierApplied IN (0, 1)),
     -- Median heart rate over the last minute before the workout's first set (migration 64)
-    baselineHeartRateBpm INTEGER
+    baselineHeartRateBpm INTEGER,
+    -- 1 when echoLevel/eccentricLoad hold the set's actual Echo settings (migration 66).
+    -- Older rows (0) stored defaults, so their Echo level is unknown.
+    echoSettingsRecorded INTEGER NOT NULL DEFAULT 0 CHECK(echoSettingsRecorded IN (0, 1))
 );
 
 CREATE INDEX idx_workout_session_timestamp ON WorkoutSession(timestamp);
@@ -1107,6 +1110,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 
 
 updateSessionRoutineModifierApplied:
 UPDATE WorkoutSession SET routineModifierApplied = :routineModifierApplied WHERE id = :id;
+
+updateSessionEchoSettingsRecorded:
+UPDATE WorkoutSession SET echoSettingsRecorded = :echoSettingsRecorded WHERE id = :id;
 
 -- Insert session only if ID doesn't already exist (for sync pull deduplication).
 -- Includes updatedAt so a pulled row carries the push watermark instead of NULL.

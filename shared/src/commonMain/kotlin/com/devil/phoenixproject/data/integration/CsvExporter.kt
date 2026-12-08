@@ -1,6 +1,9 @@
 package com.devil.phoenixproject.data.integration
 
 import com.devil.phoenixproject.data.integration.CsvExporter.WEIGHT_MULTIPLIER
+import com.devil.phoenixproject.data.repository.normalizeWorkoutModeKey
+import com.devil.phoenixproject.domain.model.EchoLevel
+import com.devil.phoenixproject.domain.model.ProgramMode
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutSession
 import com.devil.phoenixproject.domain.usecase.EchoAchievedLoadResolver
@@ -153,10 +156,30 @@ object CsvExporter {
             append(',')
             append("") // Seconds — not applicable (TUT duration not exported)
             append(',')
-            append("") // Notes
+            append(escapeCsvField(formatSetNotes(session))) // Notes: mode (and Echo level)
             append(',')
             append("") // Workout Notes
         }
+    }
+
+    /**
+     * Notes cell for a set: the mode it ran in. Echo adds level and eccentric load,
+     * e.g. `Echo HARD, eccentric 100%`; other modes use their display name (`Old School`).
+     * An Echo row without [WorkoutSession.echoSettingsRecorded] writes just `Echo`.
+     * Sessions store the display name, but older rows may hold the class name
+     * (`OldSchool`) or the sync string (`OLD_SCHOOL`); all map to the display name.
+     */
+    internal fun formatSetNotes(session: WorkoutSession): String {
+        val raw = session.mode.trim()
+        if (EchoAchievedLoadResolver.isEcho(session)) {
+            // Rows saved before migration 66 hold default Echo settings, not the real ones.
+            if (!session.echoSettingsRecorded) return "Echo"
+            val level = EchoLevel.entries.firstOrNull { it.levelValue == session.echoLevel }
+            val levelText = level?.name ?: "level ${session.echoLevel}"
+            return "Echo $levelText, eccentric ${session.eccentricLoad}%"
+        }
+        return ProgramMode.fromSyncString(raw.uppercase())?.displayName
+            ?: normalizeWorkoutModeKey(raw)
     }
 
     /**

@@ -530,6 +530,13 @@ class DropSetCompletionCaptureTest {
             executedWeightPerCableKg = configuredStart.takeIf { isCable && !isBodyweight },
             executedProgressionKg = (expectedExecutedProgressionKg ?: progression)
                 .takeIf { isCable && !isBodyweight },
+            // An Echo start frame freezes the Echo settings it sent.
+            executedEchoLevel = routine.exercises.single().getEchoLevelForSet(0)
+                .takeIf { isEcho && isCable && !isBodyweight },
+            executedEccentricLoad = routine.exercises.single().eccentricLoad
+                .takeIf { isEcho && isCable && !isBodyweight },
+            // Every accepted start frame freezes the mode it sent.
+            executedProgramMode = mode.takeIf { isCable && !isBodyweight },
         )
     }
 

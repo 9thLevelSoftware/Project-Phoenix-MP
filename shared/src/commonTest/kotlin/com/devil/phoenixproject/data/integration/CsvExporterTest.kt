@@ -4,6 +4,7 @@ import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutSession
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class CsvExporterTest {
 
@@ -442,5 +443,76 @@ class CsvExporterTest {
         val ms = 1_795_998_600_000L // 2026-11-30T00:30:00Z
         assertEquals("2026-11-29 16:30:00", CsvExporter.formatTimestamp(ms, kotlinx.datetime.TimeZone.of("America/Los_Angeles")))
         assertEquals("2026-11-30 00:30:00", CsvExporter.formatTimestamp(ms, kotlinx.datetime.TimeZone.UTC))
+    }
+    @Test
+    fun notes_echoSession_writesLevelAndEccentricLoad_quoted() {
+        val session = WorkoutSession(
+            id = "echo-1",
+            timestamp = 1_700_000_000_000L,
+            mode = "Echo",
+            echoLevel = 0,
+            eccentricLoad = 100,
+            echoSettingsRecorded = true,
+            totalReps = 8,
+            workingReps = 8,
+            exerciseName = "Bench Press",
+        )
+        assertEquals("Echo HARD, eccentric 100%", CsvExporter.formatSetNotes(session))
+        val row = CsvExporter.buildRow(session, setOrder = 1, weightUnit = WeightUnit.KG)
+        assertTrue(row.endsWith(",\"Echo HARD, eccentric 100%\","), row)
+    }
+
+    @Test
+    fun notes_echoLevels_useEnumNames() {
+        val base = WorkoutSession(id = "e", mode = "Echo", eccentricLoad = 125, echoSettingsRecorded = true)
+        assertEquals("Echo HARDER, eccentric 125%", CsvExporter.formatSetNotes(base.copy(echoLevel = 1)))
+        assertEquals("Echo HARDEST, eccentric 125%", CsvExporter.formatSetNotes(base.copy(echoLevel = 2)))
+        assertEquals("Echo EPIC, eccentric 125%", CsvExporter.formatSetNotes(base.copy(echoLevel = 3)))
+    }
+
+    @Test
+    fun notes_echoRowWithoutRecordedSettings_writesJustEcho() {
+        // Saved before migration 66: echoLevel/eccentricLoad are defaults, not what ran.
+        val legacy = WorkoutSession(
+            id = "echo-old",
+            timestamp = 1_700_000_000_000L,
+            mode = "Echo",
+            echoLevel = 2,
+            eccentricLoad = 100,
+            totalReps = 8,
+            workingReps = 8,
+            exerciseName = "Bench Press",
+        )
+        assertEquals("Echo", CsvExporter.formatSetNotes(legacy))
+        val fields = CsvExporter.generateStrongCsv(listOf(legacy), WeightUnit.KG).lines()[1].split(",")
+        assertEquals(11, fields.size)
+        assertEquals("Echo", fields[9])
+    }
+
+    @Test
+    fun notes_nonEchoModes_useDisplayName() {
+        val base = WorkoutSession(id = "m")
+        assertEquals("Old School", CsvExporter.formatSetNotes(base.copy(mode = "Old School")))
+        assertEquals("Old School", CsvExporter.formatSetNotes(base.copy(mode = "OldSchool")))
+        assertEquals("Old School", CsvExporter.formatSetNotes(base.copy(mode = "OLD_SCHOOL")))
+        assertEquals("TUT Beast", CsvExporter.formatSetNotes(base.copy(mode = "TUTBeast")))
+        assertEquals("Eccentric Only", CsvExporter.formatSetNotes(base.copy(mode = "ECCENTRIC_ONLY")))
+        assertEquals("Pump", CsvExporter.formatSetNotes(base.copy(mode = "Pump")))
+    }
+
+    @Test
+    fun notes_nonEchoRow_writesUnquotedModeInNotesColumn() {
+        val session = WorkoutSession(
+            id = "os-1",
+            timestamp = 1_700_000_000_000L,
+            mode = "Old School",
+            totalReps = 10,
+            weightPerCableKg = 10f,
+            exerciseName = "Row",
+        )
+        val fields = CsvExporter.generateStrongCsv(listOf(session), WeightUnit.KG).lines()[1].split(",")
+        assertEquals(11, fields.size)
+        assertEquals("Old School", fields[9])
+        assertEquals("", fields[10])
     }
 }

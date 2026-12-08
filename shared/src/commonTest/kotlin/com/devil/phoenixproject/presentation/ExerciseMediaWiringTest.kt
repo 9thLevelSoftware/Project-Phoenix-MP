@@ -123,8 +123,8 @@ class ExerciseMediaWiringTest {
             if (src.contains("ExerciseImage")) mentions.add("$n.sqm")
         }
         assertTrue(
-            maxSeen <= 65,
-            "Phase 1 adds no schema migration — found $maxSeen.sqm beyond 65.sqm (baseline heart rate) (T6/AC13).",
+            maxSeen <= 66,
+            "Phase 1 adds no schema migration — found $maxSeen.sqm beyond 66.sqm (Echo settings recorded) (T6/AC13).",
         )
         assertTrue(
             mentions == listOf("43.sqm"),

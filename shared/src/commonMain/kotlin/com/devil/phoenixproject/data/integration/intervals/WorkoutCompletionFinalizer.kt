@@ -881,4 +881,5 @@ internal fun com.devil.phoenixproject.database.WorkoutSession.toDomainSession():
     maxTorsoPitchDeg = maxTorsoPitchDeg?.toFloat(),
     maxTorsoRollDeg = maxTorsoRollDeg?.toFloat(),
     baselineHeartRateBpm = baselineHeartRateBpm?.toInt(),
+    echoSettingsRecorded = echoSettingsRecorded == 1L,
 )

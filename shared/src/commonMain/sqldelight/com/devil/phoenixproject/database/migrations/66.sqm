@@ -1,0 +1,4 @@
+-- Migration 66: marks sessions whose echoLevel/eccentricLoad were recorded from the set's
+-- actual parameters. Before this, both set-save paths left those columns at their defaults
+-- (HARDEST, 100%), so existing rows (0) cannot be trusted; exporters omit their Echo level.
+ALTER TABLE WorkoutSession ADD COLUMN echoSettingsRecorded INTEGER NOT NULL DEFAULT 0 CHECK(echoSettingsRecorded IN (0, 1));

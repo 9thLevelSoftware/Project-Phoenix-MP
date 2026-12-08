@@ -1830,6 +1830,77 @@ class DataBackupManagerRoutineNameTest {
     }
 
     @Test
+    fun `retry of an Echo session with missing or invalid settings matches the restored row`() = runTest {
+        fun echoSession(id: String, echoLevel: Int?, eccentricLoad: Int?) = WorkoutSessionBackup(
+            id = id,
+            timestamp = 1L,
+            mode = "Echo",
+            targetReps = 8,
+            weightPerCableKg = 20f,
+            progressionKg = 0f,
+            duration = 1L,
+            totalReps = 8,
+            warmupReps = 0,
+            workingReps = 8,
+            isJustLift = false,
+            stopAtTop = false,
+            eccentricLoad = eccentricLoad,
+            echoLevel = echoLevel,
+            echoSettingsRecorded = true,
+            profileId = "default",
+        )
+        val sessions = listOf(
+            echoSession("echo-no-level", echoLevel = null, eccentricLoad = 130),
+            echoSession("echo-no-load", echoLevel = 3, eccentricLoad = null),
+            echoSession("echo-level-99", echoLevel = 99, eccentricLoad = 130),
+            echoSession("echo-trusted", echoLevel = 3, eccentricLoad = 130),
+        )
+        val first = BackupData(
+            exportedAt = "2026-12-06T00:00:00Z",
+            appVersion = "test",
+            data = BackupContent(workoutSessions = sessions),
+        )
+        backupManager.importFromJson(testJson.encodeToString(first)).getOrThrow()
+
+        val queries = database.phoenixDatabaseQueries
+        val noLevel = queries.selectSessionById("echo-no-level").executeAsOne()
+        assertEquals(1L, noLevel.echoLevel)
+        assertEquals(0L, noLevel.echoSettingsRecorded)
+        val noLoad = queries.selectSessionById("echo-no-load").executeAsOne()
+        assertEquals(100L, noLoad.eccentricLoad)
+        assertEquals(0L, noLoad.echoSettingsRecorded)
+        assertEquals(0L, queries.selectSessionById("echo-level-99").executeAsOne().echoSettingsRecorded)
+        assertEquals(1L, queries.selectSessionById("echo-trusted").executeAsOne().echoSettingsRecorded)
+        assertEquals("Echo", com.devil.phoenixproject.data.integration.CsvExporter.formatSetNotes(workoutRepository.getSession("echo-level-99")!!))
+        assertEquals(
+            "Echo EPIC, eccentric 130%",
+            com.devil.phoenixproject.data.integration.CsvExporter.formatSetNotes(workoutRepository.getSession("echo-trusted")!!),
+        )
+
+        // A retry carrying missing metric rows must see each parent as matching, not conflicting.
+        val retry = first.copy(
+            data = first.data.copy(
+                metricSamples = sessions.mapIndexed { index, session ->
+                    MetricSampleBackup(
+                        id = 200L + index,
+                        sessionId = session.id,
+                        timestamp = 2L,
+                        position = 1f,
+                        velocity = 2f,
+                        load = 3f,
+                        power = 4f,
+                    )
+                },
+            ),
+        )
+        val result = backupManager.importFromJson(testJson.encodeToString(retry)).getOrThrow()
+
+        assertEquals(sessions.size, result.metricsImported)
+        assertEquals(sessions.size, result.sessionsSkipped)
+        assertEquals(0, result.entitiesWithErrors)
+    }
+
+    @Test
     fun `restoring missing workout children reopens an acknowledged parent exactly once`() = runTest {
         val queries = database.phoenixDatabaseQueries
         val session = WorkoutSessionBackup(

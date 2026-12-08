@@ -167,6 +167,8 @@ internal data class PersistedSessionDto(
     val maxTorsoRollDeg: Float? = null,
     val baselineHeartRateBpm: Int? = null,
     val routineModifierApplied: Boolean = true,
+    // Journals written before this field decode as false: their Echo settings are untrusted.
+    val echoSettingsRecorded: Boolean = false,
 ) {
     fun toDomain() = WorkoutSession(
         id = id,
@@ -183,6 +185,7 @@ internal data class PersistedSessionDto(
         stopAtTop = stopAtTop,
         eccentricLoad = eccentricLoad,
         echoLevel = echoLevel,
+        echoSettingsRecorded = echoSettingsRecorded,
         exerciseId = exerciseId,
         exerciseName = exerciseName,
         routineSessionId = routineSessionId,
@@ -299,6 +302,7 @@ internal data class PersistedSessionDto(
             maxTorsoRollDeg = session.maxTorsoRollDeg,
             baselineHeartRateBpm = session.baselineHeartRateBpm,
             routineModifierApplied = session.routineModifierApplied,
+            echoSettingsRecorded = session.echoSettingsRecorded,
         )
     }
 }
