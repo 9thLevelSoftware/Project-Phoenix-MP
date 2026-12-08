@@ -47,6 +47,8 @@ import com.devil.phoenixproject.domain.model.ConnectionStatus
 import com.devil.phoenixproject.domain.model.DropPercentage
 import com.devil.phoenixproject.domain.model.DropSetCandidateResolution
 import com.devil.phoenixproject.domain.model.DropSetConfiguration
+import com.devil.phoenixproject.domain.model.DropSetEligibilityResult
+import com.devil.phoenixproject.domain.model.DropSetIneligibleReason
 import com.devil.phoenixproject.domain.model.ExerciseLoadOverlay
 import com.devil.phoenixproject.domain.model.FiveThreeOneRoutineDetector
 import com.devil.phoenixproject.domain.model.HapticEvent
@@ -136,6 +138,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -1744,6 +1747,10 @@ class ActiveSessionEngine(
     // Issue #869: one commit signal per in-flight session save, completed once the set's
     // transaction has settled (committed or failed), so Set Summary can wait for it.
     private val setCommitSignals = atomic<Map<String, CompletableDeferred<Unit>>>(emptyMap())
+
+    // Issue #1428: sessions of partner and guest sets started in this process. Such a set takes
+    // the routine owner's next attempt number on its step without writing an owner row there.
+    private val nonOwnerAttemptSourceSessionIds = MutableStateFlow<Set<String>>(emptySet())
     private val restTransitionMutex = Mutex()
     private val runtimeResumeMutex = Mutex()
     private var pendingRuntimeResume: PendingRuntimeResume? = null
@@ -1922,7 +1929,7 @@ class ActiveSessionEngine(
             coordinator._restTransitionPlan.value = changed.plan
             acceptedRetryPermission = if (
                 changed.plan is RestTransitionPlan.AcceptedRetry &&
-                settingsManager.autoplayEnabled.value &&
+                effectiveAutoplay() &&
                 !updatedDocument.isRestPaused &&
                 RestDeadlineCalculator.remainingSeconds(updatedDocument, wallClockMillisProvider()) <= 0
             ) {
@@ -4516,6 +4523,13 @@ class ActiveSessionEngine(
         }
 
     /**
+     * Issue #1428: the user's autoplay setting, except during a partner workout, where every
+     * turn hands over through SetReady and starts on an explicit tap.
+     */
+    internal fun effectiveAutoplay(): Boolean =
+        settingsManager.autoplayEnabled.value && coordinator.partnerPolicy?.suppressesAutoplay != true
+
+    /**
      * Issue #1226: true while the session sits on a real loaded routine's terminal step —
      * the same inputs as [DefaultWorkoutSessionManager.isTerminalRoutineSummary] minus the
      * `SetSummary` state check. That state check cannot gate the pre-publish decision in
@@ -5218,6 +5232,13 @@ class ActiveSessionEngine(
 
         /** Get next step without triggering an action-navigation observation. */
         fun getNextStepForRecovery(routine: Routine, exerciseIndex: Int, setIndex: Int): Pair<Int, Int>?
+
+        /**
+         * Issue #1428: the routine's own next step, ignoring partner turns that repeat a step.
+         * Never an action-navigation observation.
+         */
+        fun getRoutineNextStep(routine: Routine, exerciseIndex: Int, setIndex: Int): Pair<Int, Int>? =
+            getNextStepForRecovery(routine, exerciseIndex, setIndex)
 
         /** Get next step in routine navigation */
         fun getNextStep(routine: Routine, exerciseIndex: Int, setIndex: Int): Pair<Int, Int>?
@@ -6148,7 +6169,9 @@ class ActiveSessionEngine(
             plannedReps = plannedReps,
             currentSet = currentSetIndex + 1,
             totalSets = currentExercise.setReps.size.coerceAtLeast(1),
-            bodyWeightKg = resolvedSessionBodyWeightKg(),
+            // Issue #1428: the lifter's own body weight, never the routine owner's for a partner.
+            bodyWeightKg = executionGuard.currentLease?.attributedBodyWeightKg(resolvedSessionBodyWeightKg())
+                ?: resolvedSessionBodyWeightKg(),
             variants = variants,
             selectedVariant = selectedVariant,
         )
@@ -6160,6 +6183,8 @@ class ActiveSessionEngine(
     private fun collectMetricForHistory(metric: WorkoutMetric) {
         val stampedMetric = hrmBleManager?.let { polar ->
             if (!polar.isConnected.value) return@let null
+            // Issue #1428: never stamp the strap owner's heart rate onto a partner's set.
+            if (executionGuard.currentLease?.recordsHeartRate == false) return@let null
             val hr = polar.hrMeasurement.value
             val lastAcc = polar.latestAcc.value?.samples?.lastOrNull()
             metric.copy(
@@ -7749,13 +7774,22 @@ class ActiveSessionEngine(
      * set's exit snapshot is captured, the cache can still describe the transition into
      * that set rather than out of it.
      */
-    private fun isTerminalRoutineStepAt(exerciseIndex: Int, setIndex: Int): Boolean {
+    private fun isTerminalRoutineStepAt(
+        exerciseIndex: Int,
+        setIndex: Int,
+        ignorePartnerTurns: Boolean = false,
+    ): Boolean {
         val routine = coordinator._loadedRoutine.value ?: return false
         if (routine.id.startsWith(DefaultWorkoutSessionManager.TEMP_SINGLE_EXERCISE_PREFIX)) return false
         if (coordinator._workoutParameters.value.isJustLift) return false
         if (routine.exercises.getOrNull(exerciseIndex) == null) return false
         val delegate = flowDelegate ?: return false
-        return delegate.getNextStepForRecovery(routine, exerciseIndex, setIndex) == null
+        val nextStep = if (ignorePartnerTurns) {
+            delegate.getRoutineNextStep(routine, exerciseIndex, setIndex)
+        } else {
+            delegate.getNextStepForRecovery(routine, exerciseIndex, setIndex)
+        }
+        return nextStep == null
     }
 
     private suspend fun updateCycleProgressIfNeeded(
@@ -8333,6 +8367,8 @@ class ActiveSessionEngine(
         bodyweightCompletionGate.invalidate(lease)
         clearDangerZoneCountdownOverride(lease)
         if (!executionGuard.invalidate(lease, ExecutionInvalidationReason.START_FAILED)) return false
+        // Issue #1428: the lifter whose turn this was never got a running set.
+        if (lease.attribution != null) coordinator.partnerPolicy?.onSetStartFailed()
         discardTeardownReadyContinuation(lease)
         executionGuard.cancelPresentationJobsFor(lease)
         repFreshnessGate.invalidate(lease)
@@ -8546,6 +8582,29 @@ class ActiveSessionEngine(
             !isTimedCableAtStart &&
             variableWarmupTarget == null &&
             (isJustLiftMode || seedParams.usesUnlimitedRepTarget)
+        // Issue #1428: in a partner workout the set belongs to whoever's turn it is. A drop-set
+        // retry stays with the lifter of the set it retries; Just Lift is never partnered.
+        val setAttribution = when {
+            isJustLiftMode || seedParams.isJustLift -> null
+            retryRequest != null -> retryRequest.expectedSource?.attribution
+            else -> coordinator.partnerPolicy?.attributionForNextSet()
+        }
+        // A turn handed out here that never becomes a running set is handed back, so the
+        // partner workout does not think its lifter is still mid-set.
+        val partnerTurnTaken = retryRequest == null && setAttribution != null
+        fun abandonPartnerTurn() {
+            if (partnerTurnTaken) coordinator.partnerPolicy?.onSetStartFailed()
+        }
+        if (setAttribution != null &&
+            setAttribution.persistence == SetPersistence.SAVE &&
+            setAttribution.profileId != readyProfile.profile.id &&
+            userProfileRepository.allProfiles.value.none { it.id == setAttribution.profileId }
+        ) {
+            Logger.w { "Partner set start ignored: profile ${setAttribution.profileId} is not available" }
+            abandonPartnerTurn()
+            rejectStart(StartRejectionReason.PROFILE_SWITCHING)
+            return null
+        }
         val outgoingLease = executionGuard.currentLease
         // Issue #1392 (SD4 / P3 remainder): derive the ONE frozen execution target
         // plan BEFORE lease/packet/counter creation, then propagate it through the
@@ -8602,6 +8661,7 @@ class ActiveSessionEngine(
             isAmrap = seedParams.isAMRAP,
             isTimedCable = isTimedCableAtStart,
             usesUnlimitedRepTarget = usesUnlimitedRepTarget,
+            attribution = setAttribution,
             targetPlan = frozenTargetPlan,
             powerFallbackReason = powerFallbackReason,
         )
@@ -8624,6 +8684,7 @@ class ActiveSessionEngine(
             else -> executionGuard.beginExecution(executionSeed)
         }
         val lease = leaseResult.getOrElse {
+            abandonPartnerTurn()
             when (executionGuard.machineTeardownState.value) {
                 is MachineTeardownState.RecoveryRequired -> rejectStart(StartRejectionReason.RECOVERY_REQUIRED)
                 else -> rejectStart(StartRejectionReason.TEARING_DOWN)
@@ -8634,24 +8695,33 @@ class ActiveSessionEngine(
             clearRestoredRuntimeOwnerIfOwned(owner)
             clearRestoredTeardownRetryOwnerIfOwned(owner)
         }
+        if (!lease.creditsRoutineOwner) {
+            nonOwnerAttemptSourceSessionIds.update { it + lease.sessionId }
+        }
         if (queuedStartCandidate != null && captureQueuedStartCandidate() != queuedStartCandidate) {
             executionGuard.invalidate(lease, ExecutionInvalidationReason.START_FAILED)
+            abandonPartnerTurn()
             return null
         }
         outgoingLease?.let(::discardTeardownReadyContinuation)
         afterExecutionBegin(outgoingLease?.executionId, lease.executionId)
         if (queuedStartCandidate != null && !queuedStartIdentityStillCurrent(queuedStartCandidate)) {
             executionGuard.invalidate(lease, ExecutionInvalidationReason.START_FAILED)
+            abandonPartnerTurn()
             return null
         }
         bodyweightCompletionGate.beginExecution(lease)
-        hrmBleManager?.startSessionRecording(
+        // Issue #1428: heart-rate telemetry is recorded only for sets lifted by the strap owner.
+        if (lease.recordsHeartRate) hrmBleManager?.startSessionRecording(
             sessionId = lease.sessionId,
             phase = if (coordinator._repCount.value.warmupReps > 0 && !coordinator._repCount.value.isWarmupComplete) "WARMUP" else "WORKING_SET",
             // Routine reconnect belongs to the validated boundary below, not recording setup.
             reconnectIfDisconnected = executionSeed.isJustLift || currentExercise == null || isSingleExerciseMode(coordinator),
         )
-        if (!installBiomechanicsContext(lease)) return null
+        if (!installBiomechanicsContext(lease)) {
+            abandonPartnerTurn()
+            return null
+        }
         retryRetainedWorkoutExitPersistence()
         executionContext = null
         val priorWorkoutState = coordinator._workoutState.value
@@ -8774,9 +8844,46 @@ class ActiveSessionEngine(
                 // startWorkout is intentionally non-suspending. The durable seed is resolved
                 // inside its existing start job, before activation or any machine command,
                 // from the immutable key captured above rather than mutable coordinator state.
-                val attemptNumberAtStart = retryRequest?.attemptNumber ?: logicalSetKeyAtStart
+                val durableAttemptNumberAtStart = retryRequest?.attemptNumber ?: logicalSetKeyAtStart
                     ?.let { completedSetRepository.nextAttemptNumber(it) }
                     ?: 1
+                // Issue #1428: a partner's or guest's turn reserves the routine owner's next
+                // attempt number on its step but writes no owner row there. When the runtime
+                // document's source is such a set, the next turn on the step continues from that
+                // reservation instead of the durable owner attempts.
+                val attemptNumberAtStart = if (retryRequest == null && logicalSetKeyAtStart != null) {
+                    activeRuntimeDocument
+                        ?.takeIf { document ->
+                            document.restTransitionPlan == null &&
+                                document.logicalSetKey == logicalSetKeyAtStart &&
+                                document.sourceStableSessionId in nonOwnerAttemptSourceSessionIds.value &&
+                                document.matchesRoutineIdentity(
+                                    lease.profileId,
+                                    routineIdAtStart,
+                                    routineSessionIdAtStart,
+                                )
+                        }
+                        ?.attemptStates
+                        ?.singleOrNull { it.logicalSetKey == logicalSetKeyAtStart }
+                        ?.nextAttemptNumber
+                        ?.takeIf { it > durableAttemptNumberAtStart }
+                        ?: durableAttemptNumberAtStart
+                } else {
+                    durableAttemptNumberAtStart
+                }
+                // Issue #1428: a partner's saved set is grouped into the partner's own routine
+                // session, so it numbers its attempt there. Rest and retry authority keep the
+                // routine owner's logical key above.
+                val partnerRoutineSessionIdAtStart = lease.attribution
+                    ?.takeIf { it.persistence == SetPersistence.SAVE }
+                    ?.routineSessionId
+                val savedAttemptNumberAtStart = if (partnerRoutineSessionIdAtStart != null && logicalSetKeyAtStart != null) {
+                    completedSetRepository.nextAttemptNumber(
+                        logicalSetKeyAtStart.copy(routineSessionId = partnerRoutineSessionIdAtStart),
+                    )
+                } else {
+                    null
+                }
                 val retainedManualAttemptState = if (retryRequest == null && logicalSetKeyAtStart != null) {
                     activeRuntimeDocument
                         ?.takeIf { document ->
@@ -8847,7 +8954,7 @@ class ActiveSessionEngine(
                     exerciseName = selectedExerciseAtStart?.name,
                     summaryCableCountHint = selectedExerciseAtStart?.summaryCableCountHint,
                     displayMultiplier = selectedExerciseAtStart?.displayMultiplier,
-                    sessionBodyWeightKg = resolvedSessionBodyWeightKg(),
+                    sessionBodyWeightKg = lease.attributedBodyWeightKg(resolvedSessionBodyWeightKg()),
                     routineSessionId = routineSessionIdAtStart,
                     routineId = routineIdAtStart,
                     routineName = routineNameAtStart,
@@ -8885,6 +8992,7 @@ class ActiveSessionEngine(
                             activeRackItemIds = params.activeRackItemIds.toList(),
                         ),
                     ),
+                    savedAttemptNumber = savedAttemptNumberAtStart,
                 )
                 if (!executionGuard.isCurrent(lease)) return@launch
                 executionContext = startedContext
@@ -9700,9 +9808,24 @@ class ActiveSessionEngine(
     ): WorkoutExitSnapshot = exitSnapshotStore.getOrCapture(
         completion = completion,
         terminalPath = terminalPath,
-        onInstalled = ::applyRoutineBookkeepingAtCapture,
+        onInstalled = ::applyCaptureBookkeeping,
     ) {
         buildExitSnapshot(completion, terminalPath)
+    }
+
+    /**
+     * Runs once when a set's exit snapshot is installed. Issue #1428: the partner workout learns
+     * whose turn just finished here, before any successor resolution can ask it.
+     */
+    private fun applyCaptureBookkeeping(snapshot: WorkoutExitSnapshot) {
+        applyRoutineBookkeepingAtCapture(snapshot)
+        if (!executionGuard.isCurrent(snapshot.lease)) return
+        coordinator.lastCapturedSetRecordedHeartRate = snapshot.lease.recordsHeartRate
+        coordinator.partnerPolicy?.onSetCaptured(
+            attribution = snapshot.lease.attribution,
+            exerciseIndex = snapshot.exerciseIndex,
+            setIndex = snapshot.setIndex,
+        )
     }
 
     private fun WorkoutParameters.withExecutedCommand(
@@ -9839,7 +9962,7 @@ class ActiveSessionEngine(
                 exerciseName = currentExercise?.exercise?.name,
                 summaryCableCountHint = currentExercise?.exercise?.summaryCableCountHint,
                 displayMultiplier = currentExercise?.exercise?.displayMultiplier,
-                sessionBodyWeightKg = resolvedSessionBodyWeightKg(),
+                sessionBodyWeightKg = lease.attributedBodyWeightKg(resolvedSessionBodyWeightKg()),
                 routineSessionId = coordinator.currentRoutineSessionId,
                 routineId = coordinator.currentRoutineId,
                 routineName = coordinator.currentRoutineName,
@@ -9929,7 +10052,7 @@ class ActiveSessionEngine(
         // window) is not a measurement and must never be read back as achieved load.
         // Shared rule with the manual-stop path: [recordedHeaviestKg].
         val recordedHeaviestKgPerCable = summary.recordedHeaviestKg(params.isEchoMode)
-        val polarSummary = hrmBleManager?.freezeSessionRecording(lease.sessionId)
+        val polarSummary = if (lease.recordsHeartRate) hrmBleManager?.freezeSessionRecording(lease.sessionId) else null
         val session = WorkoutSession(
             id = lease.sessionId,
             timestamp = timing.startMs,
@@ -9947,7 +10070,8 @@ class ActiveSessionEngine(
             stopAtTop = params.stopAtTop,
             exerciseId = params.selectedExerciseId,
             exerciseName = context.exerciseName,
-            routineSessionId = context.routineSessionId,
+            // Issue #1428: a partner's saved sets group into the partner's own routine session.
+            routineSessionId = lease.attributedRoutineSessionId(context.routineSessionId),
             routineName = context.routineName,
             routineId = context.routineId,
             routineModifierApplied = coordinator._loadedRoutine.value
@@ -9982,7 +10106,7 @@ class ActiveSessionEngine(
             totalVelocityLossPercent = biomechanicsSummary?.totalVelocityLossPercent,
             dominantSide = biomechanicsSummary?.dominantSide,
             strengthProfile = biomechanicsSummary?.strengthProfile?.name,
-            profileId = lease.profileId,
+            profileId = lease.attributedProfileId,
             avgHeartRateBpm = polarSummary?.avgHeartRateBpm,
             maxHeartRateBpm = polarSummary?.maxHeartRateBpm,
             minHeartRateBpm = polarSummary?.minHeartRateBpm,
@@ -10013,7 +10137,7 @@ class ActiveSessionEngine(
                 completedAt = wallClockMillisProvider(),
                 setEndReason = completion.reason,
                 routineExerciseId = context.completionFacts.routineIdentity?.routineExerciseId,
-                attemptNumber = context.completionFacts.attemptNumber,
+                attemptNumber = context.savedAttemptNumber ?: context.completionFacts.attemptNumber,
             )
         } else {
             null
@@ -10036,6 +10160,9 @@ class ActiveSessionEngine(
             ),
         ).deepCopyForExitSnapshot()
         val isRoutineSet = context.routineSessionId != null
+        // Issue #1428: routine-owner bookkeeping (cycle progress, calories, defaults, standalone
+        // exports) belongs to the owner's own saved sets, never to a partner's or a guest's.
+        val creditsRoutineOwner = lease.creditsRoutineOwner
         // Issue #1494: only a final set that was actually performed ends the run here. Ending
         // the workout as soon as the final exercise starts (0 reps) abandons the day.
         // Issue #1392: a power-loss target's own stops (power loss, short range of motion and
@@ -10044,21 +10171,32 @@ class ActiveSessionEngine(
             completion.reason == SetEndReason.TARGET_REPS_REACHED ||
             completion.reason.toPowerStopReasonOrNull() != null ||
             completion.reason == SetEndReason.TIMER_EXPIRED
-        val endsRoutineRun = isRoutineSet &&
+        val performedRoutineSet = isRoutineSet &&
             performedTerminalSet &&
             context.routineId != null &&
-            context.routineId == coordinator._loadedRoutine.value?.id &&
-            isTerminalRoutineStepAt(exerciseIndex, setIndex)
-        val shouldUpdateCycleProgress = shouldUpdateCycleProgressAfterSavedSet(
+            context.routineId == coordinator._loadedRoutine.value?.id
+        val endsRoutineRun = performedRoutineSet && isTerminalRoutineStepAt(exerciseIndex, setIndex)
+        // Issue #1428: in a partner workout the owner's day is trained once the owner's own last
+        // turn on the routine's final step is saved, even when the partner lifts that step after
+        // them (and the run ends on a set that never credits the owner).
+        val partnerPolicy = coordinator.partnerPolicy
+        val endsOwnersRoutineRun = endsRoutineRun || (
+            partnerPolicy != null &&
+                creditsRoutineOwner &&
+                performedRoutineSet &&
+                !partnerPolicy.routineOwnerTurnPendingAt(exerciseIndex, setIndex) &&
+                isTerminalRoutineStepAt(exerciseIndex, setIndex, ignorePartnerTurns = true)
+            )
+        val shouldUpdateCycleProgress = creditsRoutineOwner && shouldUpdateCycleProgressAfterSavedSet(
             cycleId = context.cycleId,
             dayNumber = context.cycleDayNumber,
-            endsRoutineRun = endsRoutineRun,
+            endsRoutineRun = endsOwnersRoutineRun,
         )
         // Issue #714: capture Just Lift defaults from the pre-teardown params
         // so automatic completion persists the user's confirmed Just Lift mode.
         // Read here (before reset) and freeze into the immutable snapshot so the
         // persistSnapshot write cannot read mutable live state after teardown.
-        val capturedJustLiftDefaults = toJustLiftDefaultsDocumentOrNull(params)
+        val capturedJustLiftDefaults = if (creditsRoutineOwner) toJustLiftDefaultsDocumentOrNull(params) else null
         return WorkoutExitSnapshot(
             lease = lease,
             completion = completion,
@@ -10078,19 +10216,19 @@ class ActiveSessionEngine(
             repMetrics = coordinator.setRepMetrics.snapshot().map(RepMetricData::deepCopyForExitSnapshot),
             biomechanicsRepResults = biomechanicsSummary?.repResults.orEmpty()
                 .map { it.deepCopyForExitSnapshot() },
-            singleExerciseDefaults = captureSingleExerciseDefaultsFromWorkout(),
+            singleExerciseDefaults = if (creditsRoutineOwner) captureSingleExerciseDefaultsFromWorkout() else null,
             justLiftDefaults = capturedJustLiftDefaults,
             presentationSummary = presentationSummary,
             exerciseIndex = exerciseIndex,
             setIndex = setIndex,
             isRoutineSet = isRoutineSet,
             shouldAccumulateRoutineCalories = isRoutineSet && isValidCompletedSession(session),
-            shouldExportIndividualHealthSession = !isRoutineSet,
-            shouldExportIndividualBackup = standaloneBackupEnabled(context.routineSessionId),
+            shouldExportIndividualHealthSession = !isRoutineSet && creditsRoutineOwner,
+            shouldExportIndividualBackup = creditsRoutineOwner && standaloneBackupEnabled(context.routineSessionId),
             shouldUpdateCycleProgress = shouldUpdateCycleProgress,
             cycleId = context.cycleId.takeIf { shouldUpdateCycleProgress },
             cycleDayNumber = context.cycleDayNumber.takeIf { shouldUpdateCycleProgress },
-            routineCycleCredit = if (endsRoutineRun && shouldUpdateCycleProgress) {
+            routineCycleCredit = if (endsOwnersRoutineRun && shouldUpdateCycleProgress) {
                 val routineSessionId = context.routineSessionId
                 val cycleId = context.cycleId
                 val dayNumber = context.cycleDayNumber
@@ -10103,7 +10241,7 @@ class ActiveSessionEngine(
                 null
             },
             postSaveInput = PostSaveWorkoutInput(
-                profileId = lease.profileId,
+                profileId = lease.attributedProfileId,
                 exerciseId = params.selectedExerciseId,
                 workingReps = repCount.workingReps,
                 achievedWeightKg = summary.heaviestLiftKgPerCable,
@@ -10121,11 +10259,18 @@ class ActiveSessionEngine(
     private fun applyRoutineBookkeepingAtCapture(snapshot: WorkoutExitSnapshot) {
         snapshot.routineCycleCredit?.let { terminalRoutineCycleCredit = it }
         if (!snapshot.shouldAccumulateRoutineCalories || !executionGuard.isCurrent(snapshot.lease)) return
-        snapshot.session.estimatedCalories?.takeIf { it > 0f }?.let { calories ->
-            coordinator.routineAccumulatedCalories += calories
+        // Issue #1428: the routine's aggregate health workout is the owner's; partner calories stay out.
+        if (snapshot.lease.creditsRoutineOwner) {
+            snapshot.session.estimatedCalories?.takeIf { it > 0f }?.let { calories ->
+                coordinator.routineAccumulatedCalories += calories
+            }
         }
-        coordinator._completedRoutineSetKeys.update {
-            it + (snapshot.exerciseIndex to snapshot.setIndex)
+        // Issue #1428: likewise the owner's completed-set count; a partner's or guest's sets are
+        // not the owner's.
+        if (snapshot.lease.creditsRoutineOwner) {
+            coordinator._completedRoutineSetKeys.update {
+                it + (snapshot.exerciseIndex to snapshot.setIndex)
+            }
         }
     }
 
@@ -10270,6 +10415,21 @@ class ActiveSessionEngine(
             "Workout exit snapshot session must match its completion lease"
         }
         var persistenceSucceeded = false
+        if (snapshot.lease.discardsSet) {
+            // Issue #1428: a guest set is summarised but never written: no rows, no
+            // telemetry, no defaults and no post-save effects. It still settles every signal
+            // and claim exactly like a saved set so the summary and any successor proceed.
+            commitSettled?.complete(Unit)
+            withContext(NonCancellable) {
+                executionGuard.markPersistenceSucceeded(sessionId)
+                // An explicit no-save decision: any remote waiter settles instead of timing out.
+                recordRemotePersistenceOutcome(sessionId, RemotePersistenceOutcome.NOT_REQUIRED)
+                exitSnapshotStore.remove(snapshot)
+                executionGuard.prunePersistedClaims(retainNewest = 32)
+                coordinator.withdrawWorkoutSaveFailure(sessionId)
+            }
+            return
+        }
         try {
             // F-012: the session, its samples, its CompletedSet and both rep
             // tables land in ONE transaction. Nothing below this line can leave
@@ -10283,7 +10443,7 @@ class ActiveSessionEngine(
                 repBiomechanics = snapshot.biomechanicsRepResults,
                 powerLossEvidence = snapshot.powerLossEvidence,
             )
-            hrmBleManager?.flushSessionTelemetry(sessionId)?.join()
+            if (snapshot.lease.recordsHeartRate) hrmBleManager?.flushSessionTelemetry(sessionId)?.join()
             // Issue #869: the set is durable; Set Summary may now appear.
             commitSettled?.complete(Unit)
             snapshot.singleExerciseDefaults?.let { defaults ->
@@ -11376,8 +11536,10 @@ class ActiveSessionEngine(
         val warmupCompleteAtStopMs = coordinator.warmupCompleteTimeMs
         val firstSampleAtStopMs = coordinator.collectedMetrics.snapshot().firstOrNull()?.timestamp
         val manualBackupEligibleAtStop = completion == null && standaloneBackupEnabled(coordinator.currentRoutineSessionId)
+        // Issue #1428: a partner's set never takes the strap owner's heart-rate recording.
+        val stopRecordsHeartRate = executionContext?.lease?.recordsHeartRate != false
         val polarSessionIdAtStop = hrmBleManager?.currentRecordingSessionId
-        val polarSummaryAtStop = if (completion == null) {
+        val polarSummaryAtStop = if (completion == null && stopRecordsHeartRate) {
             polarSessionIdAtStop?.let { sessionId ->
                 hrmBleManager.freezeSessionRecording(sessionId)
             }
@@ -11474,7 +11636,11 @@ class ActiveSessionEngine(
                 // as a last resort from the live active profile, which is all this path
                 // used before.
                 val attributionLease = executionContext?.lease
-                val attributionProfileId = attributionLease?.profileId
+                // Issue #1428: a partner's set is saved under the partner's profile and a
+                // guest's set is not saved at all.
+                val discardLegacySet = attributionLease?.discardsSet == true
+                val creditsLegacyRoutineOwner = attributionLease?.creditsRoutineOwner ?: true
+                val attributionProfileId = attributionLease?.attributedProfileId
                     ?: activeRuntimeDocument?.profileId
                     ?: userProfileRepository.activeProfile.value?.id
                     ?: "default"
@@ -11516,8 +11682,10 @@ class ActiveSessionEngine(
                     cableCountHint = selectedExercise?.summaryCableCountHint,
                     displayMultiplierHint = selectedExercise?.displayMultiplier,
                 ).let { baseSummary ->
-                    // Issue #229: Override volume for bodyweight exercises
-                    val bodyWeightKg = resolvedSessionBodyWeightKg()
+                    // Issue #229: Override volume for bodyweight exercises. Issue #1428: with the
+                    // lifter's own body weight.
+                    val bodyWeightKg = attributionLease?.attributedBodyWeightKg(resolvedSessionBodyWeightKg())
+                        ?: resolvedSessionBodyWeightKg()
                     applyBodyweightVolume(baseSummary, currentExercise, bodyWeightKg)
                 }
                 val rackAdjustment = coordinator._currentRackLoadAdjustment.value
@@ -11566,7 +11734,8 @@ class ActiveSessionEngine(
                     isJustLift = isJustLift,
                     exerciseId = params.selectedExerciseId,
                     exerciseName = exerciseName,
-                    routineSessionId = legacyLogicalSetKey?.routineSessionId ?: coordinator.currentRoutineSessionId,
+                    routineSessionId = (legacyLogicalSetKey?.routineSessionId ?: coordinator.currentRoutineSessionId)
+                        .let { ownerSessionId -> attributionLease?.attributedRoutineSessionId(ownerSessionId) ?: ownerSessionId },
                     routineName = coordinator.currentRoutineName,
                     routineId = coordinator.currentRoutineId,
                     routineModifierApplied = coordinator._loadedRoutine.value
@@ -11635,10 +11804,23 @@ class ActiveSessionEngine(
                         completedAt = currentTimeMillis(),
                         setEndReason = SetEndReason.USER_STOPPED,
                         routineExerciseId = legacyLogicalSetKey?.routineExerciseId,
-                        attemptNumber = legacyAttemptNumber,
+                        attemptNumber = legacyContext?.savedAttemptNumber ?: legacyAttemptNumber,
                     )
                 } else {
                     null
+                }
+                val persistedSummary = summary.copy(
+                    sessionId = session.id,
+                    taggedExerciseId = params.selectedExerciseId,
+                    taggedExerciseName = exerciseName,
+                    isAmrap = params.isAMRAP,
+                )
+                if (discardLegacySet) {
+                    // Issue #1428: a guest set is summarised and never written anywhere, and it
+                    // is not one of the routine owner's completed sets.
+                    lease?.let(::resetBiomechanicsContext)
+                    applyManualStopEndState(shouldExitToIdle, nonExitState = persistedSummary)
+                    return@launchPresentationContinuation
                 }
                 // F-012: the session row and its CompletedSet land in ONE transaction, as
                 // on the snapshot path, so a failure between them can no longer leave a
@@ -11652,9 +11834,11 @@ class ActiveSessionEngine(
                     repMetrics = emptyList(),
                     repBiomechanics = emptyList(),
                 )
-                exportCommittedStandaloneSession(session, manualBackupEligibleAtStop)
-                polarSessionIdAtStop?.let { recordedSourceId ->
-                    hrmBleManager.flushSessionTelemetry(session.id, recordedSourceId)?.join()
+                exportCommittedStandaloneSession(session, manualBackupEligibleAtStop && creditsLegacyRoutineOwner)
+                if (stopRecordsHeartRate) {
+                    polarSessionIdAtStop?.let { recordedSourceId ->
+                        hrmBleManager.flushSessionTelemetry(session.id, recordedSourceId)?.join()
+                    }
                 }
                 val completedSetId = completedSet?.id
                 if (completedSet != null) {
@@ -11665,19 +11849,17 @@ class ActiveSessionEngine(
                 }
                 val isRoutineSet = session.routineSessionId != null
                 if (isRoutineSet && isValidCompletedSession(session)) {
-                    session.estimatedCalories?.let { cal ->
-                        if (cal > 0f) coordinator.routineAccumulatedCalories += cal
+                    if (creditsLegacyRoutineOwner) {
+                        session.estimatedCalories?.let { cal ->
+                            if (cal > 0f) coordinator.routineAccumulatedCalories += cal
+                        }
                     }
-                    coordinator._completedRoutineSetKeys.update {
-                        it + (coordinator._currentExerciseIndex.value to coordinator._currentSetIndex.value)
+                    if (creditsLegacyRoutineOwner) {
+                        coordinator._completedRoutineSetKeys.update {
+                            it + (coordinator._currentExerciseIndex.value to coordinator._currentSetIndex.value)
+                        }
                     }
                 }
-                val persistedSummary = summary.copy(
-                    sessionId = session.id,
-                    taggedExerciseId = params.selectedExerciseId,
-                    taggedExerciseName = exerciseName,
-                    isAmrap = params.isAMRAP,
-                )
 
                 val postSaveResult = gamificationManager.processPostSaveEvents(
                     exerciseId = params.selectedExerciseId,
@@ -11708,7 +11890,7 @@ class ActiveSessionEngine(
                     Logger.d("Marked CompletedSet $completedSetId as PR (manual stop)")
                 }
 
-                if (!isRoutineSet) {
+                if (!isRoutineSet && creditsLegacyRoutineOwner) {
                     enqueueWorkoutHealthPush(session)
                 }
 
@@ -11731,7 +11913,8 @@ class ActiveSessionEngine(
                     coordinator._workoutParameters.update { p ->
                         p.copy(selectedExerciseId = null)
                     }
-                } else if (isSingleExerciseMode(coordinator)) {
+                } else if (isSingleExerciseMode(coordinator) && creditsLegacyRoutineOwner) {
+                    // Issue #1428: per-profile defaults stay with the routine owner.
                     saveSingleExerciseDefaultsFromWorkout()
                 }
 
@@ -12634,8 +12817,8 @@ class ActiveSessionEngine(
             }
 
             // Process quality event for Form Master badge tracking
-            qualitySummary?.let { qs ->
-                gamificationManager.processSetQualityEvent(qs.averageScore, snapshot.lease.profileId)
+            qualitySummary?.takeIf { !snapshot.lease.discardsSet }?.let { qs ->
+                gamificationManager.processSetQualityEvent(qs.averageScore, snapshot.lease.attributedProfileId)
             }
             if (!hasCurrentAuthority(lease, "completion_after_quality_processing")) return@launchCompletionJob
 
@@ -12893,7 +13076,9 @@ class ActiveSessionEngine(
         }
 
         val routine = coordinator._loadedRoutine.value
-        if (routine == null || params.isJustLift) {
+        // Issue #1428: in a partner workout the next set is usually someone else's, so a
+        // suggestion drawn from this set would be shown to the wrong lifter.
+        if (routine == null || params.isJustLift || coordinator.partnerPolicy != null) {
             coordinator._weightAdjustmentRecommendation.value = null
             return
         }
@@ -13024,7 +13209,7 @@ class ActiveSessionEngine(
             // Issue #354: Always use the exercise's configured rest time, even within supersets.
             // Previously, supersets used a hardcoded short rest time, but users should configure
             // rest per exercise instead.
-            val autoplay = settingsManager.autoplayEnabled.value
+            val autoplay = effectiveAutoplay()
             val isSingleExercise = isSingleExerciseMode(coordinator)
 
             Logger.d("startRestTimer: restDuration=$restDuration, autoplay=$autoplay, isSingleExercise=$isSingleExercise, summaryCountdownSeconds=${settingsManager.userPreferences.value.summaryCountdownSeconds}")
@@ -13726,15 +13911,21 @@ class ActiveSessionEngine(
             plannedSetId = identity.plannedSetId,
             restDurationSeconds = restDurationSeconds,
         )
-        val eligibility = dropSetEligibilityPolicy.evaluate(
-            DropSetEligibilityRequest(
-                offerId = offerIdGenerator(),
-                completion = completion,
-                configuration = dropSetConfigurationProvider(sourceExercise),
-                expectedLiveIdentity = identity,
-                commandTemplate = completion.logicalPreRackCommandTemplate,
-            ),
-        )
+        // Issue #1428: a drop-set retry needs the source set durable under the routine
+        // owner's session, so a partner's or guest's set never offers one.
+        val eligibility = if (!completion.lease.creditsRoutineOwner) {
+            DropSetEligibilityResult.Ineligible(DropSetIneligibleReason.FEATURE_GATED)
+        } else {
+            dropSetEligibilityPolicy.evaluate(
+                DropSetEligibilityRequest(
+                    offerId = offerIdGenerator(),
+                    completion = completion,
+                    configuration = dropSetConfigurationProvider(sourceExercise),
+                    expectedLiveIdentity = identity,
+                    commandTemplate = completion.logicalPreRackCommandTemplate,
+                ),
+            )
+        }
         val prior = activeRuntimeDocument?.takeIf {
             it.matchesRoutineIdentity(identity.profileId, identity.routineId, identity.routineSessionId)
         }
@@ -14076,10 +14267,13 @@ class ActiveSessionEngine(
                 credit.dayNumber == cachedCycleDayNumber
         } == true
         terminalRoutineCycleCredit = null
+        // Issue #1428: a partner workout credits the routine owner's cycle only when the
+        // owner lifted in it. Read before the partner session observes the completion.
+        val ownerEarnsCycleCredit = coordinator.partnerPolicy?.routineOwnerEarnsCycleCredit() ?: true
         scope.launch {
             try {
                 updateCycleProgressIfNeeded(
-                    profileId = expectedProfileId.takeUnless { creditOwnedBySavedTerminalSet },
+                    profileId = expectedProfileId.takeIf { ownerEarnsCycleCredit && !creditOwnedBySavedTerminalSet },
                     cycleId = cachedCycleId,
                     dayNumber = cachedCycleDayNumber,
                 )
@@ -14158,7 +14352,7 @@ class ActiveSessionEngine(
             val (nextExIdx, nextSetIdx) = nextStep
             val nextExercise = routine.exercises[nextExIdx]
             val currentExercise = routine.exercises.getOrNull(coordinator._currentExerciseIndex.value)
-            val autoplay = settingsManager.autoplayEnabled.value
+            val autoplay = effectiveAutoplay()
 
             val isChangingExercise = nextExIdx != coordinator._currentExerciseIndex.value
             // Issue #572 / #1394: when getNextStep advances to the next entry but the new

@@ -6,6 +6,7 @@ import com.devil.phoenixproject.data.garmin.GarminTransportState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class GarminControlsProjectionTest {
     @Test fun unmatchedNeverOffersInstallOrArm() {
@@ -36,5 +37,14 @@ class GarminControlsProjectionTest {
         }
         check(false, false, GarminControlsCardState.SETUP, null)
         check(true, true, GarminControlsCardState.RECOVERY, GarminStripState.RECOVERY)
+    }
+
+    @Test fun partnerWorkoutNamesItsReasonInsteadOfOfferingArm() {
+        val connection = projectGarminConnection(true, GarminDeviceSnapshot("watch", "Watch", true, true),
+            true, GarminTransportState.Ready, true, false, armed = false, partnerWorkoutActive = true)
+        assertEquals(GarminAvailability.CONNECTED, connection.availability)
+        assertTrue(connection.partnerWorkoutActive)
+        assertEquals(GarminStripState.PARTNER_WORKOUT, garminStripState(connection, GarminArmUiState()))
+        assertEquals(GarminControlsCardState.CONNECTED, garminControlsCardState(connection, GarminArmUiState()))
     }
 }

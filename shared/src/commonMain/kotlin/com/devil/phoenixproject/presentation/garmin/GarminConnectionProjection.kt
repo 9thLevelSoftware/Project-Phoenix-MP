@@ -12,6 +12,7 @@ internal fun projectGarminConnection(
     preparedTarget: Boolean,
     recoveryRequired: Boolean,
     armed: Boolean,
+    partnerWorkoutActive: Boolean = false,
     errorCode: String? = null,
 ): GarminConnectionUiState {
     val matched = selectedDevice?.watchAppInstalled == true && watchAppMatched
@@ -25,5 +26,6 @@ internal fun projectGarminConnection(
         else -> GarminAvailability.CONNECTED
     }
     return GarminConnectionUiState(enabled, availability, selectedDevice?.name, matched,
-        error.takeIf { availability == GarminAvailability.ERROR })
+        error.takeIf { availability == GarminAvailability.ERROR },
+        partnerWorkoutActive = partnerWorkoutActive)
 }
