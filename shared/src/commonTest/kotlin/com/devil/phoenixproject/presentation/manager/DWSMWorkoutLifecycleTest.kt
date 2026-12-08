@@ -10621,6 +10621,86 @@ class DWSMWorkoutLifecycleTest {
         }
     }
 
+    /**
+     * A set start resets [WorkoutCoordinator.collectedMetrics]. That reset must land before
+     * `WorkoutState.Active` is published: handleMonitorMetric appends as soon as it reads Active, so
+     * on a multi-threaded scope a reset that ran after the publish erased samples the metrics
+     * collector had already stored. Working rep 1 then had an empty biomechanics window
+     * ("Biomechanics: no metrics for rep 1") and the Default-scope stress tests below timed out.
+     *
+     * The routine-boundary callback runs inside the start coroutine right after activation, so it
+     * delivers a monitor sample at exactly that point on a single-threaded dispatcher.
+     */
+    @Test
+    fun `cableStartKeepsMonitorSamplesCollectedAfterActivation`() = runTest {
+        val staleSample = WorkoutMetric(timestamp = 1L, loadA = 30f, loadB = 30f, positionA = 400f, positionB = 400f)
+        val postActivationSample = WorkoutMetric(timestamp = 2L, loadA = 5f, loadB = 5f, positionA = 40f, positionB = 40f)
+        var stateWhenSampleArrived: WorkoutState? = null
+        lateinit var harness: DWSMTestHarness
+        harness = DWSMTestHarness(
+            this,
+            onRoutineBoundary = {
+                stateWhenSampleArrived = harness.coordinator.workoutState.value
+                harness.coordinator._currentMetric.value = postActivationSample
+                harness.activeSessionEngine.handleMonitorMetric(postActivationSample)
+            },
+        )
+        try {
+            advanceUntilIdle()
+            val routine = createTestRoutine(exerciseCount = 1, setsPerExercise = 1)
+            routine.exercises.forEach { harness.fakeExerciseRepo.addExercise(it.exercise) }
+            harness.fakeBleRepo.simulateConnect("Vee_Test")
+            harness.dwsm.loadRoutine(routine)
+            advanceUntilIdle()
+            // Samples left over from the previous set must still be dropped by the start.
+            harness.coordinator.collectedMetrics.append(staleSample)
+
+            harness.dwsm.startWorkout(skipCountdown = true)
+            advanceUntilIdle()
+
+            assertIs<WorkoutState.Active>(stateWhenSampleArrived, "sample must arrive after activation")
+            assertIs<WorkoutState.Active>(harness.coordinator.workoutState.value)
+            assertEquals(listOf(postActivationSample), harness.coordinator.collectedMetrics.snapshot())
+        } finally {
+            harness.cleanup()
+        }
+    }
+
+    /** Bodyweight starts publish Active the same way; see [cableStartKeepsMonitorSamplesCollectedAfterActivation]. */
+    @Test
+    fun `bodyweightStartKeepsMonitorSamplesCollectedAfterActivation`() = runTest {
+        val staleSample = WorkoutMetric(timestamp = 1L, loadA = 30f, loadB = 30f, positionA = 400f, positionB = 400f)
+        val postActivationSample = WorkoutMetric(timestamp = 2L, loadA = 0f, loadB = 0f, positionA = 40f, positionB = 40f)
+        var stateWhenSampleArrived: WorkoutState? = null
+        lateinit var harness: DWSMTestHarness
+        harness = DWSMTestHarness(
+            this,
+            onRoutineBoundary = {
+                stateWhenSampleArrived = harness.coordinator.workoutState.value
+                harness.coordinator._currentMetric.value = postActivationSample
+                harness.activeSessionEngine.handleMonitorMetric(postActivationSample)
+            },
+        )
+        try {
+            val routine = createBodyweightRoutine(sets = 1, repsPerSet = 10, durationSeconds = 0)
+            routine.exercises.forEach { harness.fakeExerciseRepo.addExercise(it.exercise) }
+            harness.dwsm.loadRoutine(routine)
+            advanceUntilIdle()
+            harness.dwsm.enterSetReady(0, 0)
+            harness.coordinator.collectedMetrics.append(staleSample)
+
+            harness.dwsm.startWorkout(skipCountdown = true)
+            // runCurrent, not advanceUntilIdle: the bodyweight timer would complete the set.
+            runCurrent()
+
+            assertIs<WorkoutState.Active>(stateWhenSampleArrived, "sample must arrive after activation")
+            assertIs<WorkoutState.Active>(harness.coordinator.workoutState.value)
+            assertEquals(listOf(postActivationSample), harness.coordinator.collectedMetrics.snapshot())
+        } finally {
+            harness.cleanup()
+        }
+    }
+
     @Test
     fun `finalRepBiomechanicsAreNeverDroppedUnderMultiThreadedDefaultScope`() = runTest {
         withContext(Dispatchers.Default) {

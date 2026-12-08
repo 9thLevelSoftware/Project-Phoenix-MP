@@ -8979,13 +8979,15 @@ class ActiveSessionEngine(
                     }
                     repFreshnessGate.resetFor(activeLease)
                     if (!executionGuard.isCurrent(activeLease)) return@launch
+                    // Reset the sample buffer before publishing Active: handleMonitorMetric appends
+                    // as soon as it reads Active, so a later reset could erase this set's samples.
+                    coordinator.collectedMetrics.clear()
                     coordinator._workoutState.value = WorkoutState.Active
                     requestSetBoundary()
                     coordinator.workoutStartTime = currentTimeMillis()
                     if (coordinator._loadedRoutine.value != null && coordinator.routineStartTime == 0L) {
                         coordinator.routineStartTime = coordinator.workoutStartTime
                     }
-                    coordinator.collectedMetrics.clear()
                     coordinator._hapticEvents.emit(HapticEvent.WORKOUT_START)
                     if (!hasCurrentAuthority(activeLease, "bodyweight_start_after_haptic")) return@launch
 
@@ -9438,6 +9440,12 @@ class ActiveSessionEngine(
                         },
                     ) { activatedLease ->
                         repFreshnessGate.resetFor(activatedLease)
+                        // Reset the sample buffer before publishing Active. handleMonitorMetric
+                        // appends as soon as it reads Active; a reset after this point could
+                        // erase samples already collected for this set and leave a rep with an
+                        // empty biomechanics window when the metrics collector runs on another
+                        // thread.
+                        coordinator.collectedMetrics.clear()
                         coordinator._workoutState.value = WorkoutState.Active
                         retryStartCommitted = retryRequest != null
                     }
@@ -9503,7 +9511,7 @@ class ActiveSessionEngine(
                 if (coordinator._loadedRoutine.value != null && coordinator.routineStartTime == 0L) {
                     coordinator.routineStartTime = coordinator.workoutStartTime
                 }
-                coordinator.collectedMetrics.clear()
+                // collectedMetrics was reset inside the activation callback, before Active.
                 coordinator._hapticEvents.emit(HapticEvent.WORKOUT_START)
                 if (!hasCurrentAuthority(activeLease, "cable_start_after_haptic")) return@launch
 
