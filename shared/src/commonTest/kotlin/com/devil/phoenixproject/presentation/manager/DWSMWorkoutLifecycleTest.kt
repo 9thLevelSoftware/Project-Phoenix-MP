@@ -10628,6 +10628,10 @@ class DWSMWorkoutLifecycleTest {
      * collector had already stored. Working rep 1 then had an empty biomechanics window
      * ("Biomechanics: no metrics for rep 1") and the Default-scope stress tests below timed out.
      *
+     * WorkoutStartMetricBufferTest covers the cable path's post-activation sample. These tests add
+     * the bodyweight path, and check that the previous set's samples are still dropped, so removing
+     * the reset outright (instead of moving it) fails too.
+     *
      * The routine-boundary callback runs inside the start coroutine right after activation, so it
      * delivers a monitor sample at exactly that point on a single-threaded dispatcher.
      */

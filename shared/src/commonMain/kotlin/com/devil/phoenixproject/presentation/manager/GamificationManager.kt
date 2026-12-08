@@ -67,8 +67,11 @@ class GamificationManager(
     private val _badgeEarnedEvents = MutableSharedFlow<List<Badge>>()
     val badgeEarnedEvents: SharedFlow<List<Badge>> = _badgeEarnedEvents.asSharedFlow()
 
-    /** Consecutive sets with quality score above minimum threshold (session-scoped) */
-    private var consecutiveQualitySets: Int = 0
+    /**
+     * Consecutive sets with quality score above minimum threshold (session-scoped), per profile.
+     * Issue #1428: lifters taking turns in a partner workout each keep their own streak.
+     */
+    private val consecutiveQualitySets = mutableMapOf<String, Int>()
 
     /**
      * Check for PRs and badges after a workout session is saved.
@@ -307,18 +310,19 @@ class GamificationManager(
     suspend fun processSetQualityEvent(averageSetQuality: Int, profileId: String = "default") {
         if (!gamificationEnabled.value) return
 
-        if (averageSetQuality >= 85) {
-            consecutiveQualitySets++
+        val previousStreak = consecutiveQualitySets[profileId] ?: 0
+        if (averageSetQuality < 85) {
             Logger.d(
-                "Quality streak: $consecutiveQualitySets consecutive sets (score=$averageSetQuality)",
+                "Quality streak reset: score $averageSetQuality < 85 (was $previousStreak)",
             )
-        } else {
-            Logger.d(
-                "Quality streak reset: score $averageSetQuality < 85 (was $consecutiveQualitySets)",
-            )
-            consecutiveQualitySets = 0
+            consecutiveQualitySets[profileId] = 0
             return // No badge check needed if streak broken
         }
+        val streak = previousStreak + 1
+        consecutiveQualitySets[profileId] = streak
+        Logger.d(
+            "Quality streak: $streak consecutive sets (score=$averageSetQuality)",
+        )
 
         // Check Form Master badge criteria against current streak
         val formMasterBadges = BadgeDefinitions.allBadges.filter {
@@ -328,13 +332,13 @@ class GamificationManager(
         val newlyEarned = mutableListOf<Badge>()
         for (badge in formMasterBadges) {
             val req = badge.requirement as BadgeRequirement.QualityStreak
-            if (consecutiveQualitySets >= req.sets && averageSetQuality >= req.minScore) {
+            if (streak >= req.sets && averageSetQuality >= req.minScore) {
                 if (!gamificationRepository.isBadgeEarned(badge.id, profileId)) {
                     val awarded = gamificationRepository.awardBadge(badge.id, profileId)
                     if (awarded) {
                         newlyEarned.add(badge)
                         Logger.d(
-                            "Form Master badge earned: ${badge.name} (streak=$consecutiveQualitySets, score=$averageSetQuality)",
+                            "Form Master badge earned: ${badge.name} (streak=$streak, score=$averageSetQuality)",
                         )
                     }
                 }
@@ -381,7 +385,7 @@ class GamificationManager(
      * Reset quality streak counter. Called when starting a new workout session.
      */
     fun resetQualityStreak() {
-        consecutiveQualitySets = 0
+        consecutiveQualitySets.clear()
     }
 
     fun emitPRSound() {

@@ -489,42 +489,128 @@ class ExerciseConfigViewModelTest {
     fun `delete set while PR percent disabled keeps percentages aligned when re-enabled`() = runTest {
         val repository = FakePersonalRecordRepository()
         repository.addRecord(weightPR(weight = 50f))
+        // Run the view model's loads on the test scheduler. On the Dispatchers.Default fallback the
+        // PR load's tail resync raced the toggle below from a worker thread and could overwrite the
+        // restored absolutes with the scaled preview.
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val viewModel = createViewModel(personalRecordRepository = repository)
-        val exercise = benchRoutineExercise(
-            id = "rex-pr-delete-disabled",
-            setReps = listOf(10, 10, 10),
-            weightPerCableKg = 5f,
-            setWeightsPerCableKg = listOf(5f, 5f, 5f),
-            usePercentOfPR = true,
-            weightPercentOfPR = 80,
-            setWeightsPercentOfPR = listOf(80, 90, 100),
+        try {
+            val exercise = benchRoutineExercise(
+                id = "rex-pr-delete-disabled",
+                setReps = listOf(10, 10, 10),
+                weightPerCableKg = 5f,
+                setWeightsPerCableKg = listOf(5f, 5f, 5f),
+                usePercentOfPR = true,
+                weightPercentOfPR = 80,
+                setWeightsPercentOfPR = listOf(80, 90, 100),
+            )
+
+            viewModel.initialize(
+                exercise = exercise,
+                unit = WeightUnit.KG,
+                toDisplay = { value, _ -> value },
+                toKg = { value, _ -> value },
+            )
+            advanceUntilIdle()
+            assertEquals(listOf(40f, 45f, 50f), viewModel.sets.value.map { it.weightPerCable })
+
+            viewModel.onUsePercentOfPRChange(false)
+            // Percent off with a baseline active restores the authored absolutes ([5,5,5]);
+            // the scaled preview ([40,45,50]) is not adopted into the saved absolutes.
+            assertEquals(listOf(5f, 5f, 5f), viewModel.sets.value.map { it.weightPerCable })
+            viewModel.deleteSet(0)
+            assertEquals(listOf(5f, 5f), viewModel.sets.value.map { it.weightPerCable })
+
+            viewModel.onUsePercentOfPRChange(true)
+            assertEquals(listOf(45f, 50f), viewModel.sets.value.map { it.weightPerCable })
+
+            var saved: RoutineExercise? = null
+            viewModel.onSave { updated -> saved = updated }
+
+            assertNotNull(saved)
+            assertEquals(listOf(90, 100), saved.setWeightsPercentOfPR)
+            assertEquals(listOf(45f, 50f), saved.setWeightsPerCableKg)
+        } finally {
+            viewModel.clear()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `late initialize-time loads do not reapply scaled weights after percent of PR is turned off`() = runTest {
+        // A CONCENTRIC record answers the editor's Old School lookup on its first (preferred-phase)
+        // call, so each weight-PR load makes exactly one repository call.
+        val records = FakePersonalRecordRepository().apply {
+            addRecord(weightPR(weight = 50f).copy(phase = WorkoutPhase.CONCENTRIC))
+        }
+        val releaseLateLoads = CompletableDeferred<Unit>()
+        var weightPRLookups = 0
+        // The first weight-PR lookup (the editor's PR load, launched first) answers at once, so the
+        // scaled preview appears. The volume-PR lookup that ends that load, and the scaling-baseline
+        // resolver's own weight-PR lookup, wait until after the toggle. The LOADING and preview
+        // assertions below fail loudly if that ordering ever changes.
+        val gatedRecords = object : PersonalRecordRepository by records {
+            override suspend fun getBestWeightPR(
+                exerciseId: String,
+                workoutMode: String,
+                profileId: String,
+                phase: WorkoutPhase,
+            ): PersonalRecord? {
+                weightPRLookups += 1
+                if (weightPRLookups > 1) releaseLateLoads.await()
+                return records.getBestWeightPR(exerciseId, workoutMode, profileId, phase)
+            }
+
+            override suspend fun getBestVolumePR(
+                exerciseId: String,
+                workoutMode: String,
+                profileId: String,
+                phase: WorkoutPhase,
+            ): PersonalRecord? {
+                releaseLateLoads.await()
+                return records.getBestVolumePR(exerciseId, workoutMode, profileId, phase)
+            }
+        }
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = createViewModel(
+            personalRecordRepository = gatedRecords,
+            velocityOneRepMaxRepository = FakeVelocityOneRepMaxRepository(),
         )
+        try {
+            viewModel.initialize(
+                exercise = benchRoutineExercise(
+                    id = "rex-pr-late-loads-after-toggle",
+                    setReps = listOf(10, 10, 10),
+                    weightPerCableKg = 5f,
+                    setWeightsPerCableKg = listOf(5f, 5f, 5f),
+                    usePercentOfPR = true,
+                    weightPercentOfPR = 80,
+                    setWeightsPercentOfPR = listOf(80, 90, 100),
+                ),
+                unit = WeightUnit.KG,
+                toDisplay = { value, _ -> value },
+                toKg = { value, _ -> value },
+            )
+            advanceUntilIdle()
+            assertEquals(listOf(40f, 45f, 50f), viewModel.sets.value.map { it.weightPerCable })
+            assertEquals(ScalingBaselineLoadStatus.LOADING, viewModel.baselineLoadStatus.value)
 
-        viewModel.initialize(
-            exercise = exercise,
-            unit = WeightUnit.KG,
-            toDisplay = { value, _ -> value },
-            toKg = { value, _ -> value },
-        )
-        advanceUntilIdle()
-        waitForCondition { viewModel.sets.value.map { it.weightPerCable } == listOf(40f, 45f, 50f) }
+            viewModel.onUsePercentOfPRChange(false)
+            assertEquals(listOf(5f, 5f, 5f), viewModel.sets.value.map { it.weightPerCable })
 
-        viewModel.onUsePercentOfPRChange(false)
-        // Percent off with a baseline active restores the authored absolutes ([5,5,5]);
-        // the scaled preview ([40,45,50]) is not adopted into the saved absolutes.
-        assertEquals(listOf(5f, 5f, 5f), viewModel.sets.value.map { it.weightPerCable })
-        viewModel.deleteSet(0)
-        assertEquals(listOf(5f, 5f), viewModel.sets.value.map { it.weightPerCable })
+            releaseLateLoads.complete(Unit)
+            advanceUntilIdle()
+            // Both late loads landed, and neither brought the scaled preview back.
+            assertEquals(ScalingBaselineLoadStatus.AVAILABLE, viewModel.baselineLoadStatus.value)
+            assertEquals(listOf(5f, 5f, 5f), viewModel.sets.value.map { it.weightPerCable })
 
-        viewModel.onUsePercentOfPRChange(true)
-        assertEquals(listOf(45f, 50f), viewModel.sets.value.map { it.weightPerCable })
-
-        var saved: RoutineExercise? = null
-        viewModel.onSave { updated -> saved = updated }
-
-        assertNotNull(saved)
-        assertEquals(listOf(90, 100), saved.setWeightsPercentOfPR)
-        assertEquals(listOf(45f, 50f), saved.setWeightsPerCableKg)
+            viewModel.onUsePercentOfPRChange(true)
+            assertEquals(listOf(40f, 45f, 50f), viewModel.sets.value.map { it.weightPerCable })
+        } finally {
+            releaseLateLoads.complete(Unit)
+            viewModel.clear()
+            Dispatchers.resetMain()
+        }
     }
 
     @Test

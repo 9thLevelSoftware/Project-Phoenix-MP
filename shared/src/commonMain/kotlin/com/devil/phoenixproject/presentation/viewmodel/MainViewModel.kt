@@ -21,6 +21,7 @@ import com.devil.phoenixproject.data.repository.ExerciseRepository
 import com.devil.phoenixproject.data.repository.GamificationRepository
 import com.devil.phoenixproject.data.repository.PersonalRecordRepository
 import com.devil.phoenixproject.data.repository.ProfileExerciseBaselineRepository
+import com.devil.phoenixproject.data.repository.ProfilePreferencesRepository
 import com.devil.phoenixproject.data.repository.ProfileRecoveryActivityTracker
 import com.devil.phoenixproject.data.repository.ScannedDevice
 import com.devil.phoenixproject.data.repository.TrainingCycleRepository
@@ -98,6 +99,7 @@ import com.devil.phoenixproject.presentation.manager.SettingsManager
 import com.devil.phoenixproject.presentation.manager.WorkoutServiceController
 import com.devil.phoenixproject.presentation.manager.currentProfileTestSoundEvents
 import com.devil.phoenixproject.presentation.navigation.NavigationRoutes
+import com.devil.phoenixproject.presentation.partner.PartnerSessionController
 import com.devil.phoenixproject.util.BackupDestination
 import com.devil.phoenixproject.util.BackupStats
 import com.devil.phoenixproject.util.BleConstants
@@ -560,6 +562,8 @@ class MainViewModel(
     private val recentJustLiftExerciseStore: RecentJustLiftExerciseStore? = null,
     val hrmBleManager: HrmBleManager? = null,
     private val biomechanicsDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    // Issue #1428: a partner's own body weight for their bodyweight sets.
+    private val profilePreferencesRepository: ProfilePreferencesRepository? = null,
 ) : ViewModel() {
 
     // Shared haptic events flow - created here, passed to both GamificationManager and WorkoutSessionManager
@@ -751,6 +755,16 @@ class MainViewModel(
         recentJustLiftExerciseStore = recentJustLiftExerciseStore,
         hrmBleManager = hrmBleManager,
         biomechanicsDispatcher = biomechanicsDispatcher,
+    )
+
+    /** Issue #1428: the partner workout running on top of the routine engine, if any. */
+    internal val partnerSession = PartnerSessionController(
+        session = workoutSessionManager,
+        userProfileRepository = userProfileRepository,
+        workoutRepository = workoutRepository,
+        scope = viewModelScope,
+        syncTriggerManager = syncTriggerManager,
+        bodyWeightKgFor = { profileId -> profilePreferencesRepository?.let { it.get(profileId).core.value.bodyWeightKg } },
     )
 
     // === Phase 2a: BleConnectionManager (extracted from this class) ===
@@ -1287,7 +1301,11 @@ class MainViewModel(
     fun updateSetReadyProgressionKg(valueKg: Float) = workoutSessionManager.updateSetReadyProgressionKg(valueKg)
     fun updateSetReadyEchoLevel(level: EchoLevel) = workoutSessionManager.updateSetReadyEchoLevel(level)
     fun updateSetReadyEccentricLoad(percent: Int) = workoutSessionManager.updateSetReadyEccentricLoad(percent)
-    fun startSetFromReady() = workoutSessionManager.startSetFromReady()
+    fun startSetFromReady() {
+        // Issue #1428: a pending partner handover (Swap tap or swap timer) holds the start.
+        if (!partnerSession.startAllowed()) return
+        workoutSessionManager.startSetFromReady()
+    }
     fun applyWeightRecommendation() = workoutSessionManager.applyWeightRecommendation()
     fun dismissWeightRecommendation() = workoutSessionManager.dismissWeightRecommendation()
     fun bodyweightVariantKey(exercise: RoutineExercise): String = workoutSessionManager.bodyweightVariantKey(exercise)
