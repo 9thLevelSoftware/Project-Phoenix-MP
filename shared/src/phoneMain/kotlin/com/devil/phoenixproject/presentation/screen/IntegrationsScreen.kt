@@ -162,6 +162,34 @@ fun IntegrationsScreen(
         )
     }
 
+    // ── Power-history file saver (issue #1392 `Export power data`) ────────────
+    var triggerPowerSave by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.powerExportResult) {
+        if (uiState.powerExportResult != null) {
+            triggerPowerSave = true
+        }
+    }
+
+    val powerSavedMessage = stringResource(Res.string.power_loss_export_saved)
+    if (triggerPowerSave && uiState.powerExportResult != null) {
+        val filePicker = rememberFilePicker()
+        val powerExport = uiState.powerExportResult!!
+        filePicker.LaunchFileSaver(
+            fileName = powerExport.displayName,
+            content = powerExport.content,
+            onSaved = { path ->
+                triggerPowerSave = false
+                viewModel.clearPowerExportContent()
+                if (path != null) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(powerSavedMessage)
+                    }
+                }
+            },
+        )
+    }
+
     // ── CSV file picker (import) ──────────────────────────────────────────────
     var triggerCsvImport by remember { mutableStateOf(false) }
 
@@ -562,7 +590,7 @@ fun IntegrationsScreen(
                     ) {
                         PhoenixButton(
                             label = stringResource(Res.string.integrations_export_csv),
-                            onClick = { viewModel.exportCsv(csvWeightUnit) },
+                            onClick = { viewModel.requestLegacyExport(csvWeightUnit) },
                             modifier = Modifier.weight(1f),
                             icon = Icons.Default.Upload,
                             enabled = !uiState.isExporting,
@@ -577,6 +605,35 @@ fun IntegrationsScreen(
                             loading = uiState.isImporting,
                         )
                     }
+                    // Issue #1392: power-loss results live only on this device and leave it
+                    // through backup or this versioned power-data export.
+                    PhoenixButton(
+                        label = stringResource(Res.string.power_loss_export_entry),
+                        onClick = { viewModel.exportPowerData() },
+                        modifier = Modifier.fillMaxWidth(),
+                        icon = Icons.Default.Upload,
+                        enabled = !uiState.isPowerExporting && !uiState.isExporting,
+                        loading = uiState.isPowerExporting,
+                    )
+                    PhoenixMutedText(stringResource(Res.string.power_loss_local_data_disclosure))
+                }
+            }
+
+            if (uiState.legacyExportConfirmation != null) {
+                PhoenixModalDialogFrame(
+                    title = stringResource(Res.string.power_loss_legacy_export_title),
+                    onDismiss = { viewModel.dismissLegacyExportConfirmation() },
+                    actions = {
+                        PhoenixDialogActions(
+                            confirmLabel = stringResource(Res.string.power_loss_export_entry),
+                            onConfirm = { viewModel.choosePowerDataExport() },
+                            dismissLabel = stringResource(Res.string.power_loss_legacy_export_continue),
+                            onDismiss = { viewModel.exportWithoutPowerDetails(csvWeightUnit) },
+                            stacked = isCompactAccessibilityLayout(),
+                        )
+                    },
+                ) {
+                    PhoenixMutedText(stringResource(Res.string.power_loss_legacy_export_disclosure))
                 }
             }
 

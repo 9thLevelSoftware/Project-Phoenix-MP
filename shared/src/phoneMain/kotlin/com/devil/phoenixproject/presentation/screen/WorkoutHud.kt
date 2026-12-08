@@ -29,12 +29,16 @@ import com.devil.phoenixproject.data.repository.ExerciseImageEntity
 import com.devil.phoenixproject.data.repository.ExerciseRepository
 import com.devil.phoenixproject.domain.model.*
 import com.devil.phoenixproject.domain.model.BiomechanicsRepResult
+import com.devil.phoenixproject.domain.powerloss.PowerLossHudState
+import com.devil.phoenixproject.presentation.powerloss.PowerLossUiFacts
+import com.devil.phoenixproject.presentation.powerloss.powerLossHudUi
 import com.devil.phoenixproject.presentation.components.AnimatedRepCounter
 import com.devil.phoenixproject.presentation.components.CircularForceGauge
 import com.devil.phoenixproject.presentation.components.EnhancedCablePositionBar
 import com.devil.phoenixproject.presentation.components.ExerciseDemoImage
 import com.devil.phoenixproject.presentation.components.ExpandedForceCurve
 import com.devil.phoenixproject.presentation.components.ForceCurveMiniGraph
+import com.devil.phoenixproject.presentation.components.PowerLossHudPanel
 import com.devil.phoenixproject.presentation.components.StableRepProgress
 import com.devil.phoenixproject.presentation.util.LocalWeightTextScale
 import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
@@ -46,6 +50,7 @@ import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.presentation.util.scaledForWeightValue
 import com.devil.phoenixproject.presentation.util.setTypeLabel
 import com.devil.phoenixproject.ui.theme.AccessibilityTheme
+import com.devil.phoenixproject.ui.theme.Spacing
 import com.devil.phoenixproject.ui.theme.velocityZoneColor
 import com.devil.phoenixproject.ui.theme.velocityZoneLabel
 import com.devil.phoenixproject.ui.theme.workoutCounterStyle
@@ -97,6 +102,10 @@ fun WorkoutHud(
     velocityLossThresholdPercent: Int = 20,
     rackLoadAdjustment: RackLoadAdjustment = RackLoadAdjustment(),
     currentWarmupSetIndex: Int = -1, // Issue #646: -1 = no warm-up phase
+    // Issue #1392: live power-loss HUD facts. The parallel engine packet adds the
+    // `powerLossHud` StateFlow; until it lands, callers pass null and the
+    // PowerLossUiFacts adapter supplies the inert state (never a fabricated readout).
+    powerLossHudState: PowerLossHudState? = null,
     modifier: Modifier = Modifier,
 ) {
     // Determine if we're in Echo mode
@@ -108,6 +117,20 @@ fun WorkoutHud(
         workoutParameters.programMode.displayName
     }
     val currentRoutineExercise = loadedRoutine?.exercises?.getOrNull(currentExerciseIndex)
+
+    // Issue #1392 — HUD projection (ui-spec §4): `Power-loss target · 20%` /
+    // `Max 20 working reps` readback plus the completed-vs-attempt identity line.
+    // Strictly from PowerLossHudUi facts; nothing renders for REP sets.
+    // SD6: warm-up identity comes from the separate warm-up rep counter; watts and
+    // the qualifying streak ride on the engine's PowerLossHudState (never invented here).
+    val powerLossHud = powerLossHudUi(
+        state = PowerLossUiFacts.hudFacts(powerLossHudState),
+        warmupActive = repCount.warmupReps > 0 && !repCount.isWarmupComplete,
+        referenceRomUncertain = powerLossHudState?.referenceRomUncertain == true,
+        latestPowerWatts = powerLossHudState?.lastMcpWatts,
+        bestWatts = powerLossHudState?.bestMcpWatts,
+        qualifyingCount = powerLossHudState?.qualifyingCount,
+    )
 
     // Determine gradient for background based on phase?
     // For now, keep it simple dark/light surface
@@ -153,25 +176,35 @@ fun WorkoutHud(
                             val exerciseName = currentRoutineExercise?.exercise?.name
                             val totalSets = currentRoutineExercise?.setReps?.size ?: 0
 
-                            ExecutionPage(
-                                metric = metric,
-                                repCount = repCount,
-                                weightUnit = weightUnit,
-                                formatWeight = formatWeight,
-                                workoutParameters = workoutParameters,
-                                isEchoMode = isEchoMode,
-                                echoForceKgMax = currentHeuristicKgMax,
-                                exerciseName = exerciseName,
-                                currentSetIndex = currentSetIndex,
-                                totalSets = totalSets,
-                                timedExerciseRemainingSeconds = timedExerciseRemainingSeconds,
-                                isCurrentExerciseBodyweight = isCurrentExerciseBodyweight,
-                                isExerciseTimerPaused = isExerciseTimerPaused,
-                                onPauseExerciseTimer = onPauseExerciseTimer,
-                                onResumeExerciseTimer = onResumeExerciseTimer,
-                                onResetExerciseTimer = onResetExerciseTimer,
-                                currentWarmupSetIndex = currentWarmupSetIndex,
-                            )
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                // Issue #1392: the power-loss panel, or the notice that this set
+                                // runs to its rep target although a power-loss target is saved.
+                                if (powerLossHud.visible || powerLossHud.fallbackNotice != null) {
+                                    PowerLossHudPanel(
+                                        hud = powerLossHud,
+                                        modifier = Modifier.padding(horizontal = Spacing.medium, vertical = Spacing.small),
+                                    )
+                                }
+                                ExecutionPage(
+                                    metric = metric,
+                                    repCount = repCount,
+                                    weightUnit = weightUnit,
+                                    formatWeight = formatWeight,
+                                    workoutParameters = workoutParameters,
+                                    isEchoMode = isEchoMode,
+                                    echoForceKgMax = currentHeuristicKgMax,
+                                    exerciseName = exerciseName,
+                                    currentSetIndex = currentSetIndex,
+                                    totalSets = totalSets,
+                                    timedExerciseRemainingSeconds = timedExerciseRemainingSeconds,
+                                    isCurrentExerciseBodyweight = isCurrentExerciseBodyweight,
+                                    isExerciseTimerPaused = isExerciseTimerPaused,
+                                    onPauseExerciseTimer = onPauseExerciseTimer,
+                                    onResumeExerciseTimer = onResumeExerciseTimer,
+                                    onResetExerciseTimer = onResetExerciseTimer,
+                                    currentWarmupSetIndex = currentWarmupSetIndex,
+                                )
+                            }
                         }
 
                         1 -> InstructionPage(

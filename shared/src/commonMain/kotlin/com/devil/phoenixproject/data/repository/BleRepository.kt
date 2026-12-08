@@ -1,6 +1,8 @@
 package com.devil.phoenixproject.data.repository
 
 import com.devil.phoenixproject.data.ble.DiagnosticPacket
+import com.devil.phoenixproject.data.ble.PowerMonitorFeed
+import com.devil.phoenixproject.data.ble.PowerMonitorSnapshot
 import com.devil.phoenixproject.domain.model.ConnectionState
 import com.devil.phoenixproject.domain.model.PhoenixModel
 import com.devil.phoenixproject.domain.model.WorkoutMetric
@@ -137,6 +139,15 @@ data class ReconnectionRequest(val deviceName: String?, val deviceAddress: Strin
  * Implementation: KableBleRepository (commonMain) - Kable-based implementation for Android/iOS
  */
 interface BleRepository {
+    /** Monitor read-journal diagnostics (issue #1392). Backends without a journal report none. */
+    fun powerMonitorSnapshot(): PowerMonitorSnapshot = PowerMonitorSnapshot()
+
+    /**
+     * Raw monitor read journal for the power-loss target (issue #1392). Null for backends
+     * that have no monitor reads; a POWER set on such a backend runs to its rep target.
+     */
+    fun powerMonitorFeed(): PowerMonitorFeed? = null
+
     val connectionState: StateFlow<ConnectionState>
     val metricsFlow: Flow<WorkoutMetric>
     val scannedDevices: StateFlow<List<ScannedDevice>>

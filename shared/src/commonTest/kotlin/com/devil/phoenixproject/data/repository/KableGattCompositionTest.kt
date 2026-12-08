@@ -124,6 +124,37 @@ abstract class KableGattCompositionContract {
     )
 
     @Test
+    fun monitorSignalFormatIsReportedAndSurvivesPollRestart() = runTest {
+        withFixture { f ->
+            val peripheral = connectChosen(f)
+            var tick = 0
+            peripheral.monitorResponse = {
+                ByteArray(26).also {
+                    it[0] = (++tick).toByte()
+                    it[6] = 90
+                    it[8] = 100
+                    it[12] = (-60).toByte()
+                    it[13] = (-1).toByte()
+                    it[14] = 55
+                }
+            }
+            advanceTimeBy(250)
+            val first = f.repository.powerMonitorSnapshot()
+            assertTrue(tick >= 3 && first.completedReads >= 3)
+            assertNotNull(first.epoch)
+            assertEquals(true, first.signedVelocityFormat)
+            assertEquals(true, f.repository.powerMonitorFeed()?.signedVelocityFormat)
+            f.repository.startActiveWorkoutPolling()
+            val next = f.repository.powerMonitorSnapshot()
+            assertNotNull(next.epoch)
+            assertTrue(first.epoch != next.epoch)
+            assertEquals(true, next.signedVelocityFormat, "a poll restart keeps the known format")
+            f.repository.stopPolling()
+            assertEquals(null, f.repository.powerMonitorSnapshot().epoch)
+        }
+    }
+
+    @Test
     fun scanIsDiscoveryOnlyAndStopCancelsScanner() = runTest {
         withFixture { f ->
             discover(f, first, chosen)

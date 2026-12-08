@@ -44,6 +44,10 @@ import com.devil.phoenixproject.domain.model.SetQualitySummary
 import com.devil.phoenixproject.domain.model.StrengthProfile
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutState
+import com.devil.phoenixproject.domain.powerloss.PowerLossSetSummaryFacts
+import com.devil.phoenixproject.presentation.powerloss.PowerLossUiFacts
+import com.devil.phoenixproject.presentation.powerloss.powerLossSummaryUi
+import com.devil.phoenixproject.presentation.components.PowerLossSummarySection
 import com.devil.phoenixproject.presentation.components.RpeIndicator
 import com.devil.phoenixproject.presentation.util.AchievedLoadPresentation
 import com.devil.phoenixproject.presentation.util.ContentAwareFit
@@ -123,6 +127,10 @@ fun SetSummaryCard(
     isTerminalSummary: Boolean = false,
     hrmBleManager: HrmBleManager? = null,
     workoutRepository: WorkoutRepository? = null,
+    // Issue #1392: power-loss set-summary facts. `WorkoutState.SetSummary.powerLoss`
+    // arrives with the parallel packet; passed through PowerLossUiFacts until then.
+    // Null renders no power block (plain REP sets unchanged).
+    powerLossFacts: PowerLossSetSummaryFacts? = null,
 ) {
     // State for RPE tracking
     var loggedRpe by remember { mutableStateOf<Int?>(null) }
@@ -195,6 +203,14 @@ fun SetSummaryCard(
     val setWeightValueText: String = primary.valueText
     val setWeightUnitText: String = primary.unitText
     val durationFormatted = DurationFormatter.formatDuration(summary.durationMs)
+
+    // Issue #1392 — power-loss summary projection (ui-spec §6). SD6: the headline
+    // renders ONLY with its adjacent `8 completed reps · lifting attempt 9`
+    // clarification; the completed count is never promoted to the headline.
+    // The engine freezes facts into `WorkoutState.SetSummary.powerLoss`; the
+    // explicit `powerLossFacts` param stays an override seam for callers/tests.
+    val powerLossSummary = PowerLossUiFacts.summaryFacts(powerLossFacts ?: summary.powerLoss)
+        ?.let { powerLossSummaryUi(it) }
 
     // Peak/Avg forces - take max of both cables for display
     // Force values are per-cable measurements; primary display stays per-cable.
@@ -278,6 +294,11 @@ fun SetSummaryCard(
                     }
                 }
             }
+        }
+
+        // Issue #1392 — power-loss block (renders only for POWER sets).
+        powerLossSummary?.let { powerUi ->
+            PowerLossSummarySection(ui = powerUi)
         }
 
         // Stats Grid: one-column fallback when two cards can't fit their actual content

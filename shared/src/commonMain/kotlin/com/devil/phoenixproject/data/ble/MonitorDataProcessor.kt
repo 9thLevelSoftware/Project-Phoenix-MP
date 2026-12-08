@@ -113,7 +113,9 @@ class MonitorDataProcessor(
      * @param packet Parsed monitor packet from [parseMonitorPacket]
      * @return Validated [WorkoutMetric] with smoothed velocities, or null if sample rejected
      */
-    fun process(packet: MonitorPacket): WorkoutMetric? {
+    fun process(packet: MonitorPacket): WorkoutMetric? = processObserved(packet) {}
+
+    internal fun processObserved(packet: MonitorPacket, onQuality: (MonitorReadQuality) -> Unit): WorkoutMetric? {
         // Increment counter for diagnostic logging
         monitorNotificationCount++
         if (monitorNotificationCount % 100 == 0L) {
@@ -129,7 +131,7 @@ class MonitorDataProcessor(
 
         // ===== STAGE 1: POSITION CLAMPING (last-good fallback) =====
         // Replace out-of-range positions with last known good values (BLE noise recovery).
-        // Valid range: -1000 to +1000 mm (observed device position envelope).
+        // The clamping envelope comes from BleConstants.Thresholds, not the tighter jump filter.
         if (posA !in MIN_POS..MAX_POS) {
             log.w { "Position A out of range: $posA, using last good: $lastGoodPosA" }
             posA = lastGoodPosA
@@ -156,8 +158,11 @@ class MonitorDataProcessor(
         // ===== STAGE 3: SAMPLE VALIDATION =====
         if (!validateSample(posA, loadA, posB, loadB, previousPosA, previousPosB)) {
             lastSampleWasFiltered = true // Mark for velocity reset on next valid sample
+            onQuality(MonitorReadQuality.REJECTED)
             return null // Skip invalid sample, but position tracking is updated for next sample
         }
+
+        onQuality(if (posA != packet.posA || posB != packet.posB) MonitorReadQuality.CLAMPED else MonitorReadQuality.OBSERVED)
 
         // ===== STAGE 4: STATUS FLAG PROCESSING (only after sample passes validation) =====
         if (packet.status != 0) {
@@ -315,7 +320,7 @@ class MonitorDataProcessor(
             return false
         }
 
-        // STRICT VALIDATION: Filter >20mm jumps between samples (matching parent repo)
+        // STRICT VALIDATION: Filter jumps above POSITION_JUMP_THRESHOLD between samples.
         // This catches BLE glitches that produce sudden position changes.
         // Skip first sample (lastTimestamp == 0) since there's no previous reference.
         if (strictValidationEnabled && lastTimestamp > 0L) {
