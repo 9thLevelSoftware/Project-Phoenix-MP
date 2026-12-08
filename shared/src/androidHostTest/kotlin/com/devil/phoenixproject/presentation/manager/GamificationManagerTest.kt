@@ -264,4 +264,41 @@ class GamificationManagerTest {
             managerScope.cancel()
         }
     }
+
+    @Test
+    fun `quality streaks are kept per profile so alternating lifters never share one`() = runTest {
+        // Issue #1428: in a partner workout two lifters alternate sets. Each keeps their own
+        // Form Master streak: the other lifter's sets neither extend nor break it.
+        val managerScope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val manager = GamificationManager(
+                gamificationRepository = fakeGamificationRepository,
+                personalRecordRepository = fakePersonalRecordRepository,
+                exerciseRepository = fakeExerciseRepository,
+                hapticEvents = hapticEvents,
+                scope = managerScope,
+                gamificationEnabled = MutableStateFlow(true),
+            )
+            manager.processSetQualityEvent(90, "owner")
+            manager.processSetQualityEvent(90, "owner")
+            manager.processSetQualityEvent(60, "partner")
+            manager.processSetQualityEvent(90, "owner")
+            // The partner's poor set did not break the owner's streak of three.
+            assertTrue(fakeGamificationRepository.isBadgeEarned("form_master_bronze", "owner"))
+            manager.processSetQualityEvent(90, "partner")
+            manager.processSetQualityEvent(90, "partner")
+            // The owner's good sets did not extend the partner's streak, which restarted at 60.
+            assertFalse(fakeGamificationRepository.isBadgeEarned("form_master_bronze", "partner"))
+            manager.processSetQualityEvent(90, "partner")
+            assertTrue(fakeGamificationRepository.isBadgeEarned("form_master_bronze", "partner"))
+
+            // A new workout starts every lifter's streak again.
+            manager.resetQualityStreak()
+            manager.processSetQualityEvent(90, "other")
+            manager.processSetQualityEvent(90, "other")
+            assertFalse(fakeGamificationRepository.isBadgeEarned("form_master_bronze", "other"))
+        } finally {
+            managerScope.cancel()
+        }
+    }
 }
