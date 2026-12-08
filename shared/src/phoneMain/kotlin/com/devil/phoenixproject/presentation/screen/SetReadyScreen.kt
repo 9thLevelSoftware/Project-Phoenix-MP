@@ -948,10 +948,6 @@ fun SetReadyScreen(navController: NavController, viewModel: MainViewModel, exerc
     if (showPartnerOptions && partnerOptionsState != null) {
         PartnerOptionsDialog(
             state = partnerOptionsState,
-            onExtraSet = {
-                showPartnerOptions = false
-                viewModel.partnerSession.extraSet()
-            },
             onChangeOrder = {
                 showPartnerOptions = false
                 viewModel.partnerSession.changeOrder()

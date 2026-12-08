@@ -374,9 +374,7 @@ class DefaultWorkoutSessionManager(
                 expectedLease: ExecutionLease?,
                 reason: TeardownReason,
                 afterReady: () -> Unit,
-            ) {
-                activeSessionEngine.requestTeardownForTransition(expectedLease, reason, afterReady)
-            }
+            ): Boolean = activeSessionEngine.requestTeardownForTransition(expectedLease, reason, afterReady)
             override fun currentExecutionLeaseOrNull(): ExecutionLease? = activeSessionEngine.currentExecutionLeaseOrNull()
             override fun isCurrentExecution(lease: ExecutionLease): Boolean = activeSessionEngine.isCurrentExecution(lease)
             override fun setWorkoutParametersInternal(params: WorkoutParameters) {
@@ -500,6 +498,8 @@ class DefaultWorkoutSessionManager(
             override fun getCurrentExercise(): RoutineExercise? = routineFlowManager.getCurrentExercise()
             override fun getNextStepForRecovery(routine: Routine, exerciseIndex: Int, setIndex: Int): Pair<Int, Int>? =
                 successorStep(routine, exerciseIndex, setIndex)
+            override fun getRoutineNextStep(routine: Routine, exerciseIndex: Int, setIndex: Int): Pair<Int, Int>? =
+                routineFlowManager.getNextStep(routine, exerciseIndex, setIndex)
             override fun getNextStep(routine: Routine, exerciseIndex: Int, setIndex: Int): Pair<Int, Int>? {
                 restTransitionNavigationLookupsForTest++
                 restTransitionNavigationLookupObserverForTest?.invoke()

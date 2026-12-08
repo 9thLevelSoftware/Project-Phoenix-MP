@@ -2221,7 +2221,6 @@
     <string name="partner_skip_turn">Saltar turno</string>
     <string name="partner_options">Opciones de pareja</string>
     <string name="partner_options_note">Al finalizar o retirarse, la rutina continúa para quien queda.</string>
-    <string name="partner_extra_set">Serie extra para %1$s</string>
     <string name="partner_change_order">Cambiar orden</string>
     <string name="partner_drop_out">%1$s se retira</string>
     <string name="partner_end">Finalizar entrenamiento en pareja</string>

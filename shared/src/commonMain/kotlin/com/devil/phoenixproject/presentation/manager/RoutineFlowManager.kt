@@ -123,12 +123,15 @@ class RoutineFlowManager(
         /** Start a workout with optional countdown skip */
         fun startWorkout(skipCountdown: Boolean = false)
 
-        /** Complete machine teardown before a transition may navigate or start. */
+        /**
+         * Complete machine teardown before a transition may navigate or start. False when the
+         * request was refused, so [afterReady] will never run.
+         */
         fun requestTeardownForTransition(
             expectedLease: ExecutionLease?,
             reason: TeardownReason,
             afterReady: () -> Unit,
-        )
+        ): Boolean
 
         /** Lease captured by an asynchronous routine transition, if a set owns it. */
         fun currentExecutionLeaseOrNull(): ExecutionLease?
@@ -1376,8 +1379,10 @@ class RoutineFlowManager(
             eccentricLoad = adjustedEccentricLoad ?: exercise.eccentricLoad,
         )
         // Issue #1428: in a partner workout SetReady opens with the values of the lifter whose
-        // turn it is, so one person's weights never carry into the other's set.
-        val partnerValues = coordinator.partnerPolicy?.overlaySetReady(routineDefaults) ?: routineDefaults
+        // turn it is, so one person's weights never carry into the other's set. The overlay is
+        // only a preview; the partner turn advances once the publish below is accepted.
+        val partnerPolicy = coordinator.partnerPolicy
+        val partnerValues = partnerPolicy?.overlaySetReady(routineDefaults) ?: routineDefaults
         val weight = partnerValues.weightPerCableKg
         val reps = partnerValues.reps
         val progressionKg = partnerValues.progressionKg
@@ -1431,6 +1436,7 @@ class RoutineFlowManager(
         }
 
         if (!accepted) return false
+        partnerPolicy?.takeIf { it === coordinator.partnerPolicy }?.onSetReadyPublished(routineDefaults)
         Logger.d {
             "$callerLabel: exercise=${exercise.exercise.name}, set=$setIndex, isAMRAP=$isSetAmrap, stallDetection=${exercise.stallDetectionEnabled}"
         }
@@ -1905,7 +1911,9 @@ class RoutineFlowManager(
         resetAutoStopState()
 
         val transitionLease = lifecycleDelegate.currentExecutionLeaseOrNull()
-        lifecycleDelegate.requestTeardownForTransition(transitionLease, TeardownReason.SKIP_EXERCISE) transition@{
+        // A refused teardown request never runs the completion: report it, so the caller does
+        // not treat the routine as finished.
+        return lifecycleDelegate.requestTeardownForTransition(transitionLease, TeardownReason.SKIP_EXERCISE) transition@{
             if (transitionLease != null && !lifecycleDelegate.isCurrentExecution(transitionLease)) {
                 return@transition
             }
@@ -1915,7 +1923,6 @@ class RoutineFlowManager(
             lifecycleDelegate.completeRoutineRun("partner-skip-final-turn")
             transitionLease?.let(lifecycleDelegate::invalidateSkippedExecutionLease)
         }
-        return true
     }
 
     /**

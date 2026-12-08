@@ -2210,7 +2210,6 @@
     <string name="partner_skip_turn">Passer le tour</string>
     <string name="partner_options">Options à deux</string>
     <string name="partner_options_note">Après un arrêt, la routine continue pour la personne restante.</string>
-    <string name="partner_extra_set">Série supplémentaire pour %1$s</string>
     <string name="partner_change_order">Changer l'ordre</string>
     <string name="partner_drop_out">%1$s arrête</string>
     <string name="partner_end">Terminer l'entraînement à deux</string>

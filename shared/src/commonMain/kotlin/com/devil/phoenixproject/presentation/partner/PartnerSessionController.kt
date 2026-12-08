@@ -117,6 +117,9 @@ internal data class PartnerSessionState(
     val turnValues: Map<PartnerTurnKey, PartnerSetReadyValues> = emptyMap(),
     /** The partner's last-used settings per exercise id, loaded from their history. */
     val partnerSeeds: Map<String, PartnerExerciseSettings> = emptyMap(),
+    /** The partner's own body weight for bodyweight exercises; 0 when unknown or a guest. */
+    val partnerBodyWeightKg: Float = 0f,
+    /** The routine owner has a saved set in this run, before or during the partner workout. */
     val routineOwnerLifted: Boolean = false,
     val partnerSavedSets: Int = 0,
 ) {
@@ -162,6 +165,8 @@ internal class PartnerSessionController(
     private val scope: CoroutineScope,
     private val syncTriggerManager: SyncTriggerManager? = null,
     private val newRoutineSessionId: () -> String = KmpUtils::randomUUID,
+    /** A profile's own body weight (kg), or null when it has none. */
+    private val bodyWeightKgFor: suspend (profileId: String) -> Float? = { null },
 ) {
     private val coordinator get() = session.coordinator
     private val _state = MutableStateFlow<PartnerSessionState?>(null)
@@ -188,15 +193,31 @@ internal class PartnerSessionController(
             return pending.any { it in s.activeIds }
         }
 
+        // Every turn hands over through SetReady while a partner workout runs, including after
+        // the owner drops out: autoplay would start the next set at whatever load is loaded.
         override val suppressesAutoplay: Boolean
-            get() = _state.value?.isPartnered == true
+            get() = _state.value != null
 
         override fun routineOwnerEarnsCycleCredit(): Boolean = _state.value?.routineOwnerLifted ?: true
+
+        override fun routineOwnerTurnPendingAt(exerciseIndex: Int, setIndex: Int): Boolean {
+            val s = _state.value ?: return false
+            if (s.step != (exerciseIndex to setIndex) || PRIMARY_ID !in s.activeIds) return false
+            val pending = if (s.headInFlight) s.queue.drop(1) else s.queue
+            return PRIMARY_ID in pending
+        }
 
         override fun onSetCaptured(attribution: SetAttribution?, exerciseIndex: Int, setIndex: Int) =
             recordCapturedSet(attribution, exerciseIndex to setIndex)
 
-        override fun overlaySetReady(defaults: PartnerSetReadyValues): PartnerSetReadyValues = overlay(defaults)
+        override fun onSetStartFailed() {
+            _state.update { s -> s?.copy(headInFlight = false) }
+        }
+
+        override fun overlaySetReady(defaults: PartnerSetReadyValues): PartnerSetReadyValues =
+            _state.value?.let { planOverlay(it, defaults)?.values } ?: defaults
+
+        override fun onSetReadyPublished(defaults: PartnerSetReadyValues) = commitOverlay(defaults)
     }
 
     init {
@@ -207,7 +228,7 @@ internal class PartnerSessionController(
                 }.distinctUntilChanged().collect { (flow, routineId) ->
                     val s = _state.value ?: return@collect
                     when {
-                        flow is RoutineFlowState.Complete -> finish(markPartnerComplete = true)
+                        flow is RoutineFlowState.Complete -> finish(markPartnerComplete = true, routineCompleted = true)
                         flow is RoutineFlowState.NotInRoutine || routineId != s.routineId -> finish(markPartnerComplete = false)
                     }
                 }
@@ -258,6 +279,8 @@ internal class PartnerSessionController(
         val primary = PartnerParticipant(PRIMARY_ID, primaryProfile.id, primaryProfile.name, primaryProfile.colorIndex)
         val partner = PartnerParticipant(PARTNER_ID, partnerProfile?.id, partnerProfile?.name, partnerProfile?.colorIndex)
         val seeds = partnerProfile?.let { loadPartnerSeeds(routine, it.id) }.orEmpty()
+        val partnerBodyWeightKg = partnerProfile?.let { loadBodyWeightKg(it.id) } ?: 0f
+        val ownerLiftedEarlier = routineOwnerLiftedEarlier(primaryProfile.id)
         if (!canBegin(coordinator.loadedRoutine.value) || coordinator.loadedRoutine.value?.id != routine.id) return false
 
         val strapOwnerId = when (setup.strapOwner) {
@@ -277,6 +300,8 @@ internal class PartnerSessionController(
             strapOwnerId = strapOwnerId,
             partnerRoutineSessionId = newRoutineSessionId(),
             partnerSeeds = seeds,
+            partnerBodyWeightKg = partnerBodyWeightKg,
+            routineOwnerLifted = ownerLiftedEarlier,
         )
         coordinator.partnerPolicy = policy
         // A SetReady already on screen re-opens for whoever lifts first.
@@ -317,40 +342,29 @@ internal class PartnerSessionController(
     fun skipTurn(): Boolean {
         val ready = idleSetReady() ?: return false
         val step = ready.exerciseIndex to ready.setIndex
+        var before: PartnerSessionState? = null
         var remaining: List<String>? = null
         _state.update { s ->
             if (s == null || s.step != step || s.queue.isEmpty()) return@update s
+            before = s
             val queue = s.queue.drop(1)
             remaining = queue
             s.copy(queue = queue, headInFlight = false, handover = null)
         }
         val queue = remaining ?: return false
-        return if (queue.any { it in (_state.value?.activeIds ?: emptySet()) }) {
+        if (queue.any { it in (_state.value?.activeIds ?: emptySet()) }) {
             session.enterSetReady(step.first, step.second)
-            true
-        } else {
-            advancePastStep(step)
+            return true
         }
-    }
-
-    /** The lifter who just finished takes one more set before the turn passes on. */
-    fun extraSet(): Boolean {
-        val ready = idleSetReady() ?: return false
-        val current = _state.value ?: return false
-        val lifterId = current.lastLifterId?.takeIf { it in current.activeIds } ?: return false
-        val lastStep = current.lastLiftedStep ?: return false
-        val readyStep = ready.exerciseIndex to ready.setIndex
+        if (advancePastStep(step)) return true
+        // Nothing moved on (the routine could not finish from here): the skipped lifter keeps
+        // their turn rather than leaving a step nobody can lift.
+        val restored = before ?: return false
         _state.update { s ->
-            if (s == null) return@update s
-            if (lastStep == readyStep) {
-                s.copy(queue = listOf(lifterId) + s.queue, headInFlight = false, handover = null)
-            } else {
-                // Back to the step they lifted; the other lifter resumes at the following step.
-                s.copy(step = lastStep, queue = listOf(lifterId), headInFlight = false, handover = null)
-            }
+            if (s == null || s.step != step) s else s.copy(queue = restored.queue, handover = restored.handover)
         }
-        session.enterSetReady(lastStep.first, lastStep.second)
-        return true
+        syncSwapTimer()
+        return false
     }
 
     /**
@@ -453,6 +467,8 @@ internal class PartnerSessionController(
                 profileId = GUEST_PROFILE_ID,
                 persistence = SetPersistence.DISCARD,
                 recordHeartRate = false,
+                // A guest's body weight is unknown; never record the owner's in its place.
+                bodyWeightKg = 0f,
             )
         } else {
             SetAttribution(
@@ -461,6 +477,8 @@ internal class PartnerSessionController(
                 persistence = SetPersistence.SAVE,
                 recordHeartRate = strapOwnerId == lifter.id,
                 routineSessionId = partnerRoutineSessionId.takeIf { lifter.id == PARTNER_ID },
+                // The owner's turns keep the owner's session body weight.
+                bodyWeightKg = partnerBodyWeightKg.takeIf { lifter.id == PARTNER_ID },
             )
         }
     }
@@ -490,10 +508,15 @@ internal class PartnerSessionController(
             echoLevel = started.echoLevel.takeUnless { it == defaults.echoLevel },
             eccentricLoad = started.eccentricLoad.takeUnless { it == defaults.eccentricLoad },
         )
+        val turn = PartnerTurnKey(lifterId, defaults.exerciseIndex, defaults.setIndex)
+        if (lifterId == PRIMARY_ID) {
+            // The owner keeps solo semantics: an edit belongs to the set it was made on only.
+            return copy(turnValues = turnValues + (turn to started))
+        }
         val byExercise = exerciseSettings[lifterId].orEmpty() + (defaults.exerciseIndex to settings)
         return copy(
             exerciseSettings = exerciseSettings + (lifterId to byExercise),
-            turnValues = turnValues + (PartnerTurnKey(lifterId, defaults.exerciseIndex, defaults.setIndex) to started),
+            turnValues = turnValues + (turn to started),
         )
     }
 
@@ -516,52 +539,57 @@ internal class PartnerSessionController(
         }
     }
 
-    private fun overlay(defaults: PartnerSetReadyValues): PartnerSetReadyValues {
-        var result = defaults
-        _state.update { s ->
-            if (s == null) {
-                result = defaults
-                return@update null
-            }
-            val step = defaults.exerciseIndex to defaults.setIndex
-            val sameStep = s.step == step && s.queue.any { it in s.activeIds }
-            val queue = if (sameStep) s.queue.filter { it in s.activeIds } else s.activeOrder
-            val headId = queue.firstOrNull()
-            if (headId == null) {
-                result = defaults
-                return@update s
-            }
-            val swapping = s.isPartnered && s.lastLifterId != null && s.lastLifterId != headId
-            val handover = when {
-                !swapping -> null
-                s.handover?.let { it.participantId == headId && it.step == step } == true -> s.handover
-                s.completedHandover == (headId to step) -> null
-                s.swapMode == PartnerSwapMode.MANUAL -> PartnerHandover(headId, step, awaitingSwap = true, timerRemainingSeconds = 0)
-                s.swapTimerSeconds > 0 -> PartnerHandover(headId, step, awaitingSwap = false, timerRemainingSeconds = s.swapTimerSeconds)
-                else -> null
-            }
-            result = s.valuesFor(headId, defaults).copy(
-                // Someone else has just lifted set 0, so the new lifter runs the warm-ups too.
-                reinitializeWarmups = step.second == 0 && s.lastLiftedStep == step && s.lastLifterId != headId,
-            )
-            s.copy(
-                step = step,
-                queue = queue,
-                headInFlight = false,
-                handover = handover,
-                completedHandover = if (handover == null && swapping) headId to step else s.completedHandover,
-                presentedDefaults = defaults,
-                presentedParticipantId = headId,
-            )
+    private class OverlayPlan(val values: PartnerSetReadyValues, val next: PartnerSessionState)
+
+    /**
+     * What SetReady at [defaults]' step shows for whoever's turn it is, and the state once it is
+     * shown. Pure, so a SetReady that is never published changes nothing.
+     */
+    private fun planOverlay(s: PartnerSessionState, defaults: PartnerSetReadyValues): OverlayPlan? {
+        val step = defaults.exerciseIndex to defaults.setIndex
+        val sameStep = s.step == step && s.queue.any { it in s.activeIds }
+        val queue = if (sameStep) s.queue.filter { it in s.activeIds } else s.activeOrder
+        val headId = queue.firstOrNull() ?: return null
+        val swapping = s.isPartnered && s.lastLifterId != null && s.lastLifterId != headId
+        val handover = when {
+            !swapping -> null
+            s.handover?.let { it.participantId == headId && it.step == step } == true -> s.handover
+            s.completedHandover == (headId to step) -> null
+            s.swapMode == PartnerSwapMode.MANUAL -> PartnerHandover(headId, step, awaitingSwap = true, timerRemainingSeconds = 0)
+            s.swapTimerSeconds > 0 -> PartnerHandover(headId, step, awaitingSwap = false, timerRemainingSeconds = s.swapTimerSeconds)
+            else -> null
         }
-        if (_state.value?.handover != null) scope.launch { syncSwapTimer() }
-        return result
+        val values = s.valuesFor(headId, defaults).copy(
+            // Someone else has just lifted set 0, so the new lifter runs the warm-ups too.
+            reinitializeWarmups = step.second == 0 && s.lastLiftedStep == step && s.lastLifterId != headId,
+        )
+        val next = s.copy(
+            step = step,
+            queue = queue,
+            headInFlight = false,
+            handover = handover,
+            completedHandover = if (handover == null && swapping) headId to step else s.completedHandover,
+            presentedDefaults = defaults,
+            presentedParticipantId = headId,
+        )
+        return OverlayPlan(values, next)
     }
 
+    private fun commitOverlay(defaults: PartnerSetReadyValues) {
+        _state.update { s -> s?.let { planOverlay(it, defaults)?.next ?: it } }
+        if (_state.value?.handover != null) scope.launch { syncSwapTimer() }
+    }
+
+    /**
+     * The routine owner keeps solo semantics: each set opens with its programmed default unless
+     * the owner edited that very set. The partner's values carry forward from their last-used
+     * values for the exercise, or from their history.
+     */
     private fun PartnerSessionState.valuesFor(lifterId: String, defaults: PartnerSetReadyValues): PartnerSetReadyValues {
         turnValues[PartnerTurnKey(lifterId, defaults.exerciseIndex, defaults.setIndex)]?.let { return it }
+        if (lifterId == PRIMARY_ID) return defaults
         val settings = exerciseSettings[lifterId]?.get(defaults.exerciseIndex)
-            ?: defaults.exerciseId?.takeIf { lifterId == PARTNER_ID }?.let(partnerSeeds::get)
+            ?: defaults.exerciseId?.let(partnerSeeds::get)
             ?: return defaults
         return defaults.copy(
             weightPerCableKg = settings.weightPerCableKg ?: defaults.weightPerCableKg,
@@ -595,6 +623,32 @@ internal class PartnerSessionController(
             )
         }
         return seeds
+    }
+
+    private suspend fun loadBodyWeightKg(profileId: String): Float? = try {
+        bodyWeightKgFor(profileId)?.takeIf { it.isFinite() && it > 0f }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Logger.w(e) { "Partner body weight lookup failed" }
+        null
+    }
+
+    /**
+     * Whether the routine owner already has a saved set in this run, from before the partner
+     * workout began: the captured sets of this run, else the owner's saved routine sessions.
+     */
+    private suspend fun routineOwnerLiftedEarlier(ownerProfileId: String): Boolean {
+        if (coordinator._completedRoutineSetKeys.value.isNotEmpty()) return true
+        val routineSessionId = coordinator.currentRoutineSessionId ?: return false
+        return try {
+            workoutRepository.getSessionsForRoutineSession(ownerProfileId, routineSessionId).isNotEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.w(e) { "Routine owner history lookup failed" }
+            false
+        }
     }
 
     /** SetReady with no set running or summarised: the only time turns may be re-ordered on screen. */
@@ -655,9 +709,15 @@ internal class PartnerSessionController(
         }
     }
 
-    private fun finish(markPartnerComplete: Boolean) {
+    /**
+     * Ends the partner workout. [routineCompleted] is true only when the routine itself has just
+     * completed: its completion reads whose set was last, so that is left as it is.
+     */
+    private fun finish(markPartnerComplete: Boolean, routineCompleted: Boolean = false) {
         val ended = _state.getAndUpdate { null } ?: return
         if (coordinator.partnerPolicy === policy) coordinator.partnerPolicy = null
+        // Solo again: the strap owner's heart-rate cool-down no longer depends on a partner set.
+        if (!routineCompleted) coordinator.lastCapturedSetRecordedHeartRate = true
         swapTimerJob?.cancel()
         swapTimerJob = null
         swapTimerKey = null

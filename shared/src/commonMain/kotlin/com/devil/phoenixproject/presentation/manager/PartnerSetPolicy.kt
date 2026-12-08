@@ -26,6 +26,9 @@ internal enum class SetPersistence {
  *   recording, stamping, freeze, flush or cool-down is attached to this set.
  * @property routineSessionId groups this lifter's saved sets into their own routine session.
  *   Null keeps the routine owner's session.
+ * @property bodyWeightKg the lifter's own body weight for bodyweight-exercise volume; 0 when it
+ *   is unknown (a guest, or a profile without one), which records no body-weight volume. Null
+ *   uses the routine owner's session body weight, so it is only for the owner's own turns.
  */
 internal data class SetAttribution(
     val participantId: String,
@@ -33,11 +36,13 @@ internal data class SetAttribution(
     val persistence: SetPersistence,
     val recordHeartRate: Boolean,
     val routineSessionId: String? = null,
+    val bodyWeightKg: Float? = null,
 ) {
     init {
         require(participantId.isNotBlank())
         require(profileId.isNotBlank())
         require(routineSessionId == null || routineSessionId.isNotBlank())
+        require(bodyWeightKg == null || (bodyWeightKg.isFinite() && bodyWeightKg >= 0f))
     }
 }
 
@@ -63,6 +68,10 @@ internal val ExecutionLease.creditsRoutineOwner: Boolean
 /** The routine session a saved set is grouped into. */
 internal fun ExecutionLease.attributedRoutineSessionId(routineOwnerSessionId: String?): String? =
     attribution?.routineSessionId ?: routineOwnerSessionId
+
+/** The body weight a bodyweight set is recorded with: its lifter's own, never someone else's. */
+internal fun ExecutionLease.attributedBodyWeightKg(routineOwnerBodyWeightKg: Float): Float =
+    attribution?.bodyWeightKg ?: routineOwnerBodyWeightKg
 
 /**
  * Issue #1428: the values a SetReady screen opens with, before and after the partner overlay.
@@ -104,9 +113,24 @@ internal interface PartnerSetPolicy {
     /** Whether finishing the routine credits the routine owner's training cycle. */
     fun routineOwnerEarnsCycleCredit(): Boolean
 
+    /**
+     * True when the routine owner still has a turn to take at ([exerciseIndex], [setIndex]) after
+     * the set now running. Read while that set's result is captured.
+     */
+    fun routineOwnerTurnPendingAt(exerciseIndex: Int, setIndex: Int): Boolean
+
     /** Called once per set when its result is captured, before successor resolution. */
     fun onSetCaptured(attribution: SetAttribution?, exerciseIndex: Int, setIndex: Int)
 
-    /** Replaces SetReady defaults with the values of the lifter whose turn it is. */
+    /** The turn handed out by [attributionForNextSet] did not become a running set. */
+    fun onSetStartFailed()
+
+    /**
+     * The values SetReady opens with for the lifter whose turn it is. Pure: nothing changes
+     * until [onSetReadyPublished] reports that the SetReady was actually shown.
+     */
     fun overlaySetReady(defaults: PartnerSetReadyValues): PartnerSetReadyValues
+
+    /** A SetReady built from [defaults] (through [overlaySetReady]) was published. */
+    fun onSetReadyPublished(defaults: PartnerSetReadyValues)
 }

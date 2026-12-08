@@ -2229,7 +2229,6 @@
     <string name="partner_skip_turn">Beurt overslaan</string>
     <string name="partner_options">Partneropties</string>
     <string name="partner_options_note">Bij beëindigen of stoppen gaat de routine verder voor wie overblijft.</string>
-    <string name="partner_extra_set">Extra set voor %1$s</string>
     <string name="partner_change_order">Volgorde wisselen</string>
     <string name="partner_drop_out">%1$s stopt</string>
     <string name="partner_end">Partnertraining beëindigen</string>

@@ -77,8 +77,11 @@ private object RunningPartnerWorkout : PartnerSetPolicy {
     override fun repeatsStep(exerciseIndex: Int, setIndex: Int): Boolean = true
     override val suppressesAutoplay: Boolean = true
     override fun routineOwnerEarnsCycleCredit(): Boolean = true
+    override fun routineOwnerTurnPendingAt(exerciseIndex: Int, setIndex: Int): Boolean = false
     override fun onSetCaptured(attribution: SetAttribution?, exerciseIndex: Int, setIndex: Int) = Unit
+    override fun onSetStartFailed() = Unit
     override fun overlaySetReady(defaults: PartnerSetReadyValues): PartnerSetReadyValues = defaults
+    override fun onSetReadyPublished(defaults: PartnerSetReadyValues) = Unit
 }
 
 private class Ctx(

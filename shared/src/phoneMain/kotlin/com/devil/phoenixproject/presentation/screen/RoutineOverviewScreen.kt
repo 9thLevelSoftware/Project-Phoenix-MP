@@ -440,7 +440,6 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
     if (showPartnerOptions && optionsState != null) {
         PartnerOptionsDialog(
             state = optionsState,
-            onExtraSet = null,
             onChangeOrder = {
                 showPartnerOptions = false
                 viewModel.partnerSession.changeOrder()

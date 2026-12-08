@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonRemove
-import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
@@ -77,7 +76,6 @@ import projectphoenix.shared.generated.resources.action_close
 import projectphoenix.shared.generated.resources.partner_change_order
 import projectphoenix.shared.generated.resources.partner_drop_out
 import projectphoenix.shared.generated.resources.partner_end
-import projectphoenix.shared.generated.resources.partner_extra_set
 import projectphoenix.shared.generated.resources.partner_options
 import projectphoenix.shared.generated.resources.partner_options_note
 import projectphoenix.shared.generated.resources.partner_setup_first
@@ -327,13 +325,12 @@ internal fun PartnerWorkoutEntry(
 }
 
 /**
- * Partner options. Null actions are hidden: extra set and order changes only apply between sets
- * on SetReady (order also on the overview), drop-outs only while two people are lifting.
+ * Partner options. A null action is hidden: order changes only apply between sets on SetReady or
+ * on the overview, drop-outs only while two people are lifting.
  */
 @Composable
 internal fun PartnerOptionsDialog(
     state: PartnerSessionState,
-    onExtraSet: (() -> Unit)?,
     onChangeOrder: (() -> Unit)?,
     onDropOut: (String) -> Unit,
     onEnd: () -> Unit,
@@ -350,15 +347,6 @@ internal fun PartnerOptionsDialog(
             )
         },
     ) {
-        val extraFor = state.lastLifter?.takeIf { it.id in state.activeIds }
-        if (onExtraSet != null && extraFor != null) {
-            PhoenixNavRow(
-                title = stringResource(Res.string.partner_extra_set, partnerDisplayName(extraFor)),
-                onClick = onExtraSet,
-                leadingIcon = Icons.Default.Repeat,
-                endIcon = null,
-            )
-        }
         if (onChangeOrder != null && state.isPartnered) {
             PhoenixNavRow(
                 title = stringResource(Res.string.partner_change_order),

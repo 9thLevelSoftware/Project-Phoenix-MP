@@ -21,6 +21,7 @@ import com.devil.phoenixproject.data.repository.ExerciseRepository
 import com.devil.phoenixproject.data.repository.GamificationRepository
 import com.devil.phoenixproject.data.repository.PersonalRecordRepository
 import com.devil.phoenixproject.data.repository.ProfileExerciseBaselineRepository
+import com.devil.phoenixproject.data.repository.ProfilePreferencesRepository
 import com.devil.phoenixproject.data.repository.ProfileRecoveryActivityTracker
 import com.devil.phoenixproject.data.repository.ScannedDevice
 import com.devil.phoenixproject.data.repository.TrainingCycleRepository
@@ -560,6 +561,8 @@ class MainViewModel(
     private val recentJustLiftExerciseStore: RecentJustLiftExerciseStore? = null,
     val hrmBleManager: HrmBleManager? = null,
     private val biomechanicsDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    // Issue #1428: a partner's own body weight for their bodyweight sets.
+    private val profilePreferencesRepository: ProfilePreferencesRepository? = null,
 ) : ViewModel() {
 
     // Shared haptic events flow - created here, passed to both GamificationManager and WorkoutSessionManager
@@ -760,6 +763,7 @@ class MainViewModel(
         workoutRepository = workoutRepository,
         scope = viewModelScope,
         syncTriggerManager = syncTriggerManager,
+        bodyWeightKgFor = { profileId -> profilePreferencesRepository?.let { it.get(profileId).core.value.bodyWeightKg } },
     )
 
     // === Phase 2a: BleConnectionManager (extracted from this class) ===

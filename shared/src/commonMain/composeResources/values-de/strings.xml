@@ -2236,7 +2236,6 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="partner_skip_turn">Durchgang überspringen</string>
     <string name="partner_options">Partneroptionen</string>
     <string name="partner_options_note">Nach dem Beenden oder Aussteigen läuft die Routine für die verbleibende Person weiter.</string>
-    <string name="partner_extra_set">Zusatzsatz für %1$s</string>
     <string name="partner_change_order">Reihenfolge tauschen</string>
     <string name="partner_drop_out">%1$s steigt aus</string>
     <string name="partner_end">Partnertraining beenden</string>

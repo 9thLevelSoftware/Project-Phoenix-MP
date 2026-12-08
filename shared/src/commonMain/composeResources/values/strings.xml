@@ -2225,7 +2225,6 @@
     <string name="partner_skip_turn">Skip Turn</string>
     <string name="partner_options">Partner Options</string>
     <string name="partner_options_note">Ending or dropping out keeps the routine going for whoever is left.</string>
-    <string name="partner_extra_set">Extra Set for %1$s</string>
     <string name="partner_change_order">Change Order</string>
     <string name="partner_drop_out">%1$s Drops Out</string>
     <string name="partner_end">End Partner Workout</string>

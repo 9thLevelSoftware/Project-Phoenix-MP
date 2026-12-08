@@ -5168,6 +5168,13 @@ class ActiveSessionEngine(
         /** Get next step without triggering an action-navigation observation. */
         fun getNextStepForRecovery(routine: Routine, exerciseIndex: Int, setIndex: Int): Pair<Int, Int>?
 
+        /**
+         * Issue #1428: the routine's own next step, ignoring partner turns that repeat a step.
+         * Never an action-navigation observation.
+         */
+        fun getRoutineNextStep(routine: Routine, exerciseIndex: Int, setIndex: Int): Pair<Int, Int>? =
+            getNextStepForRecovery(routine, exerciseIndex, setIndex)
+
         /** Get next step in routine navigation */
         fun getNextStep(routine: Routine, exerciseIndex: Int, setIndex: Int): Pair<Int, Int>?
 
@@ -6097,7 +6104,9 @@ class ActiveSessionEngine(
             plannedReps = plannedReps,
             currentSet = currentSetIndex + 1,
             totalSets = currentExercise.setReps.size.coerceAtLeast(1),
-            bodyWeightKg = resolvedSessionBodyWeightKg(),
+            // Issue #1428: the lifter's own body weight, never the routine owner's for a partner.
+            bodyWeightKg = executionGuard.currentLease?.attributedBodyWeightKg(resolvedSessionBodyWeightKg())
+                ?: resolvedSessionBodyWeightKg(),
             variants = variants,
             selectedVariant = selectedVariant,
         )
@@ -7589,13 +7598,22 @@ class ActiveSessionEngine(
      * set's exit snapshot is captured, the cache can still describe the transition into
      * that set rather than out of it.
      */
-    private fun isTerminalRoutineStepAt(exerciseIndex: Int, setIndex: Int): Boolean {
+    private fun isTerminalRoutineStepAt(
+        exerciseIndex: Int,
+        setIndex: Int,
+        ignorePartnerTurns: Boolean = false,
+    ): Boolean {
         val routine = coordinator._loadedRoutine.value ?: return false
         if (routine.id.startsWith(DefaultWorkoutSessionManager.TEMP_SINGLE_EXERCISE_PREFIX)) return false
         if (coordinator._workoutParameters.value.isJustLift) return false
         if (routine.exercises.getOrNull(exerciseIndex) == null) return false
         val delegate = flowDelegate ?: return false
-        return delegate.getNextStepForRecovery(routine, exerciseIndex, setIndex) == null
+        val nextStep = if (ignorePartnerTurns) {
+            delegate.getRoutineNextStep(routine, exerciseIndex, setIndex)
+        } else {
+            delegate.getNextStepForRecovery(routine, exerciseIndex, setIndex)
+        }
+        return nextStep == null
     }
 
     private suspend fun updateCycleProgressIfNeeded(
@@ -8173,6 +8191,8 @@ class ActiveSessionEngine(
         bodyweightCompletionGate.invalidate(lease)
         clearDangerZoneCountdownOverride(lease)
         if (!executionGuard.invalidate(lease, ExecutionInvalidationReason.START_FAILED)) return false
+        // Issue #1428: the lifter whose turn this was never got a running set.
+        if (lease.attribution != null) coordinator.partnerPolicy?.onSetStartFailed()
         discardTeardownReadyContinuation(lease)
         executionGuard.cancelPresentationJobsFor(lease)
         repFreshnessGate.invalidate(lease)
@@ -8393,12 +8413,19 @@ class ActiveSessionEngine(
             retryRequest != null -> retryRequest.expectedSource?.attribution
             else -> coordinator.partnerPolicy?.attributionForNextSet()
         }
+        // A turn handed out here that never becomes a running set is handed back, so the
+        // partner workout does not think its lifter is still mid-set.
+        val partnerTurnTaken = retryRequest == null && setAttribution != null
+        fun abandonPartnerTurn() {
+            if (partnerTurnTaken) coordinator.partnerPolicy?.onSetStartFailed()
+        }
         if (setAttribution != null &&
             setAttribution.persistence == SetPersistence.SAVE &&
             setAttribution.profileId != readyProfile.profile.id &&
             userProfileRepository.allProfiles.value.none { it.id == setAttribution.profileId }
         ) {
             Logger.w { "Partner set start ignored: profile ${setAttribution.profileId} is not available" }
+            abandonPartnerTurn()
             rejectStart(StartRejectionReason.PROFILE_SWITCHING)
             return null
         }
@@ -8434,6 +8461,7 @@ class ActiveSessionEngine(
             else -> executionGuard.beginExecution(executionSeed)
         }
         val lease = leaseResult.getOrElse {
+            abandonPartnerTurn()
             when (executionGuard.machineTeardownState.value) {
                 is MachineTeardownState.RecoveryRequired -> rejectStart(StartRejectionReason.RECOVERY_REQUIRED)
                 else -> rejectStart(StartRejectionReason.TEARING_DOWN)
@@ -8449,12 +8477,14 @@ class ActiveSessionEngine(
         }
         if (queuedStartCandidate != null && captureQueuedStartCandidate() != queuedStartCandidate) {
             executionGuard.invalidate(lease, ExecutionInvalidationReason.START_FAILED)
+            abandonPartnerTurn()
             return null
         }
         outgoingLease?.let(::discardTeardownReadyContinuation)
         afterExecutionBegin(outgoingLease?.executionId, lease.executionId)
         if (queuedStartCandidate != null && !queuedStartIdentityStillCurrent(queuedStartCandidate)) {
             executionGuard.invalidate(lease, ExecutionInvalidationReason.START_FAILED)
+            abandonPartnerTurn()
             return null
         }
         bodyweightCompletionGate.beginExecution(lease)
@@ -8465,7 +8495,10 @@ class ActiveSessionEngine(
             // Routine reconnect belongs to the validated boundary below, not recording setup.
             reconnectIfDisconnected = executionSeed.isJustLift || currentExercise == null || isSingleExerciseMode(coordinator),
         )
-        if (!installBiomechanicsContext(lease)) return null
+        if (!installBiomechanicsContext(lease)) {
+            abandonPartnerTurn()
+            return null
+        }
         retryRetainedWorkoutExitPersistence()
         executionContext = null
         val priorWorkoutState = coordinator._workoutState.value
@@ -8698,7 +8731,7 @@ class ActiveSessionEngine(
                     exerciseName = selectedExerciseAtStart?.name,
                     summaryCableCountHint = selectedExerciseAtStart?.summaryCableCountHint,
                     displayMultiplier = selectedExerciseAtStart?.displayMultiplier,
-                    sessionBodyWeightKg = resolvedSessionBodyWeightKg(),
+                    sessionBodyWeightKg = lease.attributedBodyWeightKg(resolvedSessionBodyWeightKg()),
                     routineSessionId = routineSessionIdAtStart,
                     routineId = routineIdAtStart,
                     routineName = routineNameAtStart,
@@ -9682,7 +9715,7 @@ class ActiveSessionEngine(
                 exerciseName = currentExercise?.exercise?.name,
                 summaryCableCountHint = currentExercise?.exercise?.summaryCableCountHint,
                 displayMultiplier = currentExercise?.exercise?.displayMultiplier,
-                sessionBodyWeightKg = resolvedSessionBodyWeightKg(),
+                sessionBodyWeightKg = lease.attributedBodyWeightKg(resolvedSessionBodyWeightKg()),
                 routineSessionId = coordinator.currentRoutineSessionId,
                 routineId = coordinator.currentRoutineId,
                 routineName = coordinator.currentRoutineName,
@@ -9879,15 +9912,26 @@ class ActiveSessionEngine(
         val performedTerminalSet = isValidCompletedSession(session) ||
             completion.reason == SetEndReason.TARGET_REPS_REACHED ||
             completion.reason == SetEndReason.TIMER_EXPIRED
-        val endsRoutineRun = isRoutineSet &&
+        val performedRoutineSet = isRoutineSet &&
             performedTerminalSet &&
             context.routineId != null &&
-            context.routineId == coordinator._loadedRoutine.value?.id &&
-            isTerminalRoutineStepAt(exerciseIndex, setIndex)
+            context.routineId == coordinator._loadedRoutine.value?.id
+        val endsRoutineRun = performedRoutineSet && isTerminalRoutineStepAt(exerciseIndex, setIndex)
+        // Issue #1428: in a partner workout the owner's day is trained once the owner's own last
+        // turn on the routine's final step is saved, even when the partner lifts that step after
+        // them (and the run ends on a set that never credits the owner).
+        val partnerPolicy = coordinator.partnerPolicy
+        val endsOwnersRoutineRun = endsRoutineRun || (
+            partnerPolicy != null &&
+                creditsRoutineOwner &&
+                performedRoutineSet &&
+                !partnerPolicy.routineOwnerTurnPendingAt(exerciseIndex, setIndex) &&
+                isTerminalRoutineStepAt(exerciseIndex, setIndex, ignorePartnerTurns = true)
+            )
         val shouldUpdateCycleProgress = creditsRoutineOwner && shouldUpdateCycleProgressAfterSavedSet(
             cycleId = context.cycleId,
             dayNumber = context.cycleDayNumber,
-            endsRoutineRun = endsRoutineRun,
+            endsRoutineRun = endsOwnersRoutineRun,
         )
         // Issue #714: capture Just Lift defaults from the pre-teardown params
         // so automatic completion persists the user's confirmed Just Lift mode.
@@ -9916,7 +9960,7 @@ class ActiveSessionEngine(
             shouldUpdateCycleProgress = shouldUpdateCycleProgress,
             cycleId = context.cycleId.takeIf { shouldUpdateCycleProgress },
             cycleDayNumber = context.cycleDayNumber.takeIf { shouldUpdateCycleProgress },
-            routineCycleCredit = if (endsRoutineRun && shouldUpdateCycleProgress) {
+            routineCycleCredit = if (endsOwnersRoutineRun && shouldUpdateCycleProgress) {
                 val routineSessionId = context.routineSessionId
                 val cycleId = context.cycleId
                 val dayNumber = context.cycleDayNumber
@@ -9953,8 +9997,12 @@ class ActiveSessionEngine(
                 coordinator.routineAccumulatedCalories += calories
             }
         }
-        coordinator._completedRoutineSetKeys.update {
-            it + (snapshot.exerciseIndex to snapshot.setIndex)
+        // Issue #1428: likewise the owner's completed-set count; a partner's or guest's sets are
+        // not the owner's.
+        if (snapshot.lease.creditsRoutineOwner) {
+            coordinator._completedRoutineSetKeys.update {
+                it + (snapshot.exerciseIndex to snapshot.setIndex)
+            }
         }
     }
 
@@ -11365,8 +11413,10 @@ class ActiveSessionEngine(
                     cableCountHint = selectedExercise?.summaryCableCountHint,
                     displayMultiplierHint = selectedExercise?.displayMultiplier,
                 ).let { baseSummary ->
-                    // Issue #229: Override volume for bodyweight exercises
-                    val bodyWeightKg = resolvedSessionBodyWeightKg()
+                    // Issue #229: Override volume for bodyweight exercises. Issue #1428: with the
+                    // lifter's own body weight.
+                    val bodyWeightKg = attributionLease?.attributedBodyWeightKg(resolvedSessionBodyWeightKg())
+                        ?: resolvedSessionBodyWeightKg()
                     applyBodyweightVolume(baseSummary, currentExercise, bodyWeightKg)
                 }
                 val rackAdjustment = coordinator._currentRackLoadAdjustment.value
@@ -11497,12 +11547,8 @@ class ActiveSessionEngine(
                     isAmrap = params.isAMRAP,
                 )
                 if (discardLegacySet) {
-                    // Issue #1428: a guest set is summarised and never written anywhere.
-                    if (session.routineSessionId != null && isValidCompletedSession(session)) {
-                        coordinator._completedRoutineSetKeys.update {
-                            it + (coordinator._currentExerciseIndex.value to coordinator._currentSetIndex.value)
-                        }
-                    }
+                    // Issue #1428: a guest set is summarised and never written anywhere, and it
+                    // is not one of the routine owner's completed sets.
                     lease?.let(::resetBiomechanicsContext)
                     applyManualStopEndState(shouldExitToIdle, nonExitState = persistedSummary)
                     return@launchPresentationContinuation
@@ -11539,8 +11585,10 @@ class ActiveSessionEngine(
                             if (cal > 0f) coordinator.routineAccumulatedCalories += cal
                         }
                     }
-                    coordinator._completedRoutineSetKeys.update {
-                        it + (coordinator._currentExerciseIndex.value to coordinator._currentSetIndex.value)
+                    if (creditsLegacyRoutineOwner) {
+                        coordinator._completedRoutineSetKeys.update {
+                            it + (coordinator._currentExerciseIndex.value to coordinator._currentSetIndex.value)
+                        }
                     }
                 }
 
