@@ -209,7 +209,13 @@ fun SetReadyScreen(navController: NavController, viewModel: MainViewModel, exerc
 
     // Navigation state - uses superset-aware helpers from ViewModel
     val canGoPrev = viewModel.hasPreviousStep(setReadyState.exerciseIndex, setReadyState.setIndex)
-    val canSkip = viewModel.hasNextStep(setReadyState.exerciseIndex, setReadyState.setIndex)
+    // Issue #1428: in a partner workout Next passes the current lifter's turn, like Skip Turn:
+    // on to the other lifter at this step if they are still to lift it, else to the next step.
+    val partnerTurnPending = partnerState?.let { s ->
+        s.step == (setReadyState.exerciseIndex to setReadyState.setIndex) &&
+            s.queue.count { it in s.activeIds } > 1
+    } == true
+    val canSkip = viewModel.hasNextStep(setReadyState.exerciseIndex, setReadyState.setIndex) || partnerTurnPending
 
     // Stop confirmation dialog
     var showStopConfirmation by remember { mutableStateOf(false) }
@@ -354,7 +360,14 @@ fun SetReadyScreen(navController: NavController, viewModel: MainViewModel, exerc
                         }
 
                         FilledTonalIconButton(
-                            onClick = { viewModel.setReadySkip() },
+                            onClick = {
+                                if (partnerState != null) {
+                                    partnerActionTaken = true
+                                    viewModel.partnerSession.skipTurn()
+                                } else {
+                                    viewModel.setReadySkip()
+                                }
+                            },
                             enabled = canSkip,
                             modifier = Modifier.size(48.dp),
                         ) {

@@ -2218,6 +2218,8 @@
     <string name="partner_setup_strap_nobody">Niemand</string>
     <string name="partner_setup_strap_note">Hartslag wordt alleen vastgelegd bij de sets van de drager.</string>
     <string name="partner_setup_start">Partnertraining starten</string>
+    <string name="partner_begin_failed_title">Partnertraining niet gestart</string>
+    <string name="partner_begin_failed">De partnertraining kon niet starten. Controleer of er geen set loopt en of het profiel van de partner nog bestaat, en probeer het opnieuw.</string>
     <string name="partner_turn_now">Nu aan de beurt</string>
     <string name="partner_turn_up_next">Hierna</string>
     <string name="partner_turn_next">Daarna: %1$s</string>

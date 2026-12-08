@@ -2199,6 +2199,8 @@
     <string name="partner_setup_strap_nobody">Personne</string>
     <string name="partner_setup_strap_note">La fréquence cardiaque n'est enregistrée que pour les séries de la personne qui porte la ceinture.</string>
     <string name="partner_setup_start">Démarrer l'entraînement à deux</string>
+    <string name="partner_begin_failed_title">Entraînement à deux non démarré</string>
+    <string name="partner_begin_failed">Impossible de démarrer l’entraînement à deux. Vérifiez qu’aucune série n’est en cours et que le profil du partenaire existe toujours, puis réessayez.</string>
     <string name="partner_turn_now">Au tour de</string>
     <string name="partner_turn_up_next">Ensuite</string>
     <string name="partner_turn_next">Ensuite : %1$s</string>

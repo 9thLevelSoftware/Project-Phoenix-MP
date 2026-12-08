@@ -2225,6 +2225,8 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="partner_setup_strap_nobody">Niemand</string>
     <string name="partner_setup_strap_note">Die Herzfrequenz wird nur bei den Sätzen der tragenden Person aufgezeichnet.</string>
     <string name="partner_setup_start">Partnertraining starten</string>
+    <string name="partner_begin_failed_title">Partnertraining nicht gestartet</string>
+    <string name="partner_begin_failed">Das Partnertraining konnte nicht starten. Prüfe, dass kein Satz läuft und das Profil des Partners noch existiert, und versuche es erneut.</string>
     <string name="partner_turn_now">Jetzt dran</string>
     <string name="partner_turn_up_next">Als Nächstes</string>
     <string name="partner_turn_next">Danach: %1$s</string>

@@ -227,6 +227,7 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
     // Issue #1428: partner workout setup and options.
     var showPartnerSetup by remember { mutableStateOf(false) }
     var showPartnerOptions by remember { mutableStateOf(false) }
+    var partnerBeginFailed by remember { mutableStateOf(false) }
     val partnerScope = rememberCoroutineScope()
     val partnerCanBegin = remember(routine, loadedRoutine, routineFlowState, workoutState) {
         viewModel.partnerSession.canBegin(routine)
@@ -431,10 +432,26 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
             profiles = allProfiles,
             onStart = { setup ->
                 showPartnerSetup = false
-                partnerScope.launch { viewModel.partnerSession.begin(setup) }
+                partnerScope.launch {
+                    if (!viewModel.partnerSession.begin(setup)) partnerBeginFailed = true
+                }
             },
             onDismiss = { showPartnerSetup = false },
         )
+    }
+    if (partnerBeginFailed) {
+        PhoenixModalDialogFrame(
+            title = stringResource(Res.string.partner_begin_failed_title),
+            onDismiss = { partnerBeginFailed = false },
+            confirmLabel = stringResource(Res.string.action_close),
+            onConfirm = { partnerBeginFailed = false },
+        ) {
+            Text(
+                stringResource(Res.string.partner_begin_failed),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
     val optionsState = partnerState
     if (showPartnerOptions && optionsState != null) {

@@ -2210,6 +2210,8 @@
     <string name="partner_setup_strap_nobody">Nadie</string>
     <string name="partner_setup_strap_note">La frecuencia cardíaca solo se registra en las series de quien lleva la banda.</string>
     <string name="partner_setup_start">Iniciar entrenamiento en pareja</string>
+    <string name="partner_begin_failed_title">Entrenamiento en pareja no iniciado</string>
+    <string name="partner_begin_failed">No se pudo iniciar el entrenamiento en pareja. Comprueba que no haya ninguna serie en curso y que el perfil del compañero siga existiendo, y vuelve a intentarlo.</string>
     <string name="partner_turn_now">Ahora entrena</string>
     <string name="partner_turn_up_next">A continuación</string>
     <string name="partner_turn_next">Después: %1$s</string>

@@ -69,6 +69,7 @@ import com.devil.phoenixproject.presentation.partner.PartnerSetup
 import com.devil.phoenixproject.presentation.partner.PartnerStrapOwner
 import com.devil.phoenixproject.presentation.partner.PartnerSwapMode
 import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
+import com.devil.phoenixproject.ui.theme.Spacing
 import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.Res
 import projectphoenix.shared.generated.resources.action_cancel
@@ -159,7 +160,7 @@ internal fun PartnerTurnBanner(
     PhoenixGroupCard(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             PartnerLifterMark(lifter, profiles)
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(Spacing.medium))
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -204,12 +205,12 @@ internal fun PartnerTurnStrip(
     PhoenixRowSurface(modifier = modifier) {
         Row(
             modifier = Modifier
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .heightIn(min = Spacing.huge)
+                .padding(horizontal = Spacing.medium, vertical = Spacing.extraSmall),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PartnerLifterMark(lifter, profiles, size = 28.dp)
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(Spacing.small))
             Text(
                 "$label • ${partnerDisplayName(lifter)}",
                 style = MaterialTheme.typography.labelLarge,

@@ -2190,6 +2190,8 @@
     <string name="partner_setup_strap_nobody">Nessuno</string>
     <string name="partner_setup_strap_note">La frequenza cardiaca viene registrata solo nelle serie di chi indossa la fascia.</string>
     <string name="partner_setup_start">Avvia allenamento in coppia</string>
+    <string name="partner_begin_failed_title">Allenamento in coppia non avviato</string>
+    <string name="partner_begin_failed">Impossibile avviare l’allenamento in coppia. Verifica che nessuna serie sia in corso e che il profilo del partner esista ancora, poi riprova.</string>
     <string name="partner_turn_now">Ora tocca a</string>
     <string name="partner_turn_up_next">Prossimo turno</string>
     <string name="partner_turn_next">Poi: %1$s</string>

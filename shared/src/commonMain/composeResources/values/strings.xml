@@ -2214,6 +2214,8 @@
     <string name="partner_setup_strap_nobody">Nobody</string>
     <string name="partner_setup_strap_note">Heart rate is only recorded on the wearer's sets.</string>
     <string name="partner_setup_start">Start Partner Workout</string>
+    <string name="partner_begin_failed_title">Partner Workout Not Started</string>
+    <string name="partner_begin_failed">Couldn't start the partner workout. Check that no set is running and the partner's profile still exists, then try again.</string>
     <string name="partner_turn_now">Now Lifting</string>
     <string name="partner_turn_up_next">Up Next</string>
     <string name="partner_turn_next">Next: %1$s</string>
