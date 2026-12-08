@@ -26,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -42,7 +41,6 @@ import com.devil.phoenixproject.domain.model.percentLabel
 import com.devil.phoenixproject.presentation.components.CenteredScrollColumn
 import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
 import com.devil.phoenixproject.presentation.util.WindowWidthSizeClass
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.Res
 import projectphoenix.shared.generated.resources.countdown_echo_level
@@ -223,7 +221,7 @@ fun CountdownCard(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(screenBackgroundBrush())
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
         if (maxWidth > maxHeight) {
@@ -346,14 +344,7 @@ private fun CountdownCircle(
                     .size(diameter)
                     .scale(pulse)
                     .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.05f),
-                            ),
-                        ),
-                    ),
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
             )
 
             // Issue #237: Motion-start ring-fill arc overlay

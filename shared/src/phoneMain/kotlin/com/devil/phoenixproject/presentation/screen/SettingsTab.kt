@@ -39,6 +39,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import com.devil.phoenixproject.presentation.components.IconTile
 import com.devil.phoenixproject.presentation.components.LoadingIndicator
 import com.devil.phoenixproject.presentation.components.LoadingIndicatorSize
 import androidx.compose.material3.DropdownMenuItem
@@ -69,7 +70,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -359,25 +359,7 @@ fun SettingsTab(
                     .padding(Spacing.medium),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .shadow(8.dp, MaterialTheme.shapes.medium)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(Color(0xFF6366F1), Color(0xFFA855F7)),
-                                ),
-                                MaterialTheme.shapes.medium,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Default.Palette,
-                            contentDescription = stringResource(Res.string.cd_appearance),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
+                    IconTile(Icons.Default.Palette, color = Color(0xFFA855F7), contentDescription = stringResource(Res.string.cd_appearance))
                     Spacer(modifier = Modifier.width(Spacing.medium))
                     Text(
                         stringResource(Res.string.settings_appearance),
@@ -449,25 +431,7 @@ fun SettingsTab(
                     .padding(Spacing.medium),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .shadow(8.dp, MaterialTheme.shapes.medium)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(Color(0xFF10B981), Color(0xFF059669)),
-                                ),
-                                MaterialTheme.shapes.medium,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Default.Language,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
+                    IconTile(Icons.Default.Language, color = Color(0xFF10B981), contentDescription = null)
                     Spacer(modifier = Modifier.width(Spacing.medium))
                     Text(
                         stringResource(Res.string.settings_language),
@@ -617,25 +581,7 @@ fun SettingsTab(
                     .padding(Spacing.medium),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp) // Material 3 Expressive: Larger (was 40dp)
-                            .shadow(8.dp, MaterialTheme.shapes.medium) // Material 3 Expressive: More shadow, more rounded (was 16dp)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(Color(0xFFF97316), Color(0xFFEF4444)),
-                                ),
-                                MaterialTheme.shapes.medium, // Material 3 Expressive: More rounded (was 16dp)
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Default.DeleteForever,
-                            contentDescription = stringResource(Res.string.cd_delete_workouts),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(24.dp), // Material 3 Expressive: Larger icon
-                        )
-                    }
+                    IconTile(Icons.Default.DeleteForever, color = Color(0xFFEF4444), contentDescription = stringResource(Res.string.cd_delete_workouts))
                     Spacer(modifier = Modifier.width(Spacing.medium))
                     Text(
                         "Data Management",
@@ -967,25 +913,7 @@ fun SettingsTab(
                     .padding(Spacing.medium),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .shadow(8.dp, MaterialTheme.shapes.medium)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(Color(0xFFF59E0B), Color(0xFFEF4444)),
-                                ),
-                                MaterialTheme.shapes.medium,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Default.BugReport,
-                            contentDescription = stringResource(Res.string.cd_developer_tools),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
+                    IconTile(Icons.Default.BugReport, color = Color(0xFFF59E0B), contentDescription = stringResource(Res.string.cd_developer_tools))
                     Spacer(modifier = Modifier.width(Spacing.medium))
                     Text(
                         "Developer Tools",
@@ -1159,25 +1087,7 @@ fun SettingsTab(
                     .padding(Spacing.medium),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp) // Material 3 Expressive: Larger (was 40dp)
-                            .shadow(8.dp, MaterialTheme.shapes.medium) // Material 3 Expressive: More shadow, more rounded (was 16dp)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(Color(0xFF22C55E), Color(0xFF3B82F6)),
-                                ),
-                                MaterialTheme.shapes.medium, // Material 3 Expressive: More rounded (was 16dp)
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Default.Info,
-                            contentDescription = stringResource(Res.string.cd_app_info),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(24.dp), // Material 3 Expressive: Larger icon
-                        )
-                    }
+                    IconTile(Icons.Default.Info, color = Color(0xFF22C55E), contentDescription = stringResource(Res.string.cd_app_info))
                     Spacer(modifier = Modifier.width(Spacing.medium))
                     Text(
                         "App Info",

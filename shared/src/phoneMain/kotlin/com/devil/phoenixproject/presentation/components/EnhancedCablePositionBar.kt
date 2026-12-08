@@ -15,7 +15,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.font.FontWeight
@@ -308,21 +307,10 @@ private fun DrawScope.drawRomMarker(barWidth: Float, barHeight: Float, progress:
     )
 }
 
-/**
- * Draw glow effect around the position indicator
- */
 private fun DrawScope.drawGlowEffect(centerX: Float, centerY: Float, radius: Float, color: Color) {
     drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                color.copy(alpha = 0.55f),
-                color.copy(alpha = 0.2f),
-                Color.Transparent,
-            ),
-            center = Offset(centerX, centerY),
-            radius = radius,
-        ),
-        radius = radius,
+        color = color.copy(alpha = 0.25f),
+        radius = radius * 0.7f,
         center = Offset(centerX, centerY),
     )
 }

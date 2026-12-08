@@ -105,7 +105,6 @@ import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySett
 import com.devil.phoenixproject.presentation.viewmodel.MainViewModel
 import com.devil.phoenixproject.presentation.viewmodel.RoutineResumeEntryPoint
 import com.devil.phoenixproject.ui.theme.ExpressiveMotion
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import com.devil.phoenixproject.util.CommandLimits
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -368,12 +367,10 @@ fun TrainingCyclesScreen(navController: NavController, viewModel: MainViewModel)
         viewModel.updateTopBarTitle("Training Cycles")
     }
 
-    val backgroundGradient = screenBackgroundBrush()
-
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(backgroundGradient),
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest),
     ) {
         if (cycles.isEmpty()) {
             Column(

@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
@@ -660,14 +659,7 @@ private fun BadgeGridItem(badge: Badge, isSelected: Boolean, onClick: () -> Unit
                     shape = CircleShape,
                 )
                 .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            tierColor.copy(alpha = 0.3f),
-                            tierColor.copy(alpha = 0.15f),
-                        ),
-                    ),
-                ),
+                .background(tierColor.copy(alpha = 0.2f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

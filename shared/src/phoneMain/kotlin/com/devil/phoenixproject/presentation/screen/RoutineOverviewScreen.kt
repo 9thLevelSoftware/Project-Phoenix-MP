@@ -60,7 +60,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.devil.phoenixproject.ui.theme.ExpressiveMotion
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -286,7 +285,7 @@ fun RoutineOverviewScreen(navController: NavController, viewModel: MainViewModel
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(screenBackgroundBrush()),
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest),
         ) {
             // Time estimate badge (Issue #225)
             timeEstimate?.let { estimate ->

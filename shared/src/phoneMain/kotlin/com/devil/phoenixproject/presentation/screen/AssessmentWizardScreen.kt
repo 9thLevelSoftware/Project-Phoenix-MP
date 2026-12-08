@@ -36,8 +36,6 @@ import com.devil.phoenixproject.presentation.viewmodel.AssessmentViewModel
 import com.devil.phoenixproject.ui.theme.AccessibilityTheme
 import com.devil.phoenixproject.ui.theme.ExpressiveMotion
 import com.devil.phoenixproject.ui.theme.Spacing
-import com.devil.phoenixproject.ui.theme.celebrationBackgroundBrush
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import com.devil.phoenixproject.util.KmpUtils
 import kotlinx.coroutines.flow.StateFlow
 import org.jetbrains.compose.resources.stringResource
@@ -89,12 +87,10 @@ fun AssessmentWizardScreen(
         }
     }
 
-    val backgroundGradient = screenBackgroundBrush()
-
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(backgroundGradient),
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest),
     ) {
         val stepNumber = when (currentStep) {
             is AssessmentStep.ExerciseSelection -> 1
@@ -982,8 +978,6 @@ private fun SavingContent() {
 
 @Composable
 private fun CompleteContent(step: AssessmentStep.Complete, onDone: () -> Unit) {
-    // exercise-library-13: SpringBouncy entrance on icon + celebrationBackgroundBrush +
-    // hero metric at displayMedium. reduceMotion: iconReady OR reduceMotion = 1f immediately.
     val reduceMotion = LocalPlatformAccessibilitySettings.current.reduceMotion
     var iconReady by remember { mutableStateOf(false) }
     val iconScale by animateFloatAsState(
@@ -996,7 +990,7 @@ private fun CompleteContent(step: AssessmentStep.Complete, onDone: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(celebrationBackgroundBrush()),
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest),
         contentAlignment = Alignment.Center,
     ) {
         Column(

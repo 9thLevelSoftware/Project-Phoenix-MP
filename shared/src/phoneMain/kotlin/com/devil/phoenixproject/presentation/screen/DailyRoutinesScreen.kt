@@ -18,7 +18,6 @@ import com.devil.phoenixproject.presentation.viewmodel.MainViewModel
 import com.devil.phoenixproject.presentation.viewmodel.RoutineCsvExportUiState
 import com.devil.phoenixproject.presentation.viewmodel.RoutineCsvViewModel
 import com.devil.phoenixproject.presentation.viewmodel.RoutineResumeEntryPoint
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import com.devil.phoenixproject.util.BoundedUriContent
 import com.devil.phoenixproject.util.readUriContentUpTo
 import com.devil.phoenixproject.util.rememberFilePicker
@@ -65,12 +64,10 @@ fun DailyRoutinesScreen(
         viewModel.updateTopBarTitle("Daily Routines")
     }
 
-    val backgroundGradient = screenBackgroundBrush()
-
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(backgroundGradient),
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Issue #1162: recoverable routines entry (explicit restore-as-copy). It

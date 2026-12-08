@@ -25,7 +25,6 @@ import com.devil.phoenixproject.presentation.navigation.NavigationRoutes
 import com.devil.phoenixproject.presentation.viewmodel.CycleEditorViewModel
 import com.devil.phoenixproject.presentation.viewmodel.MainViewModel
 import com.devil.phoenixproject.ui.theme.Spacing
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -133,7 +132,7 @@ fun CycleEditorScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(screenBackgroundBrush())
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                 .padding(padding),
         ) {
             // Editable cycle name with Preview button

@@ -94,7 +94,6 @@ import com.devil.phoenixproject.presentation.theme.routineCardContainerColor
 import com.devil.phoenixproject.presentation.theme.routineCardDefaultElevation
 import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.ui.theme.Spacing
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import com.devil.phoenixproject.util.KmpUtils
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -248,12 +247,10 @@ fun RoutinesTab(
         selectionMode = false
     }
 
-    val backgroundGradient = screenBackgroundBrush()
-
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(backgroundGradient)
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .pointerInput(selectionMode) {
                 if (selectionMode) {
                     detectTapGestures {

@@ -86,7 +86,6 @@ import com.devil.phoenixproject.presentation.manager.RestControlActions
 import com.devil.phoenixproject.presentation.util.ContentAwareFit
 import com.devil.phoenixproject.ui.theme.Spacing
 import com.devil.phoenixproject.ui.theme.labelAllCaps
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import com.devil.phoenixproject.util.Constants
 import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.Res
@@ -238,7 +237,7 @@ fun RestTimerCard(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(screenBackgroundBrush())
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .padding(20.dp),
     ) {
         // Subtle pulsing overlay to create an immersive feel

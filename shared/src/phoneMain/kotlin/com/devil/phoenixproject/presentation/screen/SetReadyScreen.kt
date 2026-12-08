@@ -100,7 +100,6 @@ import com.devil.phoenixproject.presentation.util.setTypeLabel
 import com.devil.phoenixproject.presentation.viewmodel.MainViewModel
 import com.devil.phoenixproject.ui.theme.Spacing
 import com.devil.phoenixproject.ui.theme.labelAllCaps
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import com.devil.phoenixproject.util.CommandLimits
 import com.devil.phoenixproject.util.UnitConverter
 import org.jetbrains.compose.resources.stringResource
@@ -394,7 +393,7 @@ fun SetReadyScreen(navController: NavController, viewModel: MainViewModel, exerc
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(screenBackgroundBrush())
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                 .verticalScroll(setReadyScrollState)
                 .padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

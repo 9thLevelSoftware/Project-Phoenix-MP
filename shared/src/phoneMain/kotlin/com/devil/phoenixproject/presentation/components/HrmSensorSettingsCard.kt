@@ -33,7 +33,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -102,25 +101,7 @@ fun HrmSensorSettingsCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .shadow(8.dp, MaterialTheme.shapes.medium)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(Color(0xFFE53935), Color(0xFFD81B60)),
-                                ),
-                                MaterialTheme.shapes.medium,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Default.Favorite,
-                            contentDescription = "Heart Rate Sensor",
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
+                    IconTile(Icons.Default.Favorite, color = Color(0xFFE53935), contentDescription = "Heart Rate Sensor")
                     Spacer(modifier = Modifier.width(Spacing.medium))
                     Column {
                         Text(

@@ -27,7 +27,6 @@ import com.devil.phoenixproject.data.repository.ExerciseRepository
 import com.devil.phoenixproject.domain.model.Exercise
 import com.devil.phoenixproject.domain.model.ExerciseCategory
 import com.devil.phoenixproject.ui.theme.Spacing
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import com.devil.phoenixproject.util.rememberMediaPicker
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -115,8 +114,6 @@ fun CreateExerciseDialog(
         }
     }
 
-    val backgroundGradient = screenBackgroundBrush()
-
     // Issue #362: TalkBack label for the History button. Resolved outside the
     // clearAndSetSemantics block, which is not composable.
     val historyContentDescription = stringResource(Res.string.cd_exercise_history_detail)
@@ -129,7 +126,7 @@ fun CreateExerciseDialog(
             shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
         ) {
-            Box(modifier = Modifier.fillMaxWidth().background(backgroundGradient)) {
+            Box(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

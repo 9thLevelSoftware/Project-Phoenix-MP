@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
@@ -203,13 +202,9 @@ private fun StreakWidget(streakInfo: StreakInfo, totalWorkouts: Int, totalBadges
                         .clip(CircleShape)
                         .background(
                             if (streakInfo.currentStreak > 0) {
-                                Brush.radialGradient(
-                                    listOf(fireColor, fireColor.copy(alpha = 0.3f)),
-                                )
+                                fireColor
                             } else {
-                                Brush.radialGradient(
-                                    listOf(Color.Gray, Color.Gray.copy(alpha = 0.3f)),
-                                )
+                                Color.Gray.copy(alpha = 0.4f)
                             },
                         ),
                     contentAlignment = Alignment.Center,
@@ -219,7 +214,7 @@ private fun StreakWidget(streakInfo: StreakInfo, totalWorkouts: Int, totalBadges
                     Icon(
                         imageVector = Icons.Default.LocalFireDepartment,
                         contentDescription = null,
-                        tint = if (streakInfo.currentStreak > 0 && fireColor.luminance() > 0.4f) Slate900 else Slate50,
+                        tint = if (streakInfo.currentStreak > 0 && fireColor.luminance() > 0.18f) Slate900 else Slate50,
                         modifier = Modifier.size(32.dp),
                     )
                 }
@@ -437,9 +432,9 @@ private fun BadgeCard(badgeWithProgress: BadgeWithProgress, onClick: () -> Unit)
                     .clip(CircleShape)
                     .background(
                         if (isEarned) {
-                            Brush.radialGradient(listOf(tierColor, tierColor.copy(alpha = 0.5f)))
+                            tierColor
                         } else {
-                            Brush.radialGradient(listOf(Color.Gray, Color.Gray.copy(alpha = 0.3f)))
+                            Color.Gray.copy(alpha = 0.4f)
                         },
                     ),
                 contentAlignment = Alignment.Center,
@@ -525,9 +520,9 @@ private fun BadgeDetailDialog(badgeWithProgress: BadgeWithProgress, onDismiss: (
                     .clip(CircleShape)
                     .background(
                         if (isEarned) {
-                            Brush.radialGradient(listOf(tierColor, tierColor.copy(alpha = 0.5f)))
+                            tierColor
                         } else {
-                            Brush.radialGradient(listOf(Color.Gray, Color.Gray.copy(alpha = 0.3f)))
+                            Color.Gray.copy(alpha = 0.4f)
                         },
                     ),
                 contentAlignment = Alignment.Center,

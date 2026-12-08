@@ -102,7 +102,6 @@ import com.devil.phoenixproject.presentation.util.DurationFormatter
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
 import com.devil.phoenixproject.ui.theme.ExpressiveMotion
 import com.devil.phoenixproject.ui.theme.Spacing
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import com.devil.phoenixproject.util.CommandLimits
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -230,7 +229,6 @@ fun WorkoutTab(
     // No need for local haptic effect here
 
     // Gradient backgrounds
-    val backgroundGradient = screenBackgroundBrush()
 
     val setNeedsMachine = if (workoutState is WorkoutState.Resting) {
         workoutState.nextExerciseIndex?.let { loadedRoutine?.exercises?.getOrNull(it) }?.exercise?.isBodyweight != true
@@ -326,7 +324,7 @@ fun WorkoutTab(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(backgroundGradient)
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
     ) {
         // Center content column
@@ -461,7 +459,7 @@ fun WorkoutTab(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .background(screenBackgroundBrush())
+                            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                     ) {
                         SetSummaryCard(

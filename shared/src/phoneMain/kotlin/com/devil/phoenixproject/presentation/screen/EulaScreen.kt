@@ -18,7 +18,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.devil.phoenixproject.ui.theme.AccessibilityTheme
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 
 /**
  * Full-screen EULA acceptance screen.
@@ -55,12 +54,10 @@ fun EulaScreen(
     }
 
     val canAccept = ageConfirmed && hasScrolledToBottom
-
-    val bgBrush = screenBackgroundBrush()
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(bgBrush),
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest),
     ) {
         Column(
             modifier = Modifier

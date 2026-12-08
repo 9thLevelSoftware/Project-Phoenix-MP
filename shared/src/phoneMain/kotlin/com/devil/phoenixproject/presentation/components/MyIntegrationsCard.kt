@@ -40,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -141,23 +140,7 @@ fun MyIntegrationsCard(
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(Spacing.medium)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .shadow(8.dp, MaterialTheme.shapes.medium)
-                        .background(
-                            Brush.linearGradient(colors = listOf(Color(0xFF10B981), Color(0xFF06B6D4))),
-                            MaterialTheme.shapes.medium,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Default.Extension,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
+                IconTile(Icons.Default.Extension, color = Color(0xFF10B981), contentDescription = null)
                 Spacer(modifier = Modifier.width(Spacing.medium))
                 Text(
                     "My integrations",

@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -213,11 +212,7 @@ fun SessionHeartRateCard(
                         modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(Color(0xFFE91E63), Color(0xFFFF5252))
-                                )
-                            ),
+                            .background(Color(0xFFFF5252)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -1031,11 +1026,7 @@ private fun ContinuousHeartRateTimelineChart(
 
                         drawPath(
                             path = hrFillPath,
-                            brush = Brush.verticalGradient(
-                                colors = listOf(Color(0xFFFF5252).copy(alpha = 0.25f), Color.Transparent),
-                                startY = 0f,
-                                endY = h,
-                            ),
+                            color = Color(0xFFFF5252).copy(alpha = 0.14f),
                         )
 
                         drawPath(

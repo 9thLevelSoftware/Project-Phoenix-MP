@@ -24,7 +24,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.domain.model.CycleDay
-import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import com.devil.phoenixproject.domain.model.Routine
 import com.devil.phoenixproject.domain.model.RoutineExercise
 import kotlin.math.roundToInt
@@ -89,7 +88,7 @@ fun CycleReviewScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(screenBackgroundBrush()),
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest),
         ) {
             LazyColumn(
                 modifier = Modifier

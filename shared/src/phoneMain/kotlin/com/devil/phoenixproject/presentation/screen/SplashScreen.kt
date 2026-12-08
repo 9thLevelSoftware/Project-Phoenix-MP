@@ -11,10 +11,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -27,7 +25,6 @@ import kotlin.random.Random
 import kotlinx.coroutines.delay
 import com.devil.phoenixproject.presentation.util.rememberPlatformAccessibilitySettings
 import com.devil.phoenixproject.ui.theme.ExpressiveMotion
-import com.devil.phoenixproject.ui.theme.Slate800
 import com.devil.phoenixproject.ui.theme.Slate900
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -84,28 +81,6 @@ fun SplashScreen(modifier: Modifier = Modifier) {
         label = "breath",
     )
 
-    // Fire glow intensity animation
-    val glowIntensity by infiniteTransition.animateFloat(
-        initialValue = 0.6f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1500, easing = EaseInOutQuad),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "glow",
-    )
-
-    // Fire flicker (faster, more erratic)
-    val fireFlicker by infiniteTransition.animateFloat(
-        initialValue = 0.8f,
-        targetValue = 1.2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(300, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "flicker",
-    )
-
     // Logo entrance animation
     // home-shell-18: replace inline MediumBouncy with charter SpringBouncy (HighBouncy+StiffnessLow)
     val logoScale by animateFloatAsState(
@@ -136,15 +111,7 @@ fun SplashScreen(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Slate900,
-                        Slate800,
-                        Slate900,
-                    ),
-                ),
-            ),
+            .background(Slate900),
         contentAlignment = Alignment.Center,
     ) {
         // Ember particles layer (behind logo)
@@ -154,44 +121,6 @@ fun SplashScreen(modifier: Modifier = Modifier) {
                 particleCount = 25,
             )
         }
-
-        // Fire glow behind logo
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(0.7f)
-                .aspectRatio(1f)
-                .scale(logoScale * logoBreath * 1.3f)
-                .alpha(glowIntensity * 0.5f * logoAlpha)
-                .blur(40.dp)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            FireOrange.copy(alpha = fireFlicker * 0.8f),
-                            FireYellow.copy(alpha = 0.4f),
-                            Color.Transparent,
-                        ),
-                    ),
-                ),
-        )
-
-        // Secondary inner glow
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(0.5f)
-                .aspectRatio(1f)
-                .scale(logoScale * logoBreath * 1.1f)
-                .alpha(glowIntensity * 0.7f * logoAlpha)
-                .blur(25.dp)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            FireYellow.copy(alpha = 0.9f),
-                            FireOrange.copy(alpha = 0.5f),
-                            Color.Transparent,
-                        ),
-                    ),
-                ),
-        )
 
         // Main content column
         Column(

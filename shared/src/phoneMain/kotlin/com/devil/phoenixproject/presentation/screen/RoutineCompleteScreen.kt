@@ -22,7 +22,6 @@ import com.devil.phoenixproject.presentation.util.DurationFormatter
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
 import com.devil.phoenixproject.ui.theme.ExpressiveMotion
 import com.devil.phoenixproject.ui.theme.Spacing
-import com.devil.phoenixproject.ui.theme.celebrationBackgroundBrush
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.devil.phoenixproject.data.ble.HrmBleManager
@@ -112,7 +111,7 @@ fun RoutineCompleteScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(celebrationBackgroundBrush())
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .systemBarsPadding(),
     ) {
         // Max-height column with exactly one weighted vertical-scroll sibling for

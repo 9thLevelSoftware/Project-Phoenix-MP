@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -107,27 +106,6 @@ fun GaugeChart(
                     size = Size(radius * 2, radius * 2),
                     style = Stroke(
                         width = 24.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    ),
-                )
-
-                // Gradient overlay
-                drawArc(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            gaugeColor.copy(alpha = 0.8f),
-                            gaugeColor.copy(alpha = 0.4f),
-                        ),
-                        start = Offset(centerX - radius, centerY),
-                        end = Offset(centerX + radius, centerY),
-                    ),
-                    startAngle = 180f,
-                    sweepAngle = 180f * animatedProgress,
-                    useCenter = false,
-                    topLeft = Offset(centerX - radius, centerY - radius),
-                    size = Size(radius * 2, radius * 2),
-                    style = Stroke(
-                        width = 8.dp.toPx(),
                         cap = StrokeCap.Round,
                     ),
                 )

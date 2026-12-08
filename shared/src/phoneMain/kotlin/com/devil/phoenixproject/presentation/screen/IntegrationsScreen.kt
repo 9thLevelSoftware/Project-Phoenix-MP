@@ -15,13 +15,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.devil.phoenixproject.presentation.components.IconTile
 import com.devil.phoenixproject.data.integration.CsvExporter
 import com.devil.phoenixproject.data.integration.fitnesshub.FitnessHubStatus
 import com.devil.phoenixproject.data.integration.fitnesshub.FitnessHubSync
@@ -263,7 +263,7 @@ fun IntegrationsScreen(
             SectionHeader(
                 icon = Icons.Default.Favorite,
                 title = "Health Apps",
-                iconGradient = listOf(Color(0xFFEF4444), Color(0xFFEC4899)),
+                iconColor = Color(0xFFEF4444),
             )
 
             val healthProvider = if (isIosPlatform) IntegrationProvider.APPLE_HEALTH else IntegrationProvider.GOOGLE_HEALTH
@@ -360,7 +360,7 @@ fun IntegrationsScreen(
             SectionHeader(
                 icon = Icons.Default.TableChart,
                 title = "Import & export",
-                iconGradient = listOf(Color(0xFFFF6B35), Color(0xFFDC2626)),
+                iconColor = Color(0xFFFF6B35),
             )
 
             // Strong / CSV card (no connection state — always available)
@@ -487,7 +487,7 @@ fun IntegrationsScreen(
             SectionHeader(
                 icon = Icons.Default.CloudUpload,
                 title = stringResource(Res.string.intervals_send_workouts_title),
-                iconGradient = listOf(Color(0xFF8B5CF6), Color(0xFF6366F1)),
+                iconColor = Color(0xFF8B5CF6),
             )
 
             ExpressiveCard(
@@ -508,24 +508,7 @@ fun IntegrationsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Spacing.small),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(Color(0xFF8B5CF6), Color(0xFF6366F1)),
-                                    ),
-                                    MaterialTheme.shapes.small,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Default.CloudUpload,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                        IconTile(Icons.Default.CloudUpload, color = Color(0xFF8B5CF6), contentDescription = null, size = 40.dp)
                         Column {
                             Text(
                                 stringResource(Res.string.intervals_screen_title),
@@ -566,24 +549,7 @@ fun IntegrationsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Spacing.small),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(Color(0xFF10B981), Color(0xFF06B6D4)),
-                                    ),
-                                    MaterialTheme.shapes.small,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.List,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                        IconTile(Icons.AutoMirrored.Filled.List, color = Color(0xFF10B981), contentDescription = null, size = 40.dp)
                         Column {
                             Text(
                                 "Integration Data",
@@ -614,27 +580,12 @@ fun IntegrationsScreen(
 // ─── Shared private components ──────────────────────────────────────────────
 
 @Composable
-private fun SectionHeader(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, iconGradient: List<Color>) {
+private fun SectionHeader(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, iconColor: Color) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.small),
     ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .background(
-                    Brush.linearGradient(iconGradient),
-                    MaterialTheme.shapes.small,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(18.dp),
-            )
-        }
+        IconTile(icon, color = iconColor, size = 36.dp)
         Text(
             title,
             style = MaterialTheme.typography.titleMedium,
