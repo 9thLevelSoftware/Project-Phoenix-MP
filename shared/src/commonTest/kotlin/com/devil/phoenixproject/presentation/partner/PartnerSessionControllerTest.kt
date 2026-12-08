@@ -13,6 +13,7 @@ import com.devil.phoenixproject.domain.model.RoutineFlowState
 import com.devil.phoenixproject.domain.model.SetEndReason
 import com.devil.phoenixproject.domain.model.TrainingCycle
 import com.devil.phoenixproject.domain.model.WorkoutState
+import com.devil.phoenixproject.presentation.manager.MachineSafetyUiState
 import com.devil.phoenixproject.presentation.manager.SetPersistence
 import com.devil.phoenixproject.presentation.partner.PartnerSessionController.Companion.GUEST_PROFILE_ID
 import com.devil.phoenixproject.presentation.partner.PartnerSessionController.Companion.PARTNER_ID
@@ -792,6 +793,21 @@ class PartnerSessionControllerTest {
             assertTrue(rig.controller.changeOrder())
             runCurrent()
             assertEquals(PARTNER_ID, rig.state.currentLifter?.id)
+
+            // The failed frame may have reached the trainer, so the machine-safety barrier
+            // refuses the partner's start until someone confirms the handles are at rest. That
+            // refused start hands the turn back too.
+            val commandsBefore = h.fakeBleRepo.commandsReceived.size
+            h.dwsm.startSetFromReady()
+            advanceUntilIdle()
+            assertFalse(h.coordinator.workoutState.value is WorkoutState.Active)
+            assertEquals(commandsBefore, h.fakeBleRepo.commandsReceived.size)
+            assertFalse(rig.state.headInFlight)
+            assertEquals(PARTNER_ID, rig.state.currentLifter?.id)
+            val warning = assertIs<MachineSafetyUiState.Visible>(h.machineSafetyCoordinator?.uiState?.value)
+            h.machineSafetyCoordinator?.acknowledgeUnloaded(warning.identity)
+            advanceUntilIdle()
+
             val partnerSet = liftSet(h)
             assertEquals(rig.partner.id, h.fakeWorkoutRepo.allSessions().single { it.id == partnerSet }.profileId)
         } finally {
