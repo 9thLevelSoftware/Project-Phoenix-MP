@@ -1,6 +1,5 @@
 package com.devil.phoenixproject.presentation.viewmodel
 
-import com.devil.phoenixproject.data.repository.SqlDelightPersonalRecordRepository
 import com.devil.phoenixproject.data.repository.CompletedSetRepository
 import com.devil.phoenixproject.data.repository.PersonalRecordRepository
 import com.devil.phoenixproject.data.repository.ProfileExerciseBaselineRepository
@@ -28,7 +27,6 @@ import com.devil.phoenixproject.testutil.FakeExerciseRepository
 import com.devil.phoenixproject.testutil.FakePersonalRecordRepository
 import com.devil.phoenixproject.testutil.FakeProfileExerciseBaselineRepository
 import com.devil.phoenixproject.testutil.FakeVelocityOneRepMaxRepository
-import com.devil.phoenixproject.testutil.createTestDatabase
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -42,7 +40,6 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.Test
 
 class ExerciseConfigViewModelTest {
@@ -190,76 +187,79 @@ class ExerciseConfigViewModelTest {
 
     @Test
     fun `percent of PR syncs visible set weights and saves resolved snapshots`() = runTest {
-        val database = createTestDatabase()
-        database.phoenixDatabaseQueries.insertProfile("default", "Default", 0L, 0L, 1L)
-        val queries = database.phoenixDatabaseQueries
-        val repository = SqlDelightPersonalRecordRepository(database)
+        val repository = FakePersonalRecordRepository().apply { addRecord(weightPR(weight = 50f)) }
+        // Run the view model's loads on the test scheduler so the PR load cannot race the
+        // toggle and set edits below from a worker thread.
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val viewModel = createViewModel(personalRecordRepository = repository)
-        val exercise = benchRoutineExercise(
-            id = "rex-pr-sync",
-            setReps = listOf(10, 10, 10),
-            weightPerCableKg = 5f,
-            setWeightsPerCableKg = listOf(5f, 5f, 5f),
-        )
+        try {
+            val exercise = benchRoutineExercise(
+                id = "rex-pr-sync",
+                setReps = listOf(10, 10, 10),
+                weightPerCableKg = 5f,
+                setWeightsPerCableKg = listOf(5f, 5f, 5f),
+            )
 
-        insertExercise(queries, id = "bench-1", name = "Bench Press")
-        insertWeightPR(queries, weight = 50.0)
+            viewModel.initialize(
+                exercise = exercise,
+                unit = WeightUnit.KG,
+                toDisplay = { value, _ -> value },
+                toKg = { value, _ -> value },
+            )
+            assertEquals(5f, viewModel.sets.value.first().weightPerCable)
 
-        viewModel.initialize(
-            exercise = exercise,
-            unit = WeightUnit.KG,
-            toDisplay = { value, _ -> value },
-            toKg = { value, _ -> value },
-        )
-        assertEquals(5f, viewModel.sets.value.first().weightPerCable)
+            advanceUntilIdle()
+            assertEquals(50f, viewModel.currentExercisePR.value?.weightPerCableKg)
+            viewModel.onUsePercentOfPRChange(true)
 
-        waitForCondition { viewModel.currentExercisePR.value?.weightPerCableKg == 50f }
-        viewModel.onUsePercentOfPRChange(true)
+            assertEquals(listOf(40f, 40f, 40f), viewModel.sets.value.map { it.weightPerCable })
+            viewModel.addSet()
+            assertEquals(listOf(40f, 40f, 40f, 40f), viewModel.sets.value.map { it.weightPerCable })
+            viewModel.deleteSet(3)
+            assertEquals(listOf(40f, 40f, 40f), viewModel.sets.value.map { it.weightPerCable })
 
-        assertEquals(listOf(40f, 40f, 40f), viewModel.sets.value.map { it.weightPerCable })
-        viewModel.addSet()
-        assertEquals(listOf(40f, 40f, 40f, 40f), viewModel.sets.value.map { it.weightPerCable })
-        viewModel.deleteSet(3)
-        assertEquals(listOf(40f, 40f, 40f), viewModel.sets.value.map { it.weightPerCable })
+            var saved: RoutineExercise? = null
+            viewModel.onSave { updated -> saved = updated }
 
-        var saved: RoutineExercise? = null
-        viewModel.onSave { updated -> saved = updated }
-
-        assertNotNull(saved)
-        assertTrue(saved.usePercentOfPR)
-        assertEquals(40f, saved.weightPerCableKg)
-        assertEquals(listOf(40f, 40f, 40f), saved.setWeightsPerCableKg)
-        assertEquals(listOf(80, 80, 80), saved.setWeightsPercentOfPR)
+            assertNotNull(saved)
+            assertTrue(saved.usePercentOfPR)
+            assertEquals(40f, saved.weightPerCableKg)
+            assertEquals(listOf(40f, 40f, 40f), saved.setWeightsPerCableKg)
+            assertEquals(listOf(80, 80, 80), saved.setWeightsPercentOfPR)
+        } finally {
+            viewModel.clear()
+            Dispatchers.resetMain()
+        }
     }
 
     @Test
     fun `percent of PR uses nearest half kg rounding when syncing set weights`() = runTest {
-        val database = createTestDatabase()
-        database.phoenixDatabaseQueries.insertProfile("default", "Default", 0L, 0L, 1L)
-        val queries = database.phoenixDatabaseQueries
-        val repository = SqlDelightPersonalRecordRepository(database)
+        val repository = FakePersonalRecordRepository().apply { addRecord(weightPR(weight = 47f)) }
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val viewModel = createViewModel(personalRecordRepository = repository)
-        val exercise = benchRoutineExercise(
-            id = "rex-pr-rounding",
-            setReps = listOf(10),
-            weightPerCableKg = 5f,
-            setWeightsPerCableKg = listOf(5f),
-            usePercentOfPR = true,
-            weightPercentOfPR = 80,
-        )
+        try {
+            val exercise = benchRoutineExercise(
+                id = "rex-pr-rounding",
+                setReps = listOf(10),
+                weightPerCableKg = 5f,
+                setWeightsPerCableKg = listOf(5f),
+                usePercentOfPR = true,
+                weightPercentOfPR = 80,
+            )
 
-        insertExercise(queries, id = "bench-1", name = "Bench Press")
-        insertWeightPR(queries, weight = 47.0)
+            viewModel.initialize(
+                exercise = exercise,
+                unit = WeightUnit.KG,
+                toDisplay = { value, _ -> value },
+                toKg = { value, _ -> value },
+            )
+            advanceUntilIdle()
 
-        viewModel.initialize(
-            exercise = exercise,
-            unit = WeightUnit.KG,
-            toDisplay = { value, _ -> value },
-            toKg = { value, _ -> value },
-        )
-
-        waitForCondition { viewModel.sets.value.first().weightPerCable == 37.5f }
-        assertEquals(37.5f, viewModel.sets.value.first().weightPerCable)
+            assertEquals(37.5f, viewModel.sets.value.first().weightPerCable)
+        } finally {
+            viewModel.clear()
+            Dispatchers.resetMain()
+        }
     }
 
     @Test
@@ -287,7 +287,7 @@ class ExerciseConfigViewModelTest {
                     toKg = { value, _ -> value },
                 )
                 advanceUntilIdle()
-                waitForCondition { viewModel.sets.value.map { it.weightPerCable } == listOf(40f, 40f, 40f) }
+                assertEquals(listOf(40f, 40f, 40f), viewModel.sets.value.map { it.weightPerCable })
 
                 viewModel.updateWeight(viewModel.sets.value.first().id, 45f)
                 assertEquals(listOf(45f, 40f, 40f), viewModel.sets.value.map { it.weightPerCable })
@@ -557,128 +557,97 @@ class ExerciseConfigViewModelTest {
 
     @Test
     fun `initialize reloads PR lookup when active profile changes`() = runTest {
-        val database = createTestDatabase()
-        database.phoenixDatabaseQueries.insertProfile("default", "Default", 0L, 0L, 1L)
-        val queries = database.phoenixDatabaseQueries
-        val repository = SqlDelightPersonalRecordRepository(database)
-        val pumpLookupCompleted = AtomicBoolean(false)
-        val trackedRepository = object : PersonalRecordRepository by repository {
-            override suspend fun getBestWeightPR(
-                exerciseId: String,
-                workoutMode: String,
-                profileId: String,
-                phase: WorkoutPhase,
-            ): PersonalRecord? = repository.getBestWeightPR(exerciseId, workoutMode, profileId, phase).also {
-                if (workoutMode == "Pump") pumpLookupCompleted.set(true)
-            }
+        val repository = FakePersonalRecordRepository().apply {
+            addRecord(weightPR(weight = 55f))
+            addRecord(weightPR(weight = 72.5f).copy(id = 2, timestamp = 2_000L, profileId = "profile-b"))
         }
-        val viewModel = createViewModel(personalRecordRepository = trackedRepository)
-        val exercise = RoutineExercise(
-            id = "rex-3",
-            exercise = Exercise(
-                id = "bench-1",
-                name = "Bench Press",
-                muscleGroup = "Chest",
-                muscleGroups = "Chest",
-                equipment = "BAR",
-            ),
-            orderIndex = 0,
-            setReps = listOf(10),
-            weightPerCableKg = 20f,
-            programMode = ProgramMode.OldSchool,
-            eccentricLoad = EccentricLoad.LOAD_100,
-            echoLevel = EchoLevel.HARDER,
-        )
+        var pumpLookupRan = false
+        repository.beforeGetBestWeightPRReturn = { _, workoutMode, _, _ ->
+            if (workoutMode == "Pump") pumpLookupRan = true
+        }
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = createViewModel(personalRecordRepository = repository)
+        try {
+            val exercise = RoutineExercise(
+                id = "rex-3",
+                exercise = Exercise(
+                    id = "bench-1",
+                    name = "Bench Press",
+                    muscleGroup = "Chest",
+                    muscleGroups = "Chest",
+                    equipment = "BAR",
+                ),
+                orderIndex = 0,
+                setReps = listOf(10),
+                weightPerCableKg = 20f,
+                programMode = ProgramMode.OldSchool,
+                eccentricLoad = EccentricLoad.LOAD_100,
+                echoLevel = EchoLevel.HARDER,
+            )
 
-        insertExercise(queries, id = "bench-1", name = "Bench Press")
-        queries.insertRecord(
-            exerciseId = "bench-1",
-            exerciseName = "Bench Press",
-            weight = 55.0,
-            reps = 6,
-            oneRepMax = 66.0,
-            achievedAt = 1_000L,
-            workoutMode = "Old School",
-            prType = PRType.MAX_WEIGHT.name,
-            volume = 330.0,
-            phase = "COMBINED",
-            profile_id = "default",
-            cable_count = null,
-            uuid = null,
-        )
-        queries.insertRecord(
-            exerciseId = "bench-1",
-            exerciseName = "Bench Press",
-            weight = 72.5,
-            reps = 5,
-            oneRepMax = 84.5,
-            achievedAt = 2_000L,
-            workoutMode = "Old School",
-            prType = PRType.MAX_WEIGHT.name,
-            volume = 362.5,
-            phase = "COMBINED",
-            profile_id = "profile-b",
-            cable_count = null,
-            uuid = null,
-        )
+            viewModel.initialize(
+                exercise = exercise,
+                unit = WeightUnit.KG,
+                toDisplay = { value, _ -> value },
+                toKg = { value, _ -> value },
+                profileId = "default",
+            )
+            advanceUntilIdle()
+            assertEquals(55f, viewModel.currentExercisePR.value?.weightPerCableKg)
 
-        viewModel.initialize(
-            exercise = exercise,
-            unit = WeightUnit.KG,
-            toDisplay = { value, _ -> value },
-            toKg = { value, _ -> value },
-            profileId = "default",
-        )
-        waitForCondition { viewModel.currentExercisePR.value != null }
-        assertNotNull(viewModel.currentExercisePR.value)
-        assertEquals(55f, viewModel.currentExercisePR.value?.weightPerCableKg)
+            viewModel.initialize(
+                exercise = exercise,
+                unit = WeightUnit.KG,
+                toDisplay = { value, _ -> value },
+                toKg = { value, _ -> value },
+                profileId = "profile-b",
+            )
+            advanceUntilIdle()
+            assertEquals(72.5f, viewModel.currentExercisePR.value?.weightPerCableKg)
 
-        viewModel.initialize(
-            exercise = exercise,
-            unit = WeightUnit.KG,
-            toDisplay = { value, _ -> value },
-            toKg = { value, _ -> value },
-            profileId = "profile-b",
-        )
-        waitForCondition { viewModel.currentExercisePR.value?.weightPerCableKg == 72.5f }
-        assertEquals(72.5f, viewModel.currentExercisePR.value?.weightPerCableKg)
-
-        viewModel.loadPRForExercise("bench-1", "Pump")
-        waitForCondition { pumpLookupCompleted.get() }
-        // The explicitly requested mode does not match the editor's active mode; its late
-        // result must not clear the current profile/mode PR.
-        assertEquals(72.5f, viewModel.currentExercisePR.value?.weightPerCableKg)
+            viewModel.loadPRForExercise("bench-1", "Pump")
+            advanceUntilIdle()
+            assertTrue(pumpLookupRan, "The Pump lookup should have run")
+            // The explicitly requested mode does not match the editor's active mode; its late
+            // result must not clear the current profile/mode PR.
+            assertEquals(72.5f, viewModel.currentExercisePR.value?.weightPerCableKg)
+        } finally {
+            viewModel.clear()
+            Dispatchers.resetMain()
+        }
     }
 
     @Test
     fun `initialize uses concentric PR for normal workout setup and ignores higher eccentric PR`() = runTest {
-        val database = createTestDatabase()
-        database.phoenixDatabaseQueries.insertProfile("default", "Default", 0L, 0L, 1L)
-        val queries = database.phoenixDatabaseQueries
-        val repository = SqlDelightPersonalRecordRepository(database)
+        val repository = FakePersonalRecordRepository().apply {
+            addRecord(weightPR(weight = 35f))
+            addRecord(weightPR(weight = 45f).copy(id = 2, phase = WorkoutPhase.CONCENTRIC))
+            addRecord(weightPR(weight = 90f).copy(id = 3, phase = WorkoutPhase.ECCENTRIC))
+        }
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val viewModel = createViewModel(personalRecordRepository = repository)
-        val exercise = benchRoutineExercise(
-            id = "rex-phase",
-            setReps = listOf(10),
-            weightPerCableKg = 20f,
-        )
+        try {
+            val exercise = benchRoutineExercise(
+                id = "rex-phase",
+                setReps = listOf(10),
+                weightPerCableKg = 20f,
+            )
 
-        insertExercise(queries, id = "bench-1", name = "Bench Press")
-        insertWeightPR(queries, weight = 35.0, phase = WorkoutPhase.COMBINED)
-        insertWeightPR(queries, weight = 45.0, phase = WorkoutPhase.CONCENTRIC)
-        insertWeightPR(queries, weight = 90.0, phase = WorkoutPhase.ECCENTRIC)
+            viewModel.initialize(
+                exercise = exercise,
+                unit = WeightUnit.KG,
+                toDisplay = { value, _ -> value },
+                toKg = { value, _ -> value },
+                profileId = "default",
+            )
+            advanceUntilIdle()
 
-        viewModel.initialize(
-            exercise = exercise,
-            unit = WeightUnit.KG,
-            toDisplay = { value, _ -> value },
-            toKg = { value, _ -> value },
-            profileId = "default",
-        )
-
-        waitForCondition { viewModel.currentExercisePR.value?.weightPerCableKg == 45f }
-        assertEquals(WorkoutPhase.CONCENTRIC, viewModel.currentExercisePR.value?.phase)
-        assertEquals(45f, viewModel.currentExercisePR.value?.weightPerCableKg)
+            assertEquals(WorkoutPhase.CONCENTRIC, viewModel.currentExercisePR.value?.phase)
+            assertEquals(45f, viewModel.currentExercisePR.value?.weightPerCableKg)
+        } finally {
+            viewModel.clear()
+            Dispatchers.resetMain()
+        }
     }
 
     @Test
@@ -1554,72 +1523,54 @@ class ExerciseConfigViewModelTest {
 
     @Test
     fun `legacy null scalingBasis with MAX_VOLUME prType resolves basis and baseline to volume PR`() = runTest {
-        val database = createTestDatabase()
-        database.phoenixDatabaseQueries.insertProfile("default", "Default", 0L, 0L, 1L)
-        val queries = database.phoenixDatabaseQueries
-        val repository = SqlDelightPersonalRecordRepository(database)
-        val viewModel = createViewModel(personalRecordRepository = repository)
-        val exercise = benchRoutineExercise(
-            id = "rex-legacy-volume",
-            setReps = listOf(10),
-            weightPerCableKg = 5f,
-            setWeightsPerCableKg = listOf(5f),
-            usePercentOfPR = true,
-            weightPercentOfPR = 80,
-            // Legacy upgraded row: no explicit scalingBasis, but prTypeForScaling = MAX_VOLUME
-            scalingBasis = null,
-            prTypeForScaling = PRType.MAX_VOLUME,
-        )
-
-        insertExercise(queries, id = "bench-1", name = "Bench Press")
         // Max-weight PR (heavier) and a distinct max-volume PR (lighter, more reps)
-        queries.insertRecord(
-            exerciseId = "bench-1",
-            exerciseName = "Bench Press",
-            weight = 60.0,
-            reps = 3,
-            oneRepMax = 66.0,
-            achievedAt = 1_000L,
-            workoutMode = "Old School",
-            prType = PRType.MAX_WEIGHT.name,
-            volume = 180.0,
-            phase = "COMBINED",
-            profile_id = "default",
-            cable_count = null,
-            uuid = null,
-        )
-        queries.insertRecord(
-            exerciseId = "bench-1",
-            exerciseName = "Bench Press",
-            weight = 40.0,
-            reps = 12,
-            oneRepMax = 56.0,
-            achievedAt = 2_000L,
-            workoutMode = "Old School",
-            prType = PRType.MAX_VOLUME.name,
-            volume = 480.0,
-            phase = "COMBINED",
-            profile_id = "default",
-            cable_count = null,
-            uuid = null,
-        )
+        val repository = FakePersonalRecordRepository().apply {
+            addRecord(weightPR(weight = 60f).copy(reps = 3, oneRepMax = 66f, volume = 180f))
+            addRecord(
+                weightPR(weight = 40f).copy(
+                    id = 2,
+                    reps = 12,
+                    oneRepMax = 56f,
+                    timestamp = 2_000L,
+                    prType = PRType.MAX_VOLUME,
+                    volume = 480f,
+                ),
+            )
+        }
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = createViewModel(personalRecordRepository = repository)
+        try {
+            val exercise = benchRoutineExercise(
+                id = "rex-legacy-volume",
+                setReps = listOf(10),
+                weightPerCableKg = 5f,
+                setWeightsPerCableKg = listOf(5f),
+                usePercentOfPR = true,
+                weightPercentOfPR = 80,
+                // Legacy upgraded row: no explicit scalingBasis, but prTypeForScaling = MAX_VOLUME
+                scalingBasis = null,
+                prTypeForScaling = PRType.MAX_VOLUME,
+            )
 
-        viewModel.initialize(
-            exercise = exercise,
-            unit = WeightUnit.KG,
-            toDisplay = { value, _ -> value },
-            toKg = { value, _ -> value },
-            profileId = "default",
-        )
+            viewModel.initialize(
+                exercise = exercise,
+                unit = WeightUnit.KG,
+                toDisplay = { value, _ -> value },
+                toKg = { value, _ -> value },
+                profileId = "default",
+            )
 
-        // Editor basis must derive to MAX_VOLUME_PR (not default MAX_WEIGHT_PR)
-        assertEquals(ScalingBasis.MAX_VOLUME_PR, viewModel.effectiveScalingBasis())
-        // Baseline + per-set weights resolve off the VOLUME PR (40kg), not the weight PR (60kg).
-        waitForCondition { viewModel.baselineKgForCurrentBasis() == 40f }
-        assertEquals(40f, viewModel.baselineKgForCurrentBasis())
-        // Per-set rows must re-sync to 80% of the volume PR once it loads (Finding B).
-        waitForCondition { viewModel.sets.value.first().weightPerCable == 32f }
-        assertEquals(32f, viewModel.sets.value.first().weightPerCable)
+            // Editor basis must derive to MAX_VOLUME_PR (not default MAX_WEIGHT_PR)
+            assertEquals(ScalingBasis.MAX_VOLUME_PR, viewModel.effectiveScalingBasis())
+            advanceUntilIdle()
+            // Baseline + per-set weights resolve off the VOLUME PR (40kg), not the weight PR (60kg).
+            assertEquals(40f, viewModel.baselineKgForCurrentBasis())
+            // Per-set rows must re-sync to 80% of the volume PR once it loads (Finding B).
+            assertEquals(32f, viewModel.sets.value.first().weightPerCable)
+        } finally {
+            viewModel.clear()
+            Dispatchers.resetMain()
+        }
     }
 
     @Test
@@ -1670,29 +1621,35 @@ class ExerciseConfigViewModelTest {
             ),
         )
 
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val viewModel = createViewModel(prRepository, velocityRepository, baselineRepository)
-        val exercise = benchRoutineExercise(
-            id = "rex-cross-mode-preview",
-            setReps = listOf(10),
-            weightPerCableKg = 5f,
-            setWeightsPerCableKg = listOf(5f),
-            usePercentOfPR = true,
-            weightPercentOfPR = 80,
-            scalingBasis = ScalingBasis.MAX_WEIGHT_PR,
-        )
+        try {
+            val exercise = benchRoutineExercise(
+                id = "rex-cross-mode-preview",
+                setReps = listOf(10),
+                weightPerCableKg = 5f,
+                setWeightsPerCableKg = listOf(5f),
+                usePercentOfPR = true,
+                weightPercentOfPR = 80,
+                scalingBasis = ScalingBasis.MAX_WEIGHT_PR,
+            )
 
-        viewModel.initialize(
-            exercise = exercise,
-            unit = WeightUnit.KG,
-            toDisplay = { value, _ -> value },
-            toKg = { value, _ -> value },
-            profileId = "default",
-        )
-        advanceUntilIdle()
+            viewModel.initialize(
+                exercise = exercise,
+                unit = WeightUnit.KG,
+                toDisplay = { value, _ -> value },
+                toKg = { value, _ -> value },
+                profileId = "default",
+            )
+            advanceUntilIdle()
 
-        assertNull(viewModel.currentExercisePR.value)
-        waitForCondition { viewModel.baselineKgForCurrentBasis() == 60f }
-        waitForCondition { viewModel.sets.value.first().weightPerCable == 48f }
+            assertNull(viewModel.currentExercisePR.value)
+            assertEquals(60f, viewModel.baselineKgForCurrentBasis())
+            assertEquals(48f, viewModel.sets.value.first().weightPerCable)
+        } finally {
+            viewModel.clear()
+            Dispatchers.resetMain()
+        }
     }
 
     @Test
@@ -1860,58 +1817,6 @@ class ExerciseConfigViewModelTest {
         prType = PRType.MAX_WEIGHT,
         volume = weight * 6,
     )
-
-    private fun insertExercise(queries: com.devil.phoenixproject.database.PhoenixDatabaseQueries, id: String, name: String) {
-        queries.insertExercise(
-            id = id,
-            name = name,
-            displayName = null,
-            description = null,
-            created = 0L,
-            muscleGroup = "Chest",
-            muscleGroups = "Chest",
-            muscles = null,
-            equipment = "BAR",
-            movement = null,
-            sidedness = null,
-            grip = null,
-            gripWidth = null,
-            minRepRange = null,
-            popularity = 0.0,
-            archived = 0L,
-            isFavorite = 0L,
-            isCustom = 0L,
-            timesPerformed = 0L,
-            lastPerformed = null,
-            aliases = null,
-            defaultCableConfig = "DOUBLE",
-            one_rep_max_kg = null,
-            mvtOverrideMs = null,
-            isBodyweight = null,
-        )
-    }
-
-    private fun insertWeightPR(
-        queries: com.devil.phoenixproject.database.PhoenixDatabaseQueries,
-        weight: Double,
-        phase: WorkoutPhase = WorkoutPhase.COMBINED,
-    ) {
-        queries.insertRecord(
-            exerciseId = "bench-1",
-            exerciseName = "Bench Press",
-            weight = weight,
-            reps = 6,
-            oneRepMax = weight * 1.2,
-            achievedAt = 1_000L,
-            workoutMode = "Old School",
-            prType = PRType.MAX_WEIGHT.name,
-            volume = weight * 6,
-            phase = phase.name,
-            profile_id = "default",
-            cable_count = null,
-            uuid = null,
-        )
-    }
 
     private fun waitForCondition(timeoutMs: Long = 1_000L, pollMs: Long = 25L, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
