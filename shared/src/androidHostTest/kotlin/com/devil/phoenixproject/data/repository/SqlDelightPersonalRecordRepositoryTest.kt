@@ -346,6 +346,44 @@ class SqlDelightPersonalRecordRepositoryTest {
     }
 
     @Test
+    fun `mode lookup prefers concentric PR over a heavier eccentric one and stays within the profile`() = runTest {
+        val queries = database.phoenixDatabaseQueries
+        queries.insertProfile("profile-b", "Profile B", 1L, 0L, 0L)
+        fun insertWeightRecord(weight: Double, phase: WorkoutPhase, profileId: String) {
+            queries.insertRecord(
+                exerciseId = "bench",
+                exerciseName = "Bench Press",
+                weight = weight,
+                reps = 6,
+                oneRepMax = weight * 1.2,
+                achievedAt = 1_000L,
+                workoutMode = "Old School",
+                prType = PRType.MAX_WEIGHT.name,
+                volume = weight * 6,
+                phase = phase.name,
+                profile_id = profileId,
+                cable_count = null,
+                uuid = null,
+            )
+        }
+        insertWeightRecord(35.0, WorkoutPhase.COMBINED, "default")
+        insertWeightRecord(45.0, WorkoutPhase.CONCENTRIC, "default")
+        insertWeightRecord(90.0, WorkoutPhase.ECCENTRIC, "default")
+        insertWeightRecord(72.5, WorkoutPhase.COMBINED, "profile-b")
+
+        // Normal setup reads the concentric PR, never the heavier eccentric peak, and never
+        // another profile's record.
+        val defaultPr = assertNotNull(repository.getBestWeightPRForWorkoutMode("bench", "Old School", "default"))
+        assertEquals(WorkoutPhase.CONCENTRIC, defaultPr.phase)
+        assertEquals(45f, defaultPr.weightPerCableKg)
+
+        // A profile with no concentric record falls back to its own combined PR.
+        val profileBPr = assertNotNull(repository.getBestWeightPRForWorkoutMode("bench", "Old School", "profile-b"))
+        assertEquals(WorkoutPhase.COMBINED, profileBPr.phase)
+        assertEquals(72.5f, profileBPr.weightPerCableKg)
+    }
+
+    @Test
     fun `updatePRsIfBetter_preservesRowIdAndServerIdOnExistingPR`() = runTest {
         val driver = createTestDriver()
         val isolatedDb = PhoenixDatabase(driver)
