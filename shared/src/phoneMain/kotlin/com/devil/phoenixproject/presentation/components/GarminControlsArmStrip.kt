@@ -59,6 +59,8 @@ import projectphoenix.shared.generated.resources.garmin_strip_error_hint
 import projectphoenix.shared.generated.resources.garmin_strip_error_hint_plain
 import projectphoenix.shared.generated.resources.garmin_strip_error_title
 import projectphoenix.shared.generated.resources.garmin_strip_not_armed_hint
+import projectphoenix.shared.generated.resources.garmin_strip_partner_hint
+import projectphoenix.shared.generated.resources.garmin_strip_partner_title
 import projectphoenix.shared.generated.resources.garmin_strip_phone_input
 import projectphoenix.shared.generated.resources.garmin_strip_recovery_hint
 import projectphoenix.shared.generated.resources.garmin_strip_recovery_title
@@ -130,6 +132,9 @@ enum class GarminStripState {
     ARMED,
     ERROR,
     RECOVERY,
+
+    /** Issue #1428: a partner workout is running, so the watch cannot be armed. */
+    PARTNER_WORKOUT,
 }
 
 /**
@@ -142,6 +147,9 @@ internal fun garminStripState(
     arm: GarminArmUiState,
 ): GarminStripState? {
     if (!connection.enabled || !connection.watchAppMatched) return null
+    val ready = connection.availability == GarminAvailability.CONNECTED ||
+        connection.availability == GarminAvailability.ARMED
+    if (ready && connection.partnerWorkoutActive) return GarminStripState.PARTNER_WORKOUT
     return when (connection.availability) {
         GarminAvailability.CONNECTED ->
             if (arm.armed) GarminStripState.ARMED else GarminStripState.NOT_ARMED
@@ -167,7 +175,7 @@ private fun GarminControlsArmStripContent(
     modifier: Modifier = Modifier,
 ) {
     val containerColor = when (stripState) {
-        GarminStripState.NOT_ARMED -> MaterialTheme.colorScheme.surfaceContainerHigh
+        GarminStripState.NOT_ARMED, GarminStripState.PARTNER_WORKOUT -> MaterialTheme.colorScheme.surfaceContainerHigh
         GarminStripState.ARMED -> MaterialTheme.colorScheme.primaryContainer
         GarminStripState.ERROR -> MaterialTheme.colorScheme.errorContainer
         GarminStripState.RECOVERY -> MaterialTheme.colorScheme.errorContainer
@@ -210,11 +218,15 @@ private fun GarminControlsArmStripContent(
                     title = stringResource(Res.string.garmin_strip_recovery_title)
                     hint = stringResource(Res.string.garmin_strip_recovery_hint)
                 }
+                GarminStripState.PARTNER_WORKOUT -> {
+                    title = stringResource(Res.string.garmin_strip_partner_title)
+                    hint = stringResource(Res.string.garmin_strip_partner_hint)
+                }
             }
 
             Icon(
                 imageVector = when (stripState) {
-                    GarminStripState.NOT_ARMED -> Icons.Default.Settings
+                    GarminStripState.NOT_ARMED, GarminStripState.PARTNER_WORKOUT -> Icons.Default.Settings
                     GarminStripState.ARMED -> Icons.Default.CheckCircle
                     GarminStripState.ERROR -> Icons.Default.Warning
                     GarminStripState.RECOVERY -> Icons.Default.Warning
@@ -224,7 +236,8 @@ private fun GarminControlsArmStripContent(
                 tint = when (stripState) {
                     GarminStripState.ARMED -> MaterialTheme.colorScheme.primary
                     GarminStripState.ERROR, GarminStripState.RECOVERY -> MaterialTheme.colorScheme.error
-                    GarminStripState.NOT_ARMED -> MaterialTheme.colorScheme.onSurfaceVariant
+                    GarminStripState.NOT_ARMED, GarminStripState.PARTNER_WORKOUT ->
+                        MaterialTheme.colorScheme.onSurfaceVariant
                 },
             )
 
@@ -302,8 +315,9 @@ private fun GarminControlsArmStripContent(
                         }
                     }
                 }
-                GarminStripState.ERROR, GarminStripState.RECOVERY -> {
+                GarminStripState.ERROR, GarminStripState.RECOVERY, GarminStripState.PARTNER_WORKOUT -> {
                     // No Arm/Disarm while error/recovery — the Settings card owns the fix path.
+                    // Issue #1428: none during a partner workout either; it ends on the phone.
                     Spacer(modifier = Modifier.width(Spacing.extraSmall))
                 }
             }

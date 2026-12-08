@@ -13,7 +13,11 @@ import com.devil.phoenixproject.domain.model.RepCount
 import com.devil.phoenixproject.domain.model.Routine
 import com.devil.phoenixproject.domain.model.RoutineExercise
 import com.devil.phoenixproject.domain.model.WorkoutState
+import com.devil.phoenixproject.presentation.manager.PartnerSetPolicy
+import com.devil.phoenixproject.presentation.manager.PartnerSetReadyValues
 import com.devil.phoenixproject.presentation.manager.RemotePersistenceOutcome
+import com.devil.phoenixproject.presentation.manager.RemoteSetControlTerminal
+import com.devil.phoenixproject.presentation.manager.SetAttribution
 import com.devil.phoenixproject.testutil.DWSMTestHarness
 import com.devil.phoenixproject.testutil.TestFixtures
 import com.russhwolf.settings.MapSettings
@@ -66,6 +70,19 @@ private class FakeGarminTransport : GarminCompanionTransport {
 }
 
 private class FakeClock(var nowMs: Long = 1_000_000L)
+
+/** Issue #1428: a running partner workout, as the Garmin controller sees it. */
+private object RunningPartnerWorkout : PartnerSetPolicy {
+    override fun attributionForNextSet(): SetAttribution? = null
+    override fun repeatsStep(exerciseIndex: Int, setIndex: Int): Boolean = true
+    override val suppressesAutoplay: Boolean = true
+    override fun routineOwnerEarnsCycleCredit(): Boolean = true
+    override fun routineOwnerTurnPendingAt(exerciseIndex: Int, setIndex: Int): Boolean = false
+    override fun onSetCaptured(attribution: SetAttribution?, exerciseIndex: Int, setIndex: Int) = Unit
+    override fun onSetStartFailed() = Unit
+    override fun overlaySetReady(defaults: PartnerSetReadyValues): PartnerSetReadyValues = defaults
+    override fun onSetReadyPublished(defaults: PartnerSetReadyValues) = Unit
+}
 
 private class Ctx(
     val harness: DWSMTestHarness,
@@ -954,5 +971,60 @@ class GarminSessionControllerTest {
         val last = ctx.transport.results().last()
         assertEquals(GarminProtocol.STAGE_REJECTED, last.stage)
         assertEquals(GarminProtocol.REASON_NOT_READY, last.reason)
+    }
+
+    // =====================================================================
+    //  Issue #1428: partner workouts are phone-only
+    // =====================================================================
+
+    @Test
+    fun aPartnerWorkoutDisarmsTheWatchAndRefusesArmingUntilItEnds() = runControllerTest { ctx ->
+        prepareRoutineSetReady(ctx)
+        enableAndPrepare(ctx)
+        assertTrue(ctx.controller.armState.value.armed)
+        val armedState = ctx.currentState()
+        val oldPress = assertNotNull(GarminProtocol.buildCommand(
+            armedState.controlEpoch, "partner-old-start", armedState.contextId, armedState.revision,
+            GarminProtocol.ACTION_START_NEXT, assertNotNull(armedState.actionGrant), null,
+        ))
+
+        ctx.harness.coordinator.partnerPolicy = RunningPartnerWorkout
+        settle()
+        assertFalse(ctx.controller.armState.value.armed)
+        assertEquals(GarminReadiness.PHONE_INPUT_REQUIRED, ctx.controller.armState.value.readiness)
+        assertTrue(ctx.controller.connectionState.value.partnerWorkoutActive)
+        assertEquals(GarminAvailability.CONNECTED, ctx.controller.connectionState.value.availability)
+        // The watch is told straight away: no actions, no grant, use the phone.
+        val revoked = ctx.currentState()
+        assertTrue(revoked.allowedActions.isEmpty())
+        assertNull(revoked.actionGrant)
+        assertEquals(GarminProtocol.READY_PHONE_INPUT_REQUIRED, revoked.readiness)
+
+        // A press minted before the partner workout began changes nothing.
+        val resultsBefore = ctx.transport.results().size
+        ctx.transport.inbound.emit(GarminInboundEnvelope(oldPress, DEV, APP, ctx.clockMs))
+        settle()
+        val rejected = ctx.transport.results().drop(resultsBefore)
+        assertTrue(rejected.isNotEmpty())
+        assertTrue(rejected.none { it.stage == GarminProtocol.STAGE_APPLIED })
+        assertTrue(ctx.harness.coordinator.workoutState.value is WorkoutState.Idle)
+
+        // Arming stays refused for the whole partner workout.
+        ctx.controller.arm()
+        settle()
+        assertFalse(ctx.controller.armState.value.armed)
+
+        // The session refuses a remote end-set too, without touching the workout.
+        val receipt = ctx.harness.dwsm.endCurrentSetAndPrepareNext("any-execution")
+        assertEquals(RemoteSetControlTerminal.PHONE_INPUT_REQUIRED, receipt.terminal)
+        assertEquals(RemotePersistenceOutcome.NOT_REQUIRED, receipt.persistence)
+
+        // Once the partner workout ends the watch can be armed again.
+        ctx.harness.coordinator.partnerPolicy = null
+        settle()
+        assertFalse(ctx.controller.connectionState.value.partnerWorkoutActive)
+        ctx.controller.arm()
+        settle()
+        assertTrue(ctx.controller.armState.value.armed)
     }
 }

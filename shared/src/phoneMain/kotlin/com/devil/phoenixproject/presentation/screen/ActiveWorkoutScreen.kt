@@ -159,6 +159,8 @@ fun ActiveWorkoutScreen(
 
     val userPreferences by viewModel.userPreferences.collectAsState()
     val routineFlowState by viewModel.routineFlowState.collectAsState()
+    val partnerState by viewModel.partnerSession.state.collectAsState()
+    val partnerProfiles by viewModel.partnerSession.profiles.collectAsState()
 
     // State for confirmation dialog
     var showExitConfirmation by remember { mutableStateOf(false) }
@@ -573,6 +575,22 @@ fun ActiveWorkoutScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                 )
+            }
+
+            // Issue #1428: whose turn this set is, or who lifts next between sets.
+            partnerState?.let { partner ->
+                // After the routine's last turn there is nobody up next.
+                val turnsRemain = partner.headInFlight ||
+                    partner.queue.any { it in partner.activeIds } ||
+                    viewModel.hasNextStep(currentExerciseIndex, currentSetIndex)
+                if (routineFlowState !is RoutineFlowState.Complete && turnsRemain) {
+                    PartnerTurnStrip(
+                        state = partner,
+                        profiles = partnerProfiles,
+                        upNext = !partner.headInFlight,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
             }
 
             // HRM Live Telemetry Strip (visible when connected)

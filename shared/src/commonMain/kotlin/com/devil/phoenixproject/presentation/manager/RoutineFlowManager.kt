@@ -125,12 +125,15 @@ class RoutineFlowManager(
         /** Start a workout with optional countdown skip */
         fun startWorkout(skipCountdown: Boolean = false)
 
-        /** Complete machine teardown before a transition may navigate or start. */
+        /**
+         * Complete machine teardown before a transition may navigate or start. False when the
+         * request was refused, so [afterReady] will never run.
+         */
         fun requestTeardownForTransition(
             expectedLease: ExecutionLease?,
             reason: TeardownReason,
             afterReady: () -> Unit,
-        )
+        ): Boolean
 
         /** Lease captured by an asynchronous routine transition, if a set owns it. */
         fun currentExecutionLeaseOrNull(): ExecutionLease?
@@ -1317,8 +1320,8 @@ class RoutineFlowManager(
             exercise = exercise,
             exerciseIndex = exerciseIndex,
             setIndex = setIndex,
-            weight = setWeight,
-            reps = setReps,
+            defaultWeight = setWeight,
+            defaultReps = setReps,
             initializeWarmups = initializeWarmups,
             callerLabel = "enterSetReady",
         )
@@ -1350,8 +1353,8 @@ class RoutineFlowManager(
             exercise = exercise,
             exerciseIndex = exerciseIndex,
             setIndex = setIndex,
-            weight = adjustedWeight,
-            reps = adjustedReps,
+            defaultWeight = adjustedWeight,
+            defaultReps = adjustedReps,
             initializeWarmups = isNewExercise && setIndex == 0,
             callerLabel = "enterSetReadyWithAdjustments",
             adjustedEchoLevel = adjustedEchoLevel,
@@ -1388,8 +1391,8 @@ class RoutineFlowManager(
         exercise: RoutineExercise,
         exerciseIndex: Int,
         setIndex: Int,
-        weight: Float,
-        reps: Int,
+        defaultWeight: Float,
+        defaultReps: Int,
         initializeWarmups: Boolean,
         callerLabel: String,
         adjustedEchoLevel: EchoLevel? = null,
@@ -1398,13 +1401,32 @@ class RoutineFlowManager(
     ): Boolean {
         val rackSelection = resolveDefaultRackSelection(exercise)
         val preserveRestEditedProgression = shouldPreserveRestEditedProgression()
-        val progressionKg = if (preserveRestEditedProgression) {
+        val defaultProgressionKg = if (preserveRestEditedProgression) {
             coordinator._workoutParameters.value.progressionRegressionKg
         } else {
             exercise.progressionKg
         }
-        val setEchoLevel = adjustedEchoLevel ?: exercise.getEchoLevelForSet(setIndex)
-        val eccentricLoad = adjustedEccentricLoad ?: exercise.eccentricLoad
+        val routineDefaults = PartnerSetReadyValues(
+            exerciseIndex = exerciseIndex,
+            setIndex = setIndex,
+            exerciseId = exercise.exercise.id,
+            weightPerCableKg = defaultWeight,
+            reps = defaultReps,
+            progressionKg = defaultProgressionKg,
+            echoLevel = adjustedEchoLevel ?: exercise.getEchoLevelForSet(setIndex),
+            eccentricLoad = adjustedEccentricLoad ?: exercise.eccentricLoad,
+        )
+        // Issue #1428: in a partner workout SetReady opens with the values of the lifter whose
+        // turn it is, so one person's weights never carry into the other's set. The overlay is
+        // only a preview; the partner turn advances once the publish below is accepted.
+        val partnerPolicy = coordinator.partnerPolicy
+        val partnerValues = partnerPolicy?.overlaySetReady(routineDefaults) ?: routineDefaults
+        val weight = partnerValues.weightPerCableKg
+        val reps = partnerValues.reps
+        val progressionKg = partnerValues.progressionKg
+        val setEchoLevel = partnerValues.echoLevel
+        val eccentricLoad = partnerValues.eccentricLoad
+        val startsWarmups = initializeWarmups || partnerValues.reinitializeWarmups
         val readyState = RoutineFlowState.SetReady(
             exerciseIndex = exerciseIndex,
             setIndex = setIndex,
@@ -1415,7 +1437,7 @@ class RoutineFlowManager(
             eccentricLoadPercent = if (exercise.programMode is ProgramMode.Echo) eccentricLoad.percentage else null,
         )
         val isSetAmrap = exercise.isAmrapSet(setIndex)
-        val hasVariableWarmups = initializeWarmups && exercise.warmupSets.isNotEmpty() && !exercise.exercise.isBodyweight
+        val hasVariableWarmups = startsWarmups && exercise.warmupSets.isNotEmpty() && !exercise.exercise.isBodyweight
         val nextParams = coordinator._workoutParameters.value.copy(
             programMode = exercise.programMode,
             // The rest recovery document snapshots these parameters before cable start-up.
@@ -1449,7 +1471,7 @@ class RoutineFlowManager(
                 coordinator._userAdjustedWeightDuringRest = false
             }
             coordinator._routineFlowState.value = readyState
-            if (initializeWarmups) {
+            if (startsWarmups) {
                 coordinator._currentWarmupSetIndex.value = if (hasVariableWarmups) 0 else -1
             }
             coordinator.preWarmupWorkingParameters = null
@@ -1464,6 +1486,7 @@ class RoutineFlowManager(
         }
 
         if (!accepted) return false
+        partnerPolicy?.takeIf { it === coordinator.partnerPolicy }?.onSetReadyPublished(routineDefaults)
         Logger.d {
             "$callerLabel: exercise=${exercise.exercise.name}, set=$setIndex, isAMRAP=$isSetAmrap, stallDetection=${exercise.stallDetectionEnabled}"
         }
@@ -1925,6 +1948,40 @@ class RoutineFlowManager(
 
         getPreviousStep(routine, state.exerciseIndex, state.setIndex)?.let { (exIdx, setIdx) ->
             enterSetReady(exIdx, setIdx)
+        }
+    }
+
+    /**
+     * Issue #1428: finish the routine from SetReady when the last pending turn of the final
+     * step is skipped. Returns false (doing nothing) when a successor step exists or a set is
+     * running.
+     */
+    fun finishRoutineFromSetReady(): Boolean {
+        val state = coordinator._routineFlowState.value as? RoutineFlowState.SetReady ?: return false
+        val routine = coordinator._loadedRoutine.value ?: return false
+        val workout = coordinator._workoutState.value
+        if (workout is WorkoutState.Active || workout is WorkoutState.Countdown || coordinator.workoutJob?.isActive == true) {
+            return false
+        }
+        if (getNextStep(routine, state.exerciseIndex, state.setIndex) != null) return false
+        supersedeConfigurationInputIntent()
+        coordinator.restTimerJob?.cancel()
+        coordinator.bodyweightTimerJob?.cancel()
+        coordinator._timedExerciseRemainingSeconds.value = null
+        resetAutoStopState()
+
+        val transitionLease = lifecycleDelegate.currentExecutionLeaseOrNull()
+        // A refused teardown request never runs the completion: report it, so the caller does
+        // not treat the routine as finished.
+        return lifecycleDelegate.requestTeardownForTransition(transitionLease, TeardownReason.SKIP_EXERCISE) transition@{
+            if (transitionLease != null && !lifecycleDelegate.isCurrentExecution(transitionLease)) {
+                return@transition
+            }
+            if (transitionLease == null && lifecycleDelegate.currentExecutionLeaseOrNull() != null) {
+                return@transition
+            }
+            lifecycleDelegate.completeRoutineRun("partner-skip-final-turn")
+            transitionLease?.let(lifecycleDelegate::invalidateSkippedExecutionLease)
         }
     }
 

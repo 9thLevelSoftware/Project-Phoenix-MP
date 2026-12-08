@@ -537,6 +537,28 @@ class WorkoutCoordinator(
     internal var currentRoutineName: String? = null
     internal var currentRoutineId: String? = null
 
+    /**
+     * Issue #1428: the active partner workout, or null for ordinary solo training. Set and
+     * cleared only by the partner session controller; read by the engine on every set.
+     */
+    internal var partnerPolicy: PartnerSetPolicy?
+        get() = _partnerPolicy.value
+        set(value) {
+            _partnerPolicy.value = value
+        }
+
+    private val _partnerPolicy = MutableStateFlow<PartnerSetPolicy?>(null)
+
+    /** Issue #1428: emits when a partner workout begins or ends; Garmin controls observe it. */
+    internal val partnerPolicyFlow: StateFlow<PartnerSetPolicy?> = _partnerPolicy.asStateFlow()
+
+    /**
+     * Issue #1428: false when the last captured set belonged to someone who does not wear the
+     * heart-rate strap, so the end-of-routine cool-down is not attached to their session.
+     */
+    @Volatile
+    internal var lastCapturedSetRecordedHeartRate: Boolean = true
+
     /** Issue #395: Accumulated calories across all sets in current routine for aggregate health write. */
     internal var routineAccumulatedCalories: Float = 0f
 

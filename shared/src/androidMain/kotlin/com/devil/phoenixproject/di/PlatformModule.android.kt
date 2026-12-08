@@ -145,6 +145,7 @@ actual val platformModule: Module = module {
             profileRecoveryActivityTracker = get(),
             recentJustLiftExerciseStore = get(),
             hrmBleManager = getOrNull(),
+            profilePreferencesRepository = get(),
         )
     }
 }

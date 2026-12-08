@@ -95,6 +95,8 @@ data class GarminConnectionUiState(
     val watchAppMatched: Boolean = false,
     /** Bounded internal detail code (never raw native text); null when not in error. */
     val statusDetailCode: String? = null,
+    /** Issue #1428: a partner workout is running, so watch controls cannot be armed. */
+    val partnerWorkoutActive: Boolean = false,
 )
 
 data class GarminArmUiState(
@@ -247,6 +249,15 @@ class GarminSessionController(
         scope.launch {
             session.coordinator.workoutSaveFailureOffer.collect { onOfferChanged(it != null) }
         }
+        scope.launch {
+            // Issue #1428: a partner workout revokes watch authority for its whole duration.
+            session.coordinator.partnerPolicyFlow.collect {
+                if (disposed) return@collect
+                val wasArmed = armed
+                refreshConnectionState()
+                if (wasArmed) pushState()
+            }
+        }
         if (preferences.enabled) attachTransport()
         refreshConnectionState()
     }
@@ -325,6 +336,11 @@ class GarminSessionController(
         }
         if (!armableTargetExists()) {
             // Nothing controllable is prepared; arming would mint authority without a target.
+            refreshConnectionState()
+            return
+        }
+        if (partnerWorkoutActive()) {
+            // Issue #1428: turns, per-lifter loads and the swap gate live on the phone only.
             refreshConnectionState()
             return
         }
@@ -984,6 +1000,12 @@ class GarminSessionController(
 
     private fun recoveryRequired() = owner.profileId == null || session.machineTeardownState.value is MachineTeardownState.RecoveryRequired
 
+    /**
+     * Issue #1428: watch controls are unavailable during a partner workout. The watch knows
+     * nothing about turns, per-lifter loads or the swap gate, so it can neither arm nor act.
+     */
+    private fun partnerWorkoutActive() = session.coordinator.partnerPolicy != null
+
     // =====================================================================
     //  UI state projection (single source of truth for B3)
     // =====================================================================
@@ -991,7 +1013,7 @@ class GarminSessionController(
     private fun refreshConnectionState(errorCode: String? = null) {
         val matched = watchAppMatched()
         if (helloPeer != livePeer()) helloPeer = null
-        if (armed && (!matched || recoveryRequired() || !sameArmedWorkout())) {
+        if (armed && (!matched || recoveryRequired() || !sameArmedWorkout() || partnerWorkoutActive())) {
             revokeAuthority()
             semanticRevision++
         }
@@ -1003,6 +1025,7 @@ class GarminSessionController(
             preparedTarget = armableTargetExists(),
             recoveryRequired = recoveryRequired(),
             armed = armed,
+            partnerWorkoutActive = partnerWorkoutActive(),
             errorCode = errorCode ?: when {
                 startBlockReason == GarminProtocol.REASON_SAVE_FAILED -> "save_failed"
                 session.coordinator.workoutState.value is WorkoutState.Error -> "workout_error"
@@ -1020,6 +1043,7 @@ class GarminSessionController(
             !watchAppMatched() -> GarminReadiness.UNAVAILABLE
             recoveryRequired() -> GarminReadiness.RECOVERY_REQUIRED
             preferences.selectedDeviceRef == null -> GarminReadiness.SETUP
+            partnerWorkoutActive() -> GarminReadiness.PHONE_INPUT_REQUIRED
             startBlockReason == GarminProtocol.REASON_SAVE_FAILED -> GarminReadiness.ERROR
             state is WorkoutState.Error -> GarminReadiness.ERROR
             session.machineTeardownState.value !is MachineTeardownState.Ready -> GarminReadiness.BUSY
@@ -1075,7 +1099,7 @@ class GarminSessionController(
     }
 
     private fun allowedActionsNow(): Set<String> {
-        if (!watchAppMatched() || recoveryRequired()) return emptySet()
+        if (!watchAppMatched() || recoveryRequired() || partnerWorkoutActive()) return emptySet()
         val coordinator = session.coordinator
         val state = coordinator.workoutState.value
         val routine = coordinator.loadedRoutine.value
