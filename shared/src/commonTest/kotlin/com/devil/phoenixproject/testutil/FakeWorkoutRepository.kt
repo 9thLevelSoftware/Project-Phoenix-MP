@@ -198,6 +198,28 @@ class FakeWorkoutRepository : WorkoutRepository {
      * still sees exactly what the step-by-step save produced. Metric samples
      * and rep biomechanics are replaced here, matching the SQL transaction.
      */
+    /** Issue #1392: power-loss evidence committed with each set, per session, in commit order. */
+    val committedPowerLossEvidence = mutableMapOf<String, MutableList<com.devil.phoenixproject.domain.powerloss.PowerLossSetEvidence>>()
+
+    override suspend fun commitCompletedSet(
+        session: WorkoutSession,
+        metrics: List<WorkoutMetric>,
+        completedSet: CompletedSet?,
+        repMetrics: List<RepMetricData>,
+        repBiomechanics: List<BiomechanicsRepResult>,
+        powerLossEvidence: com.devil.phoenixproject.domain.powerloss.PowerLossSetEvidence?,
+    ) {
+        commitCompletedSet(session, metrics, completedSet, repMetrics, repBiomechanics)
+        if (powerLossEvidence != null) {
+            committedPowerLossEvidence.getOrPut(session.id) { mutableListOf() } += powerLossEvidence
+        }
+    }
+
+    override suspend fun powerLossEvidenceForSession(
+        sessionId: String,
+    ): List<com.devil.phoenixproject.domain.powerloss.PowerLossSetEvidence> =
+        committedPowerLossEvidence[sessionId].orEmpty().reversed()
+
     override suspend fun commitCompletedSet(
         session: WorkoutSession,
         metrics: List<WorkoutMetric>,

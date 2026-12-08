@@ -73,6 +73,7 @@ import com.devil.phoenixproject.domain.usecase.ResolveRoutineWeightsUseCase
 import com.devil.phoenixproject.presentation.components.exercisepicker.CompletedExerciseIdsState
 import com.devil.phoenixproject.presentation.components.exercisepicker.completedExerciseIdsFromHistory
 import com.devil.phoenixproject.presentation.components.exercisepicker.recentJustLiftExerciseIdsFromHistory
+import com.devil.phoenixproject.presentation.powerloss.powerLossRuntimeSettingsFor
 import com.devil.phoenixproject.presentation.garmin.GarminSessionController
 import com.devil.phoenixproject.presentation.garmin.GarminOwnerSnapshot
 import com.devil.phoenixproject.presentation.garmin.GarminSessionControllerHolder
@@ -825,6 +826,11 @@ class MainViewModel(
     // ===== Workout State Delegation =====
 
     val workoutState: StateFlow<WorkoutState> get() = workoutSessionManager.coordinator.workoutState
+
+    /** Issue #1392: live power-loss HUD facts for the active-workout HUD panel (ui-spec §4). */
+    val powerLossHud: StateFlow<com.devil.phoenixproject.domain.powerloss.PowerLossHudState>
+        get() = workoutSessionManager.coordinator.powerLossHud
+
     val machineTeardownState: StateFlow<MachineTeardownState>
         get() = workoutSessionManager.machineTeardownState
     val isWorkoutActive: Boolean get() = workoutSessionManager.coordinator.isWorkoutActive
@@ -1078,7 +1084,29 @@ class MainViewModel(
 
     // ===== Workout Lifecycle Delegation =====
 
-    fun updateWorkoutParameters(params: WorkoutParameters) = workoutSessionManager.updateWorkoutParameters(params)
+    /**
+     * Issue #1392 (P5 propagation, integration-model §4): the active parameter
+     * boundary copies the per-exercise power-loss target config into the runtime
+     * seam (`coordinator.powerLossRuntimeSettings`) before the parameters are
+     * applied. Config intent is per-profile and never leaks across profiles;
+     * mid-set policy mutation is rejected by the engine's parameter guard.
+     */
+    fun updateWorkoutParameters(params: WorkoutParameters) {
+        workoutSessionManager.updatePowerLossSettings(
+            powerLossRuntimeSettingsFor(
+                config = params.powerLoss,
+                mode = params.programMode,
+                isJustLiftExecutionStyle = params.isJustLift,
+                savedNominalReps = params.powerLoss.savedNominalReps
+                    ?: params.reps.takeIf { it >= 1 },
+            ),
+        )
+        workoutSessionManager.updateWorkoutParameters(params)
+    }
+
+    /** Live power-loss runtime settings (issue #1392); default is inert (POWER off). */
+    internal val powerLossRuntimeSettings: kotlinx.coroutines.flow.StateFlow<com.devil.phoenixproject.presentation.manager.PowerLossRuntimeSettings> =
+        workoutSessionManager.powerLossRuntimeSettings
     fun updateActiveRackSelection(itemIds: List<String>) = workoutSessionManager.updateActiveRackSelection(itemIds)
     fun updateActiveRackBehaviorOverrides(overrides: Map<String, RackItemBehavior>) = workoutSessionManager.updateActiveRackBehaviorOverrides(overrides)
     fun clearActiveRackSelection() = workoutSessionManager.clearActiveRackSelection()

@@ -15,6 +15,7 @@ import com.devil.phoenixproject.presentation.components.PhoenixRowSurface
 import com.devil.phoenixproject.presentation.components.PhoenixMutedText
 import com.devil.phoenixproject.presentation.components.PhoenixFlatCard
 import com.devil.phoenixproject.presentation.components.PhoenixActivityRow
+import com.devil.phoenixproject.presentation.components.PowerLossHistorySection
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -67,6 +68,8 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.data.ble.HrmBleManager
+import com.devil.phoenixproject.presentation.powerloss.PowerLossHistorySetUi
+import com.devil.phoenixproject.presentation.powerloss.powerLossHistorySet
 import com.devil.phoenixproject.data.repository.BiomechanicsRepository
 import com.devil.phoenixproject.data.repository.CompletedSetRepository
 import com.devil.phoenixproject.data.repository.ExerciseRepository
@@ -431,6 +434,7 @@ internal fun WorkoutHistoryCard(
                         weightUnit = weightUnit,
                         formatWeight = formatWeight,
                         repMetricRepository = repMetricRepository,
+                        workoutRepository = workoutRepository,
                     )
 
                     // Biomechanics Section (v0.5.0+, tier-gated)
@@ -610,8 +614,12 @@ private fun RepDetailsSection(
     weightUnit: WeightUnit,
     formatWeight: (Float, WeightUnit) -> String,
     repMetricRepository: RepMetricRepository,
+    // Issue #1392: source of the session's local power-loss evidence. Null (or a session
+    // without power-loss sets) keeps the legacy section unchanged.
+    workoutRepository: WorkoutRepository? = null,
 ) {
     var repMetrics by remember { mutableStateOf<List<RepMetricData>>(emptyList()) }
+    var powerLossSets by remember(sessionId) { mutableStateOf<List<PowerLossHistorySetUi>>(emptyList()) }
 
     // M8: Wrap DB call in try/catch to prevent crashes from corrupted or missing data
     LaunchedEffect(sessionId) {
@@ -622,6 +630,23 @@ private fun RepDetailsSection(
             co.touchlab.kermit.Logger.e("HistoryTab") { "Failed to load rep metrics for session $sessionId: ${e.message}" }
             repMetrics = emptyList()
         }
+    }
+
+    LaunchedEffect(sessionId, workoutRepository) {
+        powerLossSets = try {
+            workoutRepository?.powerLossEvidenceForSession(sessionId).orEmpty().map(::powerLossHistorySet)
+        } catch (e: Exception) {
+            e.rethrowIfCancellation()
+            co.touchlab.kermit.Logger.e("HistoryTab") { "Failed to load power-loss evidence for session $sessionId: ${e.message}" }
+            emptyList()
+        }
+    }
+
+    // Issue #1392 — power-loss results (ui-spec §6): one line per working attempt, trigger-only
+    // attempts stay visible, and missing data shows `—` with a reason, never a zero.
+    if (powerLossSets.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(Spacing.medium))
+        PowerLossHistorySection(sets = powerLossSets)
     }
 
     if (repMetrics.isNotEmpty()) {
@@ -890,6 +915,7 @@ internal fun GroupedRoutineCard(
                             weightUnit = weightUnit,
                             formatWeight = formatWeight,
                             repMetricRepository = repMetricRepository,
+                            workoutRepository = workoutRepository,
                         )
 
                         // Biomechanics Section per session (v0.5.0+, tier-gated)

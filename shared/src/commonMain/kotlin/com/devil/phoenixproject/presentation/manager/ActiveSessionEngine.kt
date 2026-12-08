@@ -113,6 +113,13 @@ import com.devil.phoenixproject.util.withPlatformLock
 import com.devil.phoenixproject.util.DataBackupManager
 import com.devil.phoenixproject.util.KmpUtils
 import com.devil.phoenixproject.util.WorkoutCommandValidator
+import com.devil.phoenixproject.domain.powerloss.ExecutionTargetPlan
+import com.devil.phoenixproject.domain.powerloss.PowerLossConfig
+import com.devil.phoenixproject.domain.powerloss.PowerLossDecision
+import com.devil.phoenixproject.domain.powerloss.PowerLossHudState
+import com.devil.phoenixproject.domain.powerloss.TargetMode
+import com.devil.phoenixproject.presentation.powerloss.powerLossExecutionConfigFor
+import com.devil.phoenixproject.presentation.powerloss.powerLossRuntimeSettingsForRoutineSet
 import com.devil.phoenixproject.util.rethrowIfCancellation
 import kotlin.concurrent.Volatile
 import kotlin.math.abs
@@ -226,6 +233,7 @@ private class ExecutionBiomechanicsContext(
     var velocityThresholdAlertEmitted: Boolean = false,
     var verbalEncouragementEmitted: Boolean = false,
     var consecutiveThresholdReps: Int = 0,
+    val powerLoss: PowerLossSetController = PowerLossSetController(),
     val activeRepJobs: BiomechanicsRepJobs = BiomechanicsRepJobs(),
 )
 
@@ -611,6 +619,7 @@ class ActiveSessionEngine(
     private val scope: CoroutineScope,
     private val machineSafetyCoordinator: MachineSafetyCoordinator? = null,
     private val biomechanicsDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val powerLossControlSource: PowerLossControlSource = RepositoryPowerLossControlSource(bleRepository),
     private val biomechanicsRepProcessor: BiomechanicsRepProcessor = BiomechanicsRepProcessor.Default,
     private val beforeVbtCommit: (executionId: Long, sessionId: String, repNumber: Int) -> Unit = { _, _, _ -> },
     private val afterVbtDecisionCommit: (executionId: Long, sessionId: String, repNumber: Int) -> Unit = { _, _, _ -> },
@@ -3746,6 +3755,8 @@ class ActiveSessionEngine(
         params: WorkoutParameters,
         isJustLiftMode: Boolean,
         maxWeightPerCableKg: Float,
+        // Issue #1392 (SD4): validation agrees with the ONE frozen plan when present.
+        targetPlan: ExecutionTargetPlan? = null,
     ): Result<Unit> = if (params.isEchoMode) {
         WorkoutCommandValidator.validateEchoControl(
             level = params.echoLevel,
@@ -3754,9 +3765,10 @@ class ActiveSessionEngine(
             isJustLift = isJustLiftMode || params.isJustLift,
             isAMRAP = params.isAMRAP,
             eccentricPct = params.eccentricLoad.percentage,
+            targetPlan = targetPlan,
         )
     } else {
-        WorkoutCommandValidator.validateProgramParams(params, maxWeightPerCableKg)
+        WorkoutCommandValidator.validateProgramParams(params, maxWeightPerCableKg, targetPlan)
     }
 
     private fun validateWorkoutCommand(params: WorkoutParameters): Result<Unit> {
@@ -4663,10 +4675,43 @@ class ActiveSessionEngine(
                 coordinator.vbtRuntimeSettings.value.velocityLossThresholdPercent,
             ),
         )
+        // Issue #1392: arm the power-loss target with the config frozen for this set, and drop
+        // monitor reads journalled before it so no earlier movement can be measured as an attempt.
+        val powerConfig = powerLossConfigFor(lease)
+        if (powerConfig != null) {
+            context.powerLoss.arm(powerConfig)
+            powerLossControlSource.drainObservations()
+        }
+        val initialHud = when {
+            powerConfig != null -> context.powerLoss.hudState(completedRepCount = 0, endingSet = false)
+            lease.powerFallbackReason != null -> PowerLossHudState(fallbackReason = lease.powerFallbackReason)
+            else -> PowerLossHudState()
+        }
         return executionGuard.commitIfCurrent(lease) {
             biomechanicsContext.value = context
             coordinator.installBiomechanicsEngine(context.engine)
+            // Issue #1392 SD6 set-boundary rule: the live power panel belongs to
+            // exactly one set. Installing a new set's context starts its HUD
+            // clean — a frozen `Ending set…`/attempt panel from the previous set
+            // must never render under the next set's headers.
+            coordinator.setPowerLossHud(initialHud)
         }
+    }
+
+    /**
+     * Issue #1392: the power-loss config for [lease], or null when the set's frozen plan is not
+     * POWER. Threshold and streak facts come from the per-exercise runtime config; the cap,
+     * saved nominal and warm-up bound are the frozen plan's, so HUD, policy and evidence read
+     * the same facts the packet, counter and freshness gate used (SD3/SD4).
+     */
+    private fun powerLossConfigFor(lease: ExecutionLease): PowerLossConfig? {
+        val plan = lease.targetPlan?.takeIf { it.targetMode == TargetMode.POWER } ?: return null
+        val runtime = coordinator.powerLossRuntimeSettings.value
+        return runtime.toConfig().copy(
+            targetMode = plan.targetMode,
+            maxWorkingReps = plan.maxWorkingReps ?: runtime.maxWorkingReps,
+            savedNominalReps = plan.nominalReps,
+        )
     }
 
     private fun biomechanicsContextFor(lease: ExecutionLease): ExecutionBiomechanicsContext? = biomechanicsContext.value?.takeIf { it.lease.sameExecutionAs(lease) }
@@ -4678,7 +4723,12 @@ class ActiveSessionEngine(
                 context.velocityThresholdAlertEmitted = false
                 context.verbalEncouragementEmitted = false
                 context.consecutiveThresholdReps = 0
+                context.powerLoss.reset()
                 coordinator.resetBiomechanicsEngine(context.engine)
+                // SD6: clear the live power panel at set teardown so the frozen
+                // `Ending set…`/attempt facts end with the completed transition
+                // and never leak into the next set's HUD.
+                coordinator.setPowerLossHud(PowerLossHudState())
             }
         }
         if (!resetWhileCurrent) {
@@ -4686,7 +4736,13 @@ class ActiveSessionEngine(
             context.velocityThresholdAlertEmitted = false
             context.verbalEncouragementEmitted = false
             context.consecutiveThresholdReps = 0
+            context.powerLoss.reset()
             coordinator.resetBiomechanicsEngine(context.engine)
+            // The coordinator HUD is shared across executions: clear it only when
+            // no newer set's context owns it (same identity rule as above).
+            if (biomechanicsContext.value === context) {
+                coordinator.setPowerLossHud(PowerLossHudState())
+            }
         }
     }
 
@@ -4719,9 +4775,18 @@ class ActiveSessionEngine(
                 event = event,
             )
             Logger.d("WORKOUT_COMPLETE event received - triggering immediate set completion")
-            handleSetCompletion(eventLease, SetEndReason.TARGET_REPS_REACHED)
+            handleSetCompletion(eventLease, repTargetEndReason(eventLease))
         }
     }
+
+    // A POWER set's rep counter only reaches its max-reps backstop, never a nominal rep target,
+    // whether the machine frame carries the cap (finite identity) or the app enforces it.
+    private fun repTargetEndReason(lease: ExecutionLease): SetEndReason =
+        if (lease.targetPlan?.targetMode == TargetMode.POWER) {
+            SetEndReason.MAX_REPS_BACKSTOP
+        } else {
+            SetEndReason.TARGET_REPS_REACHED
+        }
 
     internal fun isCurrentExecution(lease: ExecutionLease): Boolean = executionGuard.isCurrent(lease)
 
@@ -6389,6 +6454,9 @@ class ActiveSessionEngine(
             if (!executionGuard.isCurrent(lease)) return
             coordinator._repCount.value = repCounter.getRepCount()
             coordinator._repRanges.value = repCounter.getRepRanges()
+            // Issue #1392: record the moment the rep stream reports the end of the warm-up and
+            // keep the power panel's completed-rep count current.
+            observePowerLossRepProgress(lease)
 
             // Score the rep if rep count actually incremented
             val countsAfter = repCounter.getRepCount()
@@ -6462,8 +6530,25 @@ class ActiveSessionEngine(
             executionGuard.isCurrent(lease) &&
             coordinator._workoutState.value is WorkoutState.Active
         ) {
-            handleSetCompletion(lease, SetEndReason.TARGET_REPS_REACHED)
+            handleSetCompletion(lease, repTargetEndReason(lease))
+        } else if (
+            powerLossCapReachedByRepCount(lease) &&
+            executionGuard.isCurrent(lease) &&
+            coordinator._workoutState.value is WorkoutState.Active
+        ) {
+            handleSetCompletion(lease, SetEndReason.MAX_REPS_BACKSTOP)
         }
+    }
+
+    /**
+     * Issue #1392 (SD4): a POWER set's max-reps backstop holds even when the monitor stream
+     * yields no lifting attempts. A finite identity carries the cap in the PROGRAM frame and
+     * the counter completes there; Just Lift and AMRAP keep the unlimited wire identity, so
+     * the app stops at the cap from the machine's working-rep count.
+     */
+    private fun powerLossCapReachedByRepCount(lease: ExecutionLease): Boolean {
+        val plan = lease.targetPlan ?: return false
+        return plan.capStopAtWorkingAttempt(coordinator._repCount.value.workingReps)
     }
 
     private fun logRepDrop(lease: ExecutionLease, reason: String, notification: RepNotification) {
@@ -6794,7 +6879,13 @@ class ActiveSessionEngine(
             val runtime = coordinator.vbtRuntimeSettings.value
             if (!runtime.enabled) return@commitIfCurrent
             val velocity = latestResult.velocity
-            if (velocity.shouldStopSet) {
+            // Issue #1392 (SD5): in POWER mode suppress the velocity auto-end and the
+            // velocity-threshold voice/defer side effects entirely; velocity analysis
+            // and display are preserved. REP and legacy behavior is unchanged.
+            // The suppression reads the set-start frozen plan, so an impossible POWER
+            // plan (which failed safe) keeps ordinary velocity behavior.
+            val powerModeActive = lease.targetPlan?.targetMode == TargetMode.POWER
+            if (velocity.shouldStopSet && !powerModeActive) {
                 context.consecutiveThresholdReps++
                 // Issue #1442: VELOCITY_THRESHOLD_REACHED is a haptic-only grace warning for
                 // opt-in VBT auto-end. Do not emit it when autoEndOnVelocityLoss is disabled.
@@ -6832,6 +6923,86 @@ class ActiveSessionEngine(
             Logger.i { "VBT: Auto-ending set — $consecutiveReps consecutive reps above threshold" }
             handleSetCompletion(lease, SetEndReason.VBT_AUTO_END)
         }
+    }
+
+    /**
+     * Issue #1392 — power-loss target, monitor path. Drains the monitor reads journalled since
+     * the last call, lets the set's controller seal lifting attempts and run the policy on each,
+     * then acts on the decisions:
+     *
+     * - Stop: the HUD shows `Ending set…` and the set ends through the one-winner completion
+     *   at once. The stop never waits for a cue, an animation or persistence (SD5).
+     * - Near-limit: the once-per-set cue is launched without blocking this path.
+     *
+     * No-op unless the set's frozen plan is POWER. Returns true when it requested the set end.
+     */
+    private fun pumpPowerLoss(lease: ExecutionLease): Boolean {
+        val plan = lease.targetPlan?.takeIf { it.targetMode == TargetMode.POWER } ?: return false
+        val context = biomechanicsContextFor(lease) ?: return false
+        if (!executionGuard.isCurrent(lease) || biomechanicsContext.value !== context) return false
+        // Once any completion has claimed the set, later monitor reads decide nothing: a stop the
+        // policy latched now would describe a set that ended for another reason.
+        if (executionGuard.claimedCompletion(lease) != null) return false
+        markPowerLossWarmupIfComplete(context)
+        val batch = powerLossControlSource.drainObservations()
+        if (batch.observations.isEmpty() && !batch.overflowed) return false
+        val decisions = context.powerLoss.acceptMonitorBatch(plan, batch)
+        if (decisions.isEmpty()) return false
+        val stop = decisions.firstOrNull { it is PowerLossDecision.Stop } as PowerLossDecision.Stop?
+        coordinator.setPowerLossHud(
+            context.powerLoss.hudState(
+                completedRepCount = coordinator._repCount.value.workingReps,
+                endingSet = stop != null,
+            ),
+        )
+        if (stop != null) {
+            Logger.i {
+                "Power-loss: stopping set (${stop.reason}) loss=${stop.lossPercentAtDecision} " +
+                    "ref=${stop.referenceWorkingOrdinal}"
+            }
+            handleSetCompletion(lease, stop.reason.toSetEndReason())
+            return true
+        }
+        val nearLimit = decisions.firstOrNull { it is PowerLossDecision.NearLimitWarning } as
+            PowerLossDecision.NearLimitWarning?
+        if (nearLimit != null &&
+            context.powerLoss.consumeNearLimitCue() &&
+            settingsManager.userPreferences.value.beepsEnabled
+        ) {
+            Logger.i {
+                "Power-loss: near-limit cue at ${nearLimit.lossPercent.roundToInt()}% loss " +
+                    "(ref rep ${nearLimit.referenceWorkingOrdinal})"
+            }
+            scope.launch {
+                val delivered = emitVbtAlerts(lease, context, listOf(HapticEvent.POWER_NEAR_LIMIT))
+                // Another alert still playing refuses this one; keep the cue for a later attempt.
+                if (!delivered && executionGuard.isCurrent(lease) && biomechanicsContext.value === context) {
+                    context.powerLoss.releaseNearLimitCue()
+                }
+            }
+        }
+        return false
+    }
+
+    /** Issue #1392: rep-stream side of the power-loss target (warm-up mark and HUD rep count). */
+    private fun observePowerLossRepProgress(lease: ExecutionLease) {
+        if (lease.targetPlan?.targetMode != TargetMode.POWER) return
+        val context = biomechanicsContextFor(lease) ?: return
+        if (biomechanicsContext.value !== context) return
+        markPowerLossWarmupIfComplete(context)
+        val hud = coordinator.powerLossHud.value
+        if (hud.endingSet) return
+        coordinator.setPowerLossHud(
+            context.powerLoss.hudState(
+                completedRepCount = coordinator._repCount.value.workingReps,
+                endingSet = false,
+            ),
+        )
+    }
+
+    private fun markPowerLossWarmupIfComplete(context: ExecutionBiomechanicsContext) {
+        if (!coordinator._repCount.value.isWarmupComplete || context.powerLoss.warmupMarked) return
+        context.powerLoss.markWarmupComplete(powerLossControlSource.nowNs())
     }
 
     private suspend fun emitVbtAlerts(
@@ -6929,6 +7100,11 @@ class ActiveSessionEngine(
                 }
             }
 
+            // Issue #1392: power-loss target. Runs on every monitor sample so an attempt is
+            // evaluated as soon as it seals; a qualifying stop ends the set here.
+            val powerLease = executionGuard.currentLease
+            if (powerLease != null && pumpPowerLoss(powerLease)) return
+
             // Issue #712 / F-070: the warm-up auto-end fallback runs BEFORE the gate, because
             // the gate is exactly what is stuck shut in the set it rescues.
             if (updateWarmupFallbackState(params, metric)) {
@@ -6957,7 +7133,7 @@ class ActiveSessionEngine(
             // write deferringWorkoutCompleteForRepNotification=true until processBiomechanicsForRep finishes.
             if (repCounter.shouldStopWorkout() && !deferringWorkoutCompleteForRepNotification) {
                 executionGuard.currentLease?.let { lease ->
-                    handleSetCompletion(lease, SetEndReason.TARGET_REPS_REACHED)
+                    handleSetCompletion(lease, repTargetEndReason(lease))
                 }
             }
         } else {
@@ -8430,6 +8606,51 @@ class ActiveSessionEngine(
             return null
         }
         val outgoingLease = executionGuard.currentLease
+        // Issue #1392 (SD4 / P3 remainder): derive the ONE frozen execution target
+        // plan BEFORE lease/packet/counter creation, then propagate it through the
+        // seed so every consumer reads one identical effective target. Warmup reps
+        // actually applied at the packet/counter path are the firmware warmup buffer
+        // forced onto every cable command (Constants.DEFAULT_WARMUP_REPS); bodyweight
+        // sets send no frame and apply none. An impossible plan does NOT arm POWER
+        // and fails safe to inert REP behavior.
+        // Issue #1392: POWER arms only when the trainer's monitor packets carry signed
+        // per-cable velocity. Otherwise the set runs to its rep target and the HUD says why.
+        // A routine set (single-exercise runs included) arms the target of the exercise it
+        // belongs to, whichever path started it: Set Ready, autoplay into the next set or
+        // exercise, the rest timer or a retry. The seam follows, so the HUD and read-backs
+        // show the same settings. A set outside a routine (Just Lift) keeps the settings
+        // published from its parameters.
+        val routineExerciseAtStart = currentExercise.takeUnless { isJustLiftMode || seedParams.isJustLift }
+        val powerRuntimeAtStart = if (routineExerciseAtStart != null) {
+            powerLossRuntimeSettingsForRoutineSet(routineExerciseAtStart, seedParams)
+                .also(coordinator::updatePowerLossSettings)
+        } else {
+            coordinator.powerLossRuntimeSettings.value
+        }
+        val powerSignalAtStart = powerRuntimeAtStart.targetMode == TargetMode.POWER &&
+            powerLossControlSource.signalAvailable()
+        val frozenTargetPlan = deriveFrozenExecutionTargetPlan(
+            runtime = powerRuntimeAtStart.copy(signalAvailable = powerSignalAtStart),
+            isEchoMode = seedParams.isEchoMode,
+            isJustLift = isJustLiftMode || seedParams.isJustLift,
+            isAmrap = seedParams.isAMRAP,
+            isBodyweight = isBodyweightAtStart,
+            isTimedCable = isTimedCableAtStart,
+            isVariableWarmupSet = variableWarmupTarget != null,
+            warmupRepsApplied = if (isBodyweightAtStart) 0 else Constants.DEFAULT_WARMUP_REPS,
+            nowMs = currentTimeMillis(),
+        )
+        val powerFallbackReason = powerLossFallbackReasonFor(
+            runtime = powerRuntimeAtStart,
+            signalAvailable = powerSignalAtStart,
+            plan = frozenTargetPlan,
+            isBodyweight = isBodyweightAtStart,
+            isTimedCable = isTimedCableAtStart,
+            isVariableWarmupSet = variableWarmupTarget != null,
+        )
+        if (powerFallbackReason != null) {
+            Logger.w { "Power-loss target not armed for this set ($powerFallbackReason); using the rep target" }
+        }
         val executionSeed = ExecutionSeed(
             sessionId = KmpUtils.randomUUID(),
             profileId = readyProfile.profile.id,
@@ -8441,6 +8662,8 @@ class ActiveSessionEngine(
             isTimedCable = isTimedCableAtStart,
             usesUnlimitedRepTarget = usesUnlimitedRepTarget,
             attribution = setAttribution,
+            targetPlan = frozenTargetPlan,
+            powerFallbackReason = powerFallbackReason,
         )
         beforeExecutionBeginForTest?.invoke()
         val leaseResult = when {
@@ -9074,7 +9297,17 @@ class ActiveSessionEngine(
                 }
                 repCounter.configure(
                     warmupTarget = repCounterWarmupTarget,
-                    workingTarget = if (isTimedCableExercise) 0 else warmupOverrideParams.reps,
+                    // Issue #1392 (SD4): the counter target is the frozen effective
+                    // target — POWER's max-reps backstop, never the saved nominal
+                    // (a nominal below the cap must never end a POWER set early).
+                    workingTarget = if (isTimedCableExercise) {
+                        0
+                    } else {
+                        lease.targetPlan
+                            ?.takeIf { it.targetMode == TargetMode.POWER }
+                            ?.maxWorkingReps
+                            ?: warmupOverrideParams.reps
+                    },
                     isJustLift = isJustLiftMode,
                     stopAtTop = warmupOverrideParams.stopAtTop,
                     isAMRAP = if (isTimedCableExercise) true else warmupOverrideParams.isAMRAP,
@@ -9202,6 +9435,7 @@ class ActiveSessionEngine(
                         params = commandParams,
                         isJustLiftMode = isJustLiftMode,
                         maxWeightPerCableKg = commandCeilingKg,
+                        targetPlan = lease.targetPlan,
                     )
                     commandValidation.onFailure { error ->
                         commandValidationFailed = true
@@ -9221,11 +9455,17 @@ class ActiveSessionEngine(
                             isJustLift = isJustLiftMode || commandParams.isJustLift,
                             isAMRAP = commandParams.isAMRAP,
                             eccentricPct = commandParams.eccentricLoad.percentage,
+                            // Issue #1392 (SD4): the frame's target byte agrees with the
+                            // ONE frozen plan's effective target.
+                            targetPlan = lease.targetPlan,
                         )
                     } else {
                         BlePacketFactory.createProgramParams(
                             params = commandParams,
                             maxWeightPerCableKg = commandCeilingKg,
+                            // Issue #1392 (SD4): the frame's total-rep byte agrees with the
+                            // ONE frozen plan's effective target.
+                            targetPlan = lease.targetPlan,
                         )
                     }
                     Logger.d { "Built ${command.size}-byte workout command for ${commandParams.programMode}" }
@@ -9690,6 +9930,9 @@ class ActiveSessionEngine(
         terminalPath: TerminalPath,
     ): WorkoutExitSnapshot {
         val lease = completion.lease
+        // Issue #1392: the completion of record decides the power-loss winner the summary and
+        // evidence report; a policy stop that lost the one-winner race is not the stop cause.
+        biomechanicsContextFor(lease)?.powerLoss?.settleWinner(completion.reason.toPowerStopReasonOrNull())
         val params = coordinator._workoutParameters.value
         val executedParams = params.withExecutedCommand(completion)
         // What the machine was COMMANDED with, which is what a completed set
@@ -9902,6 +10145,15 @@ class ActiveSessionEngine(
             taggedExerciseId = params.selectedExerciseId,
             taggedExerciseName = context.exerciseName,
             isAmrap = params.isAMRAP,
+            // Issue #1392 (P3): frozen summary facts; null when POWER was not armed.
+            // SD4: when the one-winner completion latch fired from the machine
+            // counter path before the policy could latch its winner, the
+            // committed completion reason is the winner of record so the §6
+            // headline (`Stopped at 20 working reps — max-reps limit`) renders.
+            powerLoss = biomechanicsContextFor(lease)?.powerLoss?.buildSummaryFacts(
+                completedRepCount = repCount.workingReps,
+                fallbackWinnerReason = completion.reason.toPowerStopReasonOrNull(),
+            ),
         ).deepCopyForExitSnapshot()
         val isRoutineSet = context.routineSessionId != null
         // Issue #1428: routine-owner bookkeeping (cycle progress, calories, defaults, standalone
@@ -9909,8 +10161,11 @@ class ActiveSessionEngine(
         val creditsRoutineOwner = lease.creditsRoutineOwner
         // Issue #1494: only a final set that was actually performed ends the run here. Ending
         // the workout as soon as the final exercise starts (0 reps) abandons the day.
+        // Issue #1392: a power-loss target's own stops (power loss, short range of motion and
+        // the max-reps backstop) end a set the user performed, like reaching the rep target.
         val performedTerminalSet = isValidCompletedSession(session) ||
             completion.reason == SetEndReason.TARGET_REPS_REACHED ||
+            completion.reason.toPowerStopReasonOrNull() != null ||
             completion.reason == SetEndReason.TIMER_EXPIRED
         val performedRoutineSet = isRoutineSet &&
             performedTerminalSet &&
@@ -9944,6 +10199,15 @@ class ActiveSessionEngine(
             terminalPath = terminalPath,
             session = session,
             completedSet = completedSet,
+            // Issue #1392 (P3): deep-frozen evidence at the pre-teardown latch (SD3).
+            // Null when POWER was never armed; attempt-only identity survives via a
+            // stable execution-scoped set id when no bottom row exists (P4 contract).
+            powerLossEvidence = biomechanicsContextFor(lease)?.powerLoss?.buildEvidence(
+                sessionId = lease.sessionId,
+                setId = completedSet?.id ?: "attempt-${lease.executionId}",
+                fallbackWinnerReason = completion.reason.toPowerStopReasonOrNull(),
+                fallbackStoppedAtAttempt = repCount.workingReps,
+            ),
             metrics = archiveMetrics,
             repMetrics = coordinator.setRepMetrics.snapshot().map(RepMetricData::deepCopyForExitSnapshot),
             biomechanicsRepResults = biomechanicsSummary?.repResults.orEmpty()
@@ -10173,6 +10437,7 @@ class ActiveSessionEngine(
                 completedSet = snapshot.completedSet,
                 repMetrics = snapshot.repMetrics,
                 repBiomechanics = snapshot.biomechanicsRepResults,
+                powerLossEvidence = snapshot.powerLossEvidence,
             )
             if (snapshot.lease.recordsHeartRate) hrmBleManager?.flushSessionTelemetry(sessionId)?.join()
             // Issue #869: the set is durable; Set Summary may now appear.
@@ -13032,6 +13297,11 @@ class ActiveSessionEngine(
                         warmupReps = if (nextExerciseIsBodyweight) 0 else Constants.DEFAULT_WARMUP_REPS,
                         stopAtTop = exerciseForNextSet.stopAtTop,
                         repCountTiming = exerciseForNextSet.repCountTiming,
+                        // Issue #1392: the next set's power-loss target, never the finished set's.
+                        powerLoss = powerLossExecutionConfigFor(exerciseForNextSet),
+                    )
+                    coordinator.updatePowerLossSettings(
+                        powerLossRuntimeSettingsForRoutineSet(exerciseForNextSet, coordinator._workoutParameters.value),
                     )
                     Logger.d { "startRestTimer: Issue #203 - Updated params for next set: ${exerciseForNextSet.exercise.name}, setIdx=$nextSetIdx, isAMRAP=$nextIsAMRAP, nextSetReps=$nextSetReps" }
                 }
@@ -14208,6 +14478,11 @@ class ActiveSessionEngine(
                 warmupReps = if (nextIsBodyweight) 0 else Constants.DEFAULT_WARMUP_REPS,
                 stopAtTop = nextExercise.stopAtTop,
                 repCountTiming = nextExercise.repCountTiming,
+                // Issue #1392: the destination's power-loss target travels with its parameters.
+                powerLoss = powerLossExecutionConfigFor(nextExercise),
+            )
+            coordinator.updatePowerLossSettings(
+                powerLossRuntimeSettingsForRoutineSet(nextExercise, coordinator._workoutParameters.value),
             )
             Logger.d {
                 "startNextSetOrExercise: Issue #203 - progressionKg=${nextExercise.progressionKg}kg for " +

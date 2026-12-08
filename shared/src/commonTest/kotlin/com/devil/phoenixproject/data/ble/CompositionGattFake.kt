@@ -74,6 +74,9 @@ internal class CompositionGattFake(
     var readGate: CompletableDeferred<Unit>? = null
     var monitorReadFailure: Exception? = null
     var monitorData: ByteArray = ByteArray(16)
+    // Issue #1392: tests that need a per-read sequence replace this; by default each read
+    // returns a copy of [monitorData].
+    var monitorResponse: () -> ByteArray = { monitorData.copyOf() }
     var writeFailure: Exception? = null
 
     /** Optional authoritative service-discovery override (SD2 enumeration tests). */
@@ -186,7 +189,7 @@ internal class CompositionGattFake(
                 BleConstants.MONITOR_UUID -> {
                     monitorReadFailure?.let { throw it }
                     readGate?.await()
-                    monitorData.copyOf()
+                    monitorResponse()
                 }
                 BleConstants.DIAGNOSTIC_UUID -> ByteArray(18).also {
                     it[0] = 42
