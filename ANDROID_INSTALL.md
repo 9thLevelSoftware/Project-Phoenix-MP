@@ -11,7 +11,7 @@ This guide explains how to install Project Phoenix on your Android device.
 
 ## Install from Google Play (Recommended)
 
-Install **[Project Phoenix from Google Play](https://play.google.com/store/apps/details?id=com.devil.phoenixproject)** (currently in open testing on Play; anyone can install it from the listing). Play installs updates automatically.
+Install **[Project Phoenix from Google Play](https://play.google.com/store/apps/details?id=com.devil.phoenixproject)**. Play installs updates automatically.
 
 ---
 
