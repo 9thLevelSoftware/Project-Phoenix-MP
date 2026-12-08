@@ -1,6 +1,7 @@
 package com.devil.phoenixproject.testutil
 
 import com.devil.phoenixproject.data.ble.DiagnosticPacket
+import com.devil.phoenixproject.data.ble.PowerMonitorFeed
 import com.devil.phoenixproject.data.ble.getFloatLE
 import com.devil.phoenixproject.data.ble.getInt16LE
 import com.devil.phoenixproject.data.repository.BleRepository
@@ -35,6 +36,10 @@ import kotlin.math.abs
  * command-resolution clamp cannot pass the suite.
  */
 class FakeBleRepository : BleRepository {
+    /** Issue #1392: the monitor read journal the production power-loss source reads. */
+    var powerMonitorFeedForTest: PowerMonitorFeed? = null
+
+    override fun powerMonitorFeed(): PowerMonitorFeed? = powerMonitorFeedForTest
 
     private companion object {
         const val MAX_ECHO_ECCENTRIC_PERCENT = 150

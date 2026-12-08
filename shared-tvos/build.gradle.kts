@@ -48,6 +48,8 @@ kotlin {
                 "com/devil/phoenixproject/data/sync/**",
                 "com/devil/phoenixproject/presentation/tv/**",
                 "com/devil/phoenixproject/presentation/manager/**",
+                // English copy renderer used by the power-loss summary tests under manager/.
+                "com/devil/phoenixproject/presentation/powerloss/PowerLossEnglish.kt",
                 "com/devil/phoenixproject/domain/usecase/**",
                 "com/devil/phoenixproject/domain/model/**",
                 "com/devil/phoenixproject/testutil/**",

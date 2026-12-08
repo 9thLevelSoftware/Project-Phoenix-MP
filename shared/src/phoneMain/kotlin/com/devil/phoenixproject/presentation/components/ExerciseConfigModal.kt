@@ -18,6 +18,11 @@ import com.devil.phoenixproject.domain.model.ProgramMode
 import kotlin.math.roundToInt
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.percentLabel
+import com.devil.phoenixproject.domain.powerloss.PowerLossProtocolFamily
+import com.devil.phoenixproject.domain.powerloss.TargetMode
+import com.devil.phoenixproject.presentation.powerloss.PowerLossConfigDraftState
+import com.devil.phoenixproject.presentation.powerloss.PowerLossUiCopy
+import com.devil.phoenixproject.presentation.powerloss.resolve
 import com.devil.phoenixproject.presentation.util.LocalPlatformAccessibilitySettings
 import com.devil.phoenixproject.presentation.util.WeightDisplayFormatter
 import com.devil.phoenixproject.ui.theme.Spacing
@@ -55,6 +60,8 @@ fun ExerciseConfigModal(
     weightStepKg: Float = 2.5f, // Issue #266: Configurable weight step in kg
     // No default: a caller that forgot it would silently get the widest (Trainer+) ceiling.
     planningMaxWeightPerCableKg: Float,
+    // Callers with an execution plan supply its protocol-specific working-rep ceiling.
+    maxAllowedWorkingReps: Int = com.devil.phoenixproject.presentation.manager.MAX_POWER_LOSS_CAP,
     weightUnit: WeightUnit = WeightUnit.KG,
     kgToDisplay: (Float, WeightUnit) -> Float = { kg, unit ->
         WeightDisplayFormatter.toPerCableDisplayWeight(kg, unit)
@@ -73,24 +80,52 @@ fun ExerciseConfigModal(
     var config by remember { mutableStateOf(initialConfig) }
     val reduceMotion = LocalPlatformAccessibilitySettings.current.reduceMotion
 
+    var powerDraft by remember {
+        mutableStateOf(
+            PowerLossConfigDraftState.seededFrom(
+                config = initialConfig.powerLoss.copy(
+                    savedNominalReps = initialConfig.powerLoss.savedNominalReps ?: templateReps,
+                ),
+                maxAllowedWorkingReps = maxAllowedWorkingReps,
+                protocolFamily = PowerLossProtocolFamily.of(initialConfig.mode, isJustLiftExecutionStyle = false),
+            ),
+        )
+    }
+    val currentProtocolFamily = PowerLossProtocolFamily.of(config.mode, isJustLiftExecutionStyle = false)
+    LaunchedEffect(currentProtocolFamily) {
+        if (powerDraft.protocolFamily != currentProtocolFamily) {
+            powerDraft = powerDraft.copy(protocolFamily = currentProtocolFamily)
+        }
+    }
+
     PhoenixModalDialogFrame(
         title = exerciseName,
         onDismiss = onDismiss,
         confirmLabel = stringResource(Res.string.action_apply),
+        confirmEnabled = powerDraft.canApply,
         onConfirm = {
-            onConfirm(
-                when (config.mode) {
-                    ProgramMode.Echo -> config.copy(
-                        eccentricLoadPercent = EccentricLoad.nearest(config.eccentricLoadPercent).percentage,
-                    )
+            val committed = powerDraft.apply()
+            powerDraft = committed
+            val modeConfig = when (config.mode) {
+                ProgramMode.Echo -> config.copy(
+                    eccentricLoadPercent = EccentricLoad.nearest(config.eccentricLoadPercent).percentage,
+                )
 
-                    ProgramMode.EccentricOnly -> config.copy(
-                        eccentricLoadPercent = config.eccentricLoadPercent.coerceIn(100, 150),
-                    )
+                ProgramMode.EccentricOnly -> config.copy(
+                    eccentricLoadPercent = config.eccentricLoadPercent.coerceIn(100, 150),
+                )
 
-                    else -> config
-                },
-            )
+                else -> config
+            }
+            // A Power-loss target's saved rep count follows the template's reps, not an older save.
+            val savedPowerLoss = committed.savedConfig.let { saved ->
+                if (saved.targetMode == TargetMode.POWER) {
+                    saved.copy(savedNominalReps = templateReps ?: saved.savedNominalReps)
+                } else {
+                    saved
+                }
+            }
+            onConfirm(modeConfig.copy(powerLoss = savedPowerLoss))
         },
         dismissLabel = stringResource(Res.string.action_cancel),
     ) {
@@ -194,6 +229,18 @@ fun ExerciseConfigModal(
 
                     ProgramMode.TUTBeast -> Unit // Mapped to TUT above; unreachable but required for exhaustiveness
                 }
+            }
+        }
+
+        // Issue #1392: the set target (Rep target | Power-loss target) for this exercise.
+        Column {
+            PhoenixSectionTitle(PowerLossUiCopy.SECTION_HEADING.resolve())
+            PhoenixGroupCard {
+                PowerLossSetTargetSection(
+                    draft = powerDraft,
+                    onDraftChange = { powerDraft = it },
+                    showTitle = false,
+                )
             }
         }
     }
