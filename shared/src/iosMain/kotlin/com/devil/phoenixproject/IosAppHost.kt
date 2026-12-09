@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import co.touchlab.kermit.Logger
 import com.devil.phoenixproject.data.integration.AppleWatchWorkout
+import com.devil.phoenixproject.data.telemetry.WorkoutTraces
 import com.devil.phoenixproject.presentation.components.LocalWatchLink
 import com.devil.phoenixproject.data.migration.MigrationManager
 import com.devil.phoenixproject.data.repository.ExerciseRepository
@@ -89,8 +90,12 @@ internal fun IosAppHost() {
                 AppleWatchWorkout.follow(
                     mainViewModel.phoenixWorkoutEvents,
                     mainViewModel.hrmBleManager,
+                    companion = KoinPlatform.getKoin().get(),
                     beginWorkout = mainViewModel::beginPhoenixWorkoutForWatch,
                 )
+            }
+            LaunchedEffect(mainViewModel) {
+                WorkoutTraces().follow(mainViewModel.phoenixWorkoutEvents, mainViewModel.workoutState)
             }
             // Issue #1164 iOS exit-capture seam: launch-argument gated runtime harness.
             // Rendered outside RequireBlePermissions (BLE permission is unrelated to the

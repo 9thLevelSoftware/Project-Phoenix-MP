@@ -15,3 +15,7 @@ ROUTINE_FEED_TOKEN =
 
 #include? "RoutineFeed.xcconfig"
 #include? "FitnessHub.xcconfig"
+
+OTEL_TRACES_ENDPOINT =
+
+#include? "Telemetry.xcconfig"

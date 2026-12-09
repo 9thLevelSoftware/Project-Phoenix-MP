@@ -18,6 +18,21 @@
 	<string>$(FITNESS_HUB_HOST)</string>
 	<key>FITNESS_HUB_TOKEN</key>
 	<string>$(FITNESS_HUB_TOKEN)</string>
+	<key>OTEL_TRACES_ENDPOINT</key>
+	<string>$(OTEL_TRACES_ENDPOINT)</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>ts.net</key>
+			<dict>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

@@ -23,6 +23,7 @@ local.properties
 iosApp/PhoenixApp/**/Supabase.xcconfig
 iosApp/PhoenixApp/**/RoutineFeed.xcconfig
 iosApp/PhoenixApp/**/FitnessHub.xcconfig
+iosApp/PhoenixApp/**/Telemetry.xcconfig
 
 # Kotlin
 .kotlin/

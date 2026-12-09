@@ -37,7 +37,7 @@ class WatchWorkoutTrackerTest {
                 !strapConnected
             },
             onHeartRateEnded = { heartRateEnded++ },
-            log = { level, message -> logs += level to message },
+            logLine = { level, message, _ -> logs += level to message },
         )
 
         fun warnings() = logs.filter { it.first == WatchLogLevel.WARNING }.map { it.second }

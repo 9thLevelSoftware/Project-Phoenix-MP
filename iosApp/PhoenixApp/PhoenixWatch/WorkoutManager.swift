@@ -1,6 +1,7 @@
 import Foundation
 import HealthKit
 import os.log
+import WatchKit
 
 /// One JSON message on the mirrored session; matches `WatchWorkoutMessage` in the iOS app.
 struct WatchWorkoutMessage: Codable {
@@ -25,6 +26,33 @@ struct WatchWorkoutMessage: Codable {
     var endedOnWatch: String?
     /// Watch → iPhone, with `started`: this watch sends heartbeats and `endedOnWatch`, so Phoenix may relaunch it.
     var heartbeat: Bool?
+    /// Watch → iPhone, with `started`: which watch and Phoenix watch app build is recording, for Phoenix's traces.
+    var watchModel: String?
+    var watchOs: String?
+    var watchAppBuild: String?
+
+    /// Recording began for `workoutId`; names this watch and its app build.
+    @MainActor
+    static func recording(workoutId: Int64?, lapLength: Double? = nil) -> WatchWorkoutMessage {
+        WatchWorkoutMessage(
+            workoutId: workoutId,
+            started: true,
+            lapLength: lapLength,
+            heartbeat: true,
+            watchModel: modelIdentifier(),
+            watchOs: WKInterfaceDevice.current().systemVersion,
+            watchAppBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        )
+    }
+}
+
+/// "Watch7,1"; WKInterfaceDevice only says "Apple Watch".
+private func modelIdentifier() -> String {
+    var info = utsname()
+    uname(&info)
+    return withUnsafeBytes(of: &info.machine) { bytes in
+        String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+    }
 }
 
 /// The `endedOnWatch` reason for the End button; matches `WATCH_ENDED_BY_USER` in the iOS app.
@@ -158,7 +186,7 @@ final class WorkoutManager: NSObject, ObservableObject {
             }
             // Phoenix launched again for the same workout (Connect watch, or it lost touch): announce it again.
             logger.info("Already recording Phoenix workout \(id); announcing it again")
-            let started = WatchWorkoutMessage(workoutId: id, started: true, lapLength: launchLapLength, heartbeat: true)
+            let started = WatchWorkoutMessage.recording(workoutId: id, lapLength: launchLapLength)
             if await send(started, over: session) { return }
             // Phoenix cannot hear this session: mirror it again, then announce it, unless it stopped meanwhile.
             let stillRecording = {
@@ -278,7 +306,7 @@ final class WorkoutManager: NSObject, ObservableObject {
             // Stopped while starting, but recording: end cleanly so it saves.
             end(reason: "stopped while starting")
         }
-        await send(WatchWorkoutMessage(workoutId: id, started: true, lapLength: launchLapLength, heartbeat: true), over: session)
+        await send(WatchWorkoutMessage.recording(workoutId: id, lapLength: launchLapLength), over: session)
     }
 
     private func adopt(recovered session: HKWorkoutSession) async {
@@ -307,7 +335,7 @@ final class WorkoutManager: NSObject, ObservableObject {
         // the End button, the next Phoenix launch, or the 3 h cap still end and save it.
         guard await mirrorToPhone(session, while: { self.session === session && !self.isEnding }) else { return }
         // Tells Phoenix which workout this is; it ends the workout if it already finished it.
-        await send(WatchWorkoutMessage(workoutId: workoutId, started: true, heartbeat: true), over: session)
+        await send(WatchWorkoutMessage.recording(workoutId: workoutId), over: session)
     }
 
     /// Mirrors [session] to the iPhone, retrying for about 30 s while `shouldContinue` holds.

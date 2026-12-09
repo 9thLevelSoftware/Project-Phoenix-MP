@@ -1,0 +1,3 @@
+// OTLP/HTTP traces collector. host:port gets http:// and /v1/traces; xcconfig reads `//` as a comment,
+// so write a full URL as https:/$()/host:port/path. Leave blank to send no traces.
+OTEL_TRACES_ENDPOINT = collector-host.tailnet.ts.net:4318

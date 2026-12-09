@@ -46,6 +46,7 @@ internal enum class WatchLogLevel { INFO, WARNING }
  * [heartRate] measured at [timeMs], an [alive] heartbeat, [watchError] for each failure on the watch, and
  * [endedOnWatch] (the reason) when the watch ends the workout without being told to. [heartbeat] in
  * `started` says the watch sends heartbeats and end reports; only such a watch is relaunched automatically.
+ * `started` also names the watch ([watchModel], [watchOs]) and its Phoenix app build ([watchAppBuild]).
  * Phone → watch: [end], or [endAtMs] (wall clock) for a workout recording its recovery, so the watch ends
  * it even if the phone is suspended.
  */
@@ -62,7 +63,15 @@ internal data class WatchWorkoutMessage(
     val alive: Boolean? = null,
     val endedOnWatch: String? = null,
     val heartbeat: Boolean? = null,
-)
+    val watchModel: String? = null,
+    val watchOs: String? = null,
+    val watchAppBuild: String? = null,
+) {
+    /** "Watch7,1, watchOS 11.2, app build 202612091200", from whichever parts the watch sent. */
+    val watchDescription: String?
+        get() = listOfNotNull(watchModel, watchOs?.let { "watchOS $it" }, watchAppBuild?.let { "app build $it" })
+            .takeIf { it.isNotEmpty() }?.joinToString()
+}
 
 /**
  * Pairs each Phoenix workout with the watch workout launched for it, by workout id.
@@ -81,8 +90,11 @@ internal class WatchWorkoutTracker<S : Any>(
     /** Returns false when Phoenix ignored the sample (a strap is connected). */
     private val onHeartRate: (Int) -> Boolean,
     private val onHeartRateEnded: () -> Unit,
-    private val log: (WatchLogLevel, String) -> Unit = { _, _ -> },
+    /** A Connection Logs line and the workout it is about, if any. */
+    private val logLine: (WatchLogLevel, String, Long?) -> Unit = { _, _, _ -> },
 ) {
+    private fun log(level: WatchLogLevel, message: String, workoutId: Long? = currentId) = logLine(level, message, workoutId)
+
     private var currentId: Long? = null
     private var mirror: S? = null
     private var heardFromWatch = false
@@ -218,6 +230,7 @@ internal class WatchWorkoutTracker<S : Any>(
             WatchLogLevel.INFO,
             if (mirror != null) "Phoenix workout $workoutId ended; sending end to the Apple Watch"
             else "Phoenix workout $workoutId ended with no mirrored watch session; end queued for the next handoff",
+            workoutId,
         )
         mirror?.let { send(it, endMessage(workoutId)) }
         // Queued even when sent: the send may fail, or there was no mirror (watch out of reach or not
@@ -245,7 +258,7 @@ internal class WatchWorkoutTracker<S : Any>(
         val usable = !isDead(session) && !isDisconnected(session)
         if (usable) retain(session)
         message.watchError?.let { error ->
-            log(WatchLogLevel.WARNING, "Apple Watch (workout ${message.workoutId}): $error")
+            log(WatchLogLevel.WARNING, "Apple Watch (workout ${message.workoutId}): $error", message.workoutId)
             if (message.workoutId == currentId) {
                 heardFromWatch = true
                 _state.value = WatchLinkState.Failed(error)
@@ -277,7 +290,11 @@ internal class WatchWorkoutTracker<S : Any>(
         if (message.started == true) {
             watchReportsLiveness = message.heartbeat == true
             _state.value = WatchLinkState.Connected
-            log(WatchLogLevel.INFO, "Apple Watch workout $workoutId is recording" + (message.lapLength?.let { " (lapLength $it)" } ?: ""))
+            val details = listOfNotNull(message.lapLength?.let { "lapLength $it" }, message.watchDescription)
+            log(
+                WatchLogLevel.INFO,
+                "Apple Watch workout $workoutId is recording" + (details.takeIf { it.isNotEmpty() }?.joinToString(prefix = " (", postfix = ")") ?: ""),
+            )
         }
         // A heartbeat also carries the flag, in case `started` was lost.
         if (message.heartbeat == true) watchReportsLiveness = true
