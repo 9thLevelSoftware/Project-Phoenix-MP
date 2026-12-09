@@ -49,7 +49,10 @@ class InnodigymP1DiagnosticsTest {
         val sent = Channel<String>(Channel.UNLIMITED)
         val peripheral = object : Peripheral by fake {
             override fun observe(characteristic: Characteristic, onSubscription: suspend () -> Unit): Flow<ByteArray> = flow {
+                assertEquals(service, characteristic.serviceUuid)
                 assertEquals(notify, characteristic.characteristicUuid)
+                // Apple may deliver a different platform object for the FFF1 callback.
+                assertFalse(characteristic is DiscoveredCharacteristic)
                 try {
                     subscriptionGate.await()
                     onSubscription()

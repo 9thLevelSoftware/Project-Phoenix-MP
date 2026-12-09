@@ -5,6 +5,7 @@ import com.devil.phoenixproject.util.rethrowIfCancellation
 import com.juul.kable.Advertisement
 import com.juul.kable.Peripheral
 import com.juul.kable.WriteType
+import com.juul.kable.characteristicOf
 import com.juul.kable.notify
 import com.juul.kable.writeWithoutResponse
 import kotlinx.coroutines.CompletableDeferred
@@ -87,9 +88,9 @@ internal class InnodigymP1Diagnostics(
 
     private suspend fun Peripheral.readSnapshot(connectionScope: CoroutineScope): InnodigymP1Snapshot {
         val characteristics = services.filterNotNull().first().single { it.serviceUuid == service }.characteristics
-        val notifications = characteristics.single {
-            it.characteristicUuid == notifyCharacteristic && it.properties.notify
-        }
+        check(characteristics.single { it.characteristicUuid == notifyCharacteristic }.properties.notify)
+        // Match notifications by UUID even when CoreBluetooth supplies a different object.
+        val notifications = characteristicOf(service = service, characteristic = notifyCharacteristic)
         val requests = characteristics.single {
             it.characteristicUuid == requestCharacteristic && it.properties.writeWithoutResponse
         }
