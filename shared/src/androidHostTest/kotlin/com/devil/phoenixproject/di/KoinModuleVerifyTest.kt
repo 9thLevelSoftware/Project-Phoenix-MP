@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.devil.phoenixproject.data.ble.BluetoothReadiness
 import com.devil.phoenixproject.data.garmin.GarminCompanionTransport
 import com.devil.phoenixproject.data.integration.HealthIntegration
 import com.devil.phoenixproject.data.integration.HealthWorkoutWriter
@@ -70,6 +71,7 @@ class KoinModuleVerifyTest {
         appModule.verify(
             extraTypes = listOf(
                 // Types provided by platformModule (not included in appModule)
+                BluetoothReadiness::class,
                 DriverFactory::class,
                 Settings::class,
                 BleRepository::class,
