@@ -2361,4 +2361,5 @@
     <string name="power_loss_rom_untrusted">No disponible, sin referencia</string>
     <string name="power_loss_rom_percent_of_reference">%1$d % de la referencia</string>
     <string name="power_loss_trigger_only_row">Intento de trabajo %1$d • observación del activador, sin repetición completada</string>
+    <string name="exercise_edit_pending_percent_weight">Espera al valor base, elige uno disponible o desactiva el escalado porcentual y vuelve a introducir tus pesos manualmente. Al desactivarlo se restauran los pesos manuales anteriores.</string>
 </resources>

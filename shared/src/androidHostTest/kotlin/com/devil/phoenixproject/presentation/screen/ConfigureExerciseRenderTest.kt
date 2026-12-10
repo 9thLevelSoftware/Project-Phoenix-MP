@@ -17,6 +17,7 @@ import com.devil.phoenixproject.domain.model.ProgramMode
 import com.devil.phoenixproject.domain.model.RoutineExercise
 import com.devil.phoenixproject.domain.model.WarmupSet
 import com.devil.phoenixproject.domain.model.WeightUnit
+import com.devil.phoenixproject.domain.usecase.ResolveRoutineScalingBaselineUseCase
 import com.devil.phoenixproject.testutil.FakeCompletedSetRepository
 import com.devil.phoenixproject.testutil.FakeExerciseRepository
 import com.devil.phoenixproject.testutil.FakePersonalRecordRepository
@@ -77,6 +78,7 @@ class ConfigureExerciseRenderTest {
                     single<ProfileExerciseBaselineRepository> { FakeProfileExerciseBaselineRepository() }
                     single<CompletedSetRepository> { FakeCompletedSetRepository() }
                     single<UserProfileRepository> { profiles }
+                    single { ResolveRoutineScalingBaselineUseCase(records, get(), get(), get()) }
                 },
             )
         }

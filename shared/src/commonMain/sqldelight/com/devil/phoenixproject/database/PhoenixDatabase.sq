@@ -933,9 +933,12 @@ WHERE id IN ?;
 -- Load uses workingAvgWeightKg when available (more accurate than the
 -- target weight), else falls back to weightPerCableKg. Null MCV and
 -- zero-rep rows are excluded; the estimator requires actual captured
--- biomechanics data.
+-- biomechanics data. A single completed-set child is treated as the session's
+-- set; with multiple children the association is ambiguous, so return NULL.
 selectVelocityPointsByExercise:
-SELECT workingAvgWeightKg, weightPerCableKg, avgMcvMmS, timestamp, workingReps
+SELECT id, workingAvgWeightKg, weightPerCableKg, avgMcvMmS, timestamp, workingReps,
+       (SELECT CASE WHEN COUNT(*) = 1 THEN MIN(cs.id) ELSE NULL END
+        FROM CompletedSet cs WHERE cs.session_id = WorkoutSession.id) AS completedSetId
 FROM WorkoutSession
 WHERE exerciseId = :exerciseId
   AND profile_id = :profileId

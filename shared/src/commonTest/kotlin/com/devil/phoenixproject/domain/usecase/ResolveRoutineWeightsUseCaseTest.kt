@@ -1,6 +1,10 @@
 package com.devil.phoenixproject.domain.usecase
 
 import com.devil.phoenixproject.data.repository.VelocityOneRepMaxEntity
+import com.devil.phoenixproject.domain.assessment.AssessmentEngine
+import com.devil.phoenixproject.domain.onerepmax.MvtProvider
+import com.devil.phoenixproject.domain.onerepmax.VelocityOneRepMaxEstimator
+import com.devil.phoenixproject.domain.onerepmax.WorkoutVelocityPoint
 import com.devil.phoenixproject.domain.model.CompletedSet
 import com.devil.phoenixproject.domain.model.Exercise
 import com.devil.phoenixproject.domain.model.PRType
@@ -132,6 +136,19 @@ class ResolveRoutineWeightsUseCaseTest {
     }
 
     @Test
+    fun `recent historical passing estimate without current velocity data falls back to stored baseline`() = runTest {
+        val now = currentTimeMillis()
+        velocityRepository.latestPassing = VelocityOneRepMaxEntity(
+            1L, "bench-press", 100f, 0.3f, 0.98f, 4, true, now - 1000L, "default",
+        )
+        baselineRepository.set("default", "bench-press", 120f, now)
+        val result = estimatorResolver(now, withSource = false)("bench-press", ProgramMode.OldSchool, "default", ScalingBasis.ESTIMATED_1RM)
+        assertNotNull(result)
+        assertEquals(RoutineScalingBaselineSource.STORED_ONE_REP_MAX, result.source)
+        assertEquals(120f, result.weightPerCableKg)
+    }
+
+    @Test
     fun `expired passing velocity estimate falls through to stored 1RM`() = runTest {
         velocityRepository.latestPassing = VelocityOneRepMaxEntity(
             id = 1L,
@@ -185,6 +202,7 @@ class ResolveRoutineWeightsUseCaseTest {
             velocityOneRepMaxRepository = velocityRepository,
             completedSetRepository = completedSetRepository,
             nowMillis = { now },
+            computeVelocityOneRepMax = sourceCompute(now - twentyEightDays),
         )
 
         val result = resolver(
@@ -274,6 +292,7 @@ class ResolveRoutineWeightsUseCaseTest {
             baselineRepository = baselineRepository,
             velocityOneRepMaxRepository = velocityRepository,
             completedSetRepository = completedSetRepository,
+            scalingBaselineResolver = estimatorResolver(now),
         )
         val result = weightsUseCase(
             RoutineExercise(
@@ -861,7 +880,8 @@ class ResolveRoutineWeightsUseCaseTest {
             programMode = ProgramMode.OldSchool,
         )
 
-        val result = useCase(routineExercise)
+        val weights = ResolveRoutineWeightsUseCase(prRepository, baselineRepository, velocityRepository, completedSetRepository, estimatorResolver(currentTimeMillis()))
+        val result = weights(routineExercise)
 
         // 80% of 100 = 80 kg
         assertEquals(80f, result.baseWeight)
@@ -1056,7 +1076,8 @@ class ResolveRoutineWeightsUseCaseTest {
             programMode = ProgramMode.OldSchool,
         )
 
-        val result = useCase(routineExercise)
+        val weights = ResolveRoutineWeightsUseCase(prRepository, baselineRepository, velocityRepository, completedSetRepository, estimatorResolver(currentTimeMillis()))
+        val result = weights(routineExercise)
 
         // 80% of 100 = 80 kg
         assertEquals(80f, result.baseWeight)
@@ -1230,12 +1251,29 @@ class ResolveRoutineWeightsUseCaseTest {
         )
     }
 
-    private fun estimatorResolver(now: Long) = ResolveRoutineScalingBaselineUseCase(
+    private fun sourceCompute(timestamp: Long) = ComputeVelocityOneRepMaxUseCase(
+        workoutPoints = { _, _, _ -> listOf(
+            WorkoutVelocityPoint(40f, 1200f, timestamp, 5),
+            WorkoutVelocityPoint(60f, 900f, timestamp, 5),
+            WorkoutVelocityPoint(80f, 600f, timestamp, 5),
+        ) },
+        exerciseLookup = { object : MvtExerciseView {
+            override val name = "Bench Press"
+            override val muscleGroups = "Chest"
+            override val mvtOverrideMs = 0.3f
+        } },
+        personalMvtLookup = { _, _ -> null }, mvtProvider = MvtProvider(),
+        estimator = VelocityOneRepMaxEstimator(AssessmentEngine()),
+        persist = { _, _, _, _ -> error("unexpected history write") },
+    )
+
+    private fun estimatorResolver(now: Long, withSource: Boolean = true) = ResolveRoutineScalingBaselineUseCase(
         prRepository = prRepository,
         baselineRepository = baselineRepository,
         velocityOneRepMaxRepository = velocityRepository,
         completedSetRepository = completedSetRepository,
         nowMillis = { now },
+        computeVelocityOneRepMax = if (withSource) sourceCompute(now - 1_000L) else null,
     )
 
     // (a) rep-bound: hybrid Brzycki/Epley estimates beyond ~12 reps are not comparable evidence.
@@ -1402,7 +1440,7 @@ class ResolveRoutineWeightsUseCaseTest {
             completedAt = now - 500L,
         )
 
-        val result = estimatorResolver(now)(
+        val result = estimatorResolver(now, withSource = false)(
             exerciseId = "bench-press",
             mode = ProgramMode.OldSchool,
             profileId = "default",
@@ -1431,7 +1469,7 @@ class ResolveRoutineWeightsUseCaseTest {
             completedAt = now - 500L,
         )
 
-        val result = estimatorResolver(now)(
+        val result = estimatorResolver(now, withSource = false)(
             exerciseId = "bench-press",
             mode = ProgramMode.OldSchool,
             profileId = "default",
@@ -1462,7 +1500,7 @@ class ResolveRoutineWeightsUseCaseTest {
             completedAt = now - 500L,
         )
 
-        val result = estimatorResolver(now)(
+        val result = estimatorResolver(now, withSource = false)(
             exerciseId = "bench-press",
             mode = ProgramMode.Echo,
             profileId = "default",

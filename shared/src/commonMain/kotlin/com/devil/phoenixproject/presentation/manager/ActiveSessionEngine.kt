@@ -962,6 +962,13 @@ class ActiveSessionEngine(
             )
         } catch (error: CancellationException) {
             throw error
+        } catch (_: RoutineFlowManager.RecoveryWeightsUnavailableException) {
+            currentCoroutineContext().ensureActive()
+            return if (runtimeResumeAuthorityIsCurrent(handle, pending)) {
+                ActiveWorkoutRuntimeResumeResult.RetryableFailure
+            } else {
+                ActiveWorkoutRuntimeResumeResult.Superseded
+            }
         } catch (_: Exception) {
             return ActiveWorkoutRuntimeResumeResult.RetryableFailure
         } ?: return deleteInvalidDiscoveredRuntime(handle, pending)
@@ -3947,7 +3954,8 @@ class ActiveSessionEngine(
             executionGuard.commitRecoveryPublication(
                 claim = publicationClaim,
                 candidateStillCurrent = {
-                    restoredOwnerToken == null || restoredManualRecoveryPresentationIsCurrent(request)
+                    flowDelegate?.hasCurrentRoutineReplacement() != true &&
+                        (restoredOwnerToken == null || restoredManualRecoveryPresentationIsCurrent(request))
                 },
             ) {
                 beforeManualRetryRecoveryCommitForTest?.invoke(request.params, request.rackBehaviorOverrides)
@@ -5190,6 +5198,9 @@ class ActiveSessionEngine(
      * cross-cutting orchestration from DWSM.
      */
     internal interface WorkoutFlowDelegate {
+        /** Whether a still-current routine replacement is awaiting publication. */
+        fun hasCurrentRoutineReplacement(): Boolean
+
         /** Load a routine by object (delegates to RoutineFlowManager) */
         fun loadRoutine(routine: Routine)
 
@@ -7663,19 +7674,16 @@ class ActiveSessionEngine(
 
     fun loadRoutineFromCycle(routineId: String, cycleId: String, dayNumber: Int) {
         supersedeConfigurationInputIntent()
+        val epoch = executionGuard.captureConfigurationInputEpoch()
         // Template-created cycle routines (id prefix "cycle_routine_") are intentionally
         // filtered out of coordinator._routines (Daily Routines UI hygiene), so a StateFlow
         // miss must fall back to a direct DB lookup. See issue #620.
         val routine = coordinator._routines.value.find { it.id == routineId }
         if (routine != null) {
-            executionGuard.mutateConfigurationInputs {
-                coordinator.activeCycleId = cycleId
-                coordinator.activeCycleDayNumber = dayNumber
+            scope.launch {
+                flowDelegate?.loadRoutineForResumeAsync(routine, RoutineLaunchOrigin.TRAINING_CYCLES, cycleId, dayNumber) { executionGuard.captureConfigurationInputEpoch() == epoch }
             }
             Logger.d { "Loading routine from cycle: cycleId=$cycleId, dayNumber=$dayNumber" }
-            // flowDelegate.loadRoutine sets DAILY_ROUTINES synchronously; overwrite to TRAINING_CYCLES after.
-            flowDelegate?.loadRoutine(routine)
-            coordinator.routineLaunchOrigin = RoutineLaunchOrigin.TRAINING_CYCLES
         } else {
             scope.launch {
                 try {
@@ -7684,13 +7692,8 @@ class ActiveSessionEngine(
                         Logger.w { "Routine not found for cycle load (StateFlow or DB): $routineId" }
                         return@launch
                     }
-                    executionGuard.mutateConfigurationInputs {
-                        coordinator.activeCycleId = cycleId
-                        coordinator.activeCycleDayNumber = dayNumber
-                    }
                     Logger.d { "Loading routine from cycle via DB fallback: cycleId=$cycleId, dayNumber=$dayNumber" }
-                    flowDelegate?.loadRoutine(dbRoutine)
-                    coordinator.routineLaunchOrigin = RoutineLaunchOrigin.TRAINING_CYCLES
+                    flowDelegate?.loadRoutineForResumeAsync(dbRoutine, RoutineLaunchOrigin.TRAINING_CYCLES, cycleId, dayNumber) { executionGuard.captureConfigurationInputEpoch() == epoch }
                 } catch (e: Exception) {
                     e.rethrowIfCancellation()
                     Logger.e(e) { "Failed to load routine $routineId from cycle $cycleId day $dayNumber" }
@@ -7705,6 +7708,7 @@ class ActiveSessionEngine(
      */
     suspend fun loadRoutineFromCycleAsync(routineId: String, cycleId: String, dayNumber: Int): Boolean {
         supersedeConfigurationInputIntent()
+        val epoch = executionGuard.captureConfigurationInputEpoch()
         // DB fallback: template-created cycle routines ("cycle_routine_" prefix) are filtered
         // out of coordinator._routines, so they can only be found via direct lookup. Issue #620.
         val routine = coordinator._routines.value.find { it.id == routineId }
@@ -7713,15 +7717,8 @@ class ActiveSessionEngine(
                 Logger.w { "Routine not found for cycle load (StateFlow or DB): $routineId" }
                 return false
             }
-        executionGuard.mutateConfigurationInputs {
-            coordinator.activeCycleId = cycleId
-            coordinator.activeCycleDayNumber = dayNumber
-        }
         Logger.d { "Loading routine from cycle (async): cycleId=$cycleId, dayNumber=$dayNumber" }
-        // flowDelegate.loadRoutineAsync sets DAILY_ROUTINES; overwrite to TRAINING_CYCLES after it returns.
-        val result = flowDelegate?.loadRoutineAsync(routine) ?: false
-        coordinator.routineLaunchOrigin = RoutineLaunchOrigin.TRAINING_CYCLES
-        return result
+        return flowDelegate?.loadRoutineForResumeAsync(routine, RoutineLaunchOrigin.TRAINING_CYCLES, cycleId, dayNumber) { executionGuard.captureConfigurationInputEpoch() == epoch } ?: false
     }
 
     internal suspend fun loadRoutineFromCycleForResumeAsync(

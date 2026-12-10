@@ -49,7 +49,7 @@ val domainModule = module {
     single<DropSetFeatureGate> { EnabledDropSetFeatureGate }
     single { DropSetCandidateResolver() }
     single { DropSetEligibilityPolicy(get(), get()) }
-    factory { ResolveRoutineScalingBaselineUseCase(get(), get(), get(), get()) }
+    factory { ResolveRoutineScalingBaselineUseCase(get(), get(), get(), get(), computeVelocityOneRepMax = get()) }
     factory { ResolveRoutineWeightsUseCase(get(), get(), get(), get(), get()) }
     factory { ApplyRoutineModifierUseCase(get(), get(), get(), get(), get()) }
     factory { RoutineTimeEstimator(get()) }

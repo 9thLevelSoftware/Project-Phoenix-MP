@@ -1,10 +1,7 @@
 package com.devil.phoenixproject.presentation.viewmodel
 
 import co.touchlab.kermit.Logger
-import com.devil.phoenixproject.data.repository.CompletedSetRepository
 import com.devil.phoenixproject.data.repository.PersonalRecordRepository
-import com.devil.phoenixproject.data.repository.ProfileExerciseBaselineRepository
-import com.devil.phoenixproject.data.repository.VelocityOneRepMaxRepository
 import com.devil.phoenixproject.data.repository.getBestVolumePRForWorkoutMode
 import com.devil.phoenixproject.data.repository.getBestWeightPRForWorkoutMode
 import com.devil.phoenixproject.domain.model.EccentricLoad
@@ -71,9 +68,7 @@ data class SetConfiguration(
 
 class ExerciseConfigViewModel constructor(
     private val personalRecordRepository: PersonalRecordRepository? = null,
-    private val velocityOneRepMaxRepository: VelocityOneRepMaxRepository? = null,
-    private val baselineRepository: ProfileExerciseBaselineRepository,
-    private val completedSetRepository: CompletedSetRepository,
+    private val scalingBaselineResolver: ResolveRoutineScalingBaselineUseCase?,
 ) {
 
     private val job = SupervisorJob()
@@ -90,17 +85,6 @@ class ExerciseConfigViewModel constructor(
         CoroutineScope(mainDispatcher + job)
     }
 
-    private val scalingBaselineResolver: ResolveRoutineScalingBaselineUseCase? =
-        if (personalRecordRepository != null && velocityOneRepMaxRepository != null) {
-            ResolveRoutineScalingBaselineUseCase(
-                personalRecordRepository,
-                baselineRepository,
-                velocityOneRepMaxRepository,
-                completedSetRepository,
-            )
-        } else {
-            null
-        }
 
     private val log = Logger.withTag("ExerciseConfigViewModel")
     private val _initialized = MutableStateFlow(false)
@@ -128,6 +112,15 @@ class ExerciseConfigViewModel constructor(
     private lateinit var displayToKg: (Float, WeightUnit) -> Float
     // Keep the last user-authored/saved absolute weights separate from any baseline-scaled preview.
     private var savedAbsoluteSetWeightsKg: List<Float> = emptyList()
+    // Persisted absolutes on a scaled exercise have no provenance and may be previews.
+    private val manuallySelectedSetIds = mutableSetOf<String>()
+    private val _manualWeightsValid = MutableStateFlow(true)
+    val manualWeightsValid: StateFlow<Boolean> = _manualWeightsValid.asStateFlow()
+
+    private fun refreshManualWeightsValid() {
+        _manualWeightsValid.value = _usePercentOfPR.value || _exerciseType.value == ExerciseType.BODYWEIGHT ||
+            _sets.value.all { it.id in manuallySelectedSetIds }
+    }
 
     // PR state for the current exercise/mode combination
     private val _currentExercisePR = MutableStateFlow<PersonalRecord?>(null)
@@ -212,10 +205,13 @@ class ExerciseConfigViewModel constructor(
 
     private var setWeightsPercentOfPR: List<Int> = emptyList()
     private val pendingPercentOfPREditWeights = mutableMapOf<String, Float>()
+    private val _hasPendingPercentWeightEdits = MutableStateFlow(false)
+    val hasPendingPercentWeightEdits: StateFlow<Boolean> = _hasPendingPercentWeightEdits.asStateFlow()
     private val _rowPercentages = MutableStateFlow<Map<String, Int?>>(emptyMap())
     val rowPercentages: StateFlow<Map<String, Int?>> = _rowPercentages.asStateFlow()
 
     private fun publishRowPercentages() {
+        _hasPendingPercentWeightEdits.value = _usePercentOfPR.value && pendingPercentOfPREditWeights.isNotEmpty()
         _rowPercentages.value = _sets.value.mapIndexedNotNull { index, set ->
             setWeightsPercentOfPR.getOrNull(index)?.let { percent ->
                 set.id to if (set.id in pendingPercentOfPREditWeights) null else percent
@@ -346,6 +342,9 @@ class ExerciseConfigViewModel constructor(
         }
 
         _sets.value = initialSets
+        manuallySelectedSetIds.clear()
+        if (!exercise.usePercentOfPR) manuallySelectedSetIds.addAll(initialSets.map { it.id })
+        _manualWeightsValid.value = true
         savedAbsoluteSetWeightsKg = initialSets.indices.map { index ->
             if (exercise.setReps.isNotEmpty()) {
                 exercise.setWeightsPerCableKg.getOrNull(index) ?: exercise.weightPerCableKg
@@ -512,7 +511,7 @@ class ExerciseConfigViewModel constructor(
         resyncSetWeightsIfBaselineReady()
         if (resolver == null) {
             _baselineLoadStatus.value = ScalingBaselineLoadStatus.UNAVAILABLE
-            _baselineResolutionReason.value = "A current baseline lookup is unavailable; saved absolute weights will be kept."
+            _baselineResolutionReason.value = "A current baseline lookup is unavailable."
             resyncSetWeightsIfBaselineReady()
             return
         }
@@ -578,7 +577,7 @@ class ExerciseConfigViewModel constructor(
                 if (requestStillMatchesCurrentContext()) {
                     _routineScalingBaseline.value = null
                     _baselineLoadStatus.value = ScalingBaselineLoadStatus.UNAVAILABLE
-                    _baselineResolutionReason.value = "Baseline lookup failed; saved absolute weights will be kept."
+                    _baselineResolutionReason.value = "Baseline lookup failed."
                     resyncSetWeightsIfBaselineReady()
                 }
             }
@@ -632,16 +631,13 @@ class ExerciseConfigViewModel constructor(
         if (_sets.value.isEmpty()) return
         val saved = savedAbsoluteSetWeightsKg
         val pendingEdits = pendingPercentOfPREditWeights
-        val restoredWeights = mutableListOf<Float>()
         _sets.value = _sets.value.mapIndexed { index, set ->
-            val pendingWeight = pendingEdits[set.id]
+            val pendingWeight = pendingEdits[set.id].takeIf { _usePercentOfPR.value }
             val absoluteWeightKg = saved.getOrNull(index)
                 ?: saved.lastOrNull()
                 ?: displayToKg(set.weightPerCable, weightUnit)
-            restoredWeights += pendingWeight?.let { displayToKg(it, weightUnit) } ?: absoluteWeightKg
             set.copy(weightPerCable = pendingWeight ?: kgToDisplay(absoluteWeightKg, weightUnit))
         }
-        savedAbsoluteSetWeightsKg = restoredWeights
     }
 
     private fun rememberAbsoluteSetWeight(index: Int, displayWeight: Float) {
@@ -755,15 +751,7 @@ class ExerciseConfigViewModel constructor(
         _usePercentOfPR.value = enabled
         if (!enabled) {
             if (::displayToKg.isInitialized && ::weightUnit.isInitialized) {
-                if (baselineKgForCurrentBasis() != null) {
-                    // A scaled preview was on screen: the displayed weights are derived from
-                    // the baseline, not authored absolutes. Restore the saved absolutes
-                    // instead of adopting (and destroying) them.
-                    restoreSavedAbsoluteSetWeights()
-                } else {
-                    // No baseline was active, so the displayed weights are genuine absolutes.
-                    savedAbsoluteSetWeightsKg = _sets.value.map { set -> displayToKg(set.weightPerCable, weightUnit) }
-                }
+                restoreSavedAbsoluteSetWeights()
             }
             pendingPercentOfPREditWeights.clear()
         }
@@ -771,6 +759,7 @@ class ExerciseConfigViewModel constructor(
             ensureSetWeightPercentages()
             syncSetWeightsToPercentOfPR()
         }
+        refreshManualWeightsValid()
         publishRowPercentages()
     }
 
@@ -933,7 +922,6 @@ class ExerciseConfigViewModel constructor(
             setWeightsPercentOfPR = setWeightsPercentOfPR.mapIndexed { index, existing ->
                 if (index == setIndex) percent else existing
             }
-            rememberAbsoluteSetWeight(setIndex, displayWeight)
         }
         pendingPercentOfPREditWeights.clear()
         publishRowPercentages()
@@ -975,7 +963,11 @@ class ExerciseConfigViewModel constructor(
         _sets.value = _sets.value.mapIndexed { index, set ->
             if (index == setIndex) set.copy(weightPerCable = nextWeight) else set
         }
-        rememberAbsoluteSetWeight(setIndex, weight)
+        if (!_usePercentOfPR.value) {
+            manuallySelectedSetIds.add(setId)
+            rememberAbsoluteSetWeight(setIndex, weight)
+        }
+        refreshManualWeightsValid()
         publishRowPercentages()
     }
 
@@ -1004,6 +996,11 @@ class ExerciseConfigViewModel constructor(
             restSeconds = lastSet?.restSeconds ?: 60,
         )
         _sets.value = _sets.value + newSet
+        if (lastSet != null && lastSet.id in pendingPercentOfPREditWeights) {
+            pendingPercentOfPREditWeights[newSet.id] = newSet.weightPerCable
+        }
+        if (lastSet != null && lastSet.id in manuallySelectedSetIds) manuallySelectedSetIds.add(newSet.id)
+        refreshManualWeightsValid()
         val fallbackWeightKg = savedAbsoluteSetWeightsKg.lastOrNull()
             ?: displayToKg(newSet.weightPerCable, weightUnit)
         savedAbsoluteSetWeightsKg = savedAbsoluteSetWeightsKg + fallbackWeightKg
@@ -1019,6 +1016,8 @@ class ExerciseConfigViewModel constructor(
         val newSets = _sets.value.filterIndexed { i, _ -> i != index }
             .mapIndexed { i, set -> set.copy(setNumber = i + 1) }
         _sets.value = newSets
+        if (removedSetId != null) manuallySelectedSetIds.remove(removedSetId)
+        refreshManualWeightsValid()
         savedAbsoluteSetWeightsKg = savedAbsoluteSetWeightsKg.filterIndexed { i, _ -> i != index }
         if (removedSetId != null) {
             pendingPercentOfPREditWeights.remove(removedSetId)
@@ -1066,7 +1065,8 @@ class ExerciseConfigViewModel constructor(
     }
 
     fun onSave(onSaveCallback: (RoutineExercise) -> Unit) {
-        if (_sets.value.isEmpty() || !_isDropSetMinWeightValid.value) return
+        if (_sets.value.isEmpty() || !_isDropSetMinWeightValid.value || !_manualWeightsValid.value ||
+            (_usePercentOfPR.value && pendingPercentOfPREditWeights.isNotEmpty())) return
 
         // Debug logging for AMRAP exercise data saving
         logDebug("━━━━━ ExerciseConfigViewModel.onSave() ━━━━━")
@@ -1077,9 +1077,12 @@ class ExerciseConfigViewModel constructor(
             logDebug("  Set ${set.setNumber}: reps=${set.reps}, weight=${set.weightPerCable}, rest=${set.restSeconds}, repeat=${set.repeatCount}")
         }
 
-        // Resolve weights BEFORE expansion (Issue #667)
-        val resolvedSetWeightsKg = resolvedSetWeightsKgFromCurrentBasis()
-            ?: _sets.value.map { displayToKg(it.weightPerCable, weightUnit) }
+        // Absolute fields are manual inputs, never the current scaled preview. Expand
+        // these in parallel with percentages so repeated rows retain their manual weight.
+        val resolvedSetWeightsKg = _sets.value.mapIndexed { index, set ->
+            savedAbsoluteSetWeightsKg.getOrNull(index)
+                ?: displayToKg(set.weightPerCable, weightUnit)
+        }
         val resolvedSetWeightsPercentOfPR = if (_usePercentOfPR.value) {
             normalizeSetWeightPercentages(
                 source = setWeightsPercentOfPR,

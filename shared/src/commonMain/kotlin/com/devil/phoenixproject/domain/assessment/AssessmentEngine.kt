@@ -51,7 +51,8 @@ class AssessmentEngine {
         // Extrapolate load at 1RM velocity: load = (velocity - intercept) / slope
         // Floor at 1 kg. A 1RM cannot be negative or zero.
         // Ceiling follows the caller's load unit: per cable, or total across both cables.
-        val estimatedLoad = ((config.oneRmVelocityMs.toDouble() - intercept) / slope)
+        val rawEstimatedLoad = (config.oneRmVelocityMs.toDouble() - intercept) / slope
+        val estimatedLoad = rawEstimatedLoad
             .coerceAtLeast(1.0)
             .coerceAtMost(loadCeiling.maxKg().toDouble())
 
@@ -69,6 +70,7 @@ class AssessmentEngine {
             estimatedOneRepMaxKg = estimatedLoad.toFloat(),
             loadVelocityPoints = points,
             r2 = r2,
+            rawEstimatedOneRepMaxKg = rawEstimatedLoad,
         )
     }
 

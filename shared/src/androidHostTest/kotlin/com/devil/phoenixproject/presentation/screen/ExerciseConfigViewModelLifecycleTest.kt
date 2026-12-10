@@ -14,6 +14,7 @@ import com.devil.phoenixproject.domain.model.Exercise
 import com.devil.phoenixproject.domain.model.ProgramMode
 import com.devil.phoenixproject.domain.model.RoutineExercise
 import com.devil.phoenixproject.domain.model.WeightUnit
+import com.devil.phoenixproject.domain.usecase.ResolveRoutineScalingBaselineUseCase
 import com.devil.phoenixproject.testutil.FakeCompletedSetRepository
 import com.devil.phoenixproject.testutil.FakeExerciseRepository
 import com.devil.phoenixproject.testutil.FakePersonalRecordRepository
@@ -47,6 +48,7 @@ class ExerciseConfigViewModelLifecycleTest {
     private lateinit var lookupStarted: CompletableDeferred<Unit>
     private lateinit var lookupGate: CompletableDeferred<Unit>
     private val lookupCancelled = AtomicBoolean(false)
+    private val personalRecords = FakePersonalRecordRepository()
 
     @Before
     fun setUp() {
@@ -82,6 +84,7 @@ class ExerciseConfigViewModelLifecycleTest {
                     single<ProfileExerciseBaselineRepository> { suspendingBaselineRepo }
                     single<CompletedSetRepository> { FakeCompletedSetRepository() }
                     single<UserProfileRepository> { userProfileRepo }
+                    single { ResolveRoutineScalingBaselineUseCase(personalRecords, get(), get(), get()) }
                 },
             )
         }
@@ -122,7 +125,7 @@ class ExerciseConfigViewModelLifecycleTest {
                         kgToDisplay = { kg, _ -> kg },
                         displayToKg = { v, _ -> v },
                         exerciseRepository = FakeExerciseRepository(),
-                        personalRecordRepository = FakePersonalRecordRepository(),
+                        personalRecordRepository = personalRecords,
                         formatWeight = { kg, _ -> "$kg kg" },
                         onSave = {},
                         onDismiss = { showSheet = false },

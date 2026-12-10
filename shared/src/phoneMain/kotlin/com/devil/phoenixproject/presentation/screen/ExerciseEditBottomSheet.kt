@@ -72,13 +72,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.devil.phoenixproject.data.repository.CompletedSetRepository
 import com.devil.phoenixproject.data.repository.ExerciseImageEntity
 import com.devil.phoenixproject.data.repository.ExerciseRepository
 import com.devil.phoenixproject.data.repository.PersonalRecordRepository
-import com.devil.phoenixproject.data.repository.ProfileExerciseBaselineRepository
 import com.devil.phoenixproject.data.repository.UserProfileRepository
-import com.devil.phoenixproject.data.repository.VelocityOneRepMaxRepository
+import com.devil.phoenixproject.domain.usecase.ResolveRoutineScalingBaselineUseCase
 import com.devil.phoenixproject.domain.model.EccentricLoad
 import com.devil.phoenixproject.domain.model.EchoLevel
 import com.devil.phoenixproject.domain.model.PersonalRecord
@@ -168,16 +166,12 @@ fun ExerciseEditBottomSheet(
     primaryActionEnabled: Boolean = true,
     primaryActionSupportingContent: (@Composable () -> Unit)? = null,
 ) {
-    // Create local ViewModel instance with repositories for PR and velocity-1RM lookups
-    val velocityOneRepMaxRepository: VelocityOneRepMaxRepository = koinInject()
-    val baselineRepository: ProfileExerciseBaselineRepository = koinInject()
-    val completedSetRepository: CompletedSetRepository = koinInject()
-    val viewModel = remember {
+    // Use the same DI-configured resolver as workout-start weight resolution.
+    val scalingBaselineResolver: ResolveRoutineScalingBaselineUseCase = koinInject()
+    val viewModel = remember(personalRecordRepository, scalingBaselineResolver) {
         ExerciseConfigViewModel(
             personalRecordRepository = personalRecordRepository,
-            velocityOneRepMaxRepository = velocityOneRepMaxRepository,
-            baselineRepository = baselineRepository,
-            completedSetRepository = completedSetRepository,
+            scalingBaselineResolver = scalingBaselineResolver,
         )
     }
     DisposableEffect(viewModel) {
@@ -223,6 +217,8 @@ fun ExerciseEditBottomSheet(
     val dropSetEnabled by viewModel.dropSetEnabled.collectAsState()
     val dropSetMinWeightKg by viewModel.dropSetMinWeightKg.collectAsState()
     val isDropSetMinWeightValid by viewModel.isDropSetMinWeightValid.collectAsState()
+    val manualWeightsValid by viewModel.manualWeightsValid.collectAsState()
+    val hasPendingPercentWeightEdits by viewModel.hasPendingPercentWeightEdits.collectAsState()
     val defaultRackItemIds by viewModel.defaultRackItemIds.collectAsState()
     val rackBehaviorOverrides by viewModel.rackBehaviorOverrides.collectAsState()
 
@@ -478,7 +474,9 @@ fun ExerciseEditBottomSheet(
                     weightSuffix = weightSuffix,
                     maxWeight = maxWeight,
                     weightStep = weightStep,
-                    isEchoMode = isEchoMode,
+                    // Echo normally hides weights; show the picker when a manual selection
+                    // is required so the user can resolve ambiguous persisted values.
+                    isEchoMode = isEchoMode && manualWeightsValid,
                     perSetRestTime = perSetRestTime,
                     onSetModeChange = if (showCableOnlyExerciseControls) viewModel::onSetModeChange else null,
                     onRepsChange = viewModel::updateReps,
@@ -650,9 +648,15 @@ fun ExerciseEditBottomSheet(
             primaryActionSupportingContent?.invoke()
 
             // Bottom actions
+            if (!manualWeightsValid) {
+                Text("Select a weight for each set before saving.", color = MaterialTheme.colorScheme.error)
+            }
+            if (hasPendingPercentWeightEdits) {
+                Text(stringResource(Res.string.exercise_edit_pending_percent_weight), color = MaterialTheme.colorScheme.error)
+            }
             ExerciseEditBottomActions(
                 buttonText = buttonText,
-                enabled = sets.isNotEmpty() && primaryActionEnabled && isDropSetMinWeightValid,
+                enabled = sets.isNotEmpty() && primaryActionEnabled && isDropSetMinWeightValid && manualWeightsValid && !hasPendingPercentWeightEdits,
                 onCancel = dismissSheet,
                 onSave = { viewModel.onSave(onSave) },
             )

@@ -827,10 +827,16 @@ class RoutineFlowManager(
     /**
      * Resolve PR percentage weights to absolute values for all exercises in a routine.
      */
-    private suspend fun resolveRoutineWeights(routine: Routine): Routine {
+    private suspend fun resolveRoutineWeights(routine: Routine): Routine? {
         val resolvedExercises = routine.exercises.map { exercise ->
             if (exercise.usePercentOfPR) {
                 val resolved = resolveWeightsUseCase(exercise, exercise.programMode, routine.profileId)
+                if (!resolved.isAvailable) {
+                    val message = "Cannot start ${exercise.exercise.name}: ${resolved.fallbackReason}. Add an estimated 1RM or edit the routine to use a manual weight."
+                    Logger.w { message }
+                    coordinator._bleErrorEvents.tryEmit(message)
+                    return null
+                }
                 if (resolved.fallbackReason != null) {
                     Logger.w { "PR weight fallback for ${exercise.exercise.name}: ${resolved.fallbackReason}" }
                 } else if (resolved.isFromPR) {
@@ -854,6 +860,9 @@ class RoutineFlowManager(
         return routine.copy(exercises = resolvedExercises)
     }
 
+    /** A valid recovery can be temporarily blocked by missing weight data, not corrupt. */
+    internal class RecoveryWeightsUnavailableException : Exception()
+
     internal suspend fun prepareRoutineForRecovery(
         routine: Routine,
         exerciseIndex: Int,
@@ -863,7 +872,7 @@ class RoutineFlowManager(
         cycleDayNumber: Int?,
     ): RoutineRecoveryPreparation? {
         if (routine.exercises.isEmpty() || exerciseIndex < 0 || setIndex < 0) return null
-        val resolvedRoutine = normalizeExerciseOrder(resolveRoutineWeights(routine))
+        val resolvedRoutine = normalizeExerciseOrder(resolveRoutineWeights(routine) ?: throw RecoveryWeightsUnavailableException())
         val exercise = resolvedRoutine.exercises.getOrNull(exerciseIndex) ?: return null
         if (setIndex !in exercise.setReps.indices) return null
         val programmedBaseWeightPerCableKg = RoutineSetWeightResolver(
@@ -1033,8 +1042,13 @@ class RoutineFlowManager(
         val publish: () -> Unit = {
             if (resumeLaunchOrigin != null) {
                 coordinator.routineLaunchOrigin = resumeLaunchOrigin
-                coordinator.activeCycleId = resumeCycleId
-                coordinator.activeCycleDayNumber = resumeCycleDayNumber
+                if (resumeLaunchOrigin != RoutineLaunchOrigin.DAILY_ROUTINES) {
+                    coordinator.activeCycleId = resumeCycleId
+                    coordinator.activeCycleDayNumber = resumeCycleDayNumber
+                }
+            }
+            if (coordinator._routineFlowState.value is RoutineFlowState.Overview) {
+                coordinator._routineFlowState.value = RoutineFlowState.NotInRoutine
             }
             coordinator.clearActiveRackSelection()
             resetSessionBodyweightStateForRoutine(normalized)
@@ -1069,6 +1083,7 @@ class RoutineFlowManager(
             true
         } else {
             lifecycleDelegate.mutateConfigurationInputsIf(publicationStillCurrent) {
+                pendingOverview = null
                 lifecycleDelegate.beginRoutineAbandonmentRuntimeCleanup()
                 publish()
             }
@@ -1149,18 +1164,35 @@ class RoutineFlowManager(
     )
 
     private fun supersedeConfigurationInputIntent() {
-        lifecycleDelegate.mutateConfigurationInputs { }
+        lifecycleDelegate.mutateConfigurationInputs { pendingOverview = null }
     }
 
-    // Read/write only inside the configuration mutation guard that also accepts overview launches.
-    private var pendingOverview: Any? = null
+    private class RoutineReplacementRequest(val epoch: Long)
 
-    private fun beginRoutineReplacement(overviewRequest: Any? = null) {
+    // Read/write only inside the configuration mutation guard that also accepts overview launches.
+    private var pendingOverview: RoutineReplacementRequest? = null
+
+    private fun beginRoutineReplacement(): RoutineReplacementRequest {
+        lateinit var request: RoutineReplacementRequest
         lifecycleDelegate.mutateConfigurationInputs {
-            pendingOverview = overviewRequest
-            if (coordinator._routineFlowState.value is RoutineFlowState.Overview) {
-                coordinator._routineFlowState.value = RoutineFlowState.NotInRoutine
-            }
+            request = RoutineReplacementRequest(lifecycleDelegate.captureConfigurationInputs { Unit }.configurationInputEpoch)
+            pendingOverview = request
+        }
+        return request
+    }
+
+    // Called under the same guard as publication, so no newer input can interleave.
+    private fun replacementIsCurrent(request: RoutineReplacementRequest): Boolean =
+        pendingOverview === request &&
+            lifecycleDelegate.captureConfigurationInputs { Unit }.configurationInputEpoch == request.epoch
+
+    // Called while the configuration guard is held by retry recovery publication.
+    internal fun hasCurrentRoutineReplacement(): Boolean =
+        pendingOverview?.let(::replacementIsCurrent) == true
+
+    private fun finishRoutineReplacement(request: RoutineReplacementRequest) {
+        lifecycleDelegate.captureConfigurationInputs {
+            if (pendingOverview === request) pendingOverview = null
         }
     }
 
@@ -1169,22 +1201,18 @@ class RoutineFlowManager(
             Logger.w { "Cannot load routine with no exercises" }
             return
         }
-        lifecycleDelegate.beginRoutineAbandonmentRuntimeCleanup()
-        beginRoutineReplacement()
+        val request = beginRoutineReplacement()
 
-        // Mark as DAILY_ROUTINES (synchronous, before the async weight-resolution coroutine).
-        // If called via loadRoutineFromCycle, ActiveSessionEngine will overwrite this with
-        // TRAINING_CYCLES immediately after this function returns — see coordinator KDoc.
-        coordinator.routineLaunchOrigin = RoutineLaunchOrigin.DAILY_ROUTINES
         scope.launch {
             try {
-                val resolvedRoutine = resolveRoutineWeights(routine)
-                loadRoutineInternal(resolvedRoutine)
+                val resolvedRoutine = resolveRoutineWeights(routine) ?: return@launch
+                currentCoroutineContext().ensureActive()
+                loadRoutineInternal(resolvedRoutine, resumeLaunchOrigin = RoutineLaunchOrigin.DAILY_ROUTINES, publicationStillCurrent = { replacementIsCurrent(request) })
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
                 Logger.e(e) { "Failed to load routine ${routine.id}" }
             }
-        }
+        }.invokeOnCompletion { finishRoutineReplacement(request) }
     }
 
     /**
@@ -1199,14 +1227,15 @@ class RoutineFlowManager(
             Logger.w { "Cannot load routine with no exercises" }
             return false
         }
-        lifecycleDelegate.beginRoutineAbandonmentRuntimeCleanup()
-        beginRoutineReplacement()
+        val request = beginRoutineReplacement()
 
-        // Mark as DAILY_ROUTINES. If called via loadRoutineFromCycleAsync, ActiveSessionEngine
-        // will overwrite this with TRAINING_CYCLES immediately after this suspend call returns.
-        coordinator.routineLaunchOrigin = RoutineLaunchOrigin.DAILY_ROUTINES
-        val resolvedRoutine = resolveRoutineWeights(routine)
-        return loadRoutineInternal(resolvedRoutine)
+        try {
+            val resolvedRoutine = resolveRoutineWeights(routine) ?: return false
+            currentCoroutineContext().ensureActive()
+            return loadRoutineInternal(resolvedRoutine, resumeLaunchOrigin = RoutineLaunchOrigin.DAILY_ROUTINES, publicationStillCurrent = { replacementIsCurrent(request) })
+        } finally {
+            finishRoutineReplacement(request)
+        }
     }
 
     internal suspend fun loadRoutineForResumeAsync(
@@ -1219,7 +1248,7 @@ class RoutineFlowManager(
         if (routine.exercises.isEmpty() || !publicationStillCurrent()) {
             return false
         }
-        val resolvedRoutine = resolveRoutineWeights(routine)
+        val resolvedRoutine = resolveRoutineWeights(routine) ?: return false
         currentCoroutineContext().ensureActive()
         return publicationStillCurrent() && loadRoutineInternal(
             routine = resolvedRoutine,
@@ -1241,33 +1270,32 @@ class RoutineFlowManager(
     fun enterRoutineOverview(routine: Routine, modifier: AppliedRoutineModifier) = requestRoutineOverview(routine, modifier)
 
     private fun requestRoutineOverview(routine: Routine, modifier: AppliedRoutineModifier?) {
-        lifecycleDelegate.beginRoutineAbandonmentRuntimeCleanup()
-        val request = Any()
-        beginRoutineReplacement(request)
-        // Mark as DAILY_ROUTINES synchronously before the async weight-resolution coroutine,
-        // mirroring loadRoutine(). This ensures routineExitDestination() returns the correct
-        // destination even if the user exits before the coroutine completes.
-        coordinator.routineLaunchOrigin = RoutineLaunchOrigin.DAILY_ROUTINES
+        val request = beginRoutineReplacement()
         scope.launch {
             try {
-                val resolvedRoutine = resolveRoutineWeights(routine)
+                val resolvedRoutine = resolveRoutineWeights(routine) ?: return@launch
                 val adjustedRoutine = modifier?.let { applyRoutineModifierUseCase(resolvedRoutine, it, resolvedRoutine.profileId) } ?: resolvedRoutine
+                currentCoroutineContext().ensureActive()
                 enterRoutineOverviewInternal(adjustedRoutine, request)
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
                 Logger.e(e) { "Failed to enter routine overview for ${routine.id}" }
             }
-        }
+        }.invokeOnCompletion { finishRoutineReplacement(request) }
     }
 
-    private fun enterRoutineOverviewInternal(routine: Routine, request: Any) {
+    private fun enterRoutineOverviewInternal(routine: Routine, request: RoutineReplacementRequest) {
         val normalized = normalizeExerciseOrder(routine)
         // Issue #356: Initialize warm-up state for the first exercise
         val firstExercise = normalized.exercises.firstOrNull()
         val isFirstBodyweight = firstExercise?.exercise?.isBodyweight ?: false
         val warmupExercise = firstExercise?.takeIf { it.warmupSets.isNotEmpty() && !isFirstBodyweight }
-        lifecycleDelegate.mutateConfigurationInputsIf({ pendingOverview === request }) {
+        lifecycleDelegate.mutateConfigurationInputsIf({ replacementIsCurrent(request) }) {
             pendingOverview = null
+            lifecycleDelegate.beginRoutineAbandonmentRuntimeCleanup()
+            coordinator.routineLaunchOrigin = RoutineLaunchOrigin.DAILY_ROUTINES
+            coordinator.activeCycleId = null
+            coordinator.activeCycleDayNumber = null
             resetSessionBodyweightStateForRoutine(normalized)
             coordinator._loadedRoutine.value = normalized
             coordinator._currentExerciseIndex.value = 0
@@ -1381,7 +1409,7 @@ class RoutineFlowManager(
             adjustedEccentricLoad = adjustedEccentricLoad,
         ) {
             val overview = coordinator._routineFlowState.value as? RoutineFlowState.Overview
-            pendingOverview == null && overview != null && machineConnected() && overview.routine === expectedRoutine &&
+            pendingOverview?.let(::replacementIsCurrent) != true && overview != null && machineConnected() && overview.routine === expectedRoutine &&
                 coordinator._loadedRoutine.value == expectedRoutine &&
                 exerciseIndex == (if (autoStart) 0 else overview.selectedExerciseIndex)
         }
@@ -1721,6 +1749,7 @@ class RoutineFlowManager(
         lifecycleDelegate.beginRoutineAbandonmentRuntimeCleanup()
         clearCycleContext()
         lifecycleDelegate.mutateConfigurationInputs {
+            pendingOverview = null
             coordinator._loadedRoutine.value = null
             clearSessionBodyweightState()
             coordinator.clearActiveRackSelection()
