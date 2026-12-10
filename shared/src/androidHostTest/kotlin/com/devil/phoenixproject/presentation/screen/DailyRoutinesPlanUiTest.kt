@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -88,6 +89,7 @@ class DailyRoutinesPlanUiTest {
                     onImportRoutinesCsv = {},
                     scheduledDates = dates,
                     today = today,
+                    loggedByDay = mapOf(LocalDate(2026, 12, 7) to listOf(LoggedWorkout("dec7", "Full Body Hard (Dec 7)"))),
                 )
             }
         }
@@ -105,6 +107,21 @@ class DailyRoutinesPlanUiTest {
         rule.onNodeWithText("Past plans (3)").performClick()
         rule.onNodeWithText("Full Body Hard (Dec 7)").assertExists()
         saveScreenshot("daily-routines-past-expanded.png")
+        rule.onNodeWithText("Past plans (3)").performClick()
+
+        rule.onNodeWithContentDescription("Mon, Dec 7, done").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Thu, Dec 10, planned").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Mon, Dec 7, done").performClick()
+        rule.onNodeWithText("Logged: Full Body Hard (Dec 7)").assertIsDisplayed()
+        rule.onNodeWithText("Mon, Dec 7").assertIsDisplayed()
+        saveScreenshot("daily-routines-past-day.png")
+        rule.onNodeWithText("Today").performClick()
+        rule.onNodeWithText("Today · Wed, Dec 9").assertIsDisplayed()
+
+        rule.onNodeWithContentDescription("Next week").performClick()
+        rule.onNodeWithContentDescription("Mon, Dec 14, nothing planned").assertIsDisplayed()
+        rule.onNodeWithText("Today").performClick()
+        rule.onNodeWithContentDescription("Wed, Dec 9, planned").assertIsDisplayed()
     }
 
     private fun saveScreenshot(name: String) {

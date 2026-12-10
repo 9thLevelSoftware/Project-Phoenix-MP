@@ -50,4 +50,36 @@ class RoutinePlanTest {
     fun formatsPlanDay() {
         assertEquals("Wed, Dec 9", formatPlanDay(today))
     }
+
+    @Test
+    fun weekMarksDoneLoggedMissedAndPlannedDays() {
+        val dates = mapOf(
+            "mon" to LocalDate(2026, 12, 7),
+            "tue" to LocalDate(2026, 12, 8),
+            "wed" to today,
+            "thu" to LocalDate(2026, 12, 10),
+            "fri" to LocalDate(2026, 12, 11),
+        )
+        val logged = mapOf(
+            LocalDate(2026, 12, 7) to listOf(LoggedWorkout("mon", "Full Body Hard (Dec 7)")),
+            // Tuesday's plan was skipped; Friday's routine was run on Thursday instead.
+            LocalDate(2026, 12, 10) to listOf(LoggedWorkout("fri", "Full Body (Dec 11)")),
+        )
+
+        val week = planWeek(weekStartOf(today), today, dates, logged)
+
+        assertEquals(LocalDate(2026, 12, 7), week.first().date)
+        assertEquals(
+            listOf(
+                PlanDayStatus.DONE,
+                PlanDayStatus.MISSED,
+                PlanDayStatus.PLANNED,
+                PlanDayStatus.LOGGED,
+                PlanDayStatus.PLANNED,
+                PlanDayStatus.NONE,
+                PlanDayStatus.NONE,
+            ),
+            week.map { it.status },
+        )
+    }
 }

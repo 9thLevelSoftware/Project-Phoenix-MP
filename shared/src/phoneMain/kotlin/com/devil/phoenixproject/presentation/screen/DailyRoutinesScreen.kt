@@ -55,6 +55,8 @@ fun DailyRoutinesScreen(
     val routineResume = rememberRoutineResumeLauncher()
     val routineFeed: RoutineFeedSync = koinInject()
     val scheduledDates by routineFeed.scheduledDates.collectAsState()
+    val history by viewModel.groupedWorkoutHistory.collectAsState()
+    val loggedByDay = remember(history) { loggedWorkoutsByDay(history, TimeZone.currentSystemDefault()) }
     val today by produceState(localToday()) {
         // The screen can stay open past midnight, so Today follows the clock.
         while (true) {
@@ -144,6 +146,7 @@ fun DailyRoutinesScreen(
                 },
                 scheduledDates = scheduledDates[activeProfile?.id ?: "default"].orEmpty(),
                 today = today,
+                loggedByDay = loggedByDay,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
         }

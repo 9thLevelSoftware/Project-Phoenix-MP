@@ -96,7 +96,10 @@ import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.ui.theme.Spacing
 import com.devil.phoenixproject.util.KmpUtils
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import org.koin.compose.koinInject
 import projectphoenix.shared.generated.resources.Res
 import projectphoenix.shared.generated.resources.action_cancel
@@ -161,6 +164,7 @@ fun RoutinesTab(
     // Routine id → the day the routine feed planned it for. Dated routines are listed by day, the rest as the library.
     scheduledDates: Map<String, LocalDate> = emptyMap(),
     today: LocalDate? = null,
+    loggedByDay: Map<LocalDate, List<LoggedWorkout>> = emptyMap(),
     modifier: Modifier = Modifier,
 ) {
     // showRoutineBuilder and routineToEdit states removed
@@ -228,7 +232,13 @@ fun RoutinesTab(
         routineGroups.map { it.id }.toSet()
     }
 
-    val plan = remember(routines, scheduledDates, today) { RoutinePlan.of(routines, scheduledDates, today) }
+    var selectedDay by remember(today) { mutableStateOf(today) }
+    var weekStart by remember(today) { mutableStateOf(today?.let(::weekStartOf)) }
+    val plan = remember(routines, scheduledDates, selectedDay) { RoutinePlan.of(routines, scheduledDates, selectedDay) }
+    val liveScheduledDates = remember(routines, scheduledDates) {
+        val ids = routines.mapTo(HashSet()) { it.id }
+        scheduledDates.filterKeys { it in ids }
+    }
     var showPastPlans by remember { mutableStateOf(false) }
 
     // Library routines: ungrouped first, then by known group.
@@ -319,14 +329,41 @@ fun RoutinesTab(
                     // Clears the + button so the last card's controls stay reachable.
                     contentPadding = PaddingValues(bottom = 96.dp),
                 ) {
-                    if (plan.isDated) {
+                    val shownDay = selectedDay
+                    val shownWeek = weekStart
+                    if (plan.isDated && today != null && shownDay != null && shownWeek != null) {
+                        item(key = "week_strip") {
+                            PlanWeekStrip(
+                                days = planWeek(shownWeek, today, liveScheduledDates, loggedByDay),
+                                today = today,
+                                selected = shownDay,
+                                onSelect = { selectedDay = it },
+                                onPreviousWeek = { weekStart = shownWeek.minus(DatePeriod(days = 7)) },
+                                onNextWeek = { weekStart = shownWeek.plus(DatePeriod(days = 7)) },
+                            )
+                        }
                         item(key = "section_today") {
-                            RoutineSectionHeader(title = "Today · ${today?.let(::formatPlanDay).orEmpty()}")
+                            RoutineSectionHeader(
+                                title = if (shownDay == today) "Today · ${formatPlanDay(today)}" else formatPlanDay(shownDay),
+                                action = if (shownDay == today && shownWeek == weekStartOf(today)) {
+                                    null
+                                } else {
+                                    {
+                                        TextButton(onClick = {
+                                            selectedDay = today
+                                            weekStart = weekStartOf(today)
+                                        }) { Text("Today") }
+                                    }
+                                },
+                            )
+                        }
+                        loggedByDay[shownDay]?.let { logged ->
+                            item(key = "day_logged") { LoggedWorkoutsLine(logged) }
                         }
                         if (plan.today.isEmpty()) {
                             item(key = "today_empty") {
                                 Text(
-                                    text = "No routine planned for today.",
+                                    text = "No routine planned for this day.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(vertical = Spacing.small),
