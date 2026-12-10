@@ -204,17 +204,18 @@ class IosSoundRecoveryPolicyTest {
     @Test
     fun foregroundMediaResetRebuild_consumesPendingRebuild() {
         policy.onEnteredBackground()
-        policy.onPoolRebuiltExternally(activated = true, appActive = true)
+        assertEquals(IosSoundRecoveryOutcome.REBUILT, policy.onMediaServicesReset(true))
 
         assertFalse(policy.needsRecovery())
         assertEquals(IosSoundRecoveryOutcome.REPREPARED, policy.recover(appActive = true, trigger = "app_active"))
+        assertEquals(1, host.rebuilds)
+    }
+
+    @Test
+    fun inactiveResetsWithoutPriorInterruption_coalesceUntilForeground() {
+        repeat(2) { assertEquals(IosSoundRecoveryOutcome.SKIPPED_INACTIVE, policy.onMediaServicesReset(false)) }
+        assertEquals(0, host.activations)
         assertEquals(0, host.rebuilds)
-    }
-
-    @Test
-    fun backgroundMediaResetRebuild_keepsPendingRebuild() {
-        policy.onEnteredBackground()
-        policy.onPoolRebuiltExternally(activated = true, appActive = false)
 
         assertTrue(policy.playersNeedRebuild)
         assertTrue(policy.sessionNeedsRecovery)
@@ -222,13 +223,24 @@ class IosSoundRecoveryPolicyTest {
     }
 
     @Test
-    fun mediaResetRebuildWithFailedActivation_keepsPendingRebuild() {
-        policy.onEnteredBackground()
-        policy.onPoolRebuiltExternally(activated = false, appActive = true)
+    fun refusedReset_firstCueRetriesAndSelectsNewPlayer() {
+        host.activationResults.add(false)
+        assertEquals(IosSoundRecoveryOutcome.ACTIVATION_FAILED, policy.onMediaServicesReset(true))
+        assertEquals(0, host.rebuilds)
 
         assertTrue(policy.playersNeedRebuild)
         assertTrue(policy.sessionNeedsRecovery)
-        assertEquals(IosSoundRecoveryOutcome.REBUILT, policy.recover(appActive = true, trigger = "app_active"))
+        assertEquals(IosCuePlaybackOutcome.PLAYED, cue())
+        assertEquals(1, playedOn.single().first.generation)
+        assertEquals(1, host.rebuilds)
+    }
+
+    @Test
+    fun releasedResetCannotActivateOrRebuild() {
+        policy.release()
+        assertEquals(IosSoundRecoveryOutcome.SKIPPED_RELEASED, policy.onMediaServicesReset(true))
+        assertEquals(0, host.activations)
+        assertEquals(0, host.rebuilds)
     }
 
     @Test
