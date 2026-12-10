@@ -73,7 +73,7 @@ class MetricPollingEngine(
     private var currentLossAttempt: BleFirstLossDiagnostics.Attempt? = null
     internal var lossAttempt: BleFirstLossDiagnostics.Attempt?
         get() = monitorOwnershipLock.withLock { currentLossAttempt }
-        set(value) = monitorOwnershipLock.withLock { currentLossAttempt = value }
+        set(value) = monitorOwnershipLock.withLock { currentLossAttempt = value; bleQueue.attempt = value }
 
     // Characteristic references from BleConstants
     private val txCharacteristic = BleConstants.txCharacteristic
@@ -162,6 +162,8 @@ class MetricPollingEngine(
             attempt?.discardPending()
             val previous = monitorPollingJob
             monitorGeneration = generation
+            attempt?.monitor(generation)
+            attempt?.resetStreak()
             // Issue #1392: each polling generation journals its reads under a new epoch. Opening
             // it closes the previous one, so the outgoing loop's late reads are never recorded.
             val epoch = powerMonitor.begin()
@@ -187,7 +189,7 @@ class MetricPollingEngine(
                 // of this generation counts as one, so a failing first read still gets it.
                 var lastSuccessAtMs = monotonicNowMs()
                 val tickOrder = MonitorTickOrder()
-                attempt?.resetStreak()
+
                 consecutiveTimeouts = 0
                 log.i {
                     "Starting SEQUENTIAL monitor polling (timeout=${BleConstants.Timing.HEARTBEAT_READ_TIMEOUT_MS}ms, forAutoStart=$forAutoStart)"
@@ -201,19 +203,21 @@ class MetricPollingEngine(
 
                 // Ownership precedes the collector lock; failure, threshold check and
                 // reservation are indivisible relative to peripheral-loss capture.
-                fun recordFailure(error: Throwable?): Pair<Boolean, PollingLossNotice?>? =
+                fun recordFailure(read: MonitorReadToken, revision: Long?, error: Throwable?): Pair<Boolean, PollingLossNotice?>? =
                     withMonitorOwnership(generation) {
                         fun observe(): Pair<Boolean, PollingLossNotice?> {
+                            val observer = attempt?.takeIf { revision != null && it.readRevision(generation) == revision }
                             if (error == null) {
-                                attempt?.timeout()
+                                observer?.timeout()
                                 consecutiveTimeouts++
                             } else {
-                                attempt?.error(error)
+                                observer?.error(error)
                                 failCount++
                             }
+                            observer?.freeze(read, error)
                             val reached = consecutiveTimeouts + failCount >= BleConstants.Timing.MAX_CONSECUTIVE_TIMEOUTS &&
                                 monotonicNowMs() - lastSuccessAtMs >= BleConstants.Timing.MONITOR_LOSS_WINDOW_MS
-                            return reached to if (reached) PollingLossNotice(attempt, attempt?.snapshot(currentTimeMillis())) else null
+                            return reached to if (reached) PollingLossNotice(attempt, observer?.snapshot(currentTimeMillis())) else null
                         }
                         if (attempt != null) attempt.observePolling { observe() } else observe()
                     }
@@ -221,25 +225,26 @@ class MetricPollingEngine(
                 try {
                     while (isActive) {
                         val read = powerMonitor.start(epoch) ?: return@withLock
+                        val revision = attempt?.readRevision(generation)
                         try {
                             val data = withTimeoutOrNull(BleConstants.Timing.HEARTBEAT_READ_TIMEOUT_MS) {
-                                bleQueue.read { peripheral.read(monitorCharacteristic) }
+                                bleQueue.monitorRead(attempt, generation, read, revision) { peripheral.read(monitorCharacteristic) }
                             }
 
                             if (data != null) {
-                                attempt?.success(currentTimeMillis())
+                                attempt?.observedSuccess(read, currentTimeMillis())
                                 successCount++
                                 consecutiveTimeouts = 0
                                 lastSuccessAtMs = monotonicNowMs()
                                 if (successCount == 1L || successCount % 500 == 0L) {
                                     log.i { "Monitor poll SUCCESS #$successCount, data size: ${data.size}" }
                                 }
-                                parseMonitorData(data, read, tickOrder)
+                                parseMonitorData(data, read, tickOrder, attempt)
                                 failCount = 0
                                 // NO DELAY on success — BLE response time naturally rate-limits
                             } else {
                                 powerMonitor.finish(read, MonitorReadQuality.TIMEOUT)
-                                val (reached, notice) = recordFailure(null) ?: return@withLock
+                                val (reached, notice) = recordFailure(read, revision, null) ?: return@withLock
                                 if (consecutiveTimeouts <= 3 || consecutiveTimeouts % 10 == 0) {
                                     log.w {
                                         "Monitor read timed out (${BleConstants.Timing.HEARTBEAT_READ_TIMEOUT_MS}ms) - consecutive: $consecutiveTimeouts"
@@ -259,7 +264,7 @@ class MetricPollingEngine(
                         } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
                             kotlinx.coroutines.currentCoroutineContext().ensureActive()
                             powerMonitor.finish(read, MonitorReadQuality.TIMEOUT)
-                            val (reached, notice) = recordFailure(null) ?: return@withLock
+                            val (reached, notice) = recordFailure(read, revision, null) ?: return@withLock
                             log.w { "Monitor read timeout exception - consecutive: $consecutiveTimeouts" }
                             if (reached) {
                                 log.e { "Too many consecutive monitor failures (timeouts=$consecutiveTimeouts, errors=$failCount), triggering connection lost" }
@@ -274,7 +279,7 @@ class MetricPollingEngine(
                         } catch (e: Exception) {
                             powerMonitor.finish(read, if (e is kotlinx.coroutines.CancellationException) MonitorReadQuality.CANCELLED else MonitorReadQuality.READ_FAILURE)
                             e.rethrowIfCancellation()
-                            val (reached, notice) = recordFailure(e) ?: return@withLock
+                            val (reached, notice) = recordFailure(read, revision, e) ?: return@withLock
                             if (failCount <= 5 || failCount % 50 == 0) {
                                 // Class name only: exception messages can carry peripheral identifiers.
                                 log.w { "Monitor poll FAILED #$failCount: ${e::class.simpleName}" }
@@ -289,6 +294,8 @@ class MetricPollingEngine(
                                 return@withLock
                             }
                             delay(50)
+                        } finally {
+                            attempt?.retire(read)
                         }
                     }
                 } catch (e: Exception) {
@@ -298,7 +305,7 @@ class MetricPollingEngine(
                 log.i { "Monitor polling ended (reads: $successCount, failures: $failCount, timeouts: $consecutiveTimeouts)" }
             }
             }
-            job.invokeOnCompletion { powerMonitor.end(epoch) }
+            job.invokeOnCompletion { withMonitorOwnership(generation) { attempt?.monitor(null) }; powerMonitor.end(epoch) }
             monitorPollingJob = job
             previous to job
         }
@@ -321,7 +328,7 @@ class MetricPollingEngine(
             while (isActive) {
                 try {
                     val data = withTimeoutOrNull(BleConstants.Timing.HEARTBEAT_READ_TIMEOUT_MS) {
-                        bleQueue.read { peripheral.read(diagnosticCharacteristic) }
+                        bleQueue.tracked(QueueHolder.DIAGNOSTIC) { peripheral.read(diagnosticCharacteristic) }
                     }
 
                     if (data != null) {
@@ -362,7 +369,7 @@ class MetricPollingEngine(
             while (isActive) {
                 try {
                     val data = withTimeoutOrNull(BleConstants.Timing.HEARTBEAT_READ_TIMEOUT_MS) {
-                        bleQueue.read { peripheral.read(heuristicCharacteristic) }
+                        bleQueue.tracked(QueueHolder.HEURISTIC) { peripheral.read(heuristicCharacteristic) }
                     }
 
                     if (data != null && data.isNotEmpty()) {
@@ -444,6 +451,7 @@ class MetricPollingEngine(
 
         val monitorToCancel = monitorOwnershipLock.withLock {
             monitorGeneration = null
+            lossAttempt?.monitor(null)
             lossAttempt?.discardPending()
             monitorPollingJob.also { monitorPollingJob = null }
         }
@@ -519,12 +527,13 @@ class MetricPollingEngine(
      * Parse monitor data by delegating to MonitorDataProcessor and HandleStateDetector.
      * Processing pipeline: read -> parse -> process -> detect -> emit.
      */
-    private fun parseMonitorData(data: ByteArray, read: MonitorReadToken, tickOrder: MonitorTickOrder) {
+    private fun parseMonitorData(data: ByteArray, read: MonitorReadToken, tickOrder: MonitorTickOrder, attempt: BleFirstLossDiagnostics.Attempt?) {
         // Hardware validation: capture raw bytes for protocol analysis (debug builds only)
         BlePacketCapture.onPacket(data)
 
         val packet = parseMonitorPacket(data)
         if (packet == null) {
+            attempt?.outcome(read, MetricOutcome.MALFORMED)
             powerMonitor.finish(read, MonitorReadQuality.MALFORMED)
             log.w { "Monitor data too short: ${data.size} bytes" }
             return
@@ -532,6 +541,7 @@ class MetricPollingEngine(
         // Issue #1490: the read still proved the link alive, but an older sample than the
         // one already published must not be published again.
         if (!tickOrder.accept(packet.ticks)) {
+            attempt?.outcome(read, MetricOutcome.STALE)
             // Issue #1392: journalled as rejected, so the power-loss target never measures from it.
             powerMonitor.finish(read, MonitorReadQuality.REJECTED)
             log.w { "Dropped stale monitor sample (ticks=${packet.ticks})" }
@@ -541,11 +551,13 @@ class MetricPollingEngine(
         try {
             val metric = monitorProcessor.processObserved(packet) { quality ->
                 powerMonitor.finish(read, quality, packet, statusPresent = data.size >= 18, packetBytes = data.size)
-            } ?: return
+            } ?: run { attempt?.outcome(read, MetricOutcome.REJECTED); return }
             handleDetector.processMetric(metric)
-            onMetricEmit(metric)
+            val published = onMetricEmit(metric)
+            attempt?.outcome(read, if (published) MetricOutcome.PUBLISHED else MetricOutcome.NOT_EMITTED)
         } catch (e: Exception) {
             log.e { "Error parsing monitor data: ${e.message}" }
+            attempt?.outcome(read, MetricOutcome.REJECTED)
             powerMonitor.finish(read, MonitorReadQuality.REJECTED)
         }
     }
@@ -591,7 +603,7 @@ class MetricPollingEngine(
      * which triggers the no-op write fallback. Returns true if read succeeded.
      */
     private suspend fun performHeartbeatRead(peripheral: Peripheral): Boolean = try {
-        bleQueue.read { peripheral.read(txCharacteristic) }
+        bleQueue.tracked(QueueHolder.HEARTBEAT) { peripheral.read(txCharacteristic) }
         log.v { "Heartbeat read succeeded (TX char)" }
         true
     } catch (e: Exception) {

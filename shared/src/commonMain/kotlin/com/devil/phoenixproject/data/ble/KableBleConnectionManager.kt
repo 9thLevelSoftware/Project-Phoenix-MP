@@ -631,6 +631,7 @@ class KableBleConnectionManager(
         log.i { "Shutting down BLE connection manager" }
         teardownEpoch.incrementAndGet()
         isExplicitDisconnect = true
+        pollingEngine.lossAttempt?.end()
         readyGate.completeExceptionally(ConnectionRequestSupersededException())
         deviceReadyJob?.cancel()
         deviceReadyJob = null
@@ -938,10 +939,11 @@ class KableBleConnectionManager(
                                 // complete/completeExceptionally/cancel are no-ops on an
                                 // already-completed deferred, so no isCompleted guards.
                                 val gate = readyGate
+                                lossAttempt?.connected(gate)
                                 deviceReadyJob = scope.launch {
                                     try {
                                         withTimeout(BleConstants.CONNECTION_TIMEOUT_MS) {
-                                            onDeviceReady(attemptPeripheral, gate)
+                                            onDeviceReady(attemptPeripheral, gate, lossAttempt)
                                         }
                                         // Check exact ownership AFTER ready-up suspensions,
                                         // including a ready job that outlived bounded cleanup.
@@ -960,7 +962,7 @@ class KableBleConnectionManager(
                                                     hardwareModel = HardwareDetection.detectModel(device.name),
                                                 ),
                                             )
-                                            gate.complete(Unit)
+                                            if (gate.complete(Unit)) lossAttempt?.gateReady(gate)
                                         }
                                     } catch (e: TimeoutCancellationException) {
                                         val failure = BleDeviceInitializationException(
@@ -1090,7 +1092,8 @@ class KableBleConnectionManager(
                         throw ConnectionRequestSupersededException()
                     }
                     log.d { "Connection attempt $attempt of ${BleConstants.Timing.CONNECTION_RETRY_COUNT}" }
-                    readyGate = CompletableDeferred()
+                    val retryGate = CompletableDeferred<Unit>()
+                    readyGate = retryGate
                     deviceReadyJob?.cancel()
                     deviceReadyJob = null
 
@@ -1099,6 +1102,7 @@ class KableBleConnectionManager(
                         if (requestEpoch != teardownEpoch.value) {
                             throw ConnectionRequestSupersededException()
                         }
+                        lossAttempt?.invocation(retryGate)
                         attemptPeripheral.connect()
                         log.i { "Connection initiated to ${device.name}, waiting for established state..." }
 
@@ -1236,7 +1240,7 @@ class KableBleConnectionManager(
         }
     }
 
-    private suspend fun onDeviceReady(p: Peripheral, gate: CompletableDeferred<Unit>) {
+    private suspend fun onDeviceReady(p: Peripheral, gate: CompletableDeferred<Unit>, lossAttempt: BleFirstLossDiagnostics.Attempt?) {
         requireReadyAttempt(p, gate)
         compatibilityPathActive = isCompatibilityPath()
         val useCompatibilityPath = compatibilityPathActive
@@ -1307,6 +1311,7 @@ class KableBleConnectionManager(
         try {
             // p.services is a StateFlow<List<DiscoveredService>?> - access .value
             val servicesList = p.services.value
+            if (servicesList != null) lossAttempt?.enumerated(gate)
             if (servicesList == null) {
                 log.w { "No services discovered - device may not be fully ready" }
                 logRepo.warning(
@@ -1681,6 +1686,7 @@ class KableBleConnectionManager(
         val disconnectingPeripheral = advertisementLock.withLock {
             teardownEpoch.incrementAndGet()
             isExplicitDisconnect = true
+            pollingEngine.lossAttempt?.end()
             peripheral
         }
 
@@ -1802,6 +1808,7 @@ class KableBleConnectionManager(
         val disconnectingPeripheral = advertisementLock.withLock {
             teardownEpoch.incrementAndGet()
             isExplicitDisconnect = true
+            pollingEngine.lossAttempt?.end()
             peripheral
         }
         // Issue #333: stop an in-flight ready-up so it cannot publish Connected

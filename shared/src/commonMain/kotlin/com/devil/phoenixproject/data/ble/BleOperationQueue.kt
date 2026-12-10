@@ -21,6 +21,19 @@ import kotlinx.coroutines.sync.withLock
  */
 class BleOperationQueue {
     private val mutex = Mutex()
+    @kotlin.concurrent.Volatile internal var attempt: BleFirstLossDiagnostics.Attempt? = null
+
+    /** One instrumented boundary: no queue request is marked covered without its admission and return hooks. */
+    internal suspend fun <T> monitorRead(observer: BleFirstLossDiagnostics.Attempt?, generation: Any, token: Any, revision: Long?, operation: suspend () -> T): T {
+        if (observer === attempt) observer?.schedule(generation, token, revision) { mutex.isLocked }
+        return tracked(QueueHolder.MONITOR, token) { operation().also { observer?.returned(token) } }
+    }
+
+    internal suspend fun <T> tracked(holder: QueueHolder, token: Any? = null, operation: suspend () -> T): T = mutex.withLock {
+        val observer = attempt
+        observer?.enter(holder, token)
+        try { operation() } finally { observer?.leave() }
+    }
 
     /** Check if mutex is currently locked (for diagnostic logging). */
     val isLocked: Boolean get() = mutex.isLocked
@@ -29,7 +42,7 @@ class BleOperationQueue {
      * Execute a read operation through the serialization gate.
      * All BLE reads MUST go through this method.
      */
-    suspend fun <T> read(operation: suspend () -> T): T = mutex.withLock { operation() }
+    suspend fun <T> read(operation: suspend () -> T): T = tracked(QueueHolder.OTHER, operation = operation)
 
     /**
      * Execute a write operation with retry logic.
@@ -54,7 +67,7 @@ class BleOperationQueue {
 
         for (attempt in 0 until maxRetries) {
             try {
-                mutex.withLock {
+                tracked(QueueHolder.WRITE) {
                     peripheral.write(characteristic, data, writeType)
                 }
                 return Result.success(Unit)
@@ -92,7 +105,7 @@ class BleOperationQueue {
         data: ByteArray,
         writeType: WriteType = WriteType.WithResponse,
     ) {
-        mutex.withLock {
+        tracked(QueueHolder.WRITE) {
             peripheral.write(characteristic, data, writeType)
         }
     }
@@ -101,5 +114,5 @@ class BleOperationQueue {
      * Execute a custom operation with the lock held.
      * Use for compound operations (read-then-write patterns).
      */
-    suspend fun <T> withLock(operation: suspend () -> T): T = mutex.withLock { operation() }
+    suspend fun <T> withLock(operation: suspend () -> T): T = tracked(QueueHolder.OTHER, operation = operation)
 }

@@ -16,3 +16,6 @@ expect fun currentTimeMillis(): Long
  * this clock, so both platforms must keep counting while the device is asleep.
  */
 expect fun elapsedRealtimeMillis(): Long
+
+/** Monotonic millisecond uptime for local BLE diagnostics, not for deadlines or wall-time correlation. */
+internal expect fun diagnosticUptimeMillis(): Long

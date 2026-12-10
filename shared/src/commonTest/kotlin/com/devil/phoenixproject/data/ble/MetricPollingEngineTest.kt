@@ -106,6 +106,7 @@ class MetricPollingEngineTest {
         onDiagnosticData: (DiagnosticPacket) -> Unit = {},
         onMetric: (com.devil.phoenixproject.domain.model.WorkoutMetric) -> Unit = {},
         monotonicNowMs: () -> Long = { 0L },
+        publish: Boolean = true,
     ): Pair<MetricPollingEngine, CoroutineScope> {
         val testScope = CoroutineScope(SupervisorJob() + dispatcher)
         val engine = MetricPollingEngine(
@@ -113,7 +114,7 @@ class MetricPollingEngineTest {
             bleQueue = BleOperationQueue(),
             monitorProcessor = MonitorDataProcessor(),
             handleDetector = HandleStateDetector(),
-            onMetricEmit = { onMetric(it); true },
+            onMetricEmit = { onMetric(it); publish },
             onHeuristicData = {},
             onConnectionLost = { _, notice, _ ->
                 (notice as? PollingLossNotice)?.let { pending -> pending.snapshot?.let { pending.attempt?.accept(it) } }
@@ -130,6 +131,7 @@ class MetricPollingEngineTest {
         onConnectionLost: suspend () -> Unit = {},
         onDiagnosticData: (DiagnosticPacket) -> Unit = {},
         onMetric: (com.devil.phoenixproject.domain.model.WorkoutMetric) -> Unit = {},
+        publish: Boolean = true,
         block: suspend (MetricPollingEngine, CompositionGattFake) -> Unit,
     ) {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -138,6 +140,7 @@ class MetricPollingEngineTest {
             onConnectionLost = onConnectionLost,
             onDiagnosticData = onDiagnosticData,
             onMetric = onMetric,
+            publish = publish,
             // Virtual time drives the #1490 loss window exactly like the read timeouts.
             monotonicNowMs = { testScheduler.currentTime },
         )
@@ -424,6 +427,7 @@ class MetricPollingEngineTest {
                 "onConnectionLost should be called after MAX_CONSECUTIVE_TIMEOUTS",
             )
             assertEquals(BleLossSource.POLLING, diagnostics.latest()?.source)
+            assertEquals(MonitorPhase.AWAITING_RETURN, diagnostics.latest()?.firstFailedMonitor?.phase)
             assertEquals(5, diagnostics.latest()?.timeouts)
             assertEquals(0, diagnostics.latest()?.errors)
         }
@@ -528,6 +532,23 @@ class MetricPollingEngineTest {
             advanceTimeBy(5_000)
             runCurrent()
             assertEquals(1, losses, "the loss is reported once")
+        }
+    }
+
+    @Test
+    fun `a refused publication counts as a good read but not a published sample`() = runTest {
+        var offers = 0
+        withConnectedEngine(onMetric = { offers++ }, publish = false) { engine, fake ->
+            val d = BleFirstLossDiagnostics { testScheduler.currentTime }
+            val a = d.beginAttempt(); engine.lossAttempt = a
+            fake.monitorData = monitorPacket(10L)
+            engine.startMonitorPolling(fake); advanceTimeBy(100); runCurrent()
+            assertTrue(offers > 0); assertNull(d.latest()); assertNull(a.snapshot(100)!!.record.firstFailedMonitor)
+            a.discardPending(); fake.readGate = CompletableDeferred(); advanceTimeBy(8_000); runCurrent()
+            val r = d.export().single(); val failure = assertNotNull(r.firstFailedMonitor)
+            assertEquals(5, r.timeouts); assertEquals(0, r.errors)
+            assertNotNull(failure.lastSuccessUptimeMs); assertNull(failure.lastPublicationUptimeMs)
+            assertEquals("NOT_EMITTED", failure.progress?.marker)
         }
     }
 
