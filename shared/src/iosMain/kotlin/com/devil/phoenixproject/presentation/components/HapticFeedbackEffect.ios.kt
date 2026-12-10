@@ -481,11 +481,9 @@ internal class IosSoundManager {
 
     private fun rebuildAfterMediaServicesReset() {
         if (released) return
-        IosAudioDiagnostics.record(AUDIO_DIAGNOSTIC_TAG, "rebuild_after_media_reset", warning = true)
+        IosAudioDiagnostics.record(AUDIO_DIAGNOSTIC_TAG, "invalidate_after_media_reset", warning = true)
         stopAndClearPlayers()
-        val activated = setupAudioSession()
-        loadAllSounds()
-        recoveryPolicy.onPoolRebuiltExternally(activated, isAppActive())
+        recoveryPolicy.onMediaServicesReset(isAppActive())
     }
 
     /**

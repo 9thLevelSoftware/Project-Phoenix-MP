@@ -21,11 +21,16 @@ import com.devil.phoenixproject.data.repository.ScannedDevice
 import com.devil.phoenixproject.domain.model.ConnectionState
 import com.devil.phoenixproject.domain.model.WorkoutMetric
 import com.devil.phoenixproject.presentation.components.IosSoundManager
+import com.devil.phoenixproject.presentation.components.IosSoundRecoveryHost
+import com.devil.phoenixproject.presentation.components.IosSoundRecoveryOutcome
+import com.devil.phoenixproject.presentation.components.IosSoundRecoveryPolicy
 import com.devil.phoenixproject.util.BleConstants
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -46,6 +51,80 @@ import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 
 /** Kable API double; this does not exercise CoreBluetooth or trainer hardware. */
 class Issue1490AudioPollingIntegrationTest {
+    // Field order, not a reconstruction of OS scheduling. read() entry is a Kable API
+    // stand-in for issue; monitorResponse is the fake completion, not an Apple delegate.
+    @Test
+    fun fieldOrderDistinguishesQueueWaitFromMissingCompletion() = runTest {
+        for (stall in listOf("none", "queue", "callback")) for (reset in listOf(false, true)) {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
+            val queue = BleOperationQueue()
+            val fake = CompositionGattFake(CompositionAdvertisement(), dispatcher)
+            val issued = mutableListOf<Long>()
+            val transport = object : com.juul.kable.Peripheral by fake {
+                override suspend fun read(characteristic: com.juul.kable.Characteristic): ByteArray {
+                    issued += testScheduler.currentTime // queue acquired, at transport entry
+                    return fake.read(characteristic)
+                }
+            }
+            val completions = mutableListOf<Long>()
+            val losses = mutableListOf<Long>()
+            val diagnostics = BleFirstLossDiagnostics()
+            var loads = 0
+            val policy = IosSoundRecoveryPolicy(object : IosSoundRecoveryHost {
+                override fun activateSession() = false
+                override fun rebuildPlayers(reason: String) { loads++ }
+                override fun reprepareCachedPlayers() = Unit
+                override fun recordRecovery(trigger: String, outcome: IosSoundRecoveryOutcome) = Unit
+            })
+            val engine = MetricPollingEngine(scope = scope, bleQueue = queue,
+                monitorProcessor = MonitorDataProcessor(), handleDetector = HandleStateDetector(),
+                onMetricEmit = { true }, onHeuristicData = {}, isDebugBuild = { false },
+                monotonicNowMs = { testScheduler.currentTime }, onConnectionLost = { _, notice, _ ->
+                    val pending = notice as PollingLossNotice
+                    pending.attempt!!.accept(pending.snapshot!!)
+                    losses += testScheduler.currentTime
+                })
+            try {
+                fake.connect(); runCurrent()
+                fake.monitorResponse = { completions += testScheduler.currentTime; ByteArray(16) }
+                engine.lossAttempt = diagnostics.beginAttempt()
+                engine.startMonitorPolling(transport); runCurrent()
+                NSNotificationCenter.defaultCenter.postNotificationName(AVAudioSessionRouteChangeNotification, null)
+                if (stall == "queue") scope.launch { queue.withLock { awaitCancellation() } }
+                // First read succeeds after the route marker. Contention is queued behind it.
+                advanceTimeBy(10); runCurrent()
+                val lastGood = completions.single()
+                if (stall == "callback") fake.readGate = CompletableDeferred()
+                advanceTimeBy(945) // resign-active; no BLE action
+                advanceTimeBy(736); policy.onEnteredBackground()
+                advanceTimeBy(1692); policy.onInterruptionBegan()
+                advanceTimeBy(462) // media services lost; diagnostic only
+                advanceTimeBy(1751) // field reset began 5586 ms after last good bytes
+                if (reset) assertEquals(IosSoundRecoveryOutcome.SKIPPED_INACTIVE, policy.onMediaServicesReset(false))
+                assertEquals(0, loads)
+                advanceTimeBy(2100); runCurrent(); assertTrue(losses.isEmpty())
+                advanceTimeBy(2000); runCurrent()
+                if (stall == "none") {
+                    assertTrue(completions.size > 1); assertTrue(losses.isEmpty())
+                } else {
+                    assertEquals(listOf(lastGood), completions)
+                    // Both stalls scheduled five more logical reads in the same polling epoch.
+                    // Only the missing-completion case actually got past the queue each time.
+                    val timeouts = engine.powerMonitor.drain().filter { it.quality == MonitorReadQuality.TIMEOUT }
+                    assertEquals((2L..6L).toList(), timeouts.map { it.token.ordinal })
+                    assertEquals(1, timeouts.map { it.token.epoch }.distinct().size)
+                    val postSuccessIssues = issued.drop(1).map { it - lastGood }
+                    assertEquals(if (stall == "queue") emptyList() else listOf(0L, 1550L, 3100L, 4650L, 6200L), postSuccessIssues, stall)
+                    assertEquals(listOf(lastGood + 7700), losses)
+                    assertEquals(BleLossSource.POLLING, diagnostics.latest()?.source)
+                    assertEquals(5, diagnostics.latest()?.timeouts)
+                    assertEquals(0, diagnostics.latest()?.errors)
+                }
+            } finally { engine.stopAll(); scope.cancel(); fake.close(); runCurrent() }
+        }
+    }
+
     @Test
     fun transientMonitorFailureRecoversWhileAudioObserversRun() = runComposeUiTest {
       runTest {

@@ -168,18 +168,10 @@ internal class IosSoundRecoveryPolicy(private val host: IosSoundRecoveryHost) {
         }
     }
 
-    /**
-     * The pool was rebuilt outside [recover] (media-services reset). It only
-     * satisfies a pending rebuild when it was built in the foreground on an
-     * activated session; a pool built in the background or on a refused
-     * activation is as suspect as the one it replaced.
-     */
-    fun onPoolRebuiltExternally(activated: Boolean, appActive: Boolean) {
-        if (activated && appActive) {
-            playersNeedRebuild = false
-            rebuildReason = null
-        }
-        sessionNeedsRecovery = !activated || playersNeedRebuild
+    /** The manager discarded all invalid players. Keep a single rebuild pending until activation succeeds. */
+    fun onMediaServicesReset(appActive: Boolean): IosSoundRecoveryOutcome {
+        arm("media_services_reset")
+        return recover(appActive, trigger = "media_services_reset")
     }
 
     fun release() {
