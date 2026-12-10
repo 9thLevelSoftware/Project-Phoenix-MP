@@ -37,7 +37,7 @@ class VelocityOneRepMaxEstimatorTest {
         )
         assertNotNull(result)
         assertEquals(Constants.MAX_WEIGHT_PER_CABLE_KG, result.estimatedPerCableKg, 0.1f)
-        assertTrue(result.passedQualityGate, "a ceiling-capped per-cable estimate is still a usable baseline")
+        assertFalse(result.passedQualityGate, "an extrapolation above the per-cable ceiling must not pass")
     }
 
     @Test fun `per-cable extrapolation past the machine total clamps to the per-cable max`() {
@@ -49,6 +49,43 @@ class VelocityOneRepMaxEstimatorTest {
         )
         assertNotNull(result)
         assertEquals(Constants.MAX_WEIGHT_PER_CABLE_KG, result.estimatedPerCableKg, 0.1f)
+    }
+
+    @Test fun `raw estimates far beyond the observed span fail even with perfect fit`() {
+        val fixtures = listOf(
+            listOf(point(10f, 610f), point(20f, 600f), point(30f, 590f)) to 320f,
+            listOf(point(10f, 1200f), point(20f, 1100f), point(30f, 1000f)) to 100f,
+        )
+        for ((points, rawEstimate) in fixtures) {
+            val result = assertNotNull(estimator.estimate(points, 0.30f))
+            assertTrue(result.r2 >= 0.99f)
+            assertEquals(minOf(rawEstimate, Constants.MAX_WEIGHT_PER_CABLE_KG), result.estimatedPerCableKg, 0.1f)
+            assertFalse(result.passedQualityGate, "raw estimate $rawEstimate must be rejected")
+        }
+    }
+
+    @Test fun `observed span boundary is inclusive`() {
+        val points = listOf(point(10f, 625f), point(20f, 500f), point(30f, 375f))
+        val result = assertNotNull(estimator.estimate(points, 0.125f))
+        assertEquals(50f, result.estimatedPerCableKg, 0.001f)
+        assertTrue(result.passedQualityGate)
+        val beyond = assertNotNull(estimator.estimate(points, 0.124f))
+        assertFalse(beyond.passedQualityGate)
+    }
+
+    @Test fun `hardware ceiling boundary is inclusive`() {
+        val points = listOf(point(70f, 625f), point(80f, 500f), point(90f, 375f))
+        val result = assertNotNull(estimator.estimate(points, 0.125f))
+        assertEquals(110f, result.estimatedPerCableKg, 0.001f)
+        assertTrue(result.passedQualityGate)
+        val beyond = assertNotNull(estimator.estimate(points, 0.124f))
+        assertFalse(beyond.passedQualityGate)
+    }
+
+    @Test fun `nonfinite extrapolation cannot pass`() {
+        val points = listOf(point(10f, 625f), point(20f, 500f), point(30f, 375f))
+        val result = estimator.estimate(points, Float.NEGATIVE_INFINITY)
+        assertTrue(result == null || !result.passedQualityGate)
     }
 
     @Test fun `single distinct load returns null`() {

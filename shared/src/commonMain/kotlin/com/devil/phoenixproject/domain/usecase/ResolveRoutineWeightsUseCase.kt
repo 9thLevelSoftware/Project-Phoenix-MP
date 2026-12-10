@@ -6,14 +6,16 @@ import com.devil.phoenixproject.data.repository.ProfileExerciseBaselineRepositor
 import com.devil.phoenixproject.data.repository.VelocityOneRepMaxRepository
 import com.devil.phoenixproject.domain.model.ProgramMode
 import com.devil.phoenixproject.domain.model.RoutineExercise
+import com.devil.phoenixproject.domain.model.ScalingBasis
 
 /**
  * Use case for resolving PR percentage weights to absolute values at workout start time.
  *
  * When a routine exercise is configured to use a percentage of PR (usePercentOfPR = true),
  * this use case looks up the user's current baseline for that exercise and calculates the
- * actual weight based on the configured percentage. When no baseline exists, it falls back
- * to the exercise's saved absolute weights.
+ * actual weight based on the configured percentage. Missing baselines or exercise IDs
+ * are unavailable: legacy saved weights cannot be assumed to be manual, regardless
+ * of the currently selected percentage basis.
  */
 class ResolveRoutineWeightsUseCase(
     private val prRepository: PersonalRecordRepository,
@@ -54,7 +56,8 @@ class ResolveRoutineWeightsUseCase(
             setWeights = exercise.setWeightsPerCableKg,
             usedPR = null,
             percentOfPR = null,
-            fallbackReason = "Exercise has no ID for PR lookup",
+            fallbackReason = "Unavailable: exercise has no ID for baseline lookup",
+            isAvailable = false,
         )
 
         val baseline = scalingBaselineResolver(
@@ -77,7 +80,12 @@ class ResolveRoutineWeightsUseCase(
                 setWeights = exercise.setWeightsPerCableKg,
                 usedPR = null,
                 percentOfPR = null,
-                fallbackReason = "No PR or stored 1RM found for exercise",
+                fallbackReason = if (exercise.effectiveScalingBasis == ScalingBasis.ESTIMATED_1RM) {
+                    "Unavailable: no estimated 1RM found for exercise"
+                } else {
+                    "Unavailable: No PR or stored 1RM found for exercise"
+                },
+                isAvailable = false,
             )
         }
     }
@@ -98,6 +106,8 @@ data class ResolvedExerciseWeights(
     val usedPR: Float?,
     val percentOfPR: Int?,
     val fallbackReason: String? = null,
+    // When false, baseWeight and setWeights are saved data, not usable resolved weights.
+    val isAvailable: Boolean = true,
 ) {
     /**
      * True if weights were resolved from a PR percentage.

@@ -31,6 +31,7 @@ class ResolveRoutineScalingBaselineUseCase(
     private val velocityOneRepMaxRepository: VelocityOneRepMaxRepository,
     private val completedSetRepository: CompletedSetRepository,
     private val nowMillis: () -> Long = ::currentTimeMillis,
+    private val computeVelocityOneRepMax: ComputeVelocityOneRepMaxUseCase? = null,
 ) {
     suspend operator fun invoke(
         exerciseId: String,
@@ -100,32 +101,30 @@ class ResolveRoutineScalingBaselineUseCase(
             compareBy<Pair<CompletedSet, Float>> { it.second }.thenBy { it.first.completedAt },
         )
 
-        val velocityEstimate = velocityOneRepMaxRepository.getLatestPassing(exerciseId, profileId)
-            ?.takeIf { estimate ->
-                estimate.exerciseId == exerciseId &&
-                    estimate.profileId == profileId &&
-                    estimate.passedQualityGate &&
-                    estimate.estimatedPerCableKg.isFinite() &&
-                    VelocityOneRepMaxEstimator.isUsableEstimate(estimate.estimatedPerCableKg) &&
-                    estimate.computedAt <= now &&
-                    estimate.computedAt >= now - MAX_VELOCITY_AGE_MS
-            }
-        val contradictedByNewerWorkingLoad = velocityEstimate != null && completedWorkingSets.any { set ->
-            set.completedAt > velocityEstimate.computedAt &&
-                set.actualReps >= 2 && // single-rep sets must not displace a multi-load quality-gated velocity estimate
-                set.actualWeightKg.isFinite() &&
-                OneRepMaxCalculator.estimate(set.actualWeightKg, set.actualReps) >
-                velocityEstimate.estimatedPerCableKg * (1f + CONTRADICTION_ESTIMATE_MARGIN)
+        // Cached rows are historical diagnostics, not evidence that today's source fit passes.
+        val velocityFit = computeVelocityOneRepMax?.calculate(exerciseId, profileId, now)
+            ?.takeIf { it.result.passedQualityGate && it.result.estimatedPerCableKg.isFinite() &&
+                VelocityOneRepMaxEstimator.isUsableEstimate(it.result.estimatedPerCableKg) }
+        val velocityEstimate = velocityFit?.result
+        // Completion and session-start timestamps cannot be ordered as if they were
+        // the same event. Consider evidence since the first source start, not just
+        // after the last; a later source must not erase an intervening strong set.
+        // Exclude only an identified source set, not every set in its session.
+        // Ambiguous session-to-set associations remain eligible evidence.
+        val contradictedByWorkingLoad = velocityFit != null && repEstimates.any { (set, estimate) ->
+            set.completedAt > velocityFit.earliestSourceTimestamp && set.actualReps >= 2 &&
+                set.id !in velocityFit.sourceCompletedSetIds &&
+                estimate > velocityFit.result.estimatedPerCableKg * (1f + CONTRADICTION_ESTIMATE_MARGIN)
         }
-        if (velocityEstimate != null && !contradictedByNewerWorkingLoad) {
+        if (velocityEstimate != null && !contradictedByWorkingLoad) {
             return RoutineScalingBaseline(
                 weightPerCableKg = velocityEstimate.estimatedPerCableKg,
                 basis = basis,
                 sourceMode = null,
                 source = RoutineScalingBaselineSource.VELOCITY_ESTIMATE,
-                sourceTimestamp = velocityEstimate.computedAt,
-                sourceAgeDays = ageInDays(now, velocityEstimate.computedAt),
-                resolutionReason = "Current quality-passing velocity estimate within its 28-day validity window.",
+                sourceTimestamp = velocityFit!!.sourceTimestamp,
+                sourceAgeDays = ageInDays(now, velocityFit.sourceTimestamp),
+                resolutionReason = "Current quality-passing velocity fit from the last 28 days.",
             )
         }
 
@@ -150,8 +149,8 @@ class ResolveRoutineScalingBaselineUseCase(
                 source = RoutineScalingBaselineSource.REP_DERIVED_ESTIMATE,
                 sourceTimestamp = set.completedAt,
                 sourceAgeDays = ageInDays(now, set.completedAt),
-                resolutionReason = if (contradictedByNewerWorkingLoad) {
-                    "A newer completed working load exceeded the velocity estimate; using the highest eligible rep-derived estimate."
+                resolutionReason = if (contradictedByWorkingLoad) {
+                    "An independent completed working load exceeded the velocity estimate; using the highest eligible rep-derived estimate."
                 } else {
                     "Velocity estimate unavailable or expired; using the highest eligible completed working-set estimate."
                 },

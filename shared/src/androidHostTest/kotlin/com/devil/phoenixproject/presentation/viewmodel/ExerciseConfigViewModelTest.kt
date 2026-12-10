@@ -20,6 +20,14 @@ import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutMode
 import com.devil.phoenixproject.domain.model.WorkoutPhase
 import com.devil.phoenixproject.domain.model.currentTimeMillis
+import com.devil.phoenixproject.domain.assessment.AssessmentEngine
+import com.devil.phoenixproject.domain.onerepmax.MvtProvider
+import com.devil.phoenixproject.domain.onerepmax.VelocityOneRepMaxEstimator
+import com.devil.phoenixproject.domain.onerepmax.WorkoutVelocityPoint
+import com.devil.phoenixproject.domain.usecase.ComputeVelocityOneRepMaxUseCase
+import com.devil.phoenixproject.domain.usecase.MvtExerciseView
+import com.devil.phoenixproject.domain.usecase.ResolveRoutineScalingBaselineUseCase
+import com.devil.phoenixproject.domain.usecase.RoutineScalingBaselineSource
 import com.devil.phoenixproject.presentation.screen.shouldShowCableOnlyExerciseControls
 import com.devil.phoenixproject.presentation.screen.shouldShowStopAtTopToggle
 import com.devil.phoenixproject.testutil.FakeCompletedSetRepository
@@ -44,16 +52,150 @@ import org.junit.Test
 
 class ExerciseConfigViewModelTest {
 
+    @Test
+    fun `editor uses supplied current velocity resolver instead of stored fallback`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val now = currentTimeMillis()
+            val prs = FakePersonalRecordRepository()
+            val baselines = FakeProfileExerciseBaselineRepository().apply { set("default", "bench-1", 60f, now) }
+            val velocity = FakeVelocityOneRepMaxRepository()
+            val completed = FakeCompletedSetRepository()
+            val compute = ComputeVelocityOneRepMaxUseCase(
+                workoutPoints = { _, _, _ -> listOf(
+                    WorkoutVelocityPoint(40f, 1200f, now - 3, 5),
+                    WorkoutVelocityPoint(60f, 900f, now - 2, 5),
+                    WorkoutVelocityPoint(80f, 600f, now - 1, 5),
+                ) },
+                exerciseLookup = { object : MvtExerciseView {
+                    override val name = "Bench Press"
+                    override val muscleGroups = "Chest"
+                    override val mvtOverrideMs = 0.3f
+                } },
+                personalMvtLookup = { _, _ -> null }, mvtProvider = MvtProvider(),
+                estimator = VelocityOneRepMaxEstimator(AssessmentEngine()),
+                persist = { _, _, _, _ -> error("unexpected history write") },
+            )
+            val resolver = ResolveRoutineScalingBaselineUseCase(prs, baselines, velocity, completed, { now }, compute)
+            val viewModel = ExerciseConfigViewModel(prs, resolver)
+            try {
+                val exercise = benchRoutineExercise(
+                    id = "velocity-preview", setReps = listOf(10), weightPerCableKg = 5f,
+                    usePercentOfPR = true, weightPercentOfPR = 80,
+                    setWeightsPercentOfPR = listOf(80), scalingBasis = ScalingBasis.ESTIMATED_1RM,
+                )
+                viewModel.initialize(exercise, WeightUnit.KG, { value, _ -> value }, { value, _ -> value })
+                advanceUntilIdle()
+                val expected = assertNotNull(resolver("bench-1", ProgramMode.OldSchool, "default", ScalingBasis.ESTIMATED_1RM))
+                assertEquals(RoutineScalingBaselineSource.VELOCITY_ESTIMATE, expected.source)
+                assertEquals(expected, viewModel.routineScalingBaseline.value)
+                assertEquals(80f, viewModel.sets.value.single().weightPerCable)
+            } finally { viewModel.clear() }
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test
+    fun `disabling initially scaled exercise requires manual weight selection for every set`() = runTest {
+        val viewModel = createViewModel()
+        viewModel.initialize(
+            benchRoutineExercise(id = "ambiguous", setReps = listOf(10, 10), weightPerCableKg = 40f,
+                usePercentOfPR = true, weightPercentOfPR = 80),
+            WeightUnit.KG, { value, _ -> value }, { value, _ -> value },
+        )
+        viewModel.onUsePercentOfPRChange(false)
+        var saved: RoutineExercise? = null
+        viewModel.onSave { saved = it }
+        assertNull(saved)
+        viewModel.updateWeight(viewModel.sets.value[0].id, 20f)
+        viewModel.onSave { saved = it }
+        assertNull(saved)
+        viewModel.updateWeight(viewModel.sets.value[1].id, 25f)
+        viewModel.onSave { saved = it }
+        assertEquals(listOf(20f, 25f), saved?.setWeightsPerCableKg)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `manual weights survive percentage editing and toggling off`() = runTest {
+        val viewModel = createViewModel()
+        viewModel.initialize(
+            benchRoutineExercise(id = "manual", setReps = listOf(10), weightPerCableKg = 20f),
+            WeightUnit.KG, { value, _ -> value }, { value, _ -> value },
+        )
+        viewModel.onUsePercentOfPRChange(true)
+        viewModel.updateWeight(viewModel.sets.value.single().id, 40f)
+        viewModel.onUsePercentOfPRChange(false)
+        var saved: RoutineExercise? = null
+        viewModel.onSave { saved = it }
+        assertEquals(listOf(20f), saved?.setWeightsPerCableKg)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `saving scaled preview preserves manual weights across repeat expansion and reopening`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val repository = FakePersonalRecordRepository()
+        repository.addRecord(weightPR(weight = 50f))
+        val editor = createViewModel(personalRecordRepository = repository)
+        try {
+            editor.initialize(
+                benchRoutineExercise(id = "roundtrip-manual", setReps = listOf(10, 8),
+                    weightPerCableKg = 20f, setWeightsPerCableKg = listOf(20f, 25f)),
+                WeightUnit.KG, { value, _ -> value }, { value, _ -> value },
+            )
+            advanceUntilIdle()
+            editor.onUsePercentOfPRChange(true)
+            editor.onRepeatCountChange(editor.sets.value[1].id, 2)
+            assertEquals(listOf(40f, 40f), editor.sets.value.map { it.weightPerCable })
+            var saved: RoutineExercise? = null
+            editor.onSave { saved = it }
+            val scaled = assertNotNull(saved)
+            assertEquals(listOf(20f, 25f, 25f), scaled.setWeightsPerCableKg)
+            assertEquals(20f, scaled.weightPerCableKg)
+            val reopened = createViewModel(personalRecordRepository = repository)
+            try {
+                reopened.initialize(scaled, WeightUnit.KG, { value, _ -> value }, { value, _ -> value })
+                advanceUntilIdle()
+                reopened.onUsePercentOfPRChange(false)
+                assertEquals(listOf(20f, 25f, 25f), reopened.sets.value.map { it.weightPerCable })
+                assertFalse(reopened.manualWeightsValid.value)
+            } finally { reopened.clear() }
+        } finally {
+            editor.clear()
+            Dispatchers.resetMain()
+        }
+    }
+
+    private fun currentVelocityEvidence(estimateKg: Float): ComputeVelocityOneRepMaxUseCase {
+        val now = currentTimeMillis()
+        return ComputeVelocityOneRepMaxUseCase(
+            workoutPoints = { _, _, _ -> listOf(
+                WorkoutVelocityPoint(estimateKg * 0.4f, 1200f, now - 3, 5),
+                WorkoutVelocityPoint(estimateKg * 0.6f, 900f, now - 2, 5),
+                WorkoutVelocityPoint(estimateKg * 0.8f, 600f, now - 1, 5),
+            ) },
+            exerciseLookup = { object : MvtExerciseView {
+                override val name = "Bench Press"
+                override val muscleGroups = "Chest"
+                override val mvtOverrideMs = 0.3f
+            } },
+            personalMvtLookup = { _, _ -> null }, mvtProvider = MvtProvider(),
+            estimator = VelocityOneRepMaxEstimator(AssessmentEngine()),
+            persist = { _, _, _, _ -> error("unexpected history write") },
+        )
+    }
+
     private fun createViewModel(
         personalRecordRepository: PersonalRecordRepository? = null,
         velocityOneRepMaxRepository: VelocityOneRepMaxRepository? = null,
         baselineRepository: ProfileExerciseBaselineRepository = FakeProfileExerciseBaselineRepository(),
         completedSetRepository: CompletedSetRepository = FakeCompletedSetRepository(),
+        compute: ComputeVelocityOneRepMaxUseCase? = null,
     ) = ExerciseConfigViewModel(
         personalRecordRepository = personalRecordRepository,
-        velocityOneRepMaxRepository = velocityOneRepMaxRepository,
-        baselineRepository = baselineRepository,
-        completedSetRepository = completedSetRepository,
+        scalingBaselineResolver = if (personalRecordRepository != null && velocityOneRepMaxRepository != null) {
+            ResolveRoutineScalingBaselineUseCase(personalRecordRepository, baselineRepository, velocityOneRepMaxRepository, completedSetRepository, computeVelocityOneRepMax = compute)
+        } else null,
     )
 
     @Test
@@ -223,8 +365,8 @@ class ExerciseConfigViewModelTest {
 
             assertNotNull(saved)
             assertTrue(saved.usePercentOfPR)
-            assertEquals(40f, saved.weightPerCableKg)
-            assertEquals(listOf(40f, 40f, 40f), saved.setWeightsPerCableKg)
+            assertEquals(5f, saved.weightPerCableKg)
+            assertEquals(listOf(5f, 5f, 5f), saved.setWeightsPerCableKg)
             assertEquals(listOf(80, 80, 80), saved.setWeightsPercentOfPR)
         } finally {
             viewModel.clear()
@@ -304,11 +446,46 @@ class ExerciseConfigViewModelTest {
                 assertNotNull(saved)
                 assertEquals(85, saved.weightPercentOfPR)
                 assertEquals(listOf(90, 85, 85, 85), saved.setWeightsPercentOfPR)
-                assertEquals(listOf(45f, 42.5f, 42.5f, 42.5f), saved.setWeightsPerCableKg)
+                assertEquals(listOf(5f, 5f, 5f, 5f), saved.setWeightsPerCableKg)
             } finally {
                 viewModel.clear()
             }
         } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `pending percent edit preserves manually selected absolute after baseline resolves`() = runTest {
+        val repository = FakePersonalRecordRepository()
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = createViewModel(personalRecordRepository = repository)
+        try {
+            viewModel.initialize(
+                exercise = benchRoutineExercise(id = "pending-manual-absolute", setReps = listOf(10),
+                    weightPerCableKg = 5f, usePercentOfPR = false),
+                unit = WeightUnit.KG, toDisplay = { value, _ -> value }, toKg = { value, _ -> value },
+            )
+            advanceUntilIdle()
+            val id = viewModel.sets.value.single().id
+            viewModel.updateWeight(id, 20f)
+            viewModel.onUsePercentOfPRChange(true)
+            viewModel.updateWeight(id, 35f)
+            assertNull(viewModel.rowPercentages.value[id])
+
+            repository.addRecord(weightPR(weight = 50f))
+            viewModel.loadPRForExercise("bench-1", "Old School")
+            advanceUntilIdle()
+            assertEquals(70, viewModel.rowPercentages.value[id])
+            assertEquals(35f, viewModel.sets.value.single().weightPerCable)
+
+            viewModel.onUsePercentOfPRChange(false)
+            assertEquals(20f, viewModel.sets.value.single().weightPerCable)
+            var saved: RoutineExercise? = null
+            viewModel.onSave { saved = it }
+            assertEquals(listOf(20f), requireNotNull(saved).setWeightsPerCableKg)
+        } finally {
+            viewModel.clear()
             Dispatchers.resetMain()
         }
     }
@@ -476,7 +653,7 @@ class ExerciseConfigViewModelTest {
 
                 assertNotNull(saved)
                 assertEquals(listOf(50, 80), saved.setWeightsPercentOfPR)
-                assertEquals(listOf(25f, 40f), saved.setWeightsPerCableKg)
+                assertEquals(listOf(5f, 5f), saved.setWeightsPerCableKg)
             } finally {
                 viewModel.clear()
             }
@@ -529,7 +706,7 @@ class ExerciseConfigViewModelTest {
 
             assertNotNull(saved)
             assertEquals(listOf(90, 100), saved.setWeightsPercentOfPR)
-            assertEquals(listOf(45f, 50f), saved.setWeightsPerCableKg)
+            assertEquals(listOf(5f, 5f), saved.setWeightsPerCableKg)
         } finally {
             viewModel.clear()
             Dispatchers.resetMain()
@@ -755,6 +932,7 @@ class ExerciseConfigViewModelTest {
         val viewModel = createViewModel(
             personalRecordRepository = FakePersonalRecordRepository(),
             velocityOneRepMaxRepository = velocityRepository,
+            compute = currentVelocityEvidence(80f),
         )
         try {
             viewModel.initialize(
@@ -1001,6 +1179,7 @@ class ExerciseConfigViewModelTest {
             },
             velocityOneRepMaxRepository = velocityRepository,
             completedSetRepository = completedSets,
+            compute = currentVelocityEvidence(80f),
         )
         try {
             viewModel.initialize(
@@ -1037,7 +1216,83 @@ class ExerciseConfigViewModelTest {
     }
 
     @Test
-    fun `edited scaled weight is retained as absolute when selected baseline becomes unavailable`() = runTest {
+    fun `pending scaled weight blocks save until baseline resolves`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = createViewModel(
+            personalRecordRepository = FakePersonalRecordRepository().apply {
+                addRecord(weightPR(weight = 100f).copy(timestamp = currentTimeMillis()))
+            },
+            velocityOneRepMaxRepository = FakeVelocityOneRepMaxRepository(),
+        )
+        try {
+            viewModel.initialize(
+                exercise = benchRoutineExercise(
+                    id = "pending-save",
+                    setReps = listOf(10),
+                    weightPerCableKg = 25f,
+                    setWeightsPerCableKg = listOf(25f),
+                    usePercentOfPR = true,
+                    setWeightsPercentOfPR = listOf(80),
+                    scalingBasis = ScalingBasis.MAX_WEIGHT_PR,
+                ),
+                unit = WeightUnit.KG,
+                toDisplay = { value, _ -> value },
+                toKg = { value, _ -> value },
+            )
+            viewModel.updateWeight(viewModel.sets.value.single().id, 90f)
+            var saved: RoutineExercise? = null
+            viewModel.onSave { saved = it }
+            assertNull(saved)
+            assertEquals(90f, viewModel.sets.value.single().weightPerCable)
+
+            advanceUntilIdle()
+            viewModel.onSave { saved = it }
+            assertEquals(listOf(90), saved?.setWeightsPercentOfPR)
+        } finally {
+            viewModel.clear()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `unavailable pending weights can be saved manually including copied rows`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = createViewModel(
+            personalRecordRepository = FakePersonalRecordRepository(),
+            velocityOneRepMaxRepository = FakeVelocityOneRepMaxRepository(),
+        )
+        try {
+            viewModel.initialize(
+                exercise = benchRoutineExercise(
+                    id = "pending-manual", setReps = listOf(10), weightPerCableKg = 25f,
+                    setWeightsPerCableKg = listOf(25f), usePercentOfPR = true,
+                    setWeightsPercentOfPR = listOf(80), scalingBasis = ScalingBasis.MAX_WEIGHT_PR,
+                ),
+                unit = WeightUnit.KG, toDisplay = { value, _ -> value }, toKg = { value, _ -> value },
+            )
+            advanceUntilIdle()
+            viewModel.updateWeight(viewModel.sets.value.single().id, 35f)
+            viewModel.addSet()
+            viewModel.deleteSet(0)
+            assertTrue(viewModel.hasPendingPercentWeightEdits.value)
+            var saved: RoutineExercise? = null
+            viewModel.onSave { saved = it }
+            assertNull(saved)
+            viewModel.onUsePercentOfPRChange(false)
+            assertEquals(25f, viewModel.sets.value.single().weightPerCable)
+            assertFalse(viewModel.hasPendingPercentWeightEdits.value)
+            viewModel.updateWeight(viewModel.sets.value.single().id, 35f)
+            viewModel.onSave { saved = it }
+            assertEquals(listOf(35f), saved?.setWeightsPerCableKg)
+            assertEquals(false, saved?.usePercentOfPR)
+        } finally {
+            viewModel.clear()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `edited scaled weight does not replace saved absolute when baseline becomes unavailable`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val personalRecords = FakePersonalRecordRepository().apply {
             addRecord(weightPR(weight = 100f).copy(timestamp = currentTimeMillis()))
@@ -1070,7 +1325,7 @@ class ExerciseConfigViewModelTest {
             advanceUntilIdle()
 
             assertEquals(ScalingBaselineLoadStatus.UNAVAILABLE, viewModel.baselineLoadStatus.value)
-            assertEquals(listOf(90f), viewModel.sets.value.map { it.weightPerCable })
+            assertEquals(listOf(25f), viewModel.sets.value.map { it.weightPerCable })
         } finally {
             viewModel.clear()
             Dispatchers.resetMain()
@@ -1385,7 +1640,7 @@ class ExerciseConfigViewModelTest {
     }
 
     @Test
-    fun `updateWeight in percent mode with a baseline records the typed absolute for no-baseline restore`() = runTest {
+    fun `updateWeight in percent mode preserves absolutes for no-baseline restore`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             val personalRecords = FakePersonalRecordRepository().apply {
@@ -1417,11 +1672,10 @@ class ExerciseConfigViewModelTest {
                 viewModel.updateWeight(viewModel.sets.value.first().id, 45f)
                 assertEquals(listOf(45f, 40f), viewModel.sets.value.map { it.weightPerCable })
 
-                // Switching to a no-baseline context restores the typed absolute (45),
-                // not the seeded authored weight (5) or the scaled preview (40).
+                // A scaled edit changes the percentage, not the stored manual weight.
                 viewModel.onScalingBasisChange(ScalingBasis.ESTIMATED_1RM)
                 advanceUntilIdle()
-                assertEquals(listOf(45f, 5f), viewModel.sets.value.map { it.weightPerCable })
+                assertEquals(listOf(5f, 5f), viewModel.sets.value.map { it.weightPerCable })
             } finally {
                 viewModel.clear()
             }
@@ -1549,6 +1803,7 @@ class ExerciseConfigViewModelTest {
             val viewModel = createViewModel(
                 personalRecordRepository = FakePersonalRecordRepository(),
                 velocityOneRepMaxRepository = velocityRepository,
+                compute = currentVelocityEvidence(100f),
             )
             try {
                 viewModel.initialize(

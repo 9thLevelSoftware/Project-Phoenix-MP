@@ -1712,6 +1712,8 @@ class SqlDelightWorkoutRepository(
                 mcvMmS = (row.avgMcvMmS ?: 0.0).toFloat(), // non-null guaranteed by WHERE avgMcvMmS IS NOT NULL
                 timestampMs = row.timestamp,
                 workingReps = row.workingReps.toInt(),
+                sessionId = row.id,
+                completedSetId = row.completedSetId,
             )
         }
     }

@@ -50,7 +50,9 @@ data class AssessmentSetResult(val setNumber: Int, val loadKg: Float, val meanVe
 data class AssessmentResult(
     val estimatedOneRepMaxKg: Float,
     val loadVelocityPoints: List<LoadVelocityPoint>,
-    val r2: Float
+    val r2: Float,
+    /** Unclipped regression extrapolation, before hardware limits. */
+    val rawEstimatedOneRepMaxKg: Double = estimatedOneRepMaxKg.toDouble(),
 )
 
 /**

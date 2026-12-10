@@ -595,6 +595,10 @@ class ActiveSessionEngineIntegrationTest {
         harness.fakeBaselineRepo.seed("default", squatId, 140f)
         harness.fakeBaselineRepo.seed("default", shoulderPressId, 90f)
         harness.fakeBaselineRepo.seed("default", deadliftId, 160f)
+        // Percentage-based accessories also need a real baseline to load the routine.
+        listOf(inclineBench, row, facePull, lunge, tricep, shrug, goodMorning).forEach {
+            harness.fakeBaselineRepo.seed("default", requireNotNull(it.id), 40f)
+        }
 
         val benchRoutine = Routine(
             id = "routine-bench",

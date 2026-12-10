@@ -12,6 +12,8 @@ data class WorkoutVelocityPoint(
     val mcvMmS: Float,
     val timestampMs: Long,
     val workingReps: Int,
+    val sessionId: String? = null,
+    val completedSetId: String? = null,
 )
 
 /** Result of a velocity-based 1RM estimate. Estimate is per-cable kg. */
@@ -31,11 +33,7 @@ data class VelocityOneRepMaxResult(
 class VelocityOneRepMaxEstimator(private val assessmentEngine: AssessmentEngine) {
 
     fun estimate(points: List<WorkoutVelocityPoint>, mvtMs: Float): VelocityOneRepMaxResult? {
-        // Keep only usable points, then dedup by load bucket keeping the most recent.
-        val deduped = points
-            .filter { it.loadPerCableKg > 0f && it.mcvMmS > 0f && it.workingReps > 0 }
-            .groupBy { bucketOf(it.loadPerCableKg) }
-            .map { (_, group) -> group.maxByOrNull { it.timestampMs }!! }
+        val deduped = selectFitPoints(points)
 
         val distinctLoads = deduped.size
         if (distinctLoads < MIN_DISTINCT_LOADS) return null
@@ -57,7 +55,13 @@ class VelocityOneRepMaxEstimator(private val assessmentEngine: AssessmentEngine)
         // floor. A result at the floor means the regression couldn't reach the 1RM velocity
         // — that's a diagnostic value, not a usable per-cable 1RM. Mark it unpassing so the
         // resolver falls through to stored-1RM / max-weight PR fallback.
+        val minLoad = deduped.minOf { it.loadPerCableKg }.toDouble()
+        val maxLoad = deduped.maxOf { it.loadPerCableKg }.toDouble()
+        val rawEstimate = assessment.rawEstimatedOneRepMaxKg
         val passed = assessment.estimatedOneRepMaxKg > MIN_USABLE_ESTIMATE_KG &&
+            rawEstimate.isFinite() &&
+            rawEstimate <= maxLoad + (maxLoad - minLoad) &&
+            rawEstimate <= LoadCeiling.PER_CABLE.maxKg().toDouble() &&
             distinctLoads >= MIN_DISTINCT_LOADS &&
             assessment.r2 >= R2_PASS_THRESHOLD
         return VelocityOneRepMaxResult(
@@ -68,6 +72,11 @@ class VelocityOneRepMaxEstimator(private val assessmentEngine: AssessmentEngine)
             passedQualityGate = passed,
         )
     }
+
+    internal fun selectFitPoints(points: List<WorkoutVelocityPoint>): List<WorkoutVelocityPoint> = points
+        .filter { it.loadPerCableKg > 0f && it.mcvMmS > 0f && it.workingReps > 0 }
+        .groupBy { bucketOf(it.loadPerCableKg) }
+        .map { (_, group) -> group.maxByOrNull { it.timestampMs }!! }
 
     private fun bucketOf(loadKg: Float): Int = (loadKg / LOAD_BUCKET_KG).roundToInt()
 

@@ -464,6 +464,7 @@ class DefaultWorkoutSessionManager(
         // Done in init block (not .also) so `this` is DefaultWorkoutSessionManager,
         // which has access to RoutineFlowManager's internal members.
         activeSessionEngine.flowDelegate = object : ActiveSessionEngine.WorkoutFlowDelegate {
+            override fun hasCurrentRoutineReplacement(): Boolean = routineFlowManager.hasCurrentRoutineReplacement()
             override fun loadRoutine(routine: Routine) = routineFlowManager.loadRoutine(routine)
             override suspend fun loadRoutineAsync(routine: Routine): Boolean = routineFlowManager.loadRoutineAsync(routine)
             override suspend fun loadRoutineForResumeAsync(
