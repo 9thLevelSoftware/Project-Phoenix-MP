@@ -96,6 +96,7 @@ import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.ui.theme.Spacing
 import com.devil.phoenixproject.util.KmpUtils
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.datetime.LocalDate
 import org.koin.compose.koinInject
 import projectphoenix.shared.generated.resources.Res
 import projectphoenix.shared.generated.resources.action_cancel
@@ -157,6 +158,9 @@ fun RoutinesTab(
     // Issue #772: routine CSV. Null hides the entry points.
     onExportRoutineCsv: ((Routine) -> Unit)? = null,
     onImportRoutinesCsv: (() -> Unit)? = null,
+    // Routine id → the day the routine feed planned it for. Dated routines are listed by day, the rest as the library.
+    scheduledDates: Map<String, LocalDate> = emptyMap(),
+    today: LocalDate? = null,
     modifier: Modifier = Modifier,
 ) {
     // showRoutineBuilder and routineToEdit states removed
@@ -224,16 +228,19 @@ fun RoutinesTab(
         routineGroups.map { it.id }.toSet()
     }
 
-    // Group routines: ungrouped first, then by known group.
+    val plan = remember(routines, scheduledDates, today) { RoutinePlan.of(routines, scheduledDates, today) }
+    var showPastPlans by remember { mutableStateOf(false) }
+
+    // Library routines: ungrouped first, then by known group.
     // Stale group references can happen after profile moves/imports; keep those routines visible.
-    val ungroupedRoutines = remember(routines, routineGroupIds) {
-        routines.filter { routine ->
+    val ungroupedRoutines = remember(plan, routineGroupIds) {
+        plan.library.filter { routine ->
             val groupId = routine.groupId
             groupId == null || groupId !in routineGroupIds
         }
     }
-    val groupedRoutineMap = remember(routines, routineGroupIds) {
-        routines
+    val groupedRoutineMap = remember(plan, routineGroupIds) {
+        plan.library
             .mapNotNull { routine ->
                 val groupId = routine.groupId
                 if (groupId != null && groupId in routineGroupIds) groupId to routine else null
@@ -275,43 +282,120 @@ fun RoutinesTab(
                     },
                 )
             } else {
+                val routineCard: @Composable (Routine) -> Unit = { routine ->
+                    RoutineCardWithActions(
+                        routine = routine,
+                        routines = routines,
+                        selectionMode = selectionMode,
+                        selectedIds = selectedIds,
+                        targetProfiles = targetProfiles,
+                        onSelectionModeActivate = { selectionMode = true },
+                        onSelectionModeDeactivate = { selectionMode = false },
+                        onStartWorkout = onStartWorkout,
+                        onStartActiveRecovery = { selectedRoutine ->
+                            modifierDialogRoutine = selectedRoutine
+                            modifierDialogType = RoutineModifierType.ACTIVE_RECOVERY
+                        },
+                        onStartHeavyDeload = { selectedRoutine ->
+                            modifierDialogRoutine = selectedRoutine
+                            modifierDialogType = RoutineModifierType.HEAVY_DELOAD
+                        },
+                        onEditRoutine = onEditRoutine,
+                        onDeleteRoutine = onDeleteRoutine,
+                        onSaveRoutine = onSaveRoutine,
+                        profilePickerRoutineId = { profilePickerRoutineId = it },
+                        profilePickerIsMoveAction = { profilePickerIsMoveAction = it },
+                        hasGroups = routineGroups.isNotEmpty(),
+                        onMoveToGroup = {
+                            moveToGroupRoutineId = routine.id
+                            showMoveToGroupDialog = true
+                        },
+                        historicalTimeEstimate = timeEstimates[routine.id],
+                        onExportCsv = onExportRoutineCsv?.let { export -> { export(routine) } },
+                    )
+                }
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(Spacing.small),
-                    contentPadding = PaddingValues(bottom = 80.dp), // Space for FAB
+                    // Clears the + button so the last card's controls stay reachable.
+                    contentPadding = PaddingValues(bottom = 96.dp),
                 ) {
-                    // --- Ungrouped routines first ---
-                    items(ungroupedRoutines, key = { it.id }) { routine ->
-                        RoutineCardWithActions(
-                            routine = routine,
-                            routines = routines,
-                            selectionMode = selectionMode,
-                            selectedIds = selectedIds,
-                            targetProfiles = targetProfiles,
-                            onSelectionModeActivate = { selectionMode = true },
-                            onSelectionModeDeactivate = { selectionMode = false },
-                            onStartWorkout = onStartWorkout,
-                            onStartActiveRecovery = { routine ->
-                                modifierDialogRoutine = routine
-                                modifierDialogType = RoutineModifierType.ACTIVE_RECOVERY
+                    if (plan.isDated) {
+                        item(key = "section_today") {
+                            RoutineSectionHeader(title = "Today · ${today?.let(::formatPlanDay).orEmpty()}")
+                        }
+                        if (plan.today.isEmpty()) {
+                            item(key = "today_empty") {
+                                Text(
+                                    text = "No routine planned for today.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(vertical = Spacing.small),
+                                )
+                            }
+                        }
+                        items(plan.today, key = { it.id }) { routine ->
+                            Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                                routineCard(routine)
+                                Button(
+                                    onClick = { onStartWorkout(routine) },
+                                    enabled = !selectionMode,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                    Spacer(Modifier.width(Spacing.small))
+                                    Text("Start workout")
+                                }
+                            }
+                        }
+
+                        if (plan.upcoming.isNotEmpty()) {
+                            item(key = "section_upcoming") { RoutineSectionHeader(title = "Upcoming") }
+                            items(plan.upcoming, key = { it.id }) { routine ->
+                                Column {
+                                    PlanDayLabel(scheduledDates.getValue(routine.id))
+                                    routineCard(routine)
+                                }
+                            }
+                        }
+
+                        if (plan.past.isNotEmpty()) {
+                            item(key = "section_past") {
+                                RoutineSectionHeader(
+                                    title = "Past plans",
+                                    count = plan.past.size,
+                                    expanded = showPastPlans,
+                                    onToggle = { showPastPlans = !showPastPlans },
+                                )
+                            }
+                            if (showPastPlans) {
+                                items(plan.past, key = { it.id }) { routine ->
+                                    Column {
+                                        PlanDayLabel(scheduledDates.getValue(routine.id))
+                                        routineCard(routine)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "section_library") {
+                        RoutineSectionHeader(
+                            title = "Library",
+                            count = plan.library.size,
+                            action = onImportRoutinesCsv?.let { import ->
+                                {
+                                    IconButton(onClick = import) {
+                                        Icon(
+                                            Icons.Default.FileUpload,
+                                            contentDescription = stringResource(Res.string.routine_csv_import),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                             },
-                            onStartHeavyDeload = { routine ->
-                                modifierDialogRoutine = routine
-                                modifierDialogType = RoutineModifierType.HEAVY_DELOAD
-                            },
-                            onEditRoutine = onEditRoutine,
-                            onDeleteRoutine = onDeleteRoutine,
-                            onSaveRoutine = onSaveRoutine,
-                            profilePickerRoutineId = { profilePickerRoutineId = it },
-                            profilePickerIsMoveAction = { profilePickerIsMoveAction = it },
-                            hasGroups = routineGroups.isNotEmpty(),
-                            onMoveToGroup = {
-                                moveToGroupRoutineId = routine.id
-                                showMoveToGroupDialog = true
-                            },
-                            historicalTimeEstimate = timeEstimates[routine.id],
-                            onExportCsv = onExportRoutineCsv?.let { export -> { export(routine) } },
                         )
                     }
+                    items(ungroupedRoutines, key = { it.id }) { routine -> routineCard(routine) }
 
                     // --- Grouped sections ---
                     routineGroups.sortedBy { it.orderIndex }.forEach { group ->
@@ -332,38 +416,7 @@ fun RoutinesTab(
                         }
 
                         if (isExpanded) {
-                            items(groupRoutines, key = { it.id }) { routine ->
-                                RoutineCardWithActions(
-                                    routine = routine,
-                                    routines = routines,
-                                    selectionMode = selectionMode,
-                                    selectedIds = selectedIds,
-                                    targetProfiles = targetProfiles,
-                                    onSelectionModeActivate = { selectionMode = true },
-                                    onSelectionModeDeactivate = { selectionMode = false },
-                                    onStartWorkout = onStartWorkout,
-                                    onStartActiveRecovery = { selectedRoutine ->
-                                        modifierDialogRoutine = selectedRoutine
-                                        modifierDialogType = RoutineModifierType.ACTIVE_RECOVERY
-                                    },
-                                    onStartHeavyDeload = { selectedRoutine ->
-                                        modifierDialogRoutine = selectedRoutine
-                                        modifierDialogType = RoutineModifierType.HEAVY_DELOAD
-                                    },
-                                    onEditRoutine = onEditRoutine,
-                                    onDeleteRoutine = onDeleteRoutine,
-                                    onSaveRoutine = onSaveRoutine,
-                                    profilePickerRoutineId = { profilePickerRoutineId = it },
-                                    profilePickerIsMoveAction = { profilePickerIsMoveAction = it },
-                                    hasGroups = routineGroups.isNotEmpty(),
-                                    onMoveToGroup = {
-                                        moveToGroupRoutineId = routine.id
-                                        showMoveToGroupDialog = true
-                                    },
-                                    historicalTimeEstimate = timeEstimates[routine.id],
-                                    onExportCsv = onExportRoutineCsv?.let { export -> { export(routine) } },
-                                )
-                            }
+                            items(groupRoutines, key = { it.id }) { routine -> routineCard(routine) }
                         }
                     }
                 }
@@ -386,7 +439,8 @@ fun RoutinesTab(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.End,
                 ) {
-                    if (onImportRoutinesCsv != null) {
+                    // With routines listed, import sits on the Library header instead.
+                    if (onImportRoutinesCsv != null && routines.isEmpty()) {
                         SmallFloatingActionButton(
                             onClick = onImportRoutinesCsv,
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,

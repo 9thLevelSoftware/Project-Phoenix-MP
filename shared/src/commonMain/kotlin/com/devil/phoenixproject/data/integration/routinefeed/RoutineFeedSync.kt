@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -51,6 +52,10 @@ class RoutineFeedSync(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _status = MutableStateFlow(loadStatus())
     val status: StateFlow<RoutineFeedStatus> = _status.asStateFlow()
+    private val _scheduledDates = MutableStateFlow(loadScheduledDates())
+
+    /** Profile id → routine id → the date in the name of the feed file that last wrote that routine. */
+    val scheduledDates: StateFlow<Map<String, Map<String, LocalDate>>> = _scheduledDates.asStateFlow()
 
     /** For the Settings button: the check outlives the screen that started it. */
     fun syncInBackground() {
@@ -79,7 +84,12 @@ class RoutineFeedSync(
             // files once, classify only, so an earlier rejection isn't reported as up to date.
             val classified = settings.getString(CLASSIFIED_KEY, "").split(',').filter { it.isNotEmpty() }.toSet()
             val legacyUnclassified = profileId !in classified
-            val pending = listing.filter { shaByPath[it.path] != it.sha || legacyUnclassified }.sortedBy { it.name }
+            // Builds before scheduled dates recorded none. Re-plan every file once, classify only, to date its routines.
+            val datedProfiles = settings.getString(DATED_KEY, "").split(',').filter { it.isNotEmpty() }.toSet()
+            val undated = profileId !in datedProfiles
+            val allDates = Json.decodeFromString<Map<String, Map<String, String>>>(settings.getString(DATES_KEY, "{}"))
+            val dateByRoutineId = allDates[profileId].orEmpty().toMutableMap()
+            val pending = listing.filter { shaByPath[it.path] != it.sha || legacyUnclassified || undated }.sortedBy { it.name }
             val fetched = pending.map { entry ->
                 val content = try {
                     client.fetch(config, entry)
@@ -111,6 +121,17 @@ class RoutineFeedSync(
                             if (plan.warnings.isNotEmpty()) {
                                 Logger.w { "Routine feed ${entry.name}: ${plan.warnings}" }
                             }
+                            if (plan.canCommit) {
+                                val date = scheduledDateOf(entry.name)?.toString()
+                                // A classify-only pass wrote nothing, so it may only fill in a date, never replace or clear one.
+                                val wroteNothingBefore = rejectedByPath[entry.path] == entry.sha
+                                plan.writes.forEach { routine ->
+                                    when {
+                                        !classifyOnly -> if (date != null) dateByRoutineId[routine.id] = date else dateByRoutineId.remove(routine.id)
+                                        date != null && !wroteNothingBefore -> dateByRoutineId.getOrPut(routine.id) { date }
+                                    }
+                                }
+                            }
                             if (plan.canCommit && classifyOnly) {
                                 imported = true
                             } else if (plan.canCommit) {
@@ -131,12 +152,14 @@ class RoutineFeedSync(
                 if (imported) rejectedByPath.remove(entry.path) else rejectedByPath[entry.path] = entry.sha
                 shaByPath[entry.path] = entry.sha
                 // Outcome first: if the SHA write fails, the file is simply processed again next time.
+                settings.putString(DATES_KEY, Json.encodeToString(allDates + (profileId to dateByRoutineId.toMap())))
                 settings.putString(REJECTED_KEY, Json.encodeToString(recordedRejected + (profileId to rejectedByPath.toMap())))
                 settings.putString(SETTINGS_KEY, Json.encodeToString(recorded + (profileId to shaByPath.toMap())))
             }
             // Only a complete pass marks the profile classified; an interrupted one runs again.
             settings.putString(REJECTED_KEY, Json.encodeToString(recordedRejected + (profileId to rejectedByPath.toMap())))
             if (legacyUnclassified) settings.putString(CLASSIFIED_KEY, (classified + profileId).joinToString(","))
+            if (undated) settings.putString(DATED_KEY, (datedProfiles + profileId).joinToString(","))
             rejectedCount = rejectedByPath.size
             finished = true
         } catch (e: CancellationException) {
@@ -152,6 +175,7 @@ class RoutineFeedSync(
         } finally {
             try {
                 // A profile switch mid-run is not a result; keep the previous one on screen.
+                _scheduledDates.value = loadScheduledDates()
                 _status.value = if (finished) recordStatus(updated, rejectedCount, error) else _status.value.copy(syncing = false)
             } finally {
                 mutex.unlock()
@@ -187,6 +211,14 @@ class RoutineFeedSync(
         lastError = settings.getString(KEY_ERROR, "").let { name -> RoutineFeedError.entries.firstOrNull { it.name == name } },
     )
 
+    private fun loadScheduledDates(): Map<String, Map<String, LocalDate>> = try {
+        Json.decodeFromString<Map<String, Map<String, String>>>(settings.getString(DATES_KEY, "{}"))
+            .mapValues { (_, dates) -> dates.mapNotNull { (id, date) -> parseDate(date)?.let { id to it } }.toMap() }
+    } catch (e: Exception) {
+        Logger.w(e) { "Routine feed scheduled dates unreadable" }
+        emptyMap()
+    }
+
     private fun activeProfileId(): String? =
         (userProfileRepository.activeProfileContext.value as? ActiveProfileContext.Ready)?.profile?.id
 
@@ -198,5 +230,19 @@ class RoutineFeedSync(
         const val KEY_REJECTED = "routine_feed_last_rejected_files"
         const val REJECTED_KEY = "routine_feed_rejected_sha_by_path"
         const val CLASSIFIED_KEY = "routine_feed_rejections_classified_profiles"
+        const val DATES_KEY = "routine_feed_scheduled_date_by_routine_id"
+        const val DATED_KEY = "routine_feed_dated_profiles"
+
+        private val DATED_FILE_NAME = Regex("""^(\d{4}-\d{2}-\d{2})-""")
+
+        /** `2026-12-09-full-body.csv` → 2026-12-09; null when the file name doesn't start with a date. */
+        fun scheduledDateOf(fileName: String): LocalDate? =
+            DATED_FILE_NAME.find(fileName)?.groupValues?.get(1)?.let(::parseDate)
+
+        private fun parseDate(iso: String): LocalDate? = try {
+            LocalDate.parse(iso)
+        } catch (e: IllegalArgumentException) {
+            null
+        }
     }
 }

@@ -87,6 +87,7 @@ class RoutineCompleteFullShellNavigationTest {
                     // authenticated portal identity from the production auth store.
                     single { com.devil.phoenixproject.data.sync.PortalTokenStorage(com.russhwolf.settings.MapSettings()) }
                     single { RoutineTimeEstimator(get()) }
+                    single { com.devil.phoenixproject.data.integration.routinefeed.RoutineFeedSync(null, com.devil.phoenixproject.data.integration.routinefeed.RoutineFeedClient(), get(), get(), get(), com.russhwolf.settings.MapSettings()) }
                     single { TemplateConverter(get(), get()) }
                     // Mirrors production PresentationModule (factory + koinViewModel()).
                     viewModel { RoutineCsvViewModel(get(), get(), get()) }

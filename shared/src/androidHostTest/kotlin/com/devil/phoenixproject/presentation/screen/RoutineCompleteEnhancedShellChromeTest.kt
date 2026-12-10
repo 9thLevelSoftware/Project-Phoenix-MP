@@ -94,6 +94,7 @@ class RoutineCompleteEnhancedShellChromeTest {
                     single { com.devil.phoenixproject.data.sync.PortalTokenStorage(com.russhwolf.settings.MapSettings()) }
                     single<SyncManager> { syncManager }
                     single { RoutineTimeEstimator(get()) }
+                    single { com.devil.phoenixproject.data.integration.routinefeed.RoutineFeedSync(null, com.devil.phoenixproject.data.integration.routinefeed.RoutineFeedClient(), get(), get(), get(), com.russhwolf.settings.MapSettings()) }
                     single { TemplateConverter(get(), get()) }
                     viewModel { RoutineCsvViewModel(get(), get(), get()) }
                     // Issue #1242: the shell hosts the shared-file CSV import.
