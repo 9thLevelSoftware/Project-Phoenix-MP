@@ -117,6 +117,9 @@ interface WorkoutActions {
     /** Start BLE scanning for Phoenix machines */
     fun onScan()
 
+    /** Estimated seconds for the given remaining routine; null hides the time on the progress line. */
+    suspend fun estimateRemainingSeconds(remaining: Routine): Int? = null
+
     fun onRetryWorkoutTeardown()
 
     fun onReconnectWorkoutTeardown()
@@ -259,8 +262,10 @@ fun workoutActions(
     onSwapExercise: (Int, Exercise?) -> Boolean = { _, _ -> false },
     canSwapExercise: (Int) -> Boolean = { false },
     onSwapPickerOpenChanged: (Boolean) -> Unit = {},
+    estimateRemainingSeconds: suspend (Routine) -> Int? = { null },
 ): WorkoutActions = object : WorkoutActions {
     override fun onScan() = onScan()
+    override suspend fun estimateRemainingSeconds(remaining: Routine) = estimateRemainingSeconds(remaining)
     override fun onRetryWorkoutTeardown() = onRetryWorkoutTeardown()
     override fun onReconnectWorkoutTeardown() = onReconnectWorkoutTeardown()
     override fun onStopWorkout() = onStopWorkout()

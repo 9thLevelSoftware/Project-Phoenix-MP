@@ -645,6 +645,21 @@
     <string name="hud_page_workout">Training</string>
     <string name="hud_page_demo">Oefeningdemo</string>
     <string name="hud_page_stats">Live statistieken</string>
+    <string name="hud_tab_set">Set</string>
+    <string name="hud_tab_demo">Demo</string>
+    <string name="hud_tab_stats">Stats</string>
+    <string name="progress_compact">Oef. %1$d/%2$d · %3$s</string>
+    <string name="progress_full">Oefening %1$d van %2$d · %3$s</string>
+    <string name="progress_sets_left_one">Nog 1 set</string>
+    <string name="progress_sets_left">Nog %1$d sets</string>
+    <string name="progress_time_compact">~%1$s</string>
+    <string name="progress_time_full">ongeveer %1$s</string>
+    <string name="progress_minutes">%1$d min</string>
+    <string name="progress_hours">%1$d u %2$s</string>
+    <string name="up_next_title">Wat er nog komt</string>
+    <string name="up_next_now">Nu</string>
+    <string name="up_next_superset">Superset %1$s</string>
+    <string name="up_next_open">Toon wat er nog komt</string>
 
     <string name="nav_profile">Profiel</string>
     <string name="cd_profile">Profiel</string>

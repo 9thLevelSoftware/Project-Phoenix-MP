@@ -1,5 +1,6 @@
 package com.devil.phoenixproject.presentation.screen
 
+import com.devil.phoenixproject.domain.usecase.RoutineTimeEstimator
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -514,8 +515,13 @@ fun ActiveWorkoutScreen(
         )
     }
 
+    val routineTimeEstimator: RoutineTimeEstimator = koinInject()
     val workoutActions = remember(viewModel) {
         workoutActions(
+            estimateRemainingSeconds = { remaining ->
+                val profileId = userProfileRepository.activeProfile.value?.id ?: remaining.profileId
+                routineTimeEstimator.estimateRoutineDuration(remaining, profileId).totalSeconds
+            },
             onScan = { viewModel.startScanning() },
             onRetryWorkoutTeardown = { viewModel.retryWorkoutTeardown() },
             onReconnectWorkoutTeardown = { viewModel.reconnectWorkoutTeardown() },

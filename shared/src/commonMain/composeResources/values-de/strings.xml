@@ -667,6 +667,21 @@
     <string name="hud_page_workout">Training</string>
     <string name="hud_page_demo">Übungsdemo</string>
     <string name="hud_page_stats">Live-Statistik</string>
+    <string name="hud_tab_set">Satz</string>
+    <string name="hud_tab_demo">Demo</string>
+    <string name="hud_tab_stats">Werte</string>
+    <string name="progress_compact">Üb. %1$d/%2$d · %3$s</string>
+    <string name="progress_full">Übung %1$d von %2$d · %3$s</string>
+    <string name="progress_sets_left_one">1 Satz übrig</string>
+    <string name="progress_sets_left">%1$d Sätze übrig</string>
+    <string name="progress_time_compact">~%1$s</string>
+    <string name="progress_time_full">etwa %1$s</string>
+    <string name="progress_minutes">%1$d Min.</string>
+    <string name="progress_hours">%1$d Std. %2$s</string>
+    <string name="up_next_title">Was noch kommt</string>
+    <string name="up_next_now">Jetzt</string>
+    <string name="up_next_superset">Supersatz %1$s</string>
+    <string name="up_next_open">Zeigen, was noch kommt</string>
 
     <string name="nav_profile">Profil</string>
     <string name="cd_profile">Profil</string>

@@ -667,6 +667,21 @@
     <string name="hud_page_workout">Entrenamiento</string>
     <string name="hud_page_demo">Demostración del ejercicio</string>
     <string name="hud_page_stats">Estadísticas en vivo</string>
+    <string name="hud_tab_set">Serie</string>
+    <string name="hud_tab_demo">Demo</string>
+    <string name="hud_tab_stats">Datos</string>
+    <string name="progress_compact">Ej. %1$d/%2$d · %3$s</string>
+    <string name="progress_full">Ejercicio %1$d de %2$d · %3$s</string>
+    <string name="progress_sets_left_one">Queda 1 serie</string>
+    <string name="progress_sets_left">Quedan %1$d series</string>
+    <string name="progress_time_compact">~%1$s</string>
+    <string name="progress_time_full">unos %1$s</string>
+    <string name="progress_minutes">%1$d min</string>
+    <string name="progress_hours">%1$d h %2$s</string>
+    <string name="up_next_title">Lo que queda</string>
+    <string name="up_next_now">Ahora</string>
+    <string name="up_next_superset">Superserie %1$s</string>
+    <string name="up_next_open">Mostrar lo que queda</string>
 
     <string name="nav_profile">Perfil</string>
     <string name="cd_profile">Perfil</string>

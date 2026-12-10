@@ -18,7 +18,11 @@ import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.semantics.SemanticsActions
+import kotlin.math.sign
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -185,6 +189,33 @@ class ExerciseAlternatesUiTest {
         rule.waitForIdle()
     }
 
+    /**
+     * Scrolls the node's scroll container until the node is inside it. Replaces performScrollTo,
+     * which animates its scroll and waits for it: on the paused clock these tests need for the
+     * rest screen's pulse, that wait never ends once a scroll is actually required.
+     */
+    private fun SemanticsNodeInteraction.scrollIntoView(): SemanticsNodeInteraction {
+        repeat(6) {
+            val node = fetchSemanticsNode()
+            var container = node.parent
+            while (container != null && SemanticsActions.ScrollBy !in container.config) container = container.parent
+            container ?: return this
+            val viewport = container.boundsInRoot
+            val bounds = node.boundsInRoot
+            val delta = when {
+                bounds.bottom > viewport.bottom -> bounds.bottom - viewport.bottom
+                bounds.top < viewport.top -> bounds.top - viewport.top
+                else -> return this
+            }
+            val id = container.id
+            rule.onNode(SemanticsMatcher("scroll container $id") { it.id == id })
+                .performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy -> scrollBy(0f, delta + delta.sign * 16f) }
+            settle()
+            settle()
+        }
+        return this
+    }
+
     private fun save(name: String) {
         val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
         FileOutputStream(File(outDir, "alternates-$name.png")).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -211,7 +242,7 @@ class ExerciseAlternatesUiTest {
     private fun assertRestCard(name: String) {
         val swap = rule.onAllNodes(hasText("Swap", substring = true) and hasClickAction())
         assertTrue("$name: Swap control is missing", swap.fetchSemanticsNodes().isNotEmpty())
-        swap[0].performScrollTo()
+        swap[0].scrollIntoView()
         settle()
         save(name)
         assertTrue("$name: Up next still names the exercise", exists("Romanian Deadlift"))
@@ -258,7 +289,7 @@ class ExerciseAlternatesUiTest {
             }
         }
         settle()
-        rule.onAllNodes(hasText("Change") and hasClickAction())[0].performScrollTo()
+        rule.onAllNodes(hasText("Change") and hasClickAction())[0].scrollIntoView()
         settle()
         save("rest-swapped-393x852")
         assertTrue(exists("Barbell Deadlift"))
@@ -269,7 +300,7 @@ class ExerciseAlternatesUiTest {
     @Config(qualifiers = "w393dp-h852dp-port")
     fun swapSheetListsAlternatesThenRelatedAndSwapsInOneTap() {
         renderRest(393.dp, 852.dp, 1f, rdlWithAlternates, restPaused = true)
-        rule.onAllNodes(hasText("Swap", substring = true) and hasClickAction())[0].performScrollTo().performClick()
+        rule.onAllNodes(hasText("Swap", substring = true) and hasClickAction())[0].scrollIntoView().performClick()
         settle()
         settle()
         save("swap-sheet-393x852")
@@ -292,7 +323,7 @@ class ExerciseAlternatesUiTest {
     @Config(qualifiers = "w393dp-h852dp-port")
     fun swapSheetOffersRelatedExercisesWithoutAlternates() {
         renderRest(393.dp, 852.dp, 1f, rdlWithAlternates.copy(alternates = emptyList()), restPaused = true)
-        rule.onAllNodes(hasText("Swap", substring = true) and hasClickAction())[0].performScrollTo().performClick()
+        rule.onAllNodes(hasText("Swap", substring = true) and hasClickAction())[0].scrollIntoView().performClick()
         settle()
         settle()
         save("swap-sheet-related-only-393x852")

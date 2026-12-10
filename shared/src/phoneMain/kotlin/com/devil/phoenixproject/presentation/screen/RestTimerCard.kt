@@ -1,5 +1,7 @@
 package com.devil.phoenixproject.presentation.screen
 
+import com.devil.phoenixproject.presentation.components.WorkoutProgressLine
+import com.devil.phoenixproject.presentation.components.WorkoutProgressState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -150,6 +152,8 @@ fun RestTimerCard(
     nextExerciseMode: String? = null,
     currentExerciseIndex: Int? = null,
     totalExercises: Int? = null,
+    /** Routine progress and the Up next list; null for a single exercise. */
+    workoutProgress: WorkoutProgressState? = null,
     weightUnit: WeightUnit = WeightUnit.KG,
     formatWeightWithUnit: (Float, WeightUnit) -> String,
     isSupersetTransition: Boolean = false,
@@ -518,6 +522,15 @@ fun RestTimerCard(
                         text = stringResource(Res.string.rest_set_of, currentSet + 1, totalSets),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                if (workoutProgress != null && !isLastExercise) {
+                    WorkoutProgressLine(
+                        state = workoutProgress,
+                        compact = false,
+                        weightUnit = weightUnit,
+                        kgToDisplay = kgToDisplay ?: { kg, _ -> kg },
                     )
                 }
 

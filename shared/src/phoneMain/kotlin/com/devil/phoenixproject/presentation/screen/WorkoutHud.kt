@@ -1,5 +1,12 @@
 package com.devil.phoenixproject.presentation.screen
 
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import projectphoenix.shared.generated.resources.hud_tab_stats
+import projectphoenix.shared.generated.resources.hud_tab_demo
+import projectphoenix.shared.generated.resources.hud_tab_set
+import com.devil.phoenixproject.presentation.components.WorkoutProgressLine
+import com.devil.phoenixproject.presentation.components.WorkoutProgressState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -120,6 +127,8 @@ fun WorkoutHud(
     rackLoadAdjustment: RackLoadAdjustment = RackLoadAdjustment(),
     currentWarmupSetIndex: Int = -1, // Issue #646: -1 = no warm-up phase
     autoStopState: AutoStopUiState = AutoStopUiState(),
+    /** Routine progress and the Up next list; null for a single exercise or Just Lift. */
+    workoutProgress: WorkoutProgressState? = null,
     modifier: Modifier = Modifier,
 ) {
     CapWorkoutFontScale {
@@ -137,7 +146,9 @@ fun WorkoutHud(
                     connectionState = connectionState,
                     workoutMode = topBarModeLabel,
                     onStopWorkout = onStopWorkout,
-
+                    progress = workoutProgress?.takeUnless { workoutParameters.isJustLift }?.let { state ->
+                        { WorkoutProgressLine(state = state, compact = true, weightUnit = weightUnit, kgToDisplay = kgToDisplay) }
+                    },
                 )
             },
             bottomBar = {
@@ -310,7 +321,12 @@ fun WorkoutHud(
 }
 
 @Composable
-private fun HudTopBar(connectionState: ConnectionState, workoutMode: String, onStopWorkout: () -> Unit) {
+private fun HudTopBar(
+    connectionState: ConnectionState,
+    workoutMode: String,
+    onStopWorkout: () -> Unit,
+    progress: (@Composable () -> Unit)? = null,
+) {
     val windowSizeClass = LocalWindowSizeClass.current
     val buttonHeight = when (windowSizeClass.widthSizeClass) {
         WindowWidthSizeClass.Expanded -> 80.dp
@@ -323,27 +339,32 @@ private fun HudTopBar(connectionState: ConnectionState, workoutMode: String, onS
             .testTag(HUD_TOP_BAR_TAG)
             .fillMaxWidth()
             .statusBarsPadding()
-            .height(buttonHeight)
+            .heightIn(min = buttonHeight)
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Left: Connection Status (Small Dot)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(12.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (connectionState is ConnectionState.Connected) AccessibilityTheme.colors.success else AccessibilityTheme.colors.error,
-                    ),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                workoutMode,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        // Left: Connection Status (Small Dot), mode and, in a routine, what's left.
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (connectionState is ConnectionState.Connected) AccessibilityTheme.colors.success else AccessibilityTheme.colors.error,
+                        ),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    workoutMode,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            progress?.invoke()
         }
 
         // Right: STOP Button
@@ -444,22 +465,29 @@ private fun HudBottomBar(
     }
 }
 
+internal fun hudTabLabelTag(page: Int) = "hud-tab-label-$page"
+
+/** Test-only: told whether each tab label's text ran wider than its layout. Null in the app. */
+internal var hudTabLabelOverflowProbe: ((page: Int, overflowed: Boolean) -> Unit)? = null
+
 @Composable
 private fun HudPageTabs(currentPage: Int, onSelect: (Int) -> Unit) {
     val tabs = listOf(
-        Icons.Default.FitnessCenter to stringResource(Res.string.hud_page_workout),
-        Icons.Default.PlayCircle to stringResource(Res.string.hud_page_demo),
-        Icons.Default.Analytics to stringResource(Res.string.hud_page_stats),
+        Triple(Icons.Default.FitnessCenter, stringResource(Res.string.hud_tab_set), stringResource(Res.string.hud_page_workout)),
+        Triple(Icons.Default.PlayCircle, stringResource(Res.string.hud_tab_demo), stringResource(Res.string.hud_page_demo)),
+        Triple(Icons.Default.Analytics, stringResource(Res.string.hud_tab_stats), stringResource(Res.string.hud_page_stats)),
     )
+    // Labelled so the highlighted icon reads as "you are on this page", not as a dead button.
     Row(Modifier.selectableGroup()) {
-        tabs.forEachIndexed { page, (icon, label) ->
+        tabs.forEachIndexed { page, (icon, label, description) ->
             val selected = page == currentPage
-            Box(
-                contentAlignment = Alignment.Center,
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
                 modifier = Modifier
-                    .size(48.dp)
+                    .sizeIn(minWidth = 52.dp, minHeight = 48.dp)
                     .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(page) })
-                    .semantics { contentDescription = label },
+                    .semantics { contentDescription = description },
             ) {
                 Icon(
                     icon,
@@ -468,8 +496,22 @@ private fun HudPageTabs(currentPage: Int, onSelect: (Int) -> Unit) {
                     modifier = Modifier
                         .clip(RoundedCornerShape(16.dp))
                         .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .size(24.dp),
+                        .padding(horizontal = 12.dp, vertical = 2.dp)
+                        .size(20.dp),
+                )
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    // Never clipped or ellipsized, so its bounds show whether it fits.
+                    softWrap = false,
+                    overflow = TextOverflow.Visible,
+                    onTextLayout = { layout -> hudTabLabelOverflowProbe?.invoke(page, layout.didOverflowWidth || layout.multiParagraph.didExceedMaxLines) },
+                    // The tab already carries the full name ("Exercise demo"); don't read both.
+                    // The tag is for layout tests only; screen readers don't announce it.
+                    modifier = Modifier.clearAndSetSemantics { testTag = hudTabLabelTag(page) },
                 )
             }
         }
