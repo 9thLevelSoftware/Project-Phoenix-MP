@@ -6,6 +6,7 @@ import kotlinx.cinterop.convert
 import platform.Foundation.NSDate
 import platform.Foundation.timeIntervalSince1970
 import platform.posix.CLOCK_MONOTONIC_RAW
+import platform.posix.CLOCK_UPTIME_RAW
 import platform.posix.clock_gettime_nsec_np
 
 actual fun currentTimeMillis(): Long = (NSDate().timeIntervalSince1970 * 1000).toLong()
@@ -22,3 +23,7 @@ actual fun currentTimeMillis(): Long = (NSDate().timeIntervalSince1970 * 1000).t
 @OptIn(ExperimentalForeignApi::class, UnsafeNumber::class)
 actual fun elapsedRealtimeMillis(): Long =
     (clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW.convert()) / 1_000_000uL).toLong()
+
+@OptIn(ExperimentalForeignApi::class, UnsafeNumber::class)
+internal actual fun diagnosticUptimeMillis(): Long =
+    (clock_gettime_nsec_np(CLOCK_UPTIME_RAW.convert()) / 1_000_000uL).toLong()

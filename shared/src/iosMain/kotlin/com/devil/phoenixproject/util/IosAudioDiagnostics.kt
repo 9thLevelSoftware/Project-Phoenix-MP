@@ -22,6 +22,10 @@ internal object IosAudioDiagnostics {
         try {
             val repository = ConnectionLogRepository.instance
             if (!repository.isEnabled.value) return
+            when (event) {
+                "app_active", "app_resign_active", "app_background" -> repository.firstLossDiagnostics.lifecycle(event)
+                "route_change", "media_services_lost", "media_services_reset" -> repository.firstLossDiagnostics.appProgress(event)
+            }
             val detail = details()
             if (warning) {
                 repository.warning(LogEventType.WORKOUT_AUDIO, event, details = detail, tag = owner)
