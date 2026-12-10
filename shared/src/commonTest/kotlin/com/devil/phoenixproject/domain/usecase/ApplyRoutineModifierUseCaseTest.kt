@@ -427,7 +427,7 @@ class ApplyRoutineModifierUseCaseTest {
     }
 
     @Test
-    fun `active recovery bases estimated 1rm scaling on the velocity estimate`() = runTest {
+    fun `active recovery ignores cached velocity estimate without a current fit and scales programmed load`() = runTest {
         velocityRepository.latestPassing = VelocityOneRepMaxEntity(
             id = 1L,
             exerciseId = "bench",
@@ -443,7 +443,8 @@ class ApplyRoutineModifierUseCaseTest {
 
         val adjusted = useCase(routine, AppliedRoutineModifier(RoutineModifierType.ACTIVE_RECOVERY, 50))
 
-        assertEquals(30f, adjusted.exercises.single().weightPerCableKg)
+        // A cached row is not a current quality-checked fit; 50% of the programmed 40 kg is 20 kg.
+        assertEquals(20f, adjusted.exercises.single().weightPerCableKg)
     }
 
     @Test

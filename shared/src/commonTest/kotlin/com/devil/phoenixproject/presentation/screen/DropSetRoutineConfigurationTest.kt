@@ -33,6 +33,10 @@ class DropSetRoutineConfigurationTest {
         assertTrue(src.contains("_selectedMode.value !is WorkoutMode.OldSchool"))
         assertTrue(src.contains("minimum.isFinite() && minimum > 0f"))
         assertTrue(src.contains("dropSetMinWeightKg = _dropSetMinWeightKg.value"))
-        assertTrue(src.contains("if (_sets.value.isEmpty() || !_isDropSetMinWeightValid.value) return"))
+        assertTrue(
+            Regex("""if\s*\(\s*_sets\.value\.isEmpty\(\)\s*\|\|\s*!_isDropSetMinWeightValid\.value\s*\|\|\s*!_manualWeightsValid\.value\s*\|\|\s*\(_usePercentOfPR\.value\s*&&\s*pendingPercentOfPREditWeights\.isNotEmpty\(\)\)\s*\)\s*return""")
+                .containsMatchIn(src),
+            "Saving must reject an invalid drop-set minimum",
+        )
     }
 }

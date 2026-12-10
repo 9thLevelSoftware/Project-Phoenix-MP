@@ -2369,4 +2369,5 @@
     <string name="power_loss_rom_untrusted">Niet beschikbaar, geen referentie</string>
     <string name="power_loss_rom_percent_of_reference">%1$d% van de referentie</string>
     <string name="power_loss_trigger_only_row">Werkpoging %1$d • triggerwaarneming, geen voltooide herhaling vastgelegd</string>
+    <string name="exercise_edit_pending_percent_weight">Wacht op de basiswaarde, kies een beschikbare basiswaarde of schakel procentuele schaling uit en voer je gewichten opnieuw handmatig in. Bij het uitschakelen worden de eerdere handmatig ingevoerde gewichten hersteld.</string>
 </resources>

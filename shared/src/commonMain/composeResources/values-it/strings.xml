@@ -2341,4 +2341,5 @@
     <string name="power_loss_rom_untrusted">Non disponibile, riferimento non stabilito</string>
     <string name="power_loss_rom_percent_of_reference">%1$d% del riferimento</string>
     <string name="power_loss_trigger_only_row">Tentativo di lavoro %1$d • osservazione di attivazione, nessuna ripetizione completata registrata</string>
+    <string name="exercise_edit_pending_percent_weight">Attendi il valore di riferimento, scegline uno disponibile oppure disattiva la scalatura percentuale e reinserisci manualmente i pesi. Disattivandola vengono ripristinati i pesi inseriti manualmente in precedenza.</string>
 </resources>

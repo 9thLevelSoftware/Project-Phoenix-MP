@@ -2350,4 +2350,5 @@
     <string name="power_loss_rom_untrusted">Indisponible, référence non établie</string>
     <string name="power_loss_rom_percent_of_reference">%1$d % de la référence</string>
     <string name="power_loss_trigger_only_row">Tentative de travail %1$d • observation déclencheuse, aucune répétition terminée enregistrée</string>
+    <string name="exercise_edit_pending_percent_weight">Attendez la valeur de référence, choisissez une valeur disponible ou désactivez la mise à l'échelle en pourcentage et saisissez à nouveau vos poids manuellement. La désactivation restaure les poids saisis manuellement auparavant.</string>
 </resources>
