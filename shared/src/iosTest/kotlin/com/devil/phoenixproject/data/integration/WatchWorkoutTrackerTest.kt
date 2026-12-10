@@ -1,6 +1,9 @@
 package com.devil.phoenixproject.data.integration
 
 import com.devil.phoenixproject.presentation.components.WatchLinkState
+import com.devil.phoenixproject.presentation.manager.WATCH_SET_PROGRESS_VERSION
+import com.devil.phoenixproject.presentation.manager.WatchSetPhase
+import com.devil.phoenixproject.presentation.manager.WatchSetProgress
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -531,12 +534,15 @@ class WatchWorkoutTrackerTest {
         h.tracker.receive(watch, h.started(1L))
 
         h.tracker.workoutRecovering(1L, endsAtMs = 5_000_000L)
+        val recoveryStart = h.clock
         h.tracker.receive(watch, h.heartRate(1L, 120.0))
+        h.clock += 45_000
         h.tracker.receive(reconnected, h.heartRate(1L, 118.0))
         h.tracker.workoutRecovering(2L, endsAtMs = 9L) // another workout: ignored
 
-        val deadlines = h.sent.filter { it.second.endAtMs != null }.map { it.first to it.second.endAtMs }
-        assertEquals(listOf("watch" to 5_000_000L, "reconnected" to 5_000_000L), deadlines)
+        val deadlines = h.sent.filter { it.second.endAtMs != null }.map { Triple(it.first, it.second.endAtMs, it.second.recoveryStartedAtMs) }
+        // A watch reconnecting mid-recovery keeps counting from when the recovery began.
+        assertEquals(listOf(Triple("watch", 5_000_000L, recoveryStart), Triple("reconnected", 5_000_000L, recoveryStart)), deadlines)
     }
 
     // ---- A watch workout lost mid-workout (2026-12-07: watch went idle between exercises, phone still said connected) ----
@@ -865,5 +871,86 @@ class WatchWorkoutTrackerTest {
 
         assertEquals(listOf(1L), h.launched)
         assertEquals(WatchLinkState.Idle, h.tracker.state.value)
+    }
+
+    // ---- Set progress ----
+
+    private fun progress(reps: Int) =
+        WatchSetProgress(v = WATCH_SET_PROGRESS_VERSION, phase = WatchSetPhase.LIFTING, exercise = "Bench Press", reps = reps)
+
+    private fun Harness.progressSent() = sent.mapNotNull { (name, message) -> message.set?.let { Triple(name, message.workoutId, it.reps) } }
+
+    @Test
+    fun setProgressGoesToTheRecordingWatchAsItsOwnMessage() = runTest {
+        val h = harness()
+        val watch = Session("watch")
+        h.tracker.workoutStarted(3L)
+        h.tracker.receive(watch, h.started(3L))
+
+        h.tracker.setProgress(progress(reps = 4))
+
+        val message = h.sent.single { it.second.set != null }.second
+        assertEquals(WatchWorkoutMessage(workoutId = 3L, set = progress(reps = 4), startedAtMs = 1_000_000L), message)
+    }
+
+    @Test
+    fun setProgressBeforeTheWatchRecordsIsSentWhenItFirstSpeaksAndAgainWithEachHeartbeat() = runTest {
+        val h = harness()
+        val watch = Session("watch")
+        h.tracker.setProgress(progress(reps = 0))
+        h.tracker.workoutStarted(3L)
+        h.tracker.setProgress(progress(reps = 1))
+        assertTrue(h.progressSent().isEmpty(), "no mirror yet")
+
+        h.tracker.receive(watch, h.started(3L))
+        h.tracker.receive(watch, h.heartRate(3L, 110.0))
+        assertEquals(listOf(Triple("watch", 3L, 1)), h.progressSent(), "heart rate alone does not resend")
+
+        h.tracker.receive(watch, h.alive(3L)) // a lost send is repaired within one heartbeat
+        assertEquals(listOf(Triple("watch", 3L, 1), Triple("watch", 3L, 1)), h.progressSent())
+    }
+
+    @Test
+    fun aRelaunchedOrReplacementWatchGetsTheLatestSetProgressAgain() = runTest {
+        val h = harness()
+        val first = Session("first")
+        val second = Session("second")
+        h.tracker.workoutStarted(3L)
+        h.tracker.receive(first, h.started(3L))
+        h.tracker.setProgress(progress(reps = 2))
+
+        h.tracker.receive(first, h.started(3L)) // relaunched with the same id: its screen state is gone
+        h.tracker.receive(second, h.started(3L))
+        h.tracker.receive(second, h.heartRate(3L, 120.0))
+
+        assertEquals(listOf(Triple("first", 3L, 2), Triple("first", 3L, 2), Triple("second", 3L, 2)), h.progressSent())
+    }
+
+    @Test
+    fun setProgressIsNeverSentForAnEndedWorkout() = runTest {
+        val h = harness()
+        val watch = Session("watch")
+        h.tracker.workoutStarted(3L)
+        h.tracker.receive(watch, h.started(3L))
+        h.tracker.workoutEnded(3L)
+
+        h.tracker.setProgress(progress(reps = 5))
+        h.tracker.receive(watch, h.alive(3L))
+
+        assertTrue(h.progressSent().isEmpty())
+    }
+
+    @Test
+    fun aNewWorkoutSendsTheCurrentSetProgressToItsWatch() = runTest {
+        val h = harness()
+        h.tracker.workoutStarted(3L)
+        h.tracker.receive(Session("first"), h.started(3L))
+        h.tracker.setProgress(progress(reps = 6))
+        h.tracker.workoutEnded(3L)
+
+        h.tracker.workoutStarted(4L)
+        h.tracker.receive(Session("second"), h.started(4L))
+
+        assertEquals(listOf(Triple("first", 3L, 6), Triple("second", 4L, 6)), h.progressSent())
     }
 }

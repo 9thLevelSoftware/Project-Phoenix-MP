@@ -1,5 +1,6 @@
 import Foundation
 import HealthKit
+import WatchKit
 import os.log
 import WatchKit
 
@@ -30,6 +31,12 @@ struct WatchWorkoutMessage: Codable {
     var watchModel: String?
     var watchOs: String?
     var watchAppBuild: String?
+    /// iPhone → watch: the set in focus, in a message of its own whenever it changes,
+    /// with the time (epoch ms) the Phoenix workout started.
+    var set: WatchSetProgress?
+    var startedAtMs: Int64?
+    /// iPhone → watch, with `endAtMs`: when the recovery began (epoch ms).
+    var recoveryStartedAtMs: Int64?
 
     /// Recording began for `workoutId`; names this watch and its app build.
     @MainActor
@@ -84,6 +91,12 @@ final class WorkoutManager: NSObject, ObservableObject {
     @Published private(set) var startDate: Date?
     @Published private(set) var isRunning = false
     @Published private(set) var isEnding = false
+    /// The set in focus on the iPhone; nil until Phoenix sends one (an older Phoenix never does).
+    @Published private(set) var setProgress: WatchSetProgress?
+    /// When Phoenix finished the workout and the recovery began.
+    @Published private(set) var recoveryStartedAt: Date?
+    /// When the Phoenix workout began; it outlives a watch relaunch mid-workout, unlike `startDate`.
+    @Published private(set) var phoenixStartDate: Date?
 
     private let logger = Logger(subsystem: "com.devil.phoenixproject.watch", category: "Workout")
     private let healthStore = HKHealthStore()
@@ -103,6 +116,8 @@ final class WorkoutManager: NSObject, ObservableObject {
     /// Ends a recovering workout at the time Phoenix sent, in case Phoenix is suspended and its `end` never comes.
     private var recoveryEnd: Task<Void, Never>?
     private var heartbeat: Task<Void, Never>?
+    /// Taps the wrist when the countdown on screen (rest, or a timed set) runs out.
+    private let countdownCue = CountdownCue()
     /// Why the watch is ending the workout itself; nil when Phoenix ended it (it already knows).
     private var endReason: String?
     /// Phoenix sent `end` (or its recovery deadline passed), so the watch reports nothing back.
@@ -459,6 +474,10 @@ final class WorkoutManager: NSObject, ObservableObject {
         recoveryEnd = nil
         heartbeat?.cancel()
         heartbeat = nil
+        countdownCue.cancel()
+        setProgress = nil
+        recoveryStartedAt = nil
+        phoenixStartDate = nil
         endReason = nil
         endedByPhone = false
         UserDefaults.standard.removeObject(forKey: Self.workoutIdKey)
@@ -496,9 +515,20 @@ final class WorkoutManager: NSObject, ObservableObject {
             endedByPhone = true
             end(reason: nil)
         }
-        if let endAtMs = messages.last(where: { $0.workoutId == workoutId && $0.endAtMs != nil })?.endAtMs {
+        if let message = messages.last(where: { $0.workoutId == workoutId && $0.endAtMs != nil }), let endAtMs = message.endAtMs {
+            recoveryStartedAt = message.recoveryStartedAtMs.map(Date.init(epochMs:)) ?? recoveryStartedAt ?? .now
             endRecovery(at: endAtMs, of: workoutId)
         }
+        if let message = messages.last(where: { $0.workoutId == workoutId && $0.set?.isSupported == true }),
+           let progress = message.set {
+            if let startedAtMs = message.startedAtMs { phoenixStartDate = Date(epochMs: startedAtMs) }
+            show(progress)
+        }
+    }
+
+    private func show(_ progress: WatchSetProgress) {
+        setProgress = progress
+        countdownCue.follow(progress)
     }
 
     private func endRecovery(at endAtMs: Int64, of id: Int64) {
@@ -584,6 +614,26 @@ extension WorkoutManager: HKLiveWorkoutBuilderDelegate {
     nonisolated func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
 }
 
-private extension Date {
+extension Date {
     var epochMs: Int64 { Int64((timeIntervalSince1970 * 1000).rounded()) }
+
+    init(epochMs: Int64) {
+        self.init(timeIntervalSince1970: Double(epochMs) / 1000)
+    }
 }
+
+#if DEBUG
+extension WorkoutManager {
+    /// Simulator screenshots: launched with `-PhoenixWatchPreview <name>` (see `WatchSetProgress.preview`),
+    /// shows a sample workout without HealthKit or an iPhone.
+    func showPreviewIfRequested() {
+        guard let name = UserDefaults.standard.string(forKey: "PhoenixWatchPreview"),
+              let preview = WatchSetProgress.preview(name) else { return }
+        startDate = Date.now.addingTimeInterval(-preview.elapsed)
+        heartRate = preview.heartRate
+        isRunning = true
+        setProgress = preview.progress
+        recoveryStartedAt = preview.recoveryStartedAt
+    }
+}
+#endif

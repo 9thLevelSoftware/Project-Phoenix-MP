@@ -73,6 +73,7 @@ import com.devil.phoenixproject.presentation.components.exercisepicker.Completed
 import com.devil.phoenixproject.presentation.components.exercisepicker.completedExerciseIdsFromHistory
 import com.devil.phoenixproject.presentation.components.exercisepicker.recentJustLiftExerciseIdsFromHistory
 import com.devil.phoenixproject.presentation.manager.WorkoutSaveFailureOffer
+import com.devil.phoenixproject.presentation.manager.watchSetProgress
 import com.devil.phoenixproject.presentation.manager.BleConnectionManager
 import com.devil.phoenixproject.presentation.manager.DefaultWorkoutSessionManager
 import com.devil.phoenixproject.presentation.manager.GamificationManager
@@ -771,6 +772,12 @@ class MainViewModel(
 
     /** Ordered start and end of each Phoenix workout, with its id. */
     internal val phoenixWorkoutEvents get() = workoutSessionManager.coordinator.phoenixWorkout.events
+
+    /** The set in focus, for the Apple Watch. */
+    internal val watchSetProgress
+        get() = workoutSessionManager.coordinator.watchSetProgress(
+            formatWeight = { kg -> settingsManager.formatWeight(kg, settingsManager.weightUnit.value) },
+        )
 
     /** Connect watch with no Phoenix workout running: start one now instead of at the first set. */
     internal fun beginPhoenixWorkoutForWatch() = workoutSessionManager.coordinator.let {

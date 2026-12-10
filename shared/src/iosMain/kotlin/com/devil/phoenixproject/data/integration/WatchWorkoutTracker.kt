@@ -1,6 +1,7 @@
 package com.devil.phoenixproject.data.integration
 
 import com.devil.phoenixproject.presentation.components.WatchLinkState
+import com.devil.phoenixproject.presentation.manager.WatchSetProgress
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -48,7 +49,9 @@ internal enum class WatchLogLevel { INFO, WARNING }
  * `started` says the watch sends heartbeats and end reports; only such a watch is relaunched automatically.
  * `started` also names the watch ([watchModel], [watchOs]) and its Phoenix app build ([watchAppBuild]).
  * Phone → watch: [end], or [endAtMs] (wall clock) for a workout recording its recovery, so the watch ends
- * it even if the phone is suspended.
+ * it even if the phone is suspended, with [recoveryStartedAtMs]; and [set], the set in focus, with [startedAtMs] (when the Phoenix workout
+ * started, so a relaunched watch keeps its elapsed time), in a message of its own whenever it changes and with
+ * every heartbeat (a lost send is repaired), so a watch that cannot decode it loses only that snapshot.
  */
 @Serializable
 internal data class WatchWorkoutMessage(
@@ -66,6 +69,9 @@ internal data class WatchWorkoutMessage(
     val watchModel: String? = null,
     val watchOs: String? = null,
     val watchAppBuild: String? = null,
+    val set: WatchSetProgress? = null,
+    val startedAtMs: Long? = null,
+    val recoveryStartedAtMs: Long? = null,
 ) {
     /** "Watch7,1, watchOS 11.2, app build 202612091200", from whichever parts the watch sent. */
     val watchDescription: String?
@@ -96,6 +102,7 @@ internal class WatchWorkoutTracker<S : Any>(
     private fun log(level: WatchLogLevel, message: String, workoutId: Long? = currentId) = logLine(level, message, workoutId)
 
     private var currentId: Long? = null
+    private var currentStartedAtMs: Long? = null
     private var mirror: S? = null
     private var heardFromWatch = false
     private var loggedHeartRate = false
@@ -103,7 +110,11 @@ internal class WatchWorkoutTracker<S : Any>(
     private var attempt = 0
     private var lastMismatchLogged: Long? = null
     private var recoveryEndsAtMs: Long? = null
+    private var recoveryStartedAtMs: Long? = null
     private var recoveryDeadlineSentTo: S? = null
+    /** Phoenix's latest set snapshot, and the mirror it was last sent to. */
+    private var setProgress: WatchSetProgress? = null
+    private var setProgressSentTo: S? = null
     /** Fires when the current mirror goes silent. */
     private var silence: Job? = null
     private var autoRelaunch: Job? = null
@@ -138,8 +149,11 @@ internal class WatchWorkoutTracker<S : Any>(
         if (workoutId == currentId) return
         currentId?.let(::workoutEnded)
         currentId = workoutId
+        currentStartedAtMs = now()
         recoveryEndsAtMs = null
+        recoveryStartedAtMs = null
         recoveryDeadlineSentTo = null
+        setProgressSentTo = null
         endedWorkouts.remove(workoutId)
         loggedHeartRate = false
         autoRelaunches = 0
@@ -154,6 +168,7 @@ internal class WatchWorkoutTracker<S : Any>(
     fun workoutRecovering(workoutId: Long, endsAtMs: Long) {
         if (workoutId != currentId) return
         recoveryEndsAtMs = endsAtMs
+        recoveryStartedAtMs = now()
         // A watch lost just before End is not relaunched for the recovery.
         autoRelaunch?.cancel()
         autoRelaunch = null
@@ -169,7 +184,22 @@ internal class WatchWorkoutTracker<S : Any>(
         val endsAtMs = recoveryEndsAtMs ?: return
         if (recoveryDeadlineSentTo === session) return
         recoveryDeadlineSentTo = session
-        send(session, WatchWorkoutMessage(workoutId = workoutId, endAtMs = endsAtMs))
+        send(session, WatchWorkoutMessage(workoutId = workoutId, endAtMs = endsAtMs, recoveryStartedAtMs = recoveryStartedAtMs))
+    }
+
+    /** The set in focus changed: the current watch session is told at once, and any later one when it is first heard. */
+    fun setProgress(progress: WatchSetProgress) {
+        setProgress = progress
+        setProgressSentTo = null
+        mirror?.let(::sendSetProgress)
+    }
+
+    private fun sendSetProgress(session: S) {
+        val workoutId = currentId ?: return
+        val progress = setProgress ?: return
+        if (setProgressSentTo === session) return
+        setProgressSentTo = session
+        send(session, WatchWorkoutMessage(workoutId = workoutId, set = progress, startedAtMs = currentStartedAtMs))
     }
 
     /** Connect watch: launches the watch again for the running workout. False when no workout is running. */
@@ -303,6 +333,10 @@ internal class WatchWorkoutTracker<S : Any>(
         latestRecording = session
         heard(session, workoutId)
         sendRecoveryDeadline(session)
+        // A watch that (re)announces itself may have lost its state with a relaunch, and a send can fail
+        // unreported: each heartbeat gets the snapshot again.
+        if (message.started == true || message.alive == true) setProgressSentTo = null
+        sendSetProgress(session)
         forwardHeartRate(workoutId, message)
     }
 

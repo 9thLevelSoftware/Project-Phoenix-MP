@@ -9,6 +9,9 @@ struct PhoenixWatchApp: App {
     var body: some Scene {
         WindowGroup {
             WorkoutView(manager: .shared)
+            #if DEBUG
+                .onAppear { WorkoutManager.shared.showPreviewIfRequested() }
+            #endif
         }
     }
 }

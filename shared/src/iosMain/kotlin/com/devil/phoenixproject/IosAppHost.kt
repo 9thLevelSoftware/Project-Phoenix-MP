@@ -89,6 +89,7 @@ internal fun IosAppHost() {
             LaunchedEffect(mainViewModel) {
                 AppleWatchWorkout.follow(
                     mainViewModel.phoenixWorkoutEvents,
+                    mainViewModel.watchSetProgress,
                     mainViewModel.hrmBleManager,
                     companion = KoinPlatform.getKoin().get(),
                     beginWorkout = mainViewModel::beginPhoenixWorkoutForWatch,
