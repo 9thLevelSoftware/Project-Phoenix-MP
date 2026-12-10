@@ -133,6 +133,13 @@
     <string name="settings_version">Versie: %1$s</string>
     <string name="settings_language">Taal</string>
     <string name="settings_language_help">Help vertalingen te verbeteren</string>
+    <string name="p1_diagnostics_title">P1 Max-diagnose</string>
+    <string name="p1_diagnostics_description">Lees de apparaatgegevens, de status en één Bluetooth-telemetriemeting.</string>
+    <string name="p1_diagnostics_in_progress">Verbinding maken met P1 Max en een meting lezen…</string>
+    <string name="p1_diagnostics_bluetooth_unavailable">Schakel Bluetooth in, geef Phoenix toegang en probeer het opnieuw.</string>
+    <string name="p1_diagnostics_not_found">P1 Max niet gevonden. Zet het apparaat aan, ga dichterbij en verbreek de verbinding met VT Fit als die actief is.</string>
+    <string name="p1_diagnostics_failed">Bluetooth-uitlezing mislukt. Controleer of P1 Max beschikbaar is en probeer het opnieuw.</string>
+    <string name="p1_diagnostics_result">Bluetooth-uitlezing voltooid.\nProtocolversie: %1$d\nStatusbytes: %2$s\nRuwe modus: %3$d\nRuwe belastingsvelden: %4$s\nMogelijke herhalingstellers: %5$s</string>
     <string name="settings_machine_diagnostics_description">Bekijk een geschoonde machine-diagnosesnapshot: bedrijfstijd, foutcodes, temperaturen, crashgegevens en waarschuwingen. Dit is geen volledige back-up.</string>
     <string name="settings_weight_suggestions_title">Gewichtssuggesties</string>
     <string name="settings_ble_compat_title">BLE-compatibiliteitsmodus</string>

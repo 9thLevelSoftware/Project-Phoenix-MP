@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import com.devil.phoenixproject.data.ble.InnodigymP1Diagnostics
 import com.devil.phoenixproject.data.ble.HrmBleManager
 import com.devil.phoenixproject.data.ble.HrmCapabilities
 import com.devil.phoenixproject.data.maintenance.TelemetryCompactionService
@@ -118,6 +119,7 @@ class ProfileSettingsSeparationUiTest {
             modules(
                 module {
                     single<DataBackupManager> { FakeDataBackupManager() }
+                    single<InnodigymP1Diagnostics> { mockk() }
                     single<TelemetryCompactionService> { mockk() }
                     single<PreferencesManager> { FakePreferencesManager() }
                     single<ExerciseRepository> { exerciseRepo }

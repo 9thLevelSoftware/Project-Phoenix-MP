@@ -130,6 +130,13 @@
     <string name="settings_version">Versione: %1$s</string>
     <string name="settings_language">Lingua</string>
     <string name="settings_language_help">Aiutaci a migliorare le traduzioni</string>
+    <string name="p1_diagnostics_title">Diagnostica P1 Max</string>
+    <string name="p1_diagnostics_description">Leggi le informazioni della macchina, lo stato e un campione di telemetria Bluetooth.</string>
+    <string name="p1_diagnostics_in_progress">Connessione alla P1 Max e lettura del campione…</string>
+    <string name="p1_diagnostics_bluetooth_unavailable">Attiva il Bluetooth, autorizza Phoenix a usarlo e riprova.</string>
+    <string name="p1_diagnostics_not_found">P1 Max non trovata. Accendila, avvicinati e disconnetti VT Fit se è connessa.</string>
+    <string name="p1_diagnostics_failed">Impossibile completare la lettura Bluetooth. Verifica che la P1 Max sia disponibile e riprova.</string>
+    <string name="p1_diagnostics_result">Lettura Bluetooth completata.\nVersione del protocollo: %1$d\nByte di stato: %2$s\nModalità grezza: %3$d\nCampi di carico grezzi: %4$s\nPossibili contatori delle ripetizioni: %5$s</string>
     <string name="settings_machine_diagnostics_description">Visualizza un’istantanea anonimizzata della diagnostica dell’attrezzo: tempo di attività, codici di errore, temperature, dati di crash e avvisi. Non è un backup completo.</string>
     <string name="settings_weight_suggestions_title">Suggerimenti di peso</string>
     <string name="settings_ble_compat_title">Modalità di compatibilità BLE</string>

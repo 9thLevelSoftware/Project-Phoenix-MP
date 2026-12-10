@@ -5,6 +5,7 @@ import com.devil.phoenixproject.data.csv.CsvImportInbox
 import com.devil.phoenixproject.data.export.PowerHistoryExporter
 import com.devil.phoenixproject.data.export.PowerHistoryExporterImpl
 import com.devil.phoenixproject.data.ble.BleScannerCoordinator
+import com.devil.phoenixproject.data.ble.InnodigymP1Diagnostics
 import com.devil.phoenixproject.data.ble.HrmBleManager
 import com.devil.phoenixproject.data.integration.ExternalActivityRepository
 import com.devil.phoenixproject.data.integration.ExternalExerciseTemplateRepository
@@ -184,6 +185,7 @@ val dataModule = module {
 
     // Shared BLE Scanner Coordinator (AUD-021: prevents concurrent Trainer & HRM scans from cancelling CBCentralManager)
     single { BleScannerCoordinator() } onClose { it?.shutdown() }
+    single { InnodigymP1Diagnostics(get(), get()) }
 
     // HRM BLE Manager
     single {
