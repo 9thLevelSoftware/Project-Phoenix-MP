@@ -1411,11 +1411,137 @@ class ExerciseConfigViewModelTest {
 
             assertEquals(ScalingBaselineLoadStatus.LOADING, viewModel.baselineLoadStatus.value)
             assertNull(viewModel.baselineResolutionReason.value)
+            assertNull(viewModel.baselineUnavailableCause.value)
             advanceUntilIdle()
 
             assertEquals(ScalingBaselineLoadStatus.UNAVAILABLE, viewModel.baselineLoadStatus.value)
             assertFalse(viewModel.baselineResolutionReason.value.isNullOrBlank())
+            assertEquals(ScalingBaselineUnavailableCause.NO_SOURCE, viewModel.baselineUnavailableCause.value)
             assertEquals(listOf(25f, 30f), viewModel.sets.value.map { it.weightPerCable })
+        } finally {
+            viewModel.clear()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `issue 1510 a phase PR alone leaves Est 1RM without a source and still offers Max-weight PR`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        // The reporter's shape: a concentric (peak-force) PR of 130.5 lb x 12 and no
+        // eligible working set, velocity fit or stored 1RM.
+        val records = FakePersonalRecordRepository().apply {
+            addRecord(
+                PersonalRecord(
+                    exerciseId = "bench-1",
+                    exerciseName = "Bench Press",
+                    weightPerCableKg = 59.2f,
+                    reps = 12,
+                    oneRepMax = 0f,
+                    timestamp = 1L,
+                    workoutMode = "Old School",
+                    volume = 59.2f * 12,
+                    phase = WorkoutPhase.CONCENTRIC,
+                ),
+            )
+        }
+        val viewModel = createViewModel(
+            personalRecordRepository = records,
+            velocityOneRepMaxRepository = FakeVelocityOneRepMaxRepository(),
+        )
+        try {
+            viewModel.initialize(
+                exercise = benchRoutineExercise(
+                    id = "rex-1510",
+                    setReps = listOf(12),
+                    weightPerCableKg = 50f,
+                    setWeightsPerCableKg = listOf(50f),
+                    usePercentOfPR = true,
+                    scalingBasis = ScalingBasis.ESTIMATED_1RM,
+                ),
+                unit = WeightUnit.KG,
+                toDisplay = { value, _ -> value },
+                toKg = { value, _ -> value },
+            )
+            advanceUntilIdle()
+
+            assertEquals(59.2f, viewModel.currentExercisePR.value?.weightPerCableKg)
+            assertNull(viewModel.routineScalingBaseline.value)
+            assertNull(viewModel.baselineKgForCurrentBasis())
+            assertEquals(ScalingBaselineUnavailableCause.NO_SOURCE, viewModel.baselineUnavailableCause.value)
+
+            viewModel.onScalingBasisChange(ScalingBasis.MAX_WEIGHT_PR)
+            advanceUntilIdle()
+
+            assertEquals(ScalingBaselineLoadStatus.AVAILABLE, viewModel.baselineLoadStatus.value)
+            assertNull(viewModel.baselineUnavailableCause.value)
+            assertEquals(59.2f, viewModel.baselineKgForCurrentBasis())
+        } finally {
+            viewModel.clear()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `estimated baseline lookup failure is reported as a failure, not a missing source`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val failingSets = object : FakeCompletedSetRepository() {
+            override suspend fun getEligibleWorkingSetsForOneRepMax(
+                exerciseId: String,
+                profileId: String,
+                mode: String,
+                completedAtSince: Long,
+                completedAtUntil: Long,
+            ): List<CompletedSet> = throw IllegalStateException("database unavailable")
+        }
+        val viewModel = createViewModel(
+            personalRecordRepository = FakePersonalRecordRepository(),
+            velocityOneRepMaxRepository = FakeVelocityOneRepMaxRepository(),
+            completedSetRepository = failingSets,
+        )
+        try {
+            viewModel.initialize(
+                exercise = benchRoutineExercise(
+                    id = "rex-estimated-failed",
+                    setReps = listOf(10),
+                    weightPerCableKg = 25f,
+                    usePercentOfPR = true,
+                    scalingBasis = ScalingBasis.ESTIMATED_1RM,
+                ),
+                unit = WeightUnit.KG,
+                toDisplay = { value, _ -> value },
+                toKg = { value, _ -> value },
+            )
+            advanceUntilIdle()
+
+            assertEquals(ScalingBaselineLoadStatus.UNAVAILABLE, viewModel.baselineLoadStatus.value)
+            assertEquals(ScalingBaselineUnavailableCause.LOOKUP_FAILED, viewModel.baselineUnavailableCause.value)
+        } finally {
+            viewModel.clear()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `missing resolver is reported as lookup unavailable`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = createViewModel()
+        try {
+            viewModel.initialize(
+                exercise = benchRoutineExercise(
+                    id = "rex-no-resolver",
+                    setReps = listOf(10),
+                    weightPerCableKg = 25f,
+                    usePercentOfPR = true,
+                    scalingBasis = ScalingBasis.ESTIMATED_1RM,
+                ),
+                unit = WeightUnit.KG,
+                toDisplay = { value, _ -> value },
+                toKg = { value, _ -> value },
+            )
+            advanceUntilIdle()
+
+            assertEquals(ScalingBaselineLoadStatus.UNAVAILABLE, viewModel.baselineLoadStatus.value)
+            assertEquals(ScalingBaselineUnavailableCause.LOOKUP_UNAVAILABLE, viewModel.baselineUnavailableCause.value)
         } finally {
             viewModel.clear()
             Dispatchers.resetMain()

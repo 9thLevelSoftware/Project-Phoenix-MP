@@ -2915,6 +2915,9 @@ LIMIT ?;
 -- partial routine linkage, portal-origin/legacy, Echo/adaptive, Just Lift, progressed, assisted,
 -- safety-affected, and modified records. Any marked row excludes its whole routine session so
 -- an interrupted/resumed workout cannot leak unmarked continuation sets.
+-- Issue #1510: rack items exclude a set only through the load they add or offset
+-- (externalAddedLoadKg/counterweightKg, resolved with per-exercise overrides at the set).
+-- A display-only, disabled or zero-weight item leaves the cable load as the whole load.
 -- Keep this separate from general history queries:
 -- The parameter-bounded retry check prevents a future retry from suppressing a current
 -- candidate. Return the newest 400 eligible candidates in the 28-day horizon to bound
@@ -2974,7 +2977,6 @@ WHERE ws.exerciseId = :exerciseId
   AND ws.spotterActivations = 0
   AND ws.externalAddedLoadKg = 0
   AND ws.counterweightKg = 0
-  AND TRIM(ws.rackItemsJson) = '[]'
   AND ws.workingReps > 0
   AND ws.workingReps = cs.actual_reps
   AND ws.weightPerCableKg = cs.actual_weight_kg

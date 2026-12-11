@@ -15,6 +15,7 @@ import com.devil.phoenixproject.domain.model.Exercise
 import com.devil.phoenixproject.domain.model.PersonalRecord
 import com.devil.phoenixproject.domain.model.ProgramMode
 import com.devil.phoenixproject.domain.model.RoutineExercise
+import com.devil.phoenixproject.domain.model.ScalingBasis
 import com.devil.phoenixproject.domain.model.WarmupSet
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.usecase.ResolveRoutineScalingBaselineUseCase
@@ -210,5 +211,17 @@ class ConfigureExerciseRenderTest {
         val result = assertNotNull(saved)
         assertEquals(90, result.weightPercentOfPR)
         assertEquals(3, result.warmupSets.size)
+    }
+
+    // Issue #1510: a PR is on screen but Est. 1RM has no source. Say why the PR does not
+    // count and what does, instead of only "no data for the selected basis".
+    @Test
+    fun estimatedOneRepMaxWithoutSourceExplainsThePr() {
+        show(exercise().copy(usePercentOfPR = true, scalingBasis = ScalingBasis.ESTIMATED_1RM))
+        rule.onNodeWithText("No Est. 1RM source was found", substring = true).performScrollTo().assertExists()
+        rule.onNodeWithText("Personal records log peak load", substring = true).performScrollTo().assertExists()
+        rule.onNodeWithText("A Strength Assessment can also set one", substring = true).assertExists()
+        rule.onNodeWithText("No data for the selected basis yet", substring = true).assertDoesNotExist()
+        rule.saveDialog("configure_est_1rm_no_source_dark.png")
     }
 }

@@ -1835,7 +1835,10 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="exercise_edit_no_data_for_basis">Noch keine Daten für die gewählte Basis. Wähle eine Basis mit hinterlegtem Wert.</string>
     <string name="exercise_edit_complete_workout_for_scaling">Schließe ein Training ab, um die prozentuale Skalierung zu aktivieren</string>
     <string name="exercise_edit_checking_1rm">Prüfe verfügbare 1RM-Quellen…</string>
-    <string name="exercise_edit_no_valid_1rm">Keine gültige 1RM-Basis; gespeicherte absolute Gewichte bleiben erhalten. %1$s</string>
+    <string name="exercise_edit_no_valid_1rm">Keine gültige Basis. Diese prozentbasierte Übung kann erst starten, wenn eine Basis verfügbar ist oder die prozentuale Skalierung deaktiviert wird. %1$s</string>
+    <string name="exercise_edit_est_1rm_no_source">Für diese Übung wurde in diesem Trainingsmodus keine Quelle für Gesch. 1RM gefunden.</string>
+    <string name="exercise_edit_est_1rm_pr_not_source">Bestleistungen erfassen die Spitzenlast, nicht das Arbeitsgewicht eines Satzes, daher nutzt Gesch. 1RM sie nicht. Um von deiner Bestleistung aus zu skalieren, wähle Max-Gewicht PR.</string>
+    <string name="exercise_edit_est_1rm_requirements">Gesch. 1RM nutzt Sätze der letzten 28 Tage in diesem Trainingsmodus, die ein Wiederholungsziel von 1 bis 12 Wdh. mit festem Gewicht erreicht haben, ohne Gewichtsänderung pro Wdh. und ohne Rack-Elemente, die Last hinzufügen oder ausgleichen. Importierte oder synchronisierte Trainings werden nicht genutzt. Auch ein Krafttest kann den Wert festlegen.</string>
     <string name="exercise_edit_using_baseline_source">Verwendet %1$s%2$s. %3$s</string>
     <string name="exercise_edit_days_old"> (vor %1$d Tagen)</string>
     <string name="exercise_edit_cross_mode_pr">Noch kein %1$s-PR; verwende bestes verfügbares %2$s aus %3$s.</string>

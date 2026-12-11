@@ -122,6 +122,7 @@ import com.devil.phoenixproject.presentation.util.shouldStackExerciseSetPickers
 import com.devil.phoenixproject.presentation.viewmodel.ExerciseConfigViewModel
 import com.devil.phoenixproject.presentation.viewmodel.ExerciseType
 import com.devil.phoenixproject.presentation.viewmodel.ScalingBaselineLoadStatus
+import com.devil.phoenixproject.presentation.viewmodel.ScalingBaselineUnavailableCause
 import com.devil.phoenixproject.presentation.viewmodel.SetConfiguration
 import com.devil.phoenixproject.presentation.viewmodel.SetMode
 import com.devil.phoenixproject.ui.theme.Spacing
@@ -240,6 +241,7 @@ fun ExerciseEditBottomSheet(
     val routineScalingBaseline by viewModel.routineScalingBaseline.collectAsState()
     val baselineLoadStatus by viewModel.baselineLoadStatus.collectAsState()
     val baselineResolutionReason by viewModel.baselineResolutionReason.collectAsState()
+    val baselineUnavailableCause by viewModel.baselineUnavailableCause.collectAsState()
     val estimatedOneRepMaxBaselineAvailable by viewModel.estimatedOneRepMaxBaselineAvailable.collectAsState()
 
     // The shared resolver is authoritative for ESTIMATED_1RM so a rejected velocity value
@@ -256,6 +258,11 @@ fun ExerciseEditBottomSheet(
         ScalingBasis.MAX_VOLUME_PR -> maxVolumeBaselineKg
         ScalingBasis.ESTIMATED_1RM -> null
     }
+    // Issue #1510: the lookup ran and found nothing, as opposed to failing. Explain why a
+    // displayed PR is not a 1RM source and what does create one.
+    val estimatedOneRepMaxSourceMissing = effectiveScalingBasis == ScalingBasis.ESTIMATED_1RM &&
+        baselineLoadStatus == ScalingBaselineLoadStatus.UNAVAILABLE &&
+        baselineUnavailableCause == ScalingBaselineUnavailableCause.NO_SOURCE
     val baselineSourceMessage = when {
         effectiveScalingBasis == ScalingBasis.ESTIMATED_1RM && sharedBaseline != null -> {
             val ageNote = if (
@@ -276,6 +283,9 @@ fun ExerciseEditBottomSheet(
 
         effectiveScalingBasis == ScalingBasis.ESTIMATED_1RM && baselineLoadStatus == ScalingBaselineLoadStatus.LOADING ->
             stringResource(Res.string.exercise_edit_checking_1rm)
+
+        estimatedOneRepMaxSourceMissing ->
+            stringResource(Res.string.exercise_edit_no_valid_1rm, stringResource(Res.string.exercise_edit_est_1rm_no_source))
 
         effectiveScalingBasis == ScalingBasis.ESTIMATED_1RM && baselineLoadStatus == ScalingBaselineLoadStatus.UNAVAILABLE ->
             stringResource(Res.string.exercise_edit_no_valid_1rm, baselineResolutionReason.orEmpty())
@@ -455,6 +465,14 @@ fun ExerciseEditBottomSheet(
                         hasAnyBaseline = hasAnyBaseline,
                         baselineSourceMessage = baselineSourceMessage,
                         baselineSource = sharedBaseline?.source,
+                        missingBaselineGuidance = if (estimatedOneRepMaxSourceMissing) {
+                            listOfNotNull(
+                                currentExercisePR?.let { stringResource(Res.string.exercise_edit_est_1rm_pr_not_source) },
+                                stringResource(Res.string.exercise_edit_est_1rm_requirements),
+                            ).joinToString(separator = " ")
+                        } else {
+                            null
+                        },
                         weightUnit = weightUnit,
                         formatWeight = formatWeight,
                         onUsePercentOfPRChange = viewModel::onUsePercentOfPRChange,
@@ -1334,6 +1352,11 @@ internal fun WeightConfigurationCard(
     hasAnyBaseline: Boolean = baselineWeightKg != null,
     baselineSourceMessage: String? = null,
     baselineSource: RoutineScalingBaselineSource? = null,
+    /**
+     * Replaces the generic "no data for the selected basis" hint when the caller can say
+     * why the selected basis has no baseline and what would create one (Issue #1510).
+     */
+    missingBaselineGuidance: String? = null,
     weightUnit: WeightUnit,
     formatWeight: (Float, WeightUnit) -> String,
     onUsePercentOfPRChange: (Boolean) -> Unit,
@@ -1525,7 +1548,7 @@ internal fun WeightConfigurationCard(
                     // Selected basis has no baseline — guide the user to pick one that does.
                     Spacer(modifier = Modifier.height(Spacing.small))
                     Text(
-                        text = stringResource(Res.string.exercise_edit_no_data_for_basis),
+                        text = missingBaselineGuidance ?: stringResource(Res.string.exercise_edit_no_data_for_basis),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

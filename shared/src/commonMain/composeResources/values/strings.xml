@@ -1922,6 +1922,9 @@
     <string name="exercise_edit_complete_workout_for_scaling">Complete a workout to record data and enable percentage scaling</string>
     <string name="exercise_edit_checking_1rm">Checking eligible 1RM sources…</string>
     <string name="exercise_edit_no_valid_1rm">No valid baseline. This percentage-based exercise cannot start until a baseline is available or percentage scaling is disabled. %1$s</string>
+    <string name="exercise_edit_est_1rm_no_source">No Est. 1RM source was found for this exercise in this workout mode.</string>
+    <string name="exercise_edit_est_1rm_pr_not_source">Personal records log peak load, not a set's working weight, so Est. 1RM does not use them. To scale from your PR, pick Max-weight PR.</string>
+    <string name="exercise_edit_est_1rm_requirements">Est. 1RM uses sets from the last 28 days in this workout mode that reached a rep target of 1 to 12 reps at a fixed weight, with no weight change per rep and no rack items adding or offsetting load. Imported or synced workouts are not used. A Strength Assessment can also set one.</string>
     <string name="exercise_edit_using_baseline_source">Using %1$s%2$s. %3$s</string>
     <string name="exercise_edit_days_old"> (%1$d days old)</string>
     <string name="exercise_edit_cross_mode_pr">No %1$s PR yet; using your best available %2$s from %3$s.</string>

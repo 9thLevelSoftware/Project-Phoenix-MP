@@ -55,6 +55,18 @@ enum class ScalingBaselineLoadStatus {
     UNAVAILABLE,
 }
 
+/** Why [ScalingBaselineLoadStatus.UNAVAILABLE] was reached, so the editor can explain it. */
+enum class ScalingBaselineUnavailableCause {
+    /** The lookup ran and found no source for the selected basis. */
+    NO_SOURCE,
+
+    /** No resolver was available to run the lookup. */
+    LOOKUP_UNAVAILABLE,
+
+    /** The lookup threw. */
+    LOOKUP_FAILED,
+}
+
 data class SetConfiguration(
     val id: String = generateUUID(), // Stable ID for Compose keys
     val setNumber: Int,
@@ -138,6 +150,8 @@ class ExerciseConfigViewModel constructor(
     val baselineLoadStatus: StateFlow<ScalingBaselineLoadStatus> = _baselineLoadStatus.asStateFlow()
     private val _baselineResolutionReason = MutableStateFlow<String?>(null)
     val baselineResolutionReason: StateFlow<String?> = _baselineResolutionReason.asStateFlow()
+    private val _baselineUnavailableCause = MutableStateFlow<ScalingBaselineUnavailableCause?>(null)
+    val baselineUnavailableCause: StateFlow<ScalingBaselineUnavailableCause?> = _baselineUnavailableCause.asStateFlow()
     // Basis-independent availability lets the editor expose Est. 1RM when it is the only
     // source, even while another scaling basis is selected.
     private val _estimatedOneRepMaxBaselineAvailable = MutableStateFlow(false)
@@ -507,9 +521,11 @@ class ExerciseConfigViewModel constructor(
         _routineScalingBaseline.value = null
         _baselineLoadStatus.value = ScalingBaselineLoadStatus.LOADING
         _baselineResolutionReason.value = null
+        _baselineUnavailableCause.value = null
         _estimatedOneRepMaxBaselineAvailable.value = false
         resyncSetWeightsIfBaselineReady()
         if (resolver == null) {
+            _baselineUnavailableCause.value = ScalingBaselineUnavailableCause.LOOKUP_UNAVAILABLE
             _baselineLoadStatus.value = ScalingBaselineLoadStatus.UNAVAILABLE
             _baselineResolutionReason.value = "A current baseline lookup is unavailable."
             resyncSetWeightsIfBaselineReady()
@@ -560,6 +576,12 @@ class ExerciseConfigViewModel constructor(
                     }
                     logDebug("Resolved scaling baseline: source=$sourceName ageDays=$ageDays reason=$reason")
                     _routineScalingBaseline.value = baseline
+                    // Set the cause before the status so no observer sees UNAVAILABLE without it.
+                    _baselineUnavailableCause.value = if (baseline == null) {
+                        ScalingBaselineUnavailableCause.NO_SOURCE
+                    } else {
+                        null
+                    }
                     _baselineLoadStatus.value = if (baseline == null) {
                         ScalingBaselineLoadStatus.UNAVAILABLE
                     } else {
@@ -576,6 +598,7 @@ class ExerciseConfigViewModel constructor(
                 logWarning("Failed to resolve routine scaling baseline for exercise=$exerciseId, mode=${mode.displayName}, profile=$profileId: ${e.message}")
                 if (requestStillMatchesCurrentContext()) {
                     _routineScalingBaseline.value = null
+                    _baselineUnavailableCause.value = ScalingBaselineUnavailableCause.LOOKUP_FAILED
                     _baselineLoadStatus.value = ScalingBaselineLoadStatus.UNAVAILABLE
                     _baselineResolutionReason.value = "Baseline lookup failed."
                     resyncSetWeightsIfBaselineReady()
