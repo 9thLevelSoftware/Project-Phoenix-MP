@@ -104,6 +104,8 @@ class KableBleConnectionManagerTest {
             onScannedDevicesChanged = { devices = it }, onReconnectionRequested = { requests.add(it) },
             onRepEventFromCharacteristic = {}, advertisements = { flow { emit(advertisement); awaitCancellation() } },
             createPeripheral = { fake }, isCompatibilityPath = { false },
+            // The connect-attempt trace needs a clock; SystemClock is not mocked on the Android host.
+            monotonicNowMs = { testScheduler.currentTime },
         )
         try {
             manager.startScanning()
