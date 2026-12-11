@@ -1828,7 +1828,10 @@
     <string name="exercise_edit_no_data_for_basis">Nog geen gegevens voor deze basis. Kies een basis met een vastgelegde waarde.</string>
     <string name="exercise_edit_complete_workout_for_scaling">Voltooi een training om gegevens vast te leggen en percentageschaling in te schakelen</string>
     <string name="exercise_edit_checking_1rm">Beschikbare 1RM-bronnen controleren…</string>
-    <string name="exercise_edit_no_valid_1rm">Geen geldige 1RM-basislijn; opgeslagen absolute gewichten blijven behouden. %1$s</string>
+    <string name="exercise_edit_no_valid_1rm">Geen geldige basiswaarde. Deze oefening op basis van percentages kan pas starten als er een basiswaarde beschikbaar is of procentuele schaling is uitgeschakeld. %1$s</string>
+    <string name="exercise_edit_est_1rm_no_source">Geen bron voor Gesch. 1RM gevonden voor deze oefening in deze trainingsmodus.</string>
+    <string name="exercise_edit_est_1rm_pr_not_source">Persoonlijke records leggen de piekbelasting vast, niet het werkgewicht van een set, dus Gesch. 1RM gebruikt ze niet. Kies Max-gewicht PR om vanaf je PR te schalen.</string>
+    <string name="exercise_edit_est_1rm_requirements">Gesch. 1RM gebruikt sets uit de laatste 28 dagen in deze trainingsmodus die een herhalingsdoel van 1 tot 12 herhalingen haalden met een vast gewicht, zonder gewichtswijziging per herh. en zonder rekitems die belasting toevoegen of compenseren. Geïmporteerde of gesynchroniseerde trainingen worden niet gebruikt. Ook een Krachtmeting kan hem vastleggen.</string>
     <string name="exercise_edit_using_baseline_source">Gebruikt %1$s%2$s. %3$s</string>
     <string name="exercise_edit_days_old"> (%1$d dagen oud)</string>
     <string name="exercise_edit_cross_mode_pr">Nog geen %1$s PR; beste beschikbare %2$s van %3$s wordt gebruikt.</string>

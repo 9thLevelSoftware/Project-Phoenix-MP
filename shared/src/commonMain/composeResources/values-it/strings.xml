@@ -1839,7 +1839,10 @@
     <string name="exercise_edit_no_data_for_basis">Nessun dato per la base selezionata. Scegli una base con un valore registrato.</string>
     <string name="exercise_edit_complete_workout_for_scaling">Completa un allenamento per registrare dati e attivare la scalatura percentuale</string>
     <string name="exercise_edit_checking_1rm">Verifica fonti 1RM idonee…</string>
-    <string name="exercise_edit_no_valid_1rm">Nessuna base 1RM valida; i pesi assoluti salvati verranno mantenuti. %1$s</string>
+    <string name="exercise_edit_no_valid_1rm">Nessuna base valida. Questo esercizio a percentuale non può iniziare finché non è disponibile una base o finché la scalatura percentuale non viene disattivata. %1$s</string>
+    <string name="exercise_edit_est_1rm_no_source">Nessuna fonte di 1RM stim. trovata per questo esercizio in questa modalità di allenamento.</string>
+    <string name="exercise_edit_est_1rm_pr_not_source">I record personali registrano il carico di picco, non il peso di lavoro di una serie, quindi l'1RM stim. non li usa. Per scalare dal tuo record, scegli PR peso max.</string>
+    <string name="exercise_edit_est_1rm_requirements">L'1RM stim. usa le serie degli ultimi 28 giorni in questa modalità di allenamento che hanno raggiunto un obiettivo da 1 a 12 ripetizioni con un peso fisso, senza variazione peso per rip. e senza elementi del rack che aggiungono o compensano carico. Gli allenamenti importati o sincronizzati non vengono usati. Anche una Valutazione forza può impostarlo.</string>
     <string name="exercise_edit_using_baseline_source">Uso di %1$s%2$s. %3$s</string>
     <string name="exercise_edit_days_old"> (%1$d giorni fa)</string>
     <string name="exercise_edit_cross_mode_pr">Nessun PR %1$s ancora; uso il miglior %2$s disponibile da %3$s.</string>

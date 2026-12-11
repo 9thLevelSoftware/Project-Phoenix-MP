@@ -1819,7 +1819,10 @@
     <string name="exercise_edit_no_data_for_basis">Aún no hay datos para la base seleccionada. Elige una base con un valor registrado.</string>
     <string name="exercise_edit_complete_workout_for_scaling">Completa un entrenamiento para registrar datos y activar el escalado porcentual</string>
     <string name="exercise_edit_checking_1rm">Comprobando fuentes de 1RM válidas…</string>
-    <string name="exercise_edit_no_valid_1rm">Sin base 1RM válida; se mantendrán los pesos absolutos guardados. %1$s</string>
+    <string name="exercise_edit_no_valid_1rm">Sin base válida. Este ejercicio basado en porcentajes no puede empezar hasta que haya una base disponible o se desactive el escalado porcentual. %1$s</string>
+    <string name="exercise_edit_est_1rm_no_source">No se encontró ninguna fuente de 1RM est. para este ejercicio en este modo de entrenamiento.</string>
+    <string name="exercise_edit_est_1rm_pr_not_source">Los récords personales registran la carga máxima, no el peso de trabajo de una serie, por lo que el 1RM est. no los usa. Para escalar desde tu récord, elige RP peso máx.</string>
+    <string name="exercise_edit_est_1rm_requirements">El 1RM est. usa series de los últimos 28 días en este modo de entrenamiento que alcanzaron un objetivo de 1 a 12 repeticiones con un peso fijo, sin cambio de peso por rep. y sin elementos del rack que añadan o compensen carga. No se usan entrenamientos importados ni sincronizados. Una Evaluación de fuerza también puede fijarlo.</string>
     <string name="exercise_edit_using_baseline_source">Usando %1$s%2$s. %3$s</string>
     <string name="exercise_edit_days_old"> (hace %1$d días)</string>
     <string name="exercise_edit_cross_mode_pr">Sin RP en %1$s aún; usando tu mejor %2$s disponible de %3$s.</string>

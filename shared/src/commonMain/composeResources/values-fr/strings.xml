@@ -1808,7 +1808,10 @@
     <string name="exercise_edit_no_data_for_basis">Aucune donnée pour cette base. Choisissez une base ayant une valeur enregistrée.</string>
     <string name="exercise_edit_complete_workout_for_scaling">Terminez une séance pour enregistrer des données et activer le calcul en pourcentage</string>
     <string name="exercise_edit_checking_1rm">Vérification des sources 1RM éligibles…</string>
-    <string name="exercise_edit_no_valid_1rm">Aucune base 1RM valide ; les poids absolus enregistrés seront conservés. %1$s</string>
+    <string name="exercise_edit_no_valid_1rm">Aucune base valide. Cet exercice en pourcentage ne peut pas démarrer tant qu'une base n'est pas disponible ou que le calcul en pourcentage n'est pas désactivé. %1$s</string>
+    <string name="exercise_edit_est_1rm_no_source">Aucune source de 1RM est. trouvée pour cet exercice dans ce mode d'entraînement.</string>
+    <string name="exercise_edit_est_1rm_pr_not_source">Les records personnels enregistrent la charge maximale, pas le poids de travail d'une série : le 1RM est. ne les utilise donc pas. Pour partir de votre record, choisissez RP poids max.</string>
+    <string name="exercise_edit_est_1rm_requirements">Le 1RM est. utilise les séries des 28 derniers jours dans ce mode d'entraînement qui ont atteint un objectif de 1 à 12 répétitions à poids fixe, sans variation de poids par rép. ni élément du rack ajoutant ou compensant de la charge. Les séances importées ou synchronisées ne sont pas utilisées. Une Évaluation de force peut aussi le définir.</string>
     <string name="exercise_edit_using_baseline_source">Utilisation de %1$s%2$s. %3$s</string>
     <string name="exercise_edit_days_old"> (il y a %1$d jours)</string>
     <string name="exercise_edit_cross_mode_pr">Pas encore de RP en %1$s ; utilisation de votre meilleur %2$s de %3$s.</string>
