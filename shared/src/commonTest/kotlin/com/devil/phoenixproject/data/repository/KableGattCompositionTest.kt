@@ -61,6 +61,7 @@ abstract class KableGattCompositionContract {
         var scanCleanupGate: CompletableDeferred<Unit>? = null
         var connectGate: CompletableDeferred<Unit>? = null
         var repsSubscriptionGate: CompletableDeferred<Unit>? = null
+        val bluetoothState = MutableSharedFlow<String>(replay = 1)
         private val dispatcher = StandardTestDispatcher(scope.testScheduler)
         val repository = KableBleRepository(
             dispatcher = dispatcher,
@@ -85,6 +86,7 @@ abstract class KableGattCompositionContract {
             },
             // Issue #1490: the polling-loss window runs on the test's virtual clock.
             monotonicNowMs = { scope.testScheduler.currentTime },
+            bluetoothStates = { bluetoothState },
         )
 
         suspend fun close() {
@@ -2329,6 +2331,62 @@ abstract class KableGattCompositionContract {
             advanceTimeBy(600L)
             runCurrent()
             assertEquals(writesBeforeDisconnect, p2.writes.size)
+        }
+    }
+
+    @Test
+    fun connectAttemptsAndBluetoothStateReachTheLogExport() = runTest {
+        withFixture { f ->
+            val logs = ConnectionLogRepository.instance.logs
+            val before = logs.value.firstOrNull()?.id ?: 0L
+            fun exported(type: String) = logs.value.filter { it.id > before && it.eventType == type }.reversed()
+
+            f.bluetoothState.emit("poweredOn")
+            discover(f, chosen)
+            f.connectGate = CompletableDeferred()
+            val result = async { f.repository.connect(f.repository.scannedDevices.value.single()) }
+            runCurrent()
+            val p = f.peripherals.single()
+            p.cancelConnectGateOnDisconnect = false
+
+            // Issue #1490: the first attempt never gets past link setup (CoreBluetooth never connects).
+            advanceTimeBy(BleConstants.CONNECTION_TIMEOUT_MS)
+            runCurrent()
+            val timedOut = exported(LogEventType.CONNECT_ATTEMPT).single()
+            assertEquals("WARNING", timedOut.level)
+            assertEquals("Connection attempt 1/3 timed out during link setup", timedOut.message)
+            assertEquals(
+                "link=+0ms; services=-; observes=-; connected=-; elapsedMs=15000; bluetooth=poweredOn",
+                timedOut.details,
+            )
+            assertEquals(null, timedOut.deviceAddress, "Attempt entries carry no device identifier")
+
+            // A stack reset is recorded as it happens, and later attempts report the current state.
+            f.bluetoothState.emit("resetting")
+            runCurrent()
+            f.bluetoothState.emit("poweredOn")
+            advanceTimeBy(BleConstants.Timing.CONNECTION_RETRY_DELAY_MS)
+            runCurrent()
+            advanceTimeBy(250L)
+            f.connectGate?.complete(Unit)
+            runCurrent()
+            assertTrue(result.await().isSuccess)
+
+            val connected = exported(LogEventType.CONNECT_ATTEMPT).last()
+            assertEquals("INFO", connected.level)
+            assertEquals("Connection attempt 2/3 connected", connected.message)
+            assertEquals(
+                "link=+0ms; services=-; observes=-; connected=+250ms; elapsedMs=250; bluetooth=poweredOn",
+                connected.details,
+            )
+            assertEquals(
+                listOf(
+                    "INFO" to "Bluetooth state: poweredOn",
+                    "WARNING" to "Bluetooth state changed: poweredOn -> resetting",
+                    "INFO" to "Bluetooth state changed: resetting -> poweredOn",
+                ),
+                exported(LogEventType.BLUETOOTH_STATE).map { it.level to it.message },
+            )
         }
     }
 }

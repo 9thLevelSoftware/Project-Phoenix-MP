@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -59,6 +60,8 @@ class KableBleRepository internal constructor(
     createPeripheral: (Advertisement) -> Peripheral,
     /** Monotonic clock for the monitor polling-loss window (issue #1490); tests pass virtual time. */
     monotonicNowMs: () -> Long = ::elapsedRealtimeMillis,
+    /** Issue #1490: phone Bluetooth power-state names for the log export (iOS supplies one). */
+    bluetoothStates: () -> Flow<String> = { emptyFlow() },
 ) : BleRepository {
     constructor() : this(
         dispatcher = Dispatchers.Default,
@@ -66,10 +69,14 @@ class KableBleRepository internal constructor(
         createPeripheral = { Peripheral(it) },
     )
 
-    constructor(scannerCoordinator: BleScannerCoordinator) : this(
+    constructor(
+        scannerCoordinator: BleScannerCoordinator,
+        bluetoothStates: () -> Flow<String> = { emptyFlow() },
+    ) : this(
         dispatcher = Dispatchers.Default,
         advertisements = { scannerCoordinator.advertisements() },
         createPeripheral = { Peripheral(it) },
+        bluetoothStates = bluetoothStates,
     )
 
     private val log = Logger.withTag("KableBleRepository")
@@ -187,6 +194,8 @@ class KableBleRepository internal constructor(
         onDiagnosticData = { packet -> publishDiagnostics(packet) },
         advertisements = advertisements,
         createPeripheral = createPeripheral,
+        bluetoothStates = bluetoothStates,
+        monotonicNowMs = monotonicNowMs,
     )
 
     // ===== Connection lifecycle delegations =====
