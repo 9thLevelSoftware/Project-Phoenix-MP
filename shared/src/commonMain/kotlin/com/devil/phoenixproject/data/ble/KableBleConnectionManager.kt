@@ -6,6 +6,7 @@ import com.devil.phoenixproject.data.repository.LogEventType
 import com.devil.phoenixproject.data.repository.ReconnectionRequest
 import com.devil.phoenixproject.data.repository.ScannedDevice
 import com.devil.phoenixproject.domain.model.ConnectionState
+import com.devil.phoenixproject.domain.model.elapsedRealtimeMillis
 import com.devil.phoenixproject.util.BleConstants
 import com.devil.phoenixproject.util.CommandLimits
 import com.devil.phoenixproject.util.HardwareDetection
@@ -37,6 +38,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
@@ -120,6 +122,9 @@ class KableBleConnectionManager(
     private val advertisements: () -> Flow<Advertisement> = { Scanner {}.advertisements },
     private val createPeripheral: (Advertisement) -> Peripheral = { Peripheral(it) },
     private val isCompatibilityPath: () -> Boolean = { BleCompatibilityMode.isActive() },
+    /** Issue #1490: phone Bluetooth power-state names for the log export (iOS only; empty elsewhere). */
+    private val bluetoothStates: () -> Flow<String> = { emptyFlow() },
+    private val monotonicNowMs: () -> Long = ::elapsedRealtimeMillis,
 ) {
     private val log = Logger.withTag("KableBleConnectionManager")
 
@@ -759,6 +764,63 @@ class KableBleConnectionManager(
     // 4. connect()
     // -------------------------------------------------------------------------
 
+    // Issue #1490: the phone's Bluetooth power state, so the export shows a stack reset directly.
+    private val bluetoothStateLock = reentrantLock()
+    private var bluetoothStateJob: Job? = null
+
+    @Volatile
+    private var lastBluetoothState: String? = null
+
+    /** Started on the first connect, once permission is granted: an earlier iOS central could prompt. */
+    private fun watchBluetoothState() = bluetoothStateLock.withLock {
+        if (bluetoothStateJob != null) return@withLock
+        bluetoothStateJob = scope.launch {
+            try {
+                bluetoothStates().collect { state ->
+                    val previous = lastBluetoothState
+                    if (state == previous) return@collect
+                    lastBluetoothState = state
+                    val message = if (previous == null) "Bluetooth state: $state" else "Bluetooth state changed: $previous -> $state"
+                    if (state == "poweredOn") {
+                        logRepo.info(LogEventType.BLUETOOTH_STATE, message)
+                    } else {
+                        logRepo.warning(LogEventType.BLUETOOTH_STATE, message)
+                    }
+                }
+            } catch (e: Exception) {
+                e.rethrowIfCancellation()
+                log.w { "Bluetooth state watch stopped: ${e::class.simpleName}" }
+            }
+        }
+    }
+
+    /**
+     * Issue #1490: one export entry per physical connect attempt, saying how far Kable got.
+     * No device identifiers: the preceding CONNECT_START entry names the device.
+     */
+    private fun logConnectAttempt(attempt: Int, trace: ConnectAttemptTrace, error: Throwable? = null, timedOut: Boolean = false) {
+        val stage = trace.furthest()
+        val where = when (stage) {
+            null -> "before link setup started"
+            ConnectAttemptTrace.Stage.CONNECTED -> "during device initialization"
+            else -> "during ${stage.label}"
+        }
+        val outcome = when {
+            timedOut -> "timed out $where"
+            error != null -> "failed $where"
+            else -> "connected"
+        }
+        val message = "Connection attempt $attempt/${BleConstants.Timing.CONNECTION_RETRY_COUNT} $outcome"
+        val details = trace.describe(monotonicNowMs()) +
+            (error?.let { "; error=${it::class.simpleName}" } ?: "") +
+            (lastBluetoothState?.let { "; bluetooth=$it" } ?: "")
+        if (timedOut || error != null) {
+            logRepo.warning(LogEventType.CONNECT_ATTEMPT, message, details = details)
+        } else {
+            logRepo.info(LogEventType.CONNECT_ATTEMPT, message, details = details)
+        }
+    }
+
     suspend fun connect(device: ScannedDevice): Result<Unit> {
         val selection = advertisementLock.withLock {
             automaticScan?.let { session ->
@@ -860,6 +922,7 @@ class KableBleConnectionManager(
         session: AutomaticScan?,
     ): Result<Unit> {
         var capturedAttemptPeripheral: Peripheral? = null
+        watchBluetoothState()
         return try {
             log.i { "Connecting to device: ${device.name}" }
             logRepo.info(
@@ -1087,6 +1150,10 @@ class KableBleConnectionManager(
             // Connection with retry logic and timeout protection
             var lastException: Exception? = null
             for (attempt in 1..BleConstants.Timing.CONNECTION_RETRY_COUNT) {
+                val trace = ConnectAttemptTrace(monotonicNowMs())
+                val traceJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    attemptPeripheral.state.collect { trace.record(it, monotonicNowMs()) }
+                }
                 try {
                     if (requestEpoch != teardownEpoch.value) {
                         throw ConnectionRequestSupersededException()
@@ -1108,9 +1175,12 @@ class KableBleConnectionManager(
 
                         // Wait for connection to actually establish (state becomes Connected)
                         // The state observer will emit Connected when ready
-                        attemptPeripheral.state.first { it is State.Connected }
+                        val connected = attemptPeripheral.state.first { it is State.Connected }
+                        // Record here too: the trace collector may not have run yet.
+                        trace.record(connected, monotonicNowMs())
                         log.i { "Connection established to ${device.name}" }
                     }
+                    logConnectAttempt(attempt, trace)
 
                     // Explicit teardown can finish while Kable's physical attempt
                     // remains suspended. Recheck before waiting on a ready gate that
@@ -1142,6 +1212,7 @@ class KableBleConnectionManager(
                 } catch (_: TimeoutCancellationException) {
                     lastException = Exception("Connection timeout after ${BleConstants.CONNECTION_TIMEOUT_MS}ms")
                     log.w { "Connection attempt $attempt timed out after ${BleConstants.CONNECTION_TIMEOUT_MS}ms" }
+                    logConnectAttempt(attempt, trace, timedOut = true)
                     if (attempt < BleConstants.Timing.CONNECTION_RETRY_COUNT) {
                         if (requestEpoch != teardownEpoch.value) {
                             lastException = ConnectionRequestSupersededException()
@@ -1162,11 +1233,13 @@ class KableBleConnectionManager(
                     // physical connection would repeat the same initialization failure.
                     lastException = e
                     log.w { "Connection attempt $attempt failed during device initialization: ${e.message}" }
+                    logConnectAttempt(attempt, trace, error = e)
                     break
                 } catch (e: Exception) {
                     e.rethrowIfCancellation()
                     lastException = e
                     log.w { "Connection attempt $attempt failed: ${e.message}" }
+                    logConnectAttempt(attempt, trace, error = e)
                     if (attempt < BleConstants.Timing.CONNECTION_RETRY_COUNT) {
                         if (requestEpoch != teardownEpoch.value) {
                             lastException = ConnectionRequestSupersededException()
@@ -1181,6 +1254,8 @@ class KableBleConnectionManager(
                         }
                         delay(BleConstants.Timing.CONNECTION_RETRY_DELAY_MS)
                     }
+                } finally {
+                    traceJob.cancel()
                 }
             }
 

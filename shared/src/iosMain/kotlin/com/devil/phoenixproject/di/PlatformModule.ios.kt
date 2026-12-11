@@ -76,7 +76,12 @@ actual val platformModule: Module = module {
         keychainSettings
     }
     single { OAuthLauncher() }
-    single<BleRepository> { KableBleRepository(get<BleScannerCoordinator>()) }
+    single<BleRepository> {
+        KableBleRepository(
+            get<BleScannerCoordinator>(),
+            bluetoothStates = { com.devil.phoenixproject.data.ble.iosBluetoothStates() },
+        )
+    }
     single<com.devil.phoenixproject.data.ble.BluetoothReadiness> {
         com.devil.phoenixproject.data.ble.iosBluetoothReadiness()
     }
