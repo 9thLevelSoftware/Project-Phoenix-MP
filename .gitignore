@@ -70,7 +70,8 @@ test_output.txt
 # Claude Code / AI tools
 .skills
 docs/LAST_SESSION.md
-.claude
+.claude/*
+!.claude/skills/
 LAST_SESSION.md
 CHANGELOG.md
 .aider*
