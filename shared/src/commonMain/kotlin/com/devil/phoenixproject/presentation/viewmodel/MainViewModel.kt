@@ -564,6 +564,8 @@ class MainViewModel(
     private val biomechanicsDispatcher: CoroutineDispatcher = Dispatchers.Default,
     // Issue #1428: a partner's own body weight for their bodyweight sets.
     private val profilePreferencesRepository: ProfilePreferencesRepository? = null,
+    private val routineEffortStore: com.devil.phoenixproject.data.preferences.SettingsRoutineEffortPreferenceStore? = null,
+    val routineEffortCompletion: com.devil.phoenixproject.presentation.manager.RoutineEffortCompletion? = null,
 ) : ViewModel() {
 
     // Shared haptic events flow - created here, passed to both GamificationManager and WorkoutSessionManager
@@ -573,7 +575,10 @@ class MainViewModel(
     )
 
     // === Phase 1b: SettingsManager (extracted from this class) ===
-    private val settingsManager = SettingsManager(preferencesManager, userProfileRepository, viewModelScope)
+    private val settingsManager = SettingsManager(preferencesManager, userProfileRepository, viewModelScope, routineEffortStore)
+    val routineEffortSelection get() = settingsManager.routineEffortSelection
+    fun setRoutineEffortMode(profileId: String, mode: com.devil.phoenixproject.data.preferences.RoutineEffortMode) =
+        settingsManager.setRoutineEffortMode(mode, profileId)
 
     // === Phase 1a: HistoryManager (extracted from this class) ===
     val historyManager = HistoryManager(workoutRepository, personalRecordRepository, userProfileRepository, viewModelScope)
@@ -755,7 +760,7 @@ class MainViewModel(
         recentJustLiftExerciseStore = recentJustLiftExerciseStore,
         hrmBleManager = hrmBleManager,
         biomechanicsDispatcher = biomechanicsDispatcher,
-    )
+    ).also { it.routineFlowManager.routineEffortCompletion = routineEffortCompletion }
 
     /** Issue #1428: the partner workout running on top of the routine engine, if any. */
     internal val partnerSession = PartnerSessionController(

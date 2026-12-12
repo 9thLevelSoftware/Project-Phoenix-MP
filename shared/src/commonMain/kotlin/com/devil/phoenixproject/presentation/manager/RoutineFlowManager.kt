@@ -162,6 +162,11 @@ class RoutineFlowManager(
         /** Capture persisted-runtime cleanup before routine completion mutates identity. */
         fun beginRoutineCompletedRuntimeCleanup()
 
+        fun currentRoutineEffortRun(): RoutineEffortRun? = null
+
+        /** Capture run identity and effort policy at the accepted start boundary. */
+        fun beginRoutineRun() {}
+
         /** Capture persisted-runtime cleanup before intentionally abandoning/replacing a routine. */
         fun beginRoutineAbandonmentRuntimeCleanup()
 
@@ -187,6 +192,8 @@ class RoutineFlowManager(
      * Set by DWSM after construction.
      */
     internal lateinit var lifecycleDelegate: WorkoutLifecycleDelegate
+    internal var routineEffortCompletion: RoutineEffortCompletion? = null
+    private var effortCompletionGeneration = 0L
 
 
     private fun shouldPreserveRestEditedProgression(): Boolean = coordinator._userAdjustedWeightDuringRest &&
@@ -1506,6 +1513,7 @@ class RoutineFlowManager(
             coordinator._workoutParameters.value = nextParams.withPublishedRackSelection(
                 coordinator._workoutParameters.value,
             )
+            if (callerLabel == "launchOverviewExercise") lifecycleDelegate.beginRoutineRun()
             // Normal and adjusted set-ready paths both publish the effective rep target.
             publishPowerLossRuntimeSettings(
                 exercise,
@@ -1666,6 +1674,8 @@ class RoutineFlowManager(
      * so reading the destination afterwards always returns the default (DailyRoutines).
      */
     fun exitRoutineFlow() {
+        effortCompletionGeneration++
+        routineEffortCompletion?.hide()
         lifecycleDelegate.beginRoutineAbandonmentRuntimeCleanup()
         lifecycleDelegate.mutateConfigurationInputs {
             pendingOverview = null
@@ -1698,9 +1708,15 @@ class RoutineFlowManager(
         }
         val routine = coordinator._loadedRoutine.value
         val routineSessionId = coordinator.currentRoutineSessionId
+        val effortRun = lifecycleDelegate.currentRoutineEffortRun()?.takeIf {
+            it.run == routineSessionId && it.mode == com.devil.phoenixproject.data.preferences.RoutineEffortMode.AT_END &&
+                coordinator.partnerPolicy == null && !coordinator._workoutParameters.value.isJustLift
+        }
+        val effortGeneration = ++effortCompletionGeneration
+        routineEffortCompletion?.hide()
         val completedAtMs = currentTimeMillis()
         if (routine != null && routineSessionId != null) {
-            val profileId = userProfileRepository.activeProfile.value?.id ?: routine.profileId ?: "default"
+            val profileId = effortRun?.owner ?: userProfileRepository.activeProfile.value?.id ?: routine.profileId ?: "default"
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 try {
                     workoutRepository.markRoutineWorkoutComplete(profileId, routineSessionId, completedAtMs)
@@ -1709,6 +1725,9 @@ class RoutineFlowManager(
                 } catch (error: Exception) {
                     Logger.e(error) { "Failed to save routine completion for portal sync" }
                     return@launch
+                }
+                if (effortRun != null && effortGeneration == effortCompletionGeneration) {
+                    routineEffortCompletion?.open(effortRun.owner, effortRun.run)
                 }
                 syncTriggerManager?.onWorkoutCompleted()
             }

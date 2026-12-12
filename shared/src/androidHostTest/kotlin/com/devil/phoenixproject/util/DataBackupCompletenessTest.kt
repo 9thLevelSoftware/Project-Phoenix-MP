@@ -51,6 +51,138 @@ class DataBackupCompletenessTest {
 
     private val testJson = Json { encodeDefaults = true; ignoreUnknownKeys = true }
 
+    @Test
+    fun `legacy session adoption refuses occupied destination run`() = runTest {
+        val source = Fixture()
+        source.seedProfiles()
+        source.saveSession("moving", routineSessionId = "same-run")
+        val legacy = testJson.decodeFromString<BackupData>(source.manager.exportToJson()).copy(version = 5)
+        val target = Fixture()
+        target.seedProfiles()
+        target.saveSession("moving", routineSessionId = "same-run")
+        target.queries.adoptSessionProfile("missing-profile", "moving")
+        target.saveSession("existing", routineSessionId = "same-run")
+        target.queries.insertRoutineEffortIgnore("missing-profile", "same-run", 8L)
+        target.queries.insertRoutineEffortIgnore("default", "same-run", 9L)
+        target.manager.importFromJson(testJson.encodeToString(legacy)).getOrThrow()
+        assertEquals("missing-profile", target.queries.selectSessionById("moving").executeAsOne().profile_id)
+        assertEquals(setOf("missing-profile" to 8L, "default" to 9L), target.queries.selectAllRoutineEffortRatings().executeAsList().map { it.profile_id to it.score }.toSet())
+    }
+
+    @Test
+    fun `legacy restore maps rating owner with its session owner`() = runTest {
+        val source = Fixture()
+        source.seedProfiles()
+        source.saveSession("rated-session", routineSessionId = "rated-run")
+        source.driver.execute(null, "INSERT INTO CompletedSet(id, session_id, set_number, actual_reps, actual_weight_kg, completed_at) VALUES ('set-1', 'rated-session', 1, 8, 30, 1234)", 0)
+        source.queries.markRoutineWorkoutComplete(1234L, "default", "rated-run")
+        val backup = testJson.decodeFromString<BackupData>(source.manager.exportToJson())
+        val legacy = backup.copy(version = 5, data = backup.data.copy(
+            workoutSessions = backup.data.workoutSessions.map { it.copy(profileId = "missing-profile") },
+            routineEffortRatings = listOf(RoutineEffortRatingBackup("missing-profile", "rated-run", 8)),
+        ))
+        val target = Fixture()
+        target.manager.importFromJson(testJson.encodeToString(legacy)).getOrThrow()
+        assertEquals(8L, target.queries.selectVisibleRoutineEfforts("default").executeAsOne().score)
+    }
+
+    @Test
+    fun `restore skips invalid orphan and wrong owner ratings without replacing local rating`() = runTest {
+        val source = Fixture()
+        source.seedProfiles()
+        source.saveSession("rated-session", routineSessionId = "rated-run")
+        source.driver.execute(null, "INSERT INTO CompletedSet(id, session_id, set_number, actual_reps, actual_weight_kg, completed_at) VALUES ('set-1', 'rated-session', 1, 8, 30, 1234)", 0)
+        source.queries.markRoutineWorkoutComplete(1234L, "default", "rated-run")
+        val backup = testJson.decodeFromString<BackupData>(source.manager.exportToJson())
+        val ratings = listOf(
+            RoutineEffortRatingBackup("default", "rated-run", 8),
+            RoutineEffortRatingBackup(PROFILE_B, "rated-run", 9),
+            RoutineEffortRatingBackup("default", "missing", 7),
+            RoutineEffortRatingBackup("default", "rated-run", 11),
+        )
+        val target = Fixture()
+        target.manager.importFromJson(testJson.encodeToString(backup.copy(data = backup.data.copy(routineEffortRatings = ratings)))).getOrThrow()
+        assertEquals(8L, target.queries.selectVisibleRoutineEfforts("default").executeAsOne().score)
+        assertTrue(target.queries.selectVisibleRoutineEfforts(PROFILE_B).executeAsList().isEmpty())
+        target.manager.importFromJson(testJson.encodeToString(backup.copy(data = backup.data.copy(
+            routineEffortRatings = listOf(RoutineEffortRatingBackup("default", "rated-run", 10)),
+        )))).getOrThrow()
+        assertEquals(8L, target.queries.selectVisibleRoutineEfforts("default").executeAsOne().score)
+    }
+
+    @Test
+    fun `routine backup includes qualifying sibling even when aggregate reps are zero`() = runTest {
+        val source = Fixture()
+        source.seedProfiles()
+        source.saveSession("qualifying", routineSessionId = "rated-run")
+        source.driver.execute(null, "UPDATE WorkoutSession SET workingReps = 0, totalReps = 0 WHERE id = 'qualifying'", 0)
+        source.driver.execute(null, "INSERT INTO CompletedSet(id, session_id, set_number, actual_reps, actual_weight_kg, completed_at) VALUES ('sibling-set', 'qualifying', 1, 8, 30, 1234)", 0)
+        source.queries.markRoutineWorkoutComplete(1234L, "default", "rated-run")
+        source.queries.insertRoutineEffortIgnore("default", "rated-run", 8L)
+        val encoded = File(source.manager.exportRoutine("rated-run").getOrThrow()).readText()
+        val target = Fixture()
+        target.manager.importFromJson(encoded).getOrThrow()
+        assertEquals(8L, target.queries.selectVisibleRoutineEfforts("default").executeAsOne().score)
+    }
+
+    @Test
+    fun `session backup retains rating when qualifying set is in sibling`() = runTest {
+        val source = Fixture()
+        source.seedProfiles()
+        source.saveSession("selected", routineSessionId = "rated-run")
+        source.saveSession("qualifying", routineSessionId = "rated-run")
+        source.driver.execute(null, "INSERT INTO CompletedSet(id, session_id, set_number, actual_reps, actual_weight_kg, completed_at) VALUES ('sibling-set', 'qualifying', 1, 8, 30, 1234)", 0)
+        source.queries.markRoutineWorkoutComplete(1234L, "default", "rated-run")
+        source.queries.insertRoutineEffortIgnore("default", "rated-run", 8L)
+        val encoded = File(source.manager.exportSession("selected").getOrThrow()).readText()
+        val target = Fixture()
+        target.manager.importFromJson(encoded).getOrThrow()
+        assertEquals(8L, target.queries.selectVisibleRoutineEfforts("default").executeAsOne().score)
+        assertNotNull(target.queries.selectSessionById("qualifying").executeAsOneOrNull())
+    }
+
+    @Test
+    fun `routine effort and completion timestamp survive all backup paths`() = runTest {
+        val source = Fixture()
+        source.seedProfiles()
+        source.saveSession("rated-session", routineSessionId = "rated-run")
+        source.driver.execute(null, "INSERT INTO CompletedSet(id, session_id, set_number, actual_reps, actual_weight_kg, completed_at) VALUES ('set-1', 'rated-session', 1, 8, 30, 1234)", 0)
+        source.queries.markRoutineWorkoutComplete(1234L, "default", "rated-run")
+        source.queries.insertRoutineEffortIgnore("default", "rated-run", 8L)
+
+        val exports = listOf(
+            source.manager.exportToJson(),
+            File(source.manager.exportToCachePublic()).readText(),
+            File(source.manager.exportSession("rated-session").getOrThrow()).readText(),
+            File(source.manager.exportRoutine("rated-run").getOrThrow()).readText(),
+        )
+        for (encoded in exports) {
+            val data = testJson.parseToJsonElement(encoded).jsonObject.getValue("data").jsonObject
+            assertEquals(1, data.getValue("routineEffortRatings").jsonArray.size)
+            assertEquals("1234", data.getValue("workoutSessions").jsonArray.single().jsonObject.getValue("workoutCompletedAtMs").toString())
+            val target = Fixture()
+            target.manager.importFromJson(encoded).getOrThrow()
+            assertEquals(1234L, target.queries.selectSessionById("rated-session").executeAsOne().workout_completed_at_ms)
+            assertEquals(8L, target.queries.selectVisibleRoutineEfforts("default").executeAsOne().score)
+        }
+    }
+
+    @Test
+    fun `completion timestamp is exported and old backups leave local completion unchanged`() = runTest {
+        val source = Fixture()
+        source.seedProfiles()
+        source.saveSession("completed", routineSessionId = "run")
+        source.queries.markRoutineWorkoutComplete(1234L, "default", "run")
+        val backup = testJson.decodeFromString<BackupData>(source.manager.exportToJson())
+        assertEquals(1234L, backup.data.workoutSessions.single().workoutCompletedAtMs)
+        val old = backup.copy(version = 8, data = backup.data.copy(
+            workoutSessions = backup.data.workoutSessions.map { it.copy(workoutCompletedAtMs = null) },
+        ))
+        val result = source.manager.importFromJson(testJson.encodeToString(old)).getOrThrow()
+        assertEquals(0, result.entitiesWithErrors)
+        assertEquals(1234L, source.queries.selectSessionById("completed").executeAsOne().workout_completed_at_ms)
+    }
+
     // ---- fresh-device round trip ----
 
     @Test

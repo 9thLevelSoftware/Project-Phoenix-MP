@@ -126,6 +126,7 @@ fun WorkoutTab(
     customEquipmentOverlay: Map<String, String> = emptyMap(),
     hrmBleManager: HrmBleManager? = null,
     workoutRepository: WorkoutRepository? = null,
+    suppressLiveRpe: Boolean = false,
 ) {
     val connectionState = state.connectionState
     val workoutState = state.workoutState
@@ -443,7 +444,7 @@ fun WorkoutTab(
                             onAutoContinue = onProceedFromSummary,
                             autoplayEnabled = autoplayEnabled,
                             summaryCountdownSeconds = summaryCountdownSeconds,
-                            onRpeLogged = onRpeLogged,
+                            onRpeLogged = if (suppressLiveRpe) null else onRpeLogged,
                             isJustLiftTaggingEnabled = workoutParameters.isJustLift && summarySessionId != null,
                             taggedExerciseName = workoutState.taggedExerciseName,
                             onTagExerciseClick = { showExerciseTagPicker = true },

@@ -106,6 +106,8 @@ data class WorkoutSessionBackup(
     val maxTorsoRollDeg: Float? = null,
     // Unknown legacy backups default to true so their rows are not treated as clean 1RM evidence.
     val routineModifierApplied: Boolean = true,
+    // Absent in older backups; do not infer completion from displayed or planned sets.
+    val workoutCompletedAtMs: Long? = null,
 )
 
 /**
@@ -723,6 +725,14 @@ data class SessionNotesBackup(
     val updatedAt: Long? = null,
 )
 
+/** Local-only whole-routine effort, keyed by owner and execution. */
+@Serializable
+data class RoutineEffortRatingBackup(
+    val profileId: String,
+    val routineSessionId: String,
+    val score: Int,
+)
+
 /**
  * Progress tracking for streaming backup export
  */
@@ -826,7 +836,7 @@ fun backupPrivacySummary(includesRawTelemetry: Boolean): String =
  * Highest backup schema version this build can produce.
  * Bump whenever BackupContent gains/loses entities or a backup field type changes.
  */
-const val CURRENT_BACKUP_VERSION: Int = 8
+const val CURRENT_BACKUP_VERSION: Int = 9
 
 /**
  * Issue #1400 F1: the first backup envelope version whose metric values are in the
@@ -895,6 +905,7 @@ data class BackupContent(
     // Added v6. Optional so v1-v5 imports continue to decode as an empty catalog delta.
     val customExercises: List<CustomExerciseBackup> = emptyList(),
     val workoutSessions: List<WorkoutSessionBackup> = emptyList(),
+    val routineEffortRatings: List<RoutineEffortRatingBackup> = emptyList(),
     val metricSamples: List<MetricSampleBackup> = emptyList(),
     val routines: List<RoutineBackup> = emptyList(),
     val routineExercises: List<RoutineExerciseBackup> = emptyList(),

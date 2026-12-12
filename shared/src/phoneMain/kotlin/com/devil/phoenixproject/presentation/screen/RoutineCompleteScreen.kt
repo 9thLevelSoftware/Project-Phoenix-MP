@@ -17,6 +17,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import com.devil.phoenixproject.presentation.manager.RoutineEffortStatus
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import com.devil.phoenixproject.presentation.util.DurationFormatter
@@ -264,6 +268,40 @@ fun RoutineCompleteScreen(
                                         label = stringResource(Res.string.label_duration),
                                         modifier = Modifier.weight(1f),
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                viewModel.routineEffortCompletion?.let { effort ->
+                    val state by effort.state.collectAsState()
+                    if (state.status !in setOf(RoutineEffortStatus.HIDDEN, RoutineEffortStatus.CHECKING)) {
+                        Card(modifier = widthConstraint.fillMaxWidth()) {
+                            Column(Modifier.padding(Spacing.medium), verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                                Text(stringResource(Res.string.routine_effort_prompt), style = MaterialTheme.typography.titleMedium)
+                                Text(stringResource(Res.string.routine_effort_optional), style = MaterialTheme.typography.bodyMedium)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                                    (6..10).forEach { score ->
+                                        val chosen = state.score == score
+                                        FilterChip(
+                                            selected = chosen,
+                                            onClick = { effort.select(score) },
+                                            label = { Text(stringResource(Res.string.routine_effort_choice, score)) },
+                                            leadingIcon = if (chosen) ({ Icon(Icons.Default.Check, contentDescription = null) }) else null,
+                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).semantics { selected = chosen },
+                                        )
+                                    }
+                                }
+                                val status = when (state.status) {
+                                    RoutineEffortStatus.SAVING -> stringResource(Res.string.routine_effort_saving)
+                                    RoutineEffortStatus.SAVED -> stringResource(Res.string.routine_effort_saved)
+                                    RoutineEffortStatus.ERROR -> stringResource(Res.string.routine_effort_error)
+                                    else -> null
+                                }
+                                if (status != null) Text(status, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                                if (state.status == RoutineEffortStatus.ERROR) {
+                                    OutlinedButton(onClick = effort::retry) { Text(stringResource(Res.string.routine_effort_retry)) }
                                 }
                             }
                         }

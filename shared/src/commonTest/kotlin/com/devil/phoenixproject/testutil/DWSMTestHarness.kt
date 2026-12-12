@@ -299,6 +299,7 @@ internal class DWSMTestHarness(
      */
     machineSafetyBarrier: Boolean = true,
     val machineSafetyStore: InMemoryMachineSafetyHazardRepository = InMemoryMachineSafetyHazardRepository(),
+    routineEffortStore: com.devil.phoenixproject.data.preferences.SettingsRoutineEffortPreferenceStore? = null,
     onPostSaveComputed: suspend (exerciseId: String, profileId: String, sessionMcvMmS: Float?) -> Unit = { _, _, _ -> },
 ) {
     companion object {
@@ -378,7 +379,7 @@ internal class DWSMTestHarness(
     val workoutScope: CoroutineScope get() = dwsmScope
 
     val fakeEquipmentRackRepo = ProfileEquipmentRackRepository(fakeUserProfileRepo, dwsmScope)
-    val settingsManager = SettingsManager(fakePrefsManager, fakeUserProfileRepo, dwsmScope)
+    val settingsManager = SettingsManager(fakePrefsManager, fakeUserProfileRepo, dwsmScope, routineEffortStore)
     val gamificationManager = GamificationManager(
         fakeGamificationRepo,
         fakePRRepo,

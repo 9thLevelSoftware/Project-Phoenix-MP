@@ -2365,4 +2365,16 @@
     <string name="power_loss_rom_percent_of_reference">%1$d % de la referencia</string>
     <string name="power_loss_trigger_only_row">Intento de trabajo %1$d • observación del activador, sin repetición completada</string>
     <string name="exercise_edit_pending_percent_weight">Espera al valor base, elige uno disponible o desactiva el escalado porcentual y vuelve a introducir tus pesos manualmente. Al desactivarlo se restauran los pesos manuales anteriores.</string>
+    <string name="settings_routine_effort">Valorar el esfuerzo de la rutina</string>
+    <string name="settings_routine_effort_description">Se aplica a las próximas rutinas.</string>
+    <string name="settings_routine_effort_after_set">Después de cada serie</string>
+    <string name="settings_routine_effort_at_end">Al final</string>
+    <string name="routine_effort_prompt">¿Qué esfuerzo supuso toda la rutina?</string>
+    <string name="routine_effort_optional">Opcional. Elige una puntuación de 6 a 10.</string>
+    <string name="routine_effort_choice">%1$d / 10</string>
+    <string name="routine_effort_history">Esfuerzo de la rutina: %1$d / 10</string>
+    <string name="routine_effort_saving">Guardando…</string>
+    <string name="routine_effort_saved">Esfuerzo de la rutina guardado.</string>
+    <string name="routine_effort_error">No se pudo guardar el esfuerzo.</string>
+    <string name="routine_effort_retry">Reintentar</string>
 </resources>

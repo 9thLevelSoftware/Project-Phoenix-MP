@@ -51,6 +51,7 @@ class SettingsProfileLocalSafetyStore(
 
     override fun delete(profileId: String) {
         KEY_SUFFIXES.forEach { suffix -> settings.remove(key(profileId, suffix)) }
+        SettingsRoutineEffortPreferenceStore(settings).delete(profileId)
     }
 
     private fun writeKeys(profileId: String, value: ProfileLocalSafetyPreferences) {

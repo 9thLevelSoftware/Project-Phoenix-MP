@@ -315,6 +315,96 @@ class SqlDelightSyncRepositoryTest {
     }
 
     @Test
+    fun `whole workout tombstone removes soft deleted components and isolates other owner`() = runTest {
+        val q = database.phoenixDatabaseQueries
+        q.insertProfile("active-profile", "Active", 0L, 1L, 1L)
+        q.insertProfile("other-profile", "Other", 1L, 1L, 0L)
+        q.linkProfileToSupabase("owner-1", 1L, "active-profile")
+        q.linkProfileToSupabase("owner-2", 1L, "other-profile")
+        for ((id, owner) in listOf("live" to "active-profile", "soft" to "active-profile", "foreign" to "other-profile")) {
+            insertHistoricalSession(id, 100L, "bench", "Bench", 5L, null, null, null, null, owner, routineSessionId = "parent")
+        }
+        q.softDeleteSession(1L, 1L, "soft")
+        q.insertRoutineEffortIgnore("active-profile", "parent", 8L)
+        q.insertRoutineEffortIgnore("other-profile", "parent", 9L)
+        repository.mergeAllPullData(ownerUserId = "owner-1", workoutDeletions = listOf(PulledWorkoutDeletionDto(
+            mutationId = "delete-group", profileId = "active-profile", scope = WorkoutDeletionScope.WORKOUT,
+            portalSessionId = "parent", componentSessionId = null, deletedAt = "2026-09-20T12:00:00Z")),
+            sessions = emptyList(), routines = emptyList(), cycles = emptyList(), badges = emptyList(),
+            gamificationStats = null, personalRecords = emptyList(), lastSync = 0L, profileId = "active-profile")
+        assertNull(q.selectSessionById("soft").executeAsOneOrNull())
+        assertEquals(listOf("other-profile" to 9L), q.selectAllRoutineEffortRatings().executeAsList().map { it.profile_id to it.score })
+    }
+
+    @Test
+    fun `claimed adoption refuses colliding owner run without losing either score`() = runTest {
+        val q = database.phoenixDatabaseQueries
+        q.insertProfile("source-profile", "Source", 1L, 1L, 0L)
+        q.insertProfile("target-profile", "Target", 2L, 1L, 0L)
+        q.linkProfileToSupabase("owner-a", 1L, "target-profile")
+        q.insertLocalOwnershipClaimIfAbsent("owner-a", OwnershipEntityType.WORKOUT.name, "parent", "event", "source-profile", "target-profile", 10L)
+        insertHistoricalSession("source", 100L, "bench", "Bench", 5L, null, null, null, null, "source-profile", routineSessionId = "parent")
+        insertHistoricalSession("target", 100L, "bench", "Bench", 5L, null, null, null, null, "target-profile", routineSessionId = "parent")
+        q.insertRoutineEffortIgnore("source-profile", "parent", 8L)
+        q.insertRoutineEffortIgnore("target-profile", "parent", 9L)
+        val incoming = WorkoutSession(id = "source", timestamp = 100L, mode = "OldSchool", reps = 5,
+            weightPerCableKg = 20f, totalReps = 5, workingReps = 5, exerciseId = "bench", exerciseName = "Bench",
+            routineSessionId = "parent", profileId = "source-profile")
+        assertFailsWith<IllegalStateException> {
+            repository.mergeAllPullData(ownerUserId = "owner-a", workoutDeletions = emptyList(), sessions = listOf(incoming),
+                routines = emptyList(), cycles = emptyList(), badges = emptyList(), gamificationStats = null,
+                personalRecords = emptyList(), lastSync = 0L, profileId = "source-profile")
+        }
+        assertEquals("source-profile", q.selectSessionById("source").executeAsOne().profile_id)
+        assertEquals(setOf("source-profile" to 8L, "target-profile" to 9L), q.selectAllRoutineEffortRatings().executeAsList().map { it.profile_id to it.score }.toSet())
+    }
+
+    @Test
+    fun `whole workout tombstone preserves same run rating belonging to another account`() = runTest {
+        val q = database.phoenixDatabaseQueries
+        q.insertProfile("active-profile", "Active", 0L, 1L, 1L)
+        q.insertProfile("other-profile", "Other", 1L, 1L, 0L)
+        q.linkProfileToSupabase("owner-1", 1L, "active-profile")
+        q.linkProfileToSupabase("owner-2", 1L, "other-profile")
+        for ((id, owner) in listOf("set-a" to "active-profile", "set-b" to "other-profile")) {
+            insertHistoricalSession(id, 100L, "bench", "Bench", 5L, null, null, null, null, owner, routineSessionId = "parent")
+            q.insertRoutineEffortIgnore(owner, "parent", if (owner == "active-profile") 8L else 9L)
+        }
+        repository.mergeAllPullData(ownerUserId = "owner-1", workoutDeletions = listOf(PulledWorkoutDeletionDto(
+            mutationId = "delete-group", profileId = "active-profile", scope = WorkoutDeletionScope.WORKOUT,
+            portalSessionId = "parent", componentSessionId = null, deletedAt = "2026-09-20T12:00:00Z")),
+            sessions = emptyList(), routines = emptyList(), cycles = emptyList(), badges = emptyList(),
+            gamificationStats = null, personalRecords = emptyList(), lastSync = 0L, profileId = "active-profile")
+        assertNull(q.selectSessionById("set-a").executeAsOneOrNull())
+        assertNotNull(q.selectSessionById("set-b").executeAsOneOrNull())
+        assertEquals(listOf("other-profile" to 9L), q.selectAllRoutineEffortRatings().executeAsList().map { it.profile_id to it.score })
+    }
+
+    @Test
+    fun `pulled component tombstones purge rating only after last group member`() = runTest {
+        val q = database.phoenixDatabaseQueries
+        q.insertProfile("active-profile", "Active", 0L, 1L, 1L)
+        q.linkProfileToSupabase("owner-1", 1L, "active-profile")
+        for (id in listOf("component-a", "component-b")) {
+            insertHistoricalSession(id = id, timestamp = 100L, exerciseId = "bench", exerciseName = "Bench", workingReps = 5L, peakConcentricA = null, peakConcentricB = null, peakEccentricA = null, peakEccentricB = null, profileId = "active-profile", routineSessionId = "parent")
+        }
+        q.insertRoutineEffortIgnore("active-profile", "parent", 8L)
+        suspend fun delete(id: String) = repository.mergeAllPullData(
+            ownerUserId = "owner-1",
+            workoutDeletions = listOf(PulledWorkoutDeletionDto(
+                mutationId = "delete-$id", profileId = "active-profile", scope = WorkoutDeletionScope.COMPONENT,
+                portalSessionId = "parent", componentSessionId = id, deletedAt = "2026-09-20T12:00:00Z",
+            )),
+            sessions = emptyList(), routines = emptyList(), cycles = emptyList(), badges = emptyList(),
+            gamificationStats = null, personalRecords = emptyList(), lastSync = 0L, profileId = "active-profile",
+        )
+        delete("component-a")
+        assertEquals(1, q.selectAllRoutineEffortRatings().executeAsList().size)
+        delete("component-b")
+        assertEquals(0, q.selectAllRoutineEffortRatings().executeAsList().size)
+    }
+
+    @Test
     fun `pulled workout tombstone is replay safe and blocks live resurrection`() = runTest {
         val deletion = PulledWorkoutDeletionDto(
             mutationId = "delete-1",
@@ -591,6 +681,25 @@ class SqlDelightSyncRepositoryTest {
                 .selectWorkoutDeletionByMutationId("derived-workout-delete")
                 .executeAsOneOrNull(),
         )
+    }
+
+    @Test
+    fun `retained claim moves local routine effort with adopted workout`() = runTest {
+        val q = database.phoenixDatabaseQueries
+        q.insertProfile("source-profile", "Source", 1L, 1L, 0L)
+        q.insertProfile("target-profile", "Target", 2L, 1L, 0L)
+        q.linkProfileToSupabase("owner-a", 1L, "target-profile")
+        q.insertLocalOwnershipClaimIfAbsent("owner-a", OwnershipEntityType.WORKOUT.name, "portal-parent", "event", "source-profile", "target-profile", 10L)
+        insertHistoricalSession("component-later", 100L, "bench", "Bench", 5L, null, null, null, null, "source-profile", routineSessionId = "portal-parent")
+        q.insertRoutineEffortIgnore("source-profile", "portal-parent", 8L)
+        val incoming = WorkoutSession(id = "component-later", timestamp = 100L, mode = "OldSchool", reps = 5,
+            weightPerCableKg = 20f, totalReps = 5, workingReps = 5, exerciseId = "bench", exerciseName = "Bench",
+            routineSessionId = "portal-parent", profileId = "source-profile")
+        repository.mergeAllPullData(ownerUserId = "owner-a", workoutDeletions = emptyList(), sessions = listOf(incoming),
+            routines = emptyList(), cycles = emptyList(), badges = emptyList(), gamificationStats = null,
+            personalRecords = emptyList(), lastSync = 0L, profileId = "source-profile")
+        val ratings = q.selectAllRoutineEffortRatings().executeAsList()
+        assertEquals(listOf("target-profile" to 8L), ratings.map { it.profile_id to it.score })
     }
 
     @Test

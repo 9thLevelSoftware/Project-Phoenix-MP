@@ -1779,6 +1779,9 @@ class ActiveSessionEngine(
         set(value) {
             restoredTeardownRetryOwnerRef.value = value
         }
+    internal val routineEffortRun = RoutineEffortRunSnapshot()
+    internal fun isRoutineEffortRunCurrent(run: RoutineEffortRun): Boolean =
+        coordinator.currentRoutineSessionId == run.run && coordinator._loadedRoutine.value?.profileId == run.owner
     private var activeRuntimeDocument: ActiveWorkoutRuntimeDocument? = null
     private var activeRuntimeDocumentVersion: Long = 0L
     private var pendingInitialRestRuntimeDocument: ActiveWorkoutRuntimeDocument? = null
@@ -4375,6 +4378,7 @@ class ActiveSessionEngine(
 
     private fun setActiveRuntimeDocument(document: ActiveWorkoutRuntimeDocument) {
         activeRuntimeDocument = document
+        routineEffortRun.restore(document.profileId, document.routineSessionId, document.routineEffortMode)
         activeRuntimeDocumentVersion++
         runtimeCleanupCandidateRef.value = RuntimeCleanupCandidate(
             document = document,
@@ -9702,6 +9706,8 @@ class ActiveSessionEngine(
      * sessions (and backups) can be grouped back to the originating routine run.
      * Single-exercise temp routines and Just Lift sessions intentionally stay null.
      */
+    internal fun beginRoutineRun() = syncRoutineSessionContext()
+
     private fun syncRoutineSessionContext() {
         val loadedRoutine = coordinator._loadedRoutine.value
         val isTrackedRoutine = loadedRoutine != null &&
@@ -9724,6 +9730,13 @@ class ActiveSessionEngine(
             coordinator.currentRoutineId != loadedRoutine.id
         ) {
             coordinator.currentRoutineSessionId = KmpUtils.randomUUID()
+            val owner = (userProfileRepository.activeProfileContext.value as? ActiveProfileContext.Ready)?.profile?.id
+            if (owner != null && owner == loadedRoutine.profileId) {
+                val mode = if (coordinator.partnerPolicy != null || coordinator._workoutParameters.value.isJustLift) {
+                    com.devil.phoenixproject.data.preferences.RoutineEffortMode.AFTER_EACH_SET
+                } else settingsManager.routineEffortModeFor(owner)
+                routineEffortRun.start(owner, requireNotNull(coordinator.currentRoutineSessionId), mode)
+            }
         }
         coordinator.currentRoutineName = loadedRoutine.name
         coordinator.currentRoutineId = loadedRoutine.id
@@ -13936,6 +13949,7 @@ class ActiveSessionEngine(
             profileId = identity.profileId,
             routineId = identity.routineId,
             routineSessionId = identity.routineSessionId,
+            routineEffortMode = prior?.routineEffortMode ?: routineEffortRun.modeFor(identity.profileId, identity.routineSessionId),
             routineExerciseId = identity.routineExerciseId,
             sourceExecutionId = completion.lease.executionId.toString(),
             sourceStableSessionId = completion.lease.sessionId,

@@ -2165,6 +2165,10 @@ class SqlDelightSyncRepository(
                     applyPulledWorkoutDeletion(ownerUserId, deletion, profileId)
                 }
 
+                // Check destination identity before moving any component. A run id is only
+                // unique within an owner; merging an occupied destination would destroy
+                // that distinction and can discard one of the local-only ratings.
+                val checkedAdoptions = mutableSetOf<Triple<String, String, String>>()
                 val routedSessions = sessions.map { session ->
                     val portalSessionId = session.routineSessionId?.takeIf { it.isNotBlank() } ?: session.id
                     val claimedTargetProfileId = claimedPullProfileId(
@@ -2174,7 +2178,21 @@ class SqlDelightSyncRepository(
                     )
                     val targetProfileId = claimedTargetProfileId ?: profileId
                     if (claimedTargetProfileId != null) {
+                        val previous = queries.selectSessionById(session.id).executeAsOneOrNull()
+                        val oldOwner = previous?.profile_id
+                        val oldRun = previous?.routineSessionId?.takeIf { it.isNotBlank() }
+                        if (oldOwner != null && oldRun != null && oldOwner != targetProfileId &&
+                            checkedAdoptions.add(Triple(oldOwner, targetProfileId, oldRun))) {
+                            check(queries.selectAllSessionsForRoutineOwner(targetProfileId, oldRun).executeAsList().isEmpty() &&
+                                queries.selectAllRoutineEffortRatings().executeAsList().none {
+                                    it.profile_id == targetProfileId && it.routine_session_id == oldRun
+                                }) { "Cannot adopt workout: destination owner already has this routine run" }
+                        }
                         queries.adoptSessionProfile(profileId = targetProfileId, id = session.id)
+                        if (oldOwner != null && oldRun != null && oldOwner != targetProfileId) {
+                            queries.adoptRoutineEffortIfGroupMoved(targetProfileId, oldOwner, oldRun)
+                            queries.deleteOrphanRoutineEffort(oldOwner, oldRun)
+                        }
                     }
                     session.copy(profileId = targetProfileId)
                 }
@@ -2893,10 +2911,11 @@ class SqlDelightSyncRepository(
 
         when (deletion.scope) {
             WorkoutDeletionScope.WORKOUT -> {
-                val targets = queries.selectLiveWorkoutComponentsForDeletion(deletion.portalSessionId).executeAsList()
+                val targets = queries.selectWorkoutComponentsForDeletion(deletion.portalSessionId).executeAsList()
                 targets.forEach { target ->
                     if (profileOwnerMatches(target.profile_id, ownerUserId)) {
                         queries.hardDeleteWorkoutComponent(target.id)
+                        target.routineSessionId?.let { queries.deleteOrphanRoutineEffort(target.profile_id, it) }
                     }
                 }
             }
@@ -2911,6 +2930,7 @@ class SqlDelightSyncRepository(
                     profileOwnerMatches(target.profile_id, ownerUserId)
                 ) {
                     queries.hardDeleteWorkoutComponent(exactId)
+                    target.routineSessionId?.let { queries.deleteOrphanRoutineEffort(target.profile_id, it) }
                 }
             }
         }

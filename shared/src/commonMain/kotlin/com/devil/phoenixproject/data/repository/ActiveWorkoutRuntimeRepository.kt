@@ -372,6 +372,8 @@ data class ActiveWorkoutRuntimeDocument(
      */
     val cycleId: String? = null,
     val cycleDayNumber: Int? = null,
+    /** Local run-scoped policy; documents written before #1514 default to per-set. */
+    val routineEffortMode: String = "AFTER_EACH_SET",
 ) {
     init {
         require(version == CURRENT_VERSION)
