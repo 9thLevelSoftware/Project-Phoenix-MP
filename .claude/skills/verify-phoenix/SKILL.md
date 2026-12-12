@@ -1,6 +1,6 @@
 ---
 name: verify-phoenix
-description: Drive the Phoenix (Project Phoenix MP) phone app the way a user does and capture proof. Two harnesses: the real Android debug app on an emulator through the T3 device tools (agent-device), and the Robolectric + Compose host-test harness that renders production screens over a real MainViewModel with a fake trainer. Use it to prove a UI change, reproduce a reported screen, or check navigation before calling a Phoenix change done.
+description: Verify Phoenix phone UI changes on an Android emulator and run Compose workout tests with a simulated trainer.
 ---
 
 # Verify Phoenix
