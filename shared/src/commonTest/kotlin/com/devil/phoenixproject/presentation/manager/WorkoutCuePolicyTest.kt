@@ -64,6 +64,52 @@ class WorkoutCuePolicyTest {
     }
 
     @Test
+    fun watchTapsOncePerRepAtTheSelectedCueIncludingWarmupAndFinalRep() = runTest {
+        val harness = DWSMTestHarness(this)
+        val taps = mutableListOf<WatchRepCue>()
+        val collector = launch(UnconfinedTestDispatcher(testScheduler)) {
+            harness.coordinator.phoenixWorkout.repCues.toList(taps)
+        }
+        fun rep(type: RepType, count: Int, atMs: Long) {
+            harness.repCounter.onRepEvent!!.invoke(RepEvent(type, warmupCount = 3, workingCount = count, timestamp = atMs))
+            testScheduler.runCurrent()
+        }
+
+        try {
+            harness.fakeBleRepo.simulateConnect("Vee_Test", "AA:BB:CC:DD:EE:FF")
+            harness.startCableSet(targetReps = 2)
+            for (timing in RepCountTiming.entries) {
+                harness.setActiveProfilePreferences(UserPreferences(repSoundEnabled = true, audioRepCountEnabled = true))
+                advanceUntilIdle()
+                harness.coordinator._workoutParameters.value = harness.coordinator.workoutParameters.value.copy(
+                    isJustLift = false, isAMRAP = false, reps = 2, repCountTiming = timing,
+                )
+                taps.clear()
+                rep(RepType.WARMUP_COMPLETED, 0, 1000)
+                rep(RepType.WARMUP_COMPLETE, 0, 1000)
+                rep(RepType.WORKING_PENDING, 0, 2000)
+                rep(RepType.WORKING_COMPLETED, 1, 3000)
+                rep(RepType.WORKING_PENDING, 1, 4000)
+                rep(RepType.WORKING_COMPLETED, 2, 5000)
+                val expected = if (timing == RepCountTiming.TOP) listOf(1000L, 2000L, 4000L) else listOf(1000L, 3000L, 5000L)
+                assertEquals(expected, taps.map { it.atMs })
+                assertEquals(1, taps.map { it.workoutId }.distinct().size)
+            }
+
+            harness.setActiveProfilePreferences(UserPreferences(repSoundEnabled = false))
+            advanceUntilIdle()
+            taps.clear()
+            rep(RepType.WARMUP_COMPLETED, 0, 6000)
+            rep(RepType.WORKING_PENDING, 0, 7000)
+            rep(RepType.WORKING_COMPLETED, 1, 8000)
+            assertTrue(taps.isEmpty())
+        } finally {
+            collector.cancel()
+            harness.cleanup()
+        }
+    }
+
+    @Test
     fun `top and bottom workout events share the rep count gate`() = runTest {
         val harness = DWSMTestHarness(this)
         val events = mutableListOf<HapticEvent>()

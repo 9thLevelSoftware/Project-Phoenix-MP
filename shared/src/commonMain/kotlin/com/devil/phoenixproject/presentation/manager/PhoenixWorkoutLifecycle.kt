@@ -3,6 +3,7 @@ package com.devil.phoenixproject.presentation.manager
 import com.devil.phoenixproject.domain.model.currentTimeMillis
 import kotlinx.atomicfu.locks.reentrantLock
 import kotlinx.atomicfu.locks.withLock
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -18,6 +19,8 @@ internal sealed interface PhoenixWorkoutEvent {
     /** The workout finished and records its heart-rate recovery; it ends by [endsAtMs] (wall clock) at the latest. */
     data class Recovering(override val workoutId: Long, val endsAtMs: Long) : PhoenixWorkoutEvent
 }
+
+internal data class WatchRepCue(val workoutId: Long, val atMs: Long)
 
 /** Heart rate around a Phoenix workout: a baseline before its first set and a recovery after it. */
 internal interface WorkoutHeartRate {
@@ -48,6 +51,15 @@ internal class PhoenixWorkoutLifecycle(private val clock: () -> Long = ::current
     // The last event is replayed so a collector that subscribes late still sees the running workout.
     private val _events = MutableSharedFlow<PhoenixWorkoutEvent>(replay = 1, extraBufferCapacity = 64)
     val events: SharedFlow<PhoenixWorkoutEvent> = _events.asSharedFlow()
+
+    // Rep taps are live only. Unlike the workout state, they must never replay on reconnect.
+    private val _repCues = MutableSharedFlow<WatchRepCue>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val repCues = _repCues.asSharedFlow()
+
+    fun cueRep(atMs: Long) {
+        val id = lock.withLock { runningId } ?: return
+        _repCues.tryEmit(WatchRepCue(id, atMs))
+    }
 
     /** Set once by the engine when a heart-rate source exists. */
     var heartRate: WorkoutHeartRate? = null

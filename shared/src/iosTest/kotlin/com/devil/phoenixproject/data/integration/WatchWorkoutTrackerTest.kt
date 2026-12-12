@@ -2,6 +2,7 @@ package com.devil.phoenixproject.data.integration
 
 import com.devil.phoenixproject.presentation.components.WatchLinkState
 import com.devil.phoenixproject.presentation.manager.WATCH_SET_PROGRESS_VERSION
+import com.devil.phoenixproject.presentation.manager.WatchRepCue
 import com.devil.phoenixproject.presentation.manager.WatchSetPhase
 import com.devil.phoenixproject.presentation.manager.WatchSetProgress
 import kotlin.test.Test
@@ -58,6 +59,37 @@ class WatchWorkoutTrackerTest {
     }
 
     private fun TestScope.harness() = Harness(backgroundScope)
+
+    @Test
+    fun repTapsGoOnlyToTheLiveMirrorAndNeverReplayWithProgress() = runTest {
+        val h = harness()
+        val watch = Session("watch")
+        val next = Session("replacement")
+        h.tracker.workoutStarted(1L)
+        h.tracker.cueRep(WatchRepCue(1L, 100L))
+        h.tracker.receive(watch, h.started(1L))
+        h.tracker.cueRep(WatchRepCue(1L, 200L))
+        h.tracker.receive(watch, h.alive(1L))
+        h.tracker.detach(watch, "lost connection")
+        h.tracker.cueRep(WatchRepCue(1L, 300L))
+        h.tracker.receive(next, h.started(1L))
+        h.tracker.cueRep(WatchRepCue(1L, 400L))
+        h.tracker.workoutRecovering(1L, h.clock + 5000)
+        h.tracker.cueRep(WatchRepCue(1L, 500L))
+        h.tracker.workoutStarted(2L)
+        h.tracker.receive(next, h.started(2L))
+        h.tracker.cueRep(WatchRepCue(1L, 600L))
+        h.tracker.cueRep(WatchRepCue(2L, 700L))
+
+        assertEquals(
+            listOf(
+                "watch" to WatchWorkoutMessage(workoutId = 1L, repCueAtMs = 200L),
+                "replacement" to WatchWorkoutMessage(workoutId = 1L, repCueAtMs = 400L),
+                "replacement" to WatchWorkoutMessage(workoutId = 2L, repCueAtMs = 700L),
+            ),
+            h.sent.filter { it.second.repCueAtMs != null },
+        )
+    }
 
     // ---- Launch ----
 

@@ -10,6 +10,7 @@ import com.devil.phoenixproject.data.telemetry.WorkoutTrace
 import com.devil.phoenixproject.presentation.components.WatchLink
 import com.devil.phoenixproject.presentation.components.WatchLinkState
 import com.devil.phoenixproject.presentation.manager.PhoenixWorkoutEvent
+import com.devil.phoenixproject.presentation.manager.WatchRepCue
 import com.devil.phoenixproject.presentation.manager.WatchSetPhase
 import com.devil.phoenixproject.presentation.manager.WatchSetProgress
 import kotlinx.cinterop.BetaInteropApi
@@ -151,6 +152,7 @@ internal object AppleWatchWorkout : WatchLink {
     fun follow(
         events: Flow<PhoenixWorkoutEvent>,
         setProgress: Flow<WatchSetProgress>,
+        repCues: Flow<WatchRepCue>,
         hrmBleManager: HrmBleManager?,
         companion: WatchCompanionStatusSource,
         beginWorkout: () -> Unit,
@@ -180,6 +182,12 @@ internal object AppleWatchWorkout : WatchLink {
                         }
                     }
                 }.onFailure { record(WatchLogLevel.WARNING, "Apple Watch event $event failed: $it") }
+            }
+        }
+        scope.launch {
+            repCues.collect { cue ->
+                runCatching { tracker.cueRep(cue) }
+                    .onFailure { record(WatchLogLevel.WARNING, "Apple Watch rep cue failed: $it") }
             }
         }
         scope.launch {

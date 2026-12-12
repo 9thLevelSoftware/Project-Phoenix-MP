@@ -773,6 +773,8 @@ class MainViewModel(
     /** Ordered start and end of each Phoenix workout, with its id. */
     internal val phoenixWorkoutEvents get() = workoutSessionManager.coordinator.phoenixWorkout.events
 
+    internal val watchRepCues get() = workoutSessionManager.coordinator.phoenixWorkout.repCues
+
     /** The set in focus, for the Apple Watch. */
     internal val watchSetProgress
         get() = workoutSessionManager.coordinator.watchSetProgress(

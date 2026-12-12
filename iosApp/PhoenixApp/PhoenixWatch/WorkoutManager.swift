@@ -2,7 +2,6 @@ import Foundation
 import HealthKit
 import WatchKit
 import os.log
-import WatchKit
 
 /// One JSON message on the mirrored session; matches `WatchWorkoutMessage` in the iOS app.
 struct WatchWorkoutMessage: Codable {
@@ -37,6 +36,8 @@ struct WatchWorkoutMessage: Codable {
     var startedAtMs: Int64?
     /// iPhone → watch, with `endAtMs`: when the recovery began (epoch ms).
     var recoveryStartedAtMs: Int64?
+    /// iPhone → watch: one tap at the rep cue, in a message of its own.
+    var repCueAtMs: Int64?
 
     /// Recording began for `workoutId`; names this watch and its app build.
     @MainActor
@@ -50,6 +51,18 @@ struct WatchWorkoutMessage: Codable {
             watchOs: WKInterfaceDevice.current().systemVersion,
             watchAppBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
         )
+    }
+}
+
+/// HealthKit can batch messages after a delay. Tap only for the latest fresh rep in a delivery.
+struct RepCue {
+    private var lastTapMs: Int64?
+
+    mutating func consume(_ messages: [WatchWorkoutMessage], workoutId: Int64, nowMs: Int64) -> Bool {
+        guard let latest = messages.compactMap({ $0.workoutId == workoutId ? $0.repCueAtMs : nil }).max(),
+              latest > (lastTapMs ?? 0), (nowMs - 1500...nowMs + 1500).contains(latest) else { return false }
+        lastTapMs = latest
+        return true
     }
 }
 
@@ -118,6 +131,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     private var heartbeat: Task<Void, Never>?
     /// Taps the wrist when the countdown on screen (rest, or a timed set) runs out.
     private let countdownCue = CountdownCue()
+    private var repCue = RepCue()
     /// Why the watch is ending the workout itself; nil when Phoenix ended it (it already knows).
     private var endReason: String?
     /// Phoenix sent `end` (or its recovery deadline passed), so the watch reports nothing back.
@@ -475,6 +489,7 @@ final class WorkoutManager: NSObject, ObservableObject {
         heartbeat?.cancel()
         heartbeat = nil
         countdownCue.cancel()
+        repCue = RepCue()
         setProgress = nil
         recoveryStartedAt = nil
         phoenixStartDate = nil
@@ -518,6 +533,10 @@ final class WorkoutManager: NSObject, ObservableObject {
         if let message = messages.last(where: { $0.workoutId == workoutId && $0.endAtMs != nil }), let endAtMs = message.endAtMs {
             recoveryStartedAt = message.recoveryStartedAtMs.map(Date.init(epochMs:)) ?? recoveryStartedAt ?? .now
             endRecovery(at: endAtMs, of: workoutId)
+        }
+        if isRunning, !isEnding, recoveryStartedAt == nil,
+           repCue.consume(messages, workoutId: workoutId, nowMs: Date.now.epochMs) {
+            WKInterfaceDevice.current().play(.click)
         }
         if let message = messages.last(where: { $0.workoutId == workoutId && $0.set?.isSupported == true }),
            let progress = message.set {

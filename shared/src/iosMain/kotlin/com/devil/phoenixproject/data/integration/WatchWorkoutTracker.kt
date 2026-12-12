@@ -1,6 +1,7 @@
 package com.devil.phoenixproject.data.integration
 
 import com.devil.phoenixproject.presentation.components.WatchLinkState
+import com.devil.phoenixproject.presentation.manager.WatchRepCue
 import com.devil.phoenixproject.presentation.manager.WatchSetProgress
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -72,6 +73,8 @@ internal data class WatchWorkoutMessage(
     val set: WatchSetProgress? = null,
     val startedAtMs: Long? = null,
     val recoveryStartedAtMs: Long? = null,
+    /** A single rep tap, separate from the set snapshots resent with each heartbeat. */
+    val repCueAtMs: Long? = null,
 ) {
     /** "Watch7,1, watchOS 11.2, app build 202612091200", from whichever parts the watch sent. */
     val watchDescription: String?
@@ -185,6 +188,12 @@ internal class WatchWorkoutTracker<S : Any>(
         if (recoveryDeadlineSentTo === session) return
         recoveryDeadlineSentTo = session
         send(session, WatchWorkoutMessage(workoutId = workoutId, endAtMs = endsAtMs, recoveryStartedAtMs = recoveryStartedAtMs))
+    }
+
+    fun cueRep(cue: WatchRepCue) {
+        val session = mirror ?: return
+        if (cue.workoutId != currentId || recoveryEndsAtMs != null) return
+        send(session, WatchWorkoutMessage(workoutId = cue.workoutId, repCueAtMs = cue.atMs))
     }
 
     /** The set in focus changed: the current watch session is told at once, and any later one when it is first heard. */

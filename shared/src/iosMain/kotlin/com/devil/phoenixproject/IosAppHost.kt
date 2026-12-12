@@ -90,6 +90,7 @@ internal fun IosAppHost() {
                 AppleWatchWorkout.follow(
                     mainViewModel.phoenixWorkoutEvents,
                     mainViewModel.watchSetProgress,
+                    mainViewModel.watchRepCues,
                     mainViewModel.hrmBleManager,
                     companion = KoinPlatform.getKoin().get(),
                     beginWorkout = mainViewModel::beginPhoenixWorkoutForWatch,

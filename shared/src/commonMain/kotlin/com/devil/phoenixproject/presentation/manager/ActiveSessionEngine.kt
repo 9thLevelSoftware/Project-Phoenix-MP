@@ -5177,6 +5177,21 @@ class ActiveSessionEngine(
     // Issue #649 defer deadline: moved to WorkoutCoordinator (F7, stall-detection
     // audit) so RoutineFlowManager reset paths can clear it too.
 
+    private suspend fun cueWorkingRep(repNumber: Int, atMs: Long, params: WorkoutParameters) {
+        val prefs = settingsManager.userPreferences.value
+        if (shouldEmitRepCountAnnouncement(prefs, repNumber)) {
+            coordinator._hapticEvents.emit(HapticEvent.REP_COUNT_ANNOUNCED(repNumber))
+        }
+        if (!prefs.repSoundEnabled) return
+        coordinator.phoenixWorkout.cueRep(atMs)
+        val finalRep = !params.isJustLift && !params.isAMRAP && params.reps > 0 && repNumber >= params.reps
+        if (finalRep) {
+            coordinator._hapticEvents.emit(HapticEvent.FINAL_REP)
+        } else if (!prefs.audioRepCountEnabled) {
+            coordinator._hapticEvents.emit(HapticEvent.REP_COMPLETED)
+        }
+    }
+
     // ===== Init Block: Workout-Related Collectors (moved from DWSM) =====
 
     init {
@@ -5225,51 +5240,18 @@ class ActiveSessionEngine(
                     // Diagnostic collection must not interrupt workout processing.
                 }
                 when (event.type) {
-                    RepType.WORKING_PENDING -> {
-                        // TOP timing: announce rep number at concentric peak
-                        if (timing == RepCountTiming.TOP) {
-                            val repNumber = event.workingCount + 1 // PENDING has pre-increment count
-                            val prefs = settingsManager.userPreferences.value
-                            // Issue #100: Check if this is the final working rep
-                            val isFinalRep = !params.isJustLift && !params.isAMRAP &&
-                                params.reps > 0 && repNumber >= params.reps
-                            if (shouldEmitRepCountAnnouncement(prefs, repNumber)) {
-                                coordinator._hapticEvents.emit(HapticEvent.REP_COUNT_ANNOUNCED(repNumber))
-                            }
-                            if (isFinalRep && prefs.repSoundEnabled) {
-                                coordinator._hapticEvents.emit(HapticEvent.FINAL_REP)
-                            } else if (!prefs.audioRepCountEnabled && prefs.repSoundEnabled) {
-                                coordinator._hapticEvents.emit(HapticEvent.REP_COMPLETED)
-                            }
-                        }
-                        // BOTTOM timing: silent grey preview only, no announcement
+                    RepType.WORKING_PENDING -> if (timing == RepCountTiming.TOP) {
+                        // PENDING carries the count before this rep.
+                        cueWorkingRep(event.workingCount + 1, event.timestamp, params)
                     }
 
-                    RepType.WORKING_COMPLETED -> {
-                        // BOTTOM timing: announce at eccentric valley (traditional)
-                        if (timing == RepCountTiming.BOTTOM) {
-                            val prefs = settingsManager.userPreferences.value
-                            // Issue #100: Check if this is the final working rep
-                            val isFinalRep = !params.isJustLift && !params.isAMRAP &&
-                                params.reps > 0 && event.workingCount >= params.reps
-                            if (shouldEmitRepCountAnnouncement(prefs, event.workingCount)) {
-                                coordinator._hapticEvents.emit(HapticEvent.REP_COUNT_ANNOUNCED(event.workingCount))
-                            }
-                            if (isFinalRep && prefs.repSoundEnabled) {
-                                coordinator._hapticEvents.emit(HapticEvent.FINAL_REP)
-                            } else if (!prefs.audioRepCountEnabled && prefs.repSoundEnabled) {
-                                coordinator._hapticEvents.emit(HapticEvent.REP_COMPLETED)
-                            }
-                        }
-                        // TOP timing: already announced on PENDING, no double-announce
+                    RepType.WORKING_COMPLETED -> if (timing == RepCountTiming.BOTTOM) {
+                        cueWorkingRep(event.workingCount, event.timestamp, params)
                     }
 
-                    RepType.WARMUP_COMPLETED -> {
-                        // Issue #100: Gate warmup rep sound by repSoundEnabled preference
-                        val prefs = settingsManager.userPreferences.value
-                        if (prefs.repSoundEnabled) {
-                            coordinator._hapticEvents.emit(HapticEvent.REP_COMPLETED)
-                        }
+                    RepType.WARMUP_COMPLETED -> if (settingsManager.userPreferences.value.repSoundEnabled) {
+                        coordinator.phoenixWorkout.cueRep(event.timestamp)
+                        coordinator._hapticEvents.emit(HapticEvent.REP_COMPLETED)
                     }
 
                     RepType.WARMUP_COMPLETE -> {
