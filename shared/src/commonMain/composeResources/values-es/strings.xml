@@ -2376,5 +2376,6 @@
     <string name="routine_effort_saving">Guardando…</string>
     <string name="routine_effort_saved">Esfuerzo de la rutina guardado.</string>
     <string name="routine_effort_error">No se pudo guardar el esfuerzo.</string>
+    <string name="routine_effort_unavailable">No se puede valorar el esfuerzo. Vuelve a intentarlo o termina sin valorarlo.</string>
     <string name="routine_effort_retry">Reintentar</string>
 </resources>

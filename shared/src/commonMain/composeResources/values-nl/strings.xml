@@ -2384,5 +2384,6 @@
     <string name="routine_effort_saving">Opslaan…</string>
     <string name="routine_effort_saved">Routine-inspanning opgeslagen.</string>
     <string name="routine_effort_error">Kon de inspanning niet opslaan.</string>
+    <string name="routine_effort_unavailable">De inspanning kan niet worden beoordeeld. Probeer het opnieuw of rond af zonder beoordeling.</string>
     <string name="routine_effort_retry">Opnieuw proberen</string>
 </resources>

@@ -53,6 +53,24 @@ class SqlDelightActiveWorkoutRuntimeRepositoryTest {
     }
 
     @Test
+    fun startSurvivesRepositoryRestartAndFirstRestPromotesWithoutStaleDeletion() = runTest {
+        val rest = runtime().copy(routineEffortMode = "AT_END")
+        val start = RoutineRunStartDocument(profileId = rest.profileId, routineId = rest.routineId,
+            routineSessionId = rest.routineSessionId, routineExerciseId = rest.routineExerciseId,
+            sourceExerciseIndex = rest.sourceExerciseIndex, sourceSetIndex = rest.sourceSetIndex,
+            routineEffortMode = rest.routineEffortMode, cycleId = null, cycleDayNumber = null)
+        val revision = requireNotNull(repository.insertRunStart(start))
+        val reopened = SqlDelightActiveWorkoutRuntimeRepository(database) { now }
+        val found = assertIs<ActiveWorkoutRuntimeDiscoveryResult.Found>(reopened.discover(start.profileId, start.routineId))
+        assertEquals(ActiveWorkoutRuntimeLoadResult.Started(start, revision), found.loadResult)
+        assertEquals(ActiveWorkoutRuntimeDiscoveryResult.Missing, reopened.discover("other", start.routineId))
+        reopened.replace(rest.profileId, rest.routineSessionId, rest)
+        assertNull(reopened.insertRunStart(start))
+        assertFalse(reopened.deleteIfRevisionMatches(start.profileId, start.routineSessionId, revision))
+        assertEquals(rest, assertIs<ActiveWorkoutRuntimeLoadResult.Loaded>(reopened.load(rest.profileId, rest.routineSessionId)).document)
+    }
+
+    @Test
     fun replaceAndLoadRoundTripsTheFullDocumentIncludingTransition() = runTest {
         val document = runtime()
 

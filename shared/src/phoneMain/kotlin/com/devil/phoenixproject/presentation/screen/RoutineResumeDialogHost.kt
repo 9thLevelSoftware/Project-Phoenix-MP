@@ -110,6 +110,10 @@ internal fun RoutineResumeDialogHost(
 
     suspend fun dispatchResumeOutcome(outcome: RoutineResumeUiOutcome) {
         when (outcome) {
+            RoutineResumeUiOutcome.NavigateRecoveredSetReady -> {
+                clearResumeDialog()
+                onNavigateSetReady()
+            }
             RoutineResumeUiOutcome.NavigateActiveWorkout -> {
                 clearResumeDialog()
                 onNavigateActiveWorkout()

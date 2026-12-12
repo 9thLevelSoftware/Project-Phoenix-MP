@@ -695,11 +695,35 @@ class SqlDelightSyncRepositoryTest {
         val incoming = WorkoutSession(id = "component-later", timestamp = 100L, mode = "OldSchool", reps = 5,
             weightPerCableKg = 20f, totalReps = 5, workingReps = 5, exerciseId = "bench", exerciseName = "Bench",
             routineSessionId = "portal-parent", profileId = "source-profile")
+        insertHistoricalSession("second", 101L, "bench", "Bench", 5L, null, null, null, null, "source-profile", routineSessionId = "portal-parent")
+        // Independent pulls, with a previously unseen component arriving first. The
+        // first projection must not occupy the destination and block the next pull.
+        for (id in listOf("new-component", "component-later", "second", "component-later")) {
+            repository.mergeAllPullData(ownerUserId = "owner-a", workoutDeletions = emptyList(), sessions = listOf(incoming.copy(id = id)),
+                routines = emptyList(), cycles = emptyList(), badges = emptyList(), gamificationStats = null,
+                personalRecords = emptyList(), lastSync = 0L, profileId = "source-profile")
+            assertEquals(setOf("component-later", "second", "new-component"),
+                q.selectAllSessionsForRoutineOwner("target-profile", "portal-parent").executeAsList().map { it.id }.toSet())
+        }
+        val ratings = q.selectAllRoutineEffortRatings().executeAsList()
+        assertEquals(listOf("target-profile" to 8L), ratings.map { it.profile_id to it.score })
+    }
+
+    @Test
+    fun `pull reconciles source rating when ownership event already moved the components`() = runTest {
+        val q = database.phoenixDatabaseQueries
+        q.insertProfile("source-profile", "Source", 1L, 1L, 0L)
+        q.insertProfile("target-profile", "Target", 2L, 1L, 0L)
+        q.linkProfileToSupabase("owner-a", 1L, "target-profile")
+        q.insertLocalOwnershipClaimIfAbsent("owner-a", OwnershipEntityType.WORKOUT.name, "run", "event", "source-profile", "target-profile", 10L)
+        insertHistoricalSession("moved", 100L, "bench", "Bench", 5L, null, null, null, null, "target-profile", routineSessionId = "run")
+        q.insertRoutineEffortIgnore("source-profile", "run", 9L)
+        val incoming = WorkoutSession(id = "moved", timestamp = 100L, mode = "OldSchool", reps = 5,
+            weightPerCableKg = 20f, totalReps = 5, workingReps = 5, routineSessionId = "run")
         repository.mergeAllPullData(ownerUserId = "owner-a", workoutDeletions = emptyList(), sessions = listOf(incoming),
             routines = emptyList(), cycles = emptyList(), badges = emptyList(), gamificationStats = null,
             personalRecords = emptyList(), lastSync = 0L, profileId = "source-profile")
-        val ratings = q.selectAllRoutineEffortRatings().executeAsList()
-        assertEquals(listOf("target-profile" to 8L), ratings.map { it.profile_id to it.score })
+        assertEquals(listOf("target-profile" to 9L), q.selectAllRoutineEffortRatings().executeAsList().map { it.profile_id to it.score })
     }
 
     @Test

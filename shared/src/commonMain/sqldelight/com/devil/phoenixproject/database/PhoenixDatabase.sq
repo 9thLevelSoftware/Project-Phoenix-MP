@@ -3950,6 +3950,7 @@ SELECT EXISTS (
   WHERE s.profile_id = :profileId AND s.routineSessionId = :routineSessionId
     AND s.deletedAt IS NULL AND s.workout_completed_at_ms IS NOT NULL
     AND c.set_type IN ('STANDARD', 'AMRAP')
+    AND c.set_end_reason != 'USER_STOPPED'
     AND (c.actual_reps > 0 OR c.set_end_reason = 'TIMER_EXPIRED')
 );
 
@@ -3968,6 +3969,16 @@ WHERE r.profile_id = :profileId AND EXISTS (
     AND s.routineSessionId = r.routine_session_id AND s.deletedAt IS NULL
     AND s.workout_completed_at_ms IS NOT NULL
 );
+
+hasRoutineComponents:
+SELECT EXISTS (SELECT 1 FROM WorkoutSession WHERE profile_id = :profileId AND routineSessionId = :runId);
+
+hasRoutineEffort:
+SELECT EXISTS (SELECT 1 FROM RoutineEffortRating WHERE profile_id = :profileId AND routine_session_id = :runId);
+
+adoptRoutineComponents:
+UPDATE WorkoutSession SET profile_id = :targetProfileId
+WHERE profile_id = :sourceProfileId AND routineSessionId = :runId;
 
 -- Move annotations only when the last component has left the old owner. A
 -- destination annotation wins collisions; both operations share the caller's transaction.

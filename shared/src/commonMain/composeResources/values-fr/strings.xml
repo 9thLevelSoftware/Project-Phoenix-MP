@@ -2365,5 +2365,6 @@
     <string name="routine_effort_saving">Enregistrement…</string>
     <string name="routine_effort_saved">Effort de la routine enregistré.</string>
     <string name="routine_effort_error">Impossible d’enregistrer l’effort.</string>
+    <string name="routine_effort_unavailable">Impossible de noter l’effort. Réessayez ou terminez sans donner de note.</string>
     <string name="routine_effort_retry">Réessayer</string>
 </resources>

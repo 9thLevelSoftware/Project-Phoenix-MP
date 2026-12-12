@@ -59,6 +59,69 @@ class RoutineEffortCompletionTest {
         assertEquals(RoutineEffortStatus.HIDDEN, controller.state.value.status)
     }
 
+    @Test fun failedEligibilityCheckCanRetryWithoutAcceptingAScore() = runTest {
+        var checks = 0
+        val controller = RoutineEffortCompletion(backgroundScope, { _, _ ->
+            if (++checks == 1) error("storage unavailable")
+            true
+        }, { _, _, _ -> error("no rating was selected") })
+        controller.open("owner", "run")
+        runCurrent()
+        controller.select(9)
+        assertNull(controller.state.value.score)
+        controller.retry()
+        runCurrent()
+        assertEquals(RoutineEffortStatus.READY, controller.state.value.status)
+    }
+
+    @Test fun retryCommitsBeforeCheckingAndDoesNotReplayCommitAfterCheckFailure() = runTest {
+        var commits = 0
+        var checks = 0
+        val controller = RoutineEffortCompletion(backgroundScope, { _, _ ->
+            if (++checks == 1) error("temporarily unavailable")
+            true
+        }, { _, _, _ -> error("no rating was selected") })
+        controller.open("owner", "run") { if (++commits == 1) error("commit failed") }
+        runCurrent()
+        controller.select(7)
+        assertEquals(RoutineEffortStatus.UNAVAILABLE, controller.state.value.status)
+        assertNull(controller.state.value.score)
+        assertEquals(0, checks)
+        controller.retry()
+        runCurrent()
+        assertEquals(RoutineEffortStatus.UNAVAILABLE, controller.state.value.status)
+        controller.retry()
+        runCurrent()
+        assertEquals(RoutineEffortStatus.READY, controller.state.value.status)
+        assertEquals(2, commits)
+        assertEquals(2, checks)
+    }
+
+    @Test fun leavingDuringCompletionRetryDoesNotReopenThePrompt() = runTest {
+        var attempts = 0
+        val gate = CompletableDeferred<Unit>()
+        var checks = 0
+        val controller = RoutineEffortCompletion(backgroundScope, { _, _ -> ++checks; true }, { _, _, _ -> false })
+        try {
+            controller.open("owner", "run") {
+                if (++attempts == 1) error("commit failed")
+                gate.await()
+            }
+            runCurrent()
+            controller.retry()
+            controller.retry()
+            runCurrent()
+            controller.hide()
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(2, attempts)
+            assertEquals(0, checks)
+            assertEquals(RoutineEffortStatus.HIDDEN, controller.state.value.status)
+        } finally {
+            gate.complete(Unit)
+        }
+    }
+
     @Test fun ineligibleRunNeverAcceptsASelection() = runTest {
         val writes = mutableListOf<Int>()
         val controller = RoutineEffortCompletion(backgroundScope, { _, _ -> false }, { _, _, score -> writes.add(score); true })

@@ -2,12 +2,13 @@ package com.devil.phoenixproject.presentation.manager
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-enum class RoutineEffortStatus { HIDDEN, CHECKING, READY, SAVING, SAVED, ERROR }
+enum class RoutineEffortStatus { HIDDEN, CHECKING, UNAVAILABLE, READY, SAVING, SAVED, ERROR }
 data class RoutineEffortCompletionState(
     val owner: String = "",
     val run: String = "",
@@ -26,6 +27,8 @@ class RoutineEffortCompletion(
     val state = mutable.asStateFlow()
     private val writes = Channel<Write>(Channel.UNLIMITED)
     private var generation = 0L
+    // Only retained while this completion is current and its commit has not succeeded.
+    private var pendingCommit: (suspend () -> Unit)? = null
 
     init {
         scope.launch {
@@ -40,18 +43,30 @@ class RoutineEffortCompletion(
         }
     }
 
-    fun open(owner: String, run: String) {
+    fun open(owner: String, run: String, commit: (suspend () -> Unit)? = null) {
         val token = ++generation
+        pendingCommit = commit
         mutable.value = RoutineEffortCompletionState(owner, run, status = RoutineEffortStatus.CHECKING)
-        scope.launch {
-            val allowed = try { eligible(owner, run) }
-            catch (e: CancellationException) { throw e }
-            catch (_: Exception) { false }
-            if (generation == token) mutable.value = mutable.value.copy(status = if (allowed) RoutineEffortStatus.READY else RoutineEffortStatus.HIDDEN)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val status = try {
+                commit?.invoke()
+                if (generation != token) return@launch
+                pendingCommit = null
+                if (eligible(owner, run)) RoutineEffortStatus.READY else RoutineEffortStatus.HIDDEN
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                RoutineEffortStatus.UNAVAILABLE
+            }
+            if (generation == token) mutable.value = mutable.value.copy(status = status)
         }
     }
 
-    fun hide() { generation++; mutable.value = RoutineEffortCompletionState() }
+    fun hide() {
+        generation++
+        pendingCommit = null
+        mutable.value = RoutineEffortCompletionState()
+    }
 
     fun select(score: Int) {
         if (score !in 6..10 || mutable.value.status !in setOf(RoutineEffortStatus.READY, RoutineEffortStatus.SAVING, RoutineEffortStatus.SAVED, RoutineEffortStatus.ERROR)) return
@@ -63,6 +78,10 @@ class RoutineEffortCompletion(
 
     fun retry() {
         val current = mutable.value
-        if (current.status == RoutineEffortStatus.ERROR) current.score?.let(::select)
+        when (current.status) {
+            RoutineEffortStatus.UNAVAILABLE -> open(current.owner, current.run, pendingCommit)
+            RoutineEffortStatus.ERROR -> current.score?.let(::select)
+            else -> Unit
+        }
     }
 }

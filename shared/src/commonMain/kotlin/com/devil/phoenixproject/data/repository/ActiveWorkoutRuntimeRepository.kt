@@ -463,7 +463,34 @@ data class ActiveWorkoutRuntimeDocument(
     }
 }
 
+/** A run exists, but no completed attempt or rest transition is being claimed. */
+@Serializable
+data class RoutineRunStartDocument(
+    val version: Int = VERSION,
+    val profileId: String,
+    val routineId: String,
+    val routineSessionId: String,
+    val routineExerciseId: String,
+    val sourceExerciseIndex: Int,
+    val sourceSetIndex: Int,
+    val routineEffortMode: String,
+    val cycleId: String?,
+    val cycleDayNumber: Int?,
+) {
+    init {
+        require(version == VERSION && profileId.isNotBlank() && routineId.isNotBlank())
+        require(routineSessionId.isNotBlank() && routineExerciseId.isNotBlank())
+        require(sourceExerciseIndex >= 0 && sourceSetIndex >= 0)
+        require((cycleId == null) == (cycleDayNumber == null))
+        require(cycleId == null || cycleId.isNotBlank())
+        require(cycleDayNumber == null || cycleDayNumber > 0)
+    }
+    companion object { const val VERSION = 3 }
+}
+
 interface ActiveWorkoutRuntimeRepository {
+    /** Insert only: a late start must never overwrite a promoted rest document. */
+    fun insertRunStart(document: RoutineRunStartDocument): ActiveWorkoutRuntimeRowRevision?
     suspend fun discover(profileId: String, routineId: String): ActiveWorkoutRuntimeDiscoveryResult
     suspend fun load(profileId: String, routineSessionId: String): ActiveWorkoutRuntimeLoadResult
     suspend fun replace(profileId: String, routineSessionId: String, document: ActiveWorkoutRuntimeDocument)
@@ -495,6 +522,7 @@ sealed interface ActiveWorkoutRuntimeDiscoveryResult {
 }
 
 sealed interface ActiveWorkoutRuntimeResumeResult {
+    data object RestoredSetReady : ActiveWorkoutRuntimeResumeResult
     data object RestoredRest : ActiveWorkoutRuntimeResumeResult
     data class ManualSetReady(
         val exerciseIndex: Int,
@@ -512,6 +540,7 @@ sealed interface ActiveWorkoutRuntimeResumeResult {
 }
 
 sealed interface ActiveWorkoutRuntimeLoadResult {
+    data class Started(val document: RoutineRunStartDocument, val rowRevision: ActiveWorkoutRuntimeRowRevision) : ActiveWorkoutRuntimeLoadResult
     data object Missing : ActiveWorkoutRuntimeLoadResult
     data class Loaded(
         val document: ActiveWorkoutRuntimeDocument,

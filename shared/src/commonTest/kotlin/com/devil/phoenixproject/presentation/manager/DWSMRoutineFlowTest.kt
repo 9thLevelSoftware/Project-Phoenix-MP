@@ -1,6 +1,8 @@
 package com.devil.phoenixproject.presentation.manager
 
 import com.devil.phoenixproject.data.ble.getFloatLE
+import com.devil.phoenixproject.data.preferences.RoutineEffortMode
+import com.devil.phoenixproject.data.repository.WorkoutRepository
 import com.devil.phoenixproject.domain.model.AppliedRoutineModifier
 import com.devil.phoenixproject.domain.model.CycleDay
 import com.devil.phoenixproject.domain.model.CycleProgress
@@ -25,6 +27,7 @@ import com.devil.phoenixproject.domain.model.WorkoutState
 import com.devil.phoenixproject.domain.usecase.DropSetCandidateResolver
 import com.devil.phoenixproject.domain.usecase.DropSetEligibilityPolicy
 import com.devil.phoenixproject.testutil.DWSMTestHarness
+import com.devil.phoenixproject.testutil.FakeWorkoutRepository
 import com.devil.phoenixproject.testutil.TestFixtures
 import com.devil.phoenixproject.testutil.WorkoutStateFixtures
 import com.devil.phoenixproject.util.BleConstants
@@ -1190,6 +1193,50 @@ class DWSMRoutineFlowTest {
         assertIs<RoutineFlowState.SetReady>(harness.dwsm.coordinator.routineFlowState.value)
         assertIs<WorkoutState.Idle>(harness.dwsm.coordinator.workoutState.value)
         harness.cleanup()
+    }
+
+    @Test
+    fun visibleCompleteCanRetryFailedWriterWithOriginalIdentityAndTimestamp() = runTest {
+        val attempts = mutableListOf<Triple<String, String, Long>>()
+        val repo = object : WorkoutRepository by FakeWorkoutRepository() {
+            override suspend fun markRoutineWorkoutComplete(profileId: String, routineSessionId: String, completedAtMs: Long) {
+                attempts += Triple(profileId, routineSessionId, completedAtMs)
+                if (attempts.size == 1) error("completion writer unavailable")
+            }
+        }
+        val harness = DWSMTestHarness(this, workoutRepositoryOverride = repo)
+        val checked = mutableListOf<Pair<String, String>>()
+        val effort = RoutineEffortCompletion(backgroundScope, { owner, run -> checked.add(owner to run) }, { _, _, _ -> false })
+        try {
+            advanceUntilIdle()
+            val routine = WorkoutStateFixtures.createTestRoutine()
+            routine.exercises.forEach { harness.fakeExerciseRepo.addExercise(it.exercise) }
+            harness.dwsm.loadRoutine(routine)
+            advanceUntilIdle()
+            val coordinator = harness.dwsm.coordinator
+            coordinator.currentRoutineSessionId = "captured-run"
+            harness.dwsm.activeSessionEngine.routineEffortRun.start("captured-owner", "captured-run", RoutineEffortMode.AT_END)
+            harness.dwsm.routineFlowManager.routineEffortCompletion = effort
+            harness.dwsm.showRoutineComplete()
+            runCurrent()
+            assertIs<RoutineFlowState.Complete>(coordinator.routineFlowState.value)
+            assertEquals(RoutineEffortStatus.UNAVAILABLE, effort.state.value.status)
+            assertTrue(checked.isEmpty())
+            effort.select(8)
+            assertNull(effort.state.value.score)
+            coordinator.currentRoutineSessionId = null // Retry must not resample cleaned-up run state.
+            harness.dwsm.showRoutineComplete() // Duplicate navigation must not act as a retry.
+            assertEquals(1, attempts.size)
+            effort.retry()
+            runCurrent()
+            assertEquals(2, attempts.size)
+            assertEquals(attempts.first(), attempts.last())
+            assertEquals("captured-owner" to "captured-run", attempts.last().let { it.first to it.second })
+            assertEquals(listOf("captured-owner" to "captured-run"), checked)
+            assertEquals(RoutineEffortStatus.READY, effort.state.value.status)
+        } finally {
+            harness.cleanup()
+        }
     }
 
     @Test

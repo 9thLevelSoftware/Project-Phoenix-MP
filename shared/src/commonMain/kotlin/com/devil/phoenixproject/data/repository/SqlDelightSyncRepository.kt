@@ -2165,10 +2165,8 @@ class SqlDelightSyncRepository(
                     applyPulledWorkoutDeletion(ownerUserId, deletion, profileId)
                 }
 
-                // Check destination identity before moving any component. A run id is only
-                // unique within an owner; merging an occupied destination would destroy
-                // that distinction and can discard one of the local-only ratings.
-                val checkedAdoptions = mutableSetOf<Triple<String, String, String>>()
+                // A claim names the workout, not just the components on this pull page.
+                val adoptedRuns = mutableSetOf<String>()
                 val routedSessions = sessions.map { session ->
                     val portalSessionId = session.routineSessionId?.takeIf { it.isNotBlank() } ?: session.id
                     val claimedTargetProfileId = claimedPullProfileId(
@@ -2178,20 +2176,13 @@ class SqlDelightSyncRepository(
                     )
                     val targetProfileId = claimedTargetProfileId ?: profileId
                     if (claimedTargetProfileId != null) {
-                        val previous = queries.selectSessionById(session.id).executeAsOneOrNull()
-                        val oldOwner = previous?.profile_id
-                        val oldRun = previous?.routineSessionId?.takeIf { it.isNotBlank() }
-                        if (oldOwner != null && oldRun != null && oldOwner != targetProfileId &&
-                            checkedAdoptions.add(Triple(oldOwner, targetProfileId, oldRun))) {
-                            check(queries.selectAllSessionsForRoutineOwner(targetProfileId, oldRun).executeAsList().isEmpty() &&
-                                queries.selectAllRoutineEffortRatings().executeAsList().none {
-                                    it.profile_id == targetProfileId && it.routine_session_id == oldRun
-                                }) { "Cannot adopt workout: destination owner already has this routine run" }
-                        }
-                        queries.adoptSessionProfile(profileId = targetProfileId, id = session.id)
-                        if (oldOwner != null && oldRun != null && oldOwner != targetProfileId) {
-                            queries.adoptRoutineEffortIfGroupMoved(targetProfileId, oldOwner, oldRun)
-                            queries.deleteOrphanRoutineEffort(oldOwner, oldRun)
+                        if (session.routineSessionId.isNullOrBlank()) {
+                            // A standalone id must not detach a locally grouped component.
+                            if (queries.selectSessionById(session.id).executeAsOneOrNull()?.routineSessionId.isNullOrBlank()) {
+                                queries.adoptSessionProfile(profileId = targetProfileId, id = session.id)
+                            }
+                        } else if (adoptedRuns.add(portalSessionId)) {
+                            adoptClaimedRun(ownerUserId, portalSessionId, targetProfileId)
                         }
                     }
                     session.copy(profileId = targetProfileId)
@@ -2974,6 +2965,32 @@ class SqlDelightSyncRepository(
             )
         }
         return claimedProfileId
+    }
+
+    /** Called inside the pull transaction, before inserting any components for this run. */
+    private fun adoptClaimedRun(ownerUserId: String, runId: String, targetProfileId: String) {
+        val claim = queries.selectLocalOwnershipClaim(ownerUserId, OwnershipEntityType.WORKOUT.name, runId)
+            .executeAsOneOrNull() ?: return
+        val source = claim.source_profile_id ?: return
+        if (source == targetProfileId) return
+        check(claim.target_profile_id == targetProfileId) { "Workout claim target changed" }
+        val sourceAccount = queries.getProfileById(source).executeAsOneOrNull()?.supabase_user_id
+        check(sourceAccount == null || sourceAccount == ownerUserId) { "Workout claim source belongs to another account" }
+
+        val hasSourceRows = queries.hasRoutineComponents(source, runId).executeAsOne()
+        val hasSourceScore = queries.hasRoutineEffort(source, runId).executeAsOne()
+        if (!hasSourceRows && !hasSourceScore) return // Replayed page, or first remote-only projection.
+        val hasTargetRows = queries.hasRoutineComponents(targetProfileId, runId).executeAsOne()
+        check(!(hasSourceRows && hasTargetRows) && !queries.hasRoutineEffort(targetProfileId, runId).executeAsOne()) {
+            "Cannot adopt workout: destination owner already has this routine run"
+        }
+        if (hasSourceRows) queries.adoptRoutineComponents(targetProfileId, source, runId)
+        // An ownership event may already have moved all sessions before the pull.
+        // Do not discard a score if neither side currently has a matching group.
+        if (hasSourceScore && (hasSourceRows || hasTargetRows)) {
+            queries.adoptRoutineEffortIfGroupMoved(targetProfileId, source, runId)
+            queries.deleteOrphanRoutineEffort(source, runId)
+        }
     }
 
     private fun mergePulledSessionsInTransaction(

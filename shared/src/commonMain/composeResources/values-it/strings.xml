@@ -2356,5 +2356,6 @@
     <string name="routine_effort_saving">Salvataggio…</string>
     <string name="routine_effort_saved">Sforzo della routine salvato.</string>
     <string name="routine_effort_error">Impossibile salvare lo sforzo.</string>
+    <string name="routine_effort_unavailable">La valutazione dello sforzo non è disponibile. Riprova o termina senza dare un voto.</string>
     <string name="routine_effort_retry">Riprova</string>
 </resources>

@@ -10,6 +10,7 @@ import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeLoadResult
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeLookupKey
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeRejection
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeRepository
+import com.devil.phoenixproject.data.repository.RoutineRunStartDocument
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeRowRevision
 import com.devil.phoenixproject.data.repository.BleRepositoryMachineSafetyTransport
 import com.devil.phoenixproject.data.repository.CompletedSetRepository
@@ -96,6 +97,16 @@ class FakeActiveWorkoutRuntimeRepository : ActiveWorkoutRuntimeRepository {
 
     val replacements = mutableListOf<ReplaceCall>()
     val replaceEvents = mutableListOf<String>()
+    private val starts = mutableMapOf<Pair<String, String>, ActiveWorkoutRuntimeLoadResult.Started>()
+    override fun insertRunStart(document: RoutineRunStartDocument): ActiveWorkoutRuntimeRowRevision? {
+        val key = document.profileId to document.routineSessionId
+        if (key in documentSequences) return null
+        val sequence = nextDocumentSequence++
+        val revision = ActiveWorkoutRuntimeRowRevision(document.version.toLong(), sequence, document.toString())
+        starts[key] = ActiveWorkoutRuntimeLoadResult.Started(document, revision)
+        documentSequences[key] = sequence
+        return revision
+    }
     private val documents = mutableMapOf<Pair<String, String>, ActiveWorkoutRuntimeDocument>()
     private val rejectedRows = mutableMapOf<Pair<String, String>, ActiveWorkoutRuntimeLoadResult.Rejected>()
     private val documentSequences = mutableMapOf<Pair<String, String>, Long>()
@@ -131,6 +142,7 @@ class FakeActiveWorkoutRuntimeRepository : ActiveWorkoutRuntimeRepository {
             attribution = attribution,
         )
         documents.remove(key)
+        starts.remove(key)
         rejectedRows[key] = rejected
         documentSequences[key] = sequence
         return rejected
@@ -166,7 +178,9 @@ class FakeActiveWorkoutRuntimeRepository : ActiveWorkoutRuntimeRepository {
             }
             Triple(key, documentSequences[key] ?: Long.MIN_VALUE, rejected)
         }
-        return (loadedCandidates + rejectedCandidates)
+        val startedCandidates = starts.filter { (key, started) -> key.first == profileId && started.document.routineId == routineId }
+            .map { (key, started) -> Triple(key, started.rowRevision.updatedAtEpochMs, started) }
+        return (loadedCandidates + rejectedCandidates + startedCandidates)
             .maxByOrNull { (_, sequence, _) -> sequence }
             ?.let { (key, _, loadResult) ->
                 ActiveWorkoutRuntimeDiscoveryResult.Found(
@@ -185,7 +199,7 @@ class FakeActiveWorkoutRuntimeRepository : ActiveWorkoutRuntimeRepository {
                 rowRevision(key, document),
             )
         }
-            ?: rejectedRows[key]
+            ?: starts[key] ?: rejectedRows[key]
             ?: ActiveWorkoutRuntimeLoadResult.Missing
         val call = ++loadCalls
         afterLoadSnapshot?.invoke(
@@ -222,6 +236,7 @@ class FakeActiveWorkoutRuntimeRepository : ActiveWorkoutRuntimeRepository {
             throw IllegalStateException("test runtime persistence failure")
         }
         documents[profileId to routineSessionId] = document
+        starts.remove(profileId to routineSessionId)
         rejectedRows.remove(profileId to routineSessionId)
         documentSequences[profileId to routineSessionId] = nextDocumentSequence++
         replaceEvents += "persisted"
@@ -229,6 +244,7 @@ class FakeActiveWorkoutRuntimeRepository : ActiveWorkoutRuntimeRepository {
     }
 
     override suspend fun delete(profileId: String, routineSessionId: String) {
+        starts.remove(profileId to routineSessionId)
         documents.remove(profileId to routineSessionId)
         rejectedRows.remove(profileId to routineSessionId)
         documentSequences.remove(profileId to routineSessionId)
@@ -250,6 +266,7 @@ class FakeActiveWorkoutRuntimeRepository : ActiveWorkoutRuntimeRepository {
         }
         val key = profileId to routineSessionId
         val currentRevision = documents[key]?.let { rowRevision(key, it) }
+            ?: starts[key]?.rowRevision
             ?: rejectedRows[key]?.rowRevision
             ?: return false
         if (currentRevision != expectedRevision) return false
@@ -300,6 +317,7 @@ internal class DWSMTestHarness(
     machineSafetyBarrier: Boolean = true,
     val machineSafetyStore: InMemoryMachineSafetyHazardRepository = InMemoryMachineSafetyHazardRepository(),
     routineEffortStore: com.devil.phoenixproject.data.preferences.SettingsRoutineEffortPreferenceStore? = null,
+    val fakeActiveWorkoutRuntimeRepository: FakeActiveWorkoutRuntimeRepository = FakeActiveWorkoutRuntimeRepository(),
     onPostSaveComputed: suspend (exerciseId: String, profileId: String, sessionMcvMmS: Float?) -> Unit = { _, _, _ -> },
 ) {
     companion object {
@@ -334,7 +352,7 @@ internal class DWSMTestHarness(
 
     val fakeRepMetricRepo = FakeRepMetricRepository()
     val fakeBiomechanicsRepo = FakeBiomechanicsRepository()
-    val fakeActiveWorkoutRuntimeRepository = FakeActiveWorkoutRuntimeRepository()
+
     val fakeWorkoutServiceController = FakeWorkoutServiceController()
     val fakeUserProfileRepo = FakeUserProfileRepository().apply { setActiveProfileForTest() }
     val fakeTrainingCycleRepo = FakeTrainingCycleRepository { fakeUserProfileRepo.activeProfile.value?.id }

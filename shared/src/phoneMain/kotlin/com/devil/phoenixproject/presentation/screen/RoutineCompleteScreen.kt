@@ -276,7 +276,15 @@ fun RoutineCompleteScreen(
 
                 viewModel.routineEffortCompletion?.let { effort ->
                     val state by effort.state.collectAsState()
-                    if (state.status !in setOf(RoutineEffortStatus.HIDDEN, RoutineEffortStatus.CHECKING)) {
+                    if (state.status == RoutineEffortStatus.UNAVAILABLE) {
+                        Column(modifier = widthConstraint.fillMaxWidth().padding(Spacing.medium)) {
+                            Text(
+                                stringResource(Res.string.routine_effort_unavailable),
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                            OutlinedButton(onClick = effort::retry) { Text(stringResource(Res.string.routine_effort_retry)) }
+                        }
+                    } else if (state.status !in setOf(RoutineEffortStatus.HIDDEN, RoutineEffortStatus.CHECKING)) {
                         Card(modifier = widthConstraint.fillMaxWidth()) {
                             Column(Modifier.padding(Spacing.medium), verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
                                 Text(stringResource(Res.string.routine_effort_prompt), style = MaterialTheme.typography.titleMedium)

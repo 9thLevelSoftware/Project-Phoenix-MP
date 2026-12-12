@@ -482,6 +482,9 @@ class DefaultWorkoutSessionManager(
                 cycleDayNumber = cycleDayNumber,
                 publicationStillCurrent = publicationStillCurrent,
             )
+            override fun publishRecoveredRunStart(preparation: RoutineRecoveryPreparation, commit: (() -> Unit) -> Boolean) =
+                routineFlowManager.publishRecoveredRunStart(preparation, commit)
+
             override suspend fun prepareRoutineForRecovery(
                 routine: Routine,
                 exerciseIndex: Int,

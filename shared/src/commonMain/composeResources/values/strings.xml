@@ -2380,5 +2380,6 @@
     <string name="routine_effort_saving">Saving…</string>
     <string name="routine_effort_saved">Routine effort saved.</string>
     <string name="routine_effort_error">Could not save routine effort.</string>
+    <string name="routine_effort_unavailable">Routine effort is unavailable. Retry or finish without a rating.</string>
     <string name="routine_effort_retry">Retry</string>
 </resources>

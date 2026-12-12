@@ -92,6 +92,21 @@ class SqlDelightWorkoutRepositoryTest {
         assertEquals(listOf("timed"), q.selectSessionsByRoutineSessionId("default", "timed").executeAsList().map { it.id })
     }
 
+    @Test
+    fun `stopped set with reps is not working set evidence but does not veto another completed set`() = runTest {
+        val q = database.phoenixDatabaseQueries
+        q.insertProfile("default", "Default", 0L, 1L, 1L)
+        repository.saveSession(createTestSession("partial").copy(routineSessionId = "run"))
+        q.insertCompletedSet("stopped", "partial", null, null, 1, "STANDARD", 8, 3, 20.0, null, 0, 1, "USER_STOPPED")
+        repository.markRoutineWorkoutComplete("default", "run", 2L)
+        assertEquals(false, repository.isRoutineEffortEligible("default", "run"))
+        assertEquals(false, repository.saveRoutineEffort("default", "run", 8))
+        assertTrue(q.selectAllRoutineEffortRatings().executeAsList().isEmpty())
+
+        q.insertCompletedSet("finished", "partial", null, null, 2, "STANDARD", 8, 8, 20.0, null, 0, 2, "TARGET_REPS_REACHED")
+        assertTrue(repository.saveRoutineEffort("default", "run", 8))
+    }
+
     // ========== Session CRUD Tests ==========
 
     @Test
