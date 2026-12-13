@@ -63,6 +63,8 @@ internal class CompositionGattFake(
     private val dispatcher = dispatcher
 
     var connectGate: CompletableDeferred<Unit>? = null
+    // Kable can expose Connected before the awaiting caller receives its connection scope.
+    var connectReturnGate: CompletableDeferred<Unit>? = null
     var cancelConnectGateOnDisconnect = true
     var repsSubscriptionGate: CompletableDeferred<Unit>? = null
     var afterRepsSubscription: (() -> Unit)? = null
@@ -78,6 +80,7 @@ internal class CompositionGattFake(
     // returns a copy of [monitorData].
     var monitorResponse: () -> ByteArray = { monitorData.copyOf() }
     var writeFailure: Exception? = null
+    var heartbeatAckGate: CompletableDeferred<Unit>? = null
 
     /** Optional authoritative service-discovery override (SD2 enumeration tests). */
     var profileOverride: List<DiscoveredService>? = null
@@ -133,6 +136,7 @@ internal class CompositionGattFake(
         connectionScope = connected
         services.value = profileOverride ?: profile
         state.value = State.Connected(connected)
+        connectReturnGate?.await()
         return connected
     }
 
@@ -206,6 +210,9 @@ internal class CompositionGattFake(
         requireCharacteristic(characteristic, if (writeType == WriteType.WithResponse) 0x08 else 0x04)
         operation {
             writeFailure?.let { throw it }
+            if (characteristic == BleConstants.txCharacteristic && data.contentEquals(BleConstants.HEARTBEAT_NO_OP)) {
+                heartbeatAckGate?.await()
+            }
             writes += Write(characteristic, data.copyOf(), writeType)
         }
     }
