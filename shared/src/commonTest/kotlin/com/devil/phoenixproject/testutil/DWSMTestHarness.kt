@@ -299,6 +299,7 @@ internal class DWSMTestHarness(
      */
     machineSafetyBarrier: Boolean = true,
     val machineSafetyStore: InMemoryMachineSafetyHazardRepository = InMemoryMachineSafetyHazardRepository(),
+    resolveWeightsUseCaseOverride: ResolveRoutineWeightsUseCase? = null,
     onPostSaveComputed: suspend (exerciseId: String, profileId: String, sessionMcvMmS: Float?) -> Unit = { _, _, _ -> },
 ) {
     companion object {
@@ -352,7 +353,7 @@ internal class DWSMTestHarness(
 
     val repCounter = RepCounterFromMachine()
     val fakeBaselineRepo = FakeProfileExerciseBaselineRepository()
-    val resolveWeightsUseCase = ResolveRoutineWeightsUseCase(
+    val resolveWeightsUseCase = resolveWeightsUseCaseOverride ?: ResolveRoutineWeightsUseCase(
         fakePRRepo,
         fakeBaselineRepo,
         FakeVelocityOneRepMaxRepository(),
