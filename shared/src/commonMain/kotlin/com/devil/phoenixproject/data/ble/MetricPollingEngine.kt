@@ -113,8 +113,8 @@ class MetricPollingEngine(
     // ===== Public API =====
 
     /**
-     * Issue #333: heartbeat inclusion decided once per connection by
-     * [startAll] (from the connection's compatibility-mode snapshot). Restart
+     * Issues #333 and #1490: heartbeat inclusion decided once per connection by
+     * [startAll] (from platform and compatibility mode). Restart
      * paths consult this instead of the live setting so a mid-connection
      * settings change cannot resurrect (or kill) the heartbeat until the next
      * connection.
@@ -139,7 +139,7 @@ class MetricPollingEngine(
             startHeartbeat(peripheral)
         } else {
             cancelHeartbeat()
-            log.i { "[#333 compat] Heartbeat loop disabled; skipping TX read and no-op write" }
+            log.i { "Heartbeat loop disabled; skipping TX read and no-op write" }
         }
     }
 

@@ -9,6 +9,7 @@ import com.devil.phoenixproject.domain.model.ConnectionState
 import com.devil.phoenixproject.domain.model.EchoLevel
 import com.devil.phoenixproject.domain.model.ProgramMode
 import com.devil.phoenixproject.domain.model.WorkoutParameters
+import com.devil.phoenixproject.isIosPlatform
 import com.devil.phoenixproject.util.BleConstants
 import com.devil.phoenixproject.util.BlePacketFactory
 import com.devil.phoenixproject.util.CommandLimits
@@ -53,7 +54,7 @@ abstract class KableGattCompositionContract {
     private val first = CompositionAdvertisement("00000000-0000-4000-8000-000000000001", "Vee_First", -20)
     private val chosen = CompositionAdvertisement("00000000-0000-4000-8000-000000000002", "Vee_Chosen", -70)
 
-    private class Fixture(scope: TestScope) {
+    private class Fixture(scope: TestScope, isIos: Boolean) {
         val advertisements = MutableSharedFlow<Advertisement>()
         val constructed = mutableListOf<Advertisement>()
         val peripherals = mutableListOf<CompositionGattFake>()
@@ -87,6 +88,7 @@ abstract class KableGattCompositionContract {
             // Issue #1490: the polling-loss window runs on the test's virtual clock.
             monotonicNowMs = { scope.testScheduler.currentTime },
             bluetoothStates = { bluetoothState },
+            isIos = isIos,
         )
 
         suspend fun close() {
@@ -95,8 +97,8 @@ abstract class KableGattCompositionContract {
         }
     }
 
-    private suspend fun TestScope.withFixture(block: suspend TestScope.(Fixture) -> Unit) {
-        val fixture = Fixture(this)
+    private suspend fun TestScope.withFixture(isIos: Boolean = isIosPlatform, block: suspend TestScope.(Fixture) -> Unit) {
+        val fixture = Fixture(this, isIos)
         try {
             block(fixture)
         } finally {
@@ -374,6 +376,7 @@ abstract class KableGattCompositionContract {
             val next = connectChosen(f)
             advanceTimeBy(2500)
             runCurrent()
+            assertEquals(if (isIosPlatform) 0 else 1, next.writes.size, "Default heartbeat policy must survive reconnect")
             assertTrue(next.writes.all { it.bytes.contentEquals(byteArrayOf(0, 0, 0, 0)) }, "Only heartbeat no-op is allowed without an explicit command")
             assertEquals(1, p.writes.size, "Old connection must not receive a replay")
         }
@@ -1194,6 +1197,179 @@ abstract class KableGattCompositionContract {
             assertEquals(reads, p.reads.size)
             assertEquals(writes, p.writes.size)
             assertTrue(f.repository.scannedDevices.value.isEmpty())
+            assertEquals(ConnectionState.Disconnected, f.repository.connectionState.value)
+        }
+    }
+
+    @Test
+    fun iosHeartbeatCannotBlockMonitorOrStopAcrossPollingRestarts() = runTest {
+        withFixture(isIos = true) { f ->
+            val requests = mutableListOf<ReconnectionRequest>()
+            backgroundScope.launch { f.repository.reconnectionRequested.collect { requests += it } }
+            var metrics = 0
+            backgroundScope.launch { f.repository.metricsFlow.collect { metrics++ } }
+            val p = connectChosen(f)
+            p.heartbeatAckGate = CompletableDeferred()
+            advanceTimeBy(3_000)
+            val before = metrics
+            assertTrue(before > 0)
+            advanceTimeBy(9_000)
+            runCurrent()
+            assertIs<ConnectionState.Connected>(f.repository.connectionState.value, "A missing heartbeat ack must not starve monitor reads")
+            assertTrue(metrics > before)
+            assertTrue(p.reads.contains(BleConstants.diagnosticCharacteristic))
+            assertTrue(p.reads.contains(BleConstants.heuristicCharacteristic))
+            assertTrue(p.observations.contains(BleConstants.repsCharacteristic))
+            assertTrue(f.repository.stopWorkout().isSuccess)
+            f.repository.startActiveWorkoutPolling()
+            val atRestart = metrics
+            advanceTimeBy(12_000)
+            runCurrent()
+            assertTrue(metrics > atRestart)
+            assertIs<ConnectionState.Connected>(f.repository.connectionState.value)
+            assertTrue(requests.isEmpty())
+            assertEquals(0, p.disconnectCalls)
+            assertContentEquals(BlePacketFactory.createResetCommand(), p.writes.single().bytes)
+        }
+    }
+
+    @Test
+    fun iosEarlyPollingRestartCannotBypassConnectionSetup() = runTest {
+        withFixture(isIos = true) { f ->
+            discover(f, chosen)
+            f.connectGate = CompletableDeferred()
+            val owner = async { f.repository.connect(f.repository.scannedDevices.value.single()) }
+            runCurrent()
+            val p = f.peripherals.single()
+            p.connectReturnGate = CompletableDeferred()
+            try {
+                f.connectGate!!.complete(Unit)
+                runCurrent()
+                assertIs<State.Connected>(p.state.value)
+                f.repository.startActiveWorkoutPolling()
+                advanceTimeBy(BleConstants.Timing.HEARTBEAT_INTERVAL_MS + 500)
+                runCurrent()
+                assertTrue(p.writes.isEmpty(), "A restart before setup must not start the heartbeat")
+                assertTrue(p.reads.isEmpty(), "A restart before setup must not start polling")
+                p.connectReturnGate!!.complete(Unit)
+                assertTrue(owner.await().isSuccess)
+                advanceTimeBy(2_500)
+                runCurrent()
+                assertTrue(p.reads.contains(BleConstants.monitorCharacteristic))
+                assertTrue(p.writes.isEmpty())
+            } finally {
+                owner.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun justLiftHandleRequestDuringSetupSurvivesUntilReady() = runTest {
+        withFixture(isIos = true) { f ->
+            discover(f, chosen)
+            f.repsSubscriptionGate = CompletableDeferred()
+            val owner = async { f.repository.connect(f.repository.scannedDevices.value.single()) }
+            runCurrent()
+            val p = f.peripherals.single()
+            try {
+                assertIs<ConnectionState.Connecting>(f.repository.connectionState.value)
+                f.repository.startActiveWorkoutPolling()
+                advanceTimeBy(50)
+                assertTrue(p.reads.isEmpty(), "Workout restart must wait for setup")
+                // Just Lift may debounce the next enable call if readiness follows within 500 ms.
+                f.repository.enableHandleDetection(true)
+                runCurrent()
+                f.repsSubscriptionGate!!.complete(Unit)
+                assertTrue(owner.await().isSuccess)
+                p.monitorData[5] = 2 // left position 512 mm
+                advanceTimeBy(200)
+                assertTrue(f.repository.handleDetection.value.leftDetected)
+                assertTrue(f.repository.stopWorkout().isSuccess)
+                f.repository.startActiveWorkoutPolling()
+                advanceTimeBy(2_500)
+                assertContentEquals(BlePacketFactory.createResetCommand(), p.writes.single().bytes)
+            } finally {
+                owner.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun timedOutConnectCannotStartSetupOrInvalidateTheNextRetry() = runTest {
+        withFixture { f ->
+            val requests = mutableListOf<ReconnectionRequest>()
+            backgroundScope.launch { f.repository.reconnectionRequested.collect { requests += it } }
+            discover(f, chosen)
+            f.connectGate = CompletableDeferred()
+            val owner = async { f.repository.connect(f.repository.scannedDevices.value.single()) }
+            runCurrent()
+            val p = f.peripherals.single()
+            p.connectReturnGate = CompletableDeferred()
+            p.disconnectGateOnCalls = setOf(1)
+            p.disconnectGate = CompletableDeferred()
+            try {
+                // The first scope becomes visible just before the caller loses the timeout race.
+                advanceTimeBy(BleConstants.CONNECTION_TIMEOUT_MS - 100)
+                f.connectGate!!.complete(Unit)
+                runCurrent()
+                val firstLink = assertIs<State.Connected>(p.state.value)
+                advanceTimeBy(100)
+                runCurrent()
+                assertEquals(1, p.disconnectCalls)
+                assertTrue(p.observations.isEmpty(), "Unclaimed Connected must not start notification setup")
+                assertTrue(p.reads.isEmpty())
+                assertIs<ConnectionState.Connecting>(f.repository.connectionState.value)
+                p.connectReturnGate = null
+                p.disconnectGate!!.complete(Unit)
+                runCurrent()
+                // A delayed state notification from the retired scope during retry backoff.
+                p.state.value = firstLink
+                runCurrent()
+                assertTrue(p.observations.isEmpty())
+                assertIs<ConnectionState.Connecting>(f.repository.connectionState.value)
+                p.connectGate = CompletableDeferred()
+                advanceTimeBy(BleConstants.Timing.CONNECTION_RETRY_DELAY_MS)
+                advanceTimeBy(250)
+                p.connectGate!!.complete(Unit)
+                runCurrent()
+                assertTrue(owner.await().isSuccess)
+                assertEquals(2, p.connectCalls)
+                val attempt = ConnectionLogRepository.instance.logs.value.first { it.eventType == LogEventType.CONNECT_ATTEMPT }
+                assertTrue(attempt.details.orEmpty().contains("connected=+250ms"), "Retired scope must not appear in the retry trace")
+                assertEquals(1, p.observations.count { it == BleConstants.repsCharacteristic })
+                assertIs<ConnectionState.Connected>(f.repository.connectionState.value)
+                assertTrue(requests.isEmpty())
+                assertTrue(p.writes.isEmpty())
+                p.dropConnection()
+                runCurrent()
+                assertEquals(chosen.identifier.toString(), requests.single().deviceAddress)
+            } finally {
+                p.disconnectGate!!.complete(Unit)
+                owner.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun returnedScopeMustStillOwnTheLiveLinkBeforeSetup() = runTest {
+        withFixture { f ->
+            discover(f, chosen)
+            f.connectGate = CompletableDeferred()
+            val owner = async { f.repository.connect(f.repository.scannedDevices.value.single()) }
+            runCurrent()
+            val p = f.peripherals.single()
+            p.connectReturnGate = CompletableDeferred()
+            f.connectGate!!.complete(Unit)
+            runCurrent()
+            // A different active scope is visible by the time the original call returns.
+            p.state.value = State.Connected(p.scope)
+            p.connectReturnGate!!.complete(Unit)
+            runCurrent()
+            assertTrue(owner.isCompleted, "Fail immediately without waiting out another timeout")
+            assertTrue(owner.await().isFailure)
+            assertEquals(1, p.connectCalls)
+            assertTrue(p.observations.isEmpty())
+            assertTrue(p.reads.isEmpty())
             assertEquals(ConnectionState.Disconnected, f.repository.connectionState.value)
         }
     }

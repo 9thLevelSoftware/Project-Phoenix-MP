@@ -7,6 +7,7 @@ import com.devil.phoenixproject.data.repository.ReconnectionRequest
 import com.devil.phoenixproject.data.repository.ScannedDevice
 import com.devil.phoenixproject.domain.model.ConnectionState
 import com.devil.phoenixproject.domain.model.elapsedRealtimeMillis
+import com.devil.phoenixproject.isIosPlatform
 import com.devil.phoenixproject.util.BleConstants
 import com.devil.phoenixproject.util.CommandLimits
 import com.devil.phoenixproject.util.HardwareDetection
@@ -38,11 +39,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
@@ -125,6 +127,7 @@ class KableBleConnectionManager(
     /** Issue #1490: phone Bluetooth power-state names for the log export (iOS only; empty elsewhere). */
     private val bluetoothStates: () -> Flow<String> = { emptyFlow() },
     private val monotonicNowMs: () -> Long = ::elapsedRealtimeMillis,
+    private val isIos: Boolean = isIosPlatform,
 ) {
     private val log = Logger.withTag("KableBleConnectionManager")
 
@@ -163,8 +166,14 @@ class KableBleConnectionManager(
     @Volatile
     private var peripheral: Peripheral? = null
 
-    /** Public read-only accessor for the current Peripheral reference. */
+    /** Just Lift can request handle detection while setup is finishing. */
     val currentPeripheral: Peripheral? get() = peripheral
+
+    /** A full polling restart must not bypass setup or use the previous session's heartbeat policy. */
+    internal val readyPeripheral: Peripheral?
+        get() = advertisementLock.withLock {
+            if (wasReadyConnected && !isExplicitDisconnect) peripheral else null
+        }
 
     /** Discovered advertisements keyed by identifier for connection lookup. */
     private val advertisementLock = reentrantLock()
@@ -253,12 +262,8 @@ class KableBleConnectionManager(
 
     /**
      * Issue #333 (v10 ready gate): completed when ready-up finishes for the
-     * current connection attempt. @Volatile because the connect retry loop
-     * reassigns it on the caller's dispatcher while the state observer
-     * coroutine reads it on [scope] — a stale read would complete the previous
-     * attempt's gate and force a spurious initialization timeout. The ready-up
-     * coroutine captures a snapshot of this field at launch so its completions
-     * always target the attempt it was started for, never a later reassignment.
+     * current connection attempt. The caller passes its own gate to setup.
+     * The observer and teardown paths use this reference to fail the active gate.
      */
     @Volatile
     private var readyGate = CompletableDeferred<Unit>()
@@ -291,8 +296,8 @@ class KableBleConnectionManager(
     private var isExplicitDisconnect = false
 
     /**
-     * True once the physical link reached State.Connected for the current peripheral.
-     * Used to distinguish initial State.Disconnected from a real drop during ready-up.
+     * True once the current timed connect call has claimed its live Kable scope.
+     * Initial and failed-attempt disconnects cannot tear down a later retry.
      */
     @Volatile
     private var hasPhysicalConnection = false
@@ -802,7 +807,7 @@ class KableBleConnectionManager(
         val stage = trace.furthest()
         val where = when (stage) {
             null -> "before link setup started"
-            ConnectAttemptTrace.Stage.CONNECTED -> "during device initialization"
+            ConnectAttemptTrace.Stage.CONNECTED -> if (timedOut) "before connect returned" else "during device initialization"
             else -> "during ${stage.label}"
         }
         val outcome = when {
@@ -956,8 +961,19 @@ class KableBleConnectionManager(
             }
             val lossAttempt = pollingEngine.lossAttempt
 
-            // Settlement is bounded: an old observer may still be returning from a callback.
-            readyGate = CompletableDeferred()
+            // Called under advertisementLock. State.Connected can arrive before connect()
+            // returns, even if that caller ultimately times out. Only the caller can
+            // claim the connection, and only while its exact Kable scope is live.
+            fun requireCurrentLink(gate: CompletableDeferred<Unit>, link: CoroutineScope): State.Connected {
+                if (requestEpoch != teardownEpoch.value || scanGeneration != generation || automaticScan !== session ||
+                    peripheral !== attemptPeripheral || readyGate !== gate || isExplicitDisconnect
+                ) throw ConnectionRequestSupersededException()
+                val connected = attemptPeripheral.state.value as? State.Connected
+                if (connected == null || connected.scope !== link || !link.isActive) {
+                    throw BleDeviceInitializationException("Device disconnected during initialization")
+                }
+                return connected
+            }
 
             // The observer is independently scoped; never consume a late old-peripheral event.
             stateObserverJob = attemptPeripheral.state
@@ -973,101 +989,13 @@ class KableBleConnectionManager(
                         is State.Connecting -> {
                             advertisementLock.withLock {
                                 if (scanGeneration == generation && automaticScan === session &&
-                                    ownsConnection()
+                                    !hasPhysicalConnection && ownsConnection()
                                 ) reportConnectionState(ConnectionState.Connecting)
                             }
                         }
 
-                        is State.Connected -> advertisementLock.withLock {
-                            if (!ownsConnection()) return@onEach
-                            // Physical link is up; ready-up still must complete before wasReadyConnected becomes true.
-                            hasPhysicalConnection = true
-                            log.i { "Connection established to ${device.name}" }
-                            logRepo.info(
-                                LogEventType.CONNECT_SUCCESS,
-                                "Device connected successfully",
-                                connectedDeviceName,
-                                connectedDeviceAddress,
-                            )
-                            // Issue #333 (v10 ready gate): do not publish Connected until MTU,
-                            // services, critical notifications, and baseline polling are
-                            // initialized. The UI observes Connected and immediately restores
-                            // the saved LED color scheme, so publishing early injects a
-                            // 34-byte write directly into the ready-up GATT sequence.
-                            if (deviceReadyJob == null && !readyGate.isCompleted) {
-                                // Snapshot the gate for THIS attempt: the connect retry
-                                // loop reassigns [readyGate] on the caller's dispatcher,
-                                // so reading the field from inside the coroutine could
-                                // complete/cancel a LATER attempt's gate (PR #621 review).
-                                // complete/completeExceptionally/cancel are no-ops on an
-                                // already-completed deferred, so no isCompleted guards.
-                                val gate = readyGate
-                                lossAttempt?.connected(gate)
-                                deviceReadyJob = scope.launch {
-                                    try {
-                                        withTimeout(BleConstants.CONNECTION_TIMEOUT_MS) {
-                                            onDeviceReady(attemptPeripheral, gate, lossAttempt)
-                                        }
-                                        // Check exact ownership AFTER ready-up suspensions,
-                                        // including a ready job that outlived bounded cleanup.
-                                        requireReadyAttempt(attemptPeripheral, gate)
-                                        advertisementLock.withLock {
-                                            if (scanGeneration != generation || automaticScan !== session ||
-                                                requestEpoch != teardownEpoch.value || peripheral !== attemptPeripheral ||
-                                                readyGate !== gate || isExplicitDisconnect
-                                            ) throw ConnectionRequestSupersededException()
-                                            wasReadyConnected = true
-                                            lossAttempt?.ready(currentTimeMillis())
-                                            reportConnectionState(
-                                                ConnectionState.Connected(
-                                                    deviceName = device.name,
-                                                    deviceAddress = device.address,
-                                                    hardwareModel = HardwareDetection.detectModel(device.name),
-                                                ),
-                                            )
-                                            if (gate.complete(Unit)) lossAttempt?.gateReady(gate)
-                                        }
-                                    } catch (e: TimeoutCancellationException) {
-                                        val failure = BleDeviceInitializationException(
-                                            "Device initialization timeout after ${BleConstants.CONNECTION_TIMEOUT_MS}ms",
-                                            e,
-                                        )
-                                        log.e(e) { failure.message ?: "Device initialization timeout" }
-                                        logRepo.error(
-                                            LogEventType.ERROR,
-                                            "Device initialization timeout",
-                                            connectedDeviceName,
-                                            connectedDeviceAddress,
-                                            failure.message,
-                                        )
-                                        gate.completeExceptionally(failure)
-                                    } catch (e: CancellationException) {
-                                        val failure = if (requestEpoch != teardownEpoch.value) {
-                                            ConnectionRequestSupersededException()
-                                        } else {
-                                            BleDeviceInitializationException("Device initialization cancelled", e)
-                                        }
-                                        gate.completeExceptionally(failure)
-                                        throw e
-                                    } catch (e: Exception) {
-                                        log.e(e) { "onDeviceReady failed: ${e.message}" }
-                                        logRepo.error(
-                                            LogEventType.ERROR,
-                                            "Device initialization failed",
-                                            connectedDeviceName,
-                                            connectedDeviceAddress,
-                                            e.message,
-                                        )
-                                        gate.completeExceptionally(
-                                            BleDeviceInitializationException(
-                                                "Device initialization failed: ${e.message}",
-                                                e,
-                                            ),
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        // #1490: the timed connect caller owns setup, never this asynchronous notification.
+                        is State.Connected -> Unit
 
                         is State.Disconnecting -> {
                             log.d { "Disconnecting from device" }
@@ -1080,7 +1008,7 @@ class KableBleConnectionManager(
                         }
 
                         is State.Disconnected -> {
-                            if (!hasPhysicalConnection) return@onEach // Initial state before connect().
+                            if (!hasPhysicalConnection || attemptPeripheral.state.value !is State.Disconnected) return@onEach
                             val deviceName = device.name
                             val deviceAddress = device.address
                             // Status carries no identifiers: a fixed label or an integer platform code.
@@ -1150,58 +1078,62 @@ class KableBleConnectionManager(
             // Connection with retry logic and timeout protection
             var lastException: Exception? = null
             for (attempt in 1..BleConstants.Timing.CONNECTION_RETRY_COUNT) {
+                val retryGate = CompletableDeferred<Unit>()
                 val trace = ConnectAttemptTrace(monotonicNowMs())
                 val traceJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    attemptPeripheral.state.collect { trace.record(it, monotonicNowMs()) }
+                    // Subscribe before connect(), skipping StateFlow's replay of the previous attempt.
+                    attemptPeripheral.state.drop(1).collect { trace.record(it, monotonicNowMs()) }
                 }
                 try {
-                    if (requestEpoch != teardownEpoch.value) {
-                        throw ConnectionRequestSupersededException()
+                    advertisementLock.withLock {
+                        if (requestEpoch != teardownEpoch.value || scanGeneration != generation || automaticScan !== session ||
+                            peripheral !== attemptPeripheral || isExplicitDisconnect
+                        ) throw ConnectionRequestSupersededException()
+                        readyGate = retryGate
                     }
                     log.d { "Connection attempt $attempt of ${BleConstants.Timing.CONNECTION_RETRY_COUNT}" }
-                    val retryGate = CompletableDeferred<Unit>()
-                    readyGate = retryGate
-                    deviceReadyJob?.cancel()
-                    deviceReadyJob = null
-
-                    // Wrap connection in timeout to prevent zombie "Connecting" state
-                    withTimeout(BleConstants.CONNECTION_TIMEOUT_MS) {
-                        if (requestEpoch != teardownEpoch.value) {
-                            throw ConnectionRequestSupersededException()
-                        }
+                    val link = withTimeout(BleConstants.CONNECTION_TIMEOUT_MS) {
+                        if (requestEpoch != teardownEpoch.value) throw ConnectionRequestSupersededException()
                         lossAttempt?.invocation(retryGate)
                         attemptPeripheral.connect()
-                        log.i { "Connection initiated to ${device.name}, waiting for established state..." }
-
-                        // Wait for connection to actually establish (state becomes Connected)
-                        // The state observer will emit Connected when ready
-                        val connected = attemptPeripheral.state.first { it is State.Connected }
-                        // Record here too: the trace collector may not have run yet.
-                        trace.record(connected, monotonicNowMs())
-                        log.i { "Connection established to ${device.name}" }
                     }
-                    logConnectAttempt(attempt, trace)
-
-                    // Explicit teardown can finish while Kable's physical attempt
-                    // remains suspended. Recheck before waiting on a ready gate that
-                    // teardown may already have invalidated.
+                    currentCoroutineContext().ensureActive()
                     advertisementLock.withLock {
-                        if (requestEpoch != teardownEpoch.value || scanGeneration != generation || automaticScan !== session) {
-                            throw ConnectionRequestSupersededException()
+                        val connected = requireCurrentLink(retryGate, link)
+                        trace.record(connected, monotonicNowMs())
+                        hasPhysicalConnection = true
+                        lossAttempt?.connected(retryGate)
+                        logConnectAttempt(attempt, trace)
+                        logRepo.info(
+                            LogEventType.CONNECT_SUCCESS,
+                            "Device connected successfully",
+                            connectedDeviceName,
+                            connectedDeviceAddress,
+                        )
+                        // #333: publishing Connected before setup would race the UI's LED write
+                        // against MTU negotiation, notification subscriptions and polling.
+                        deviceReadyJob = scope.launch {
+                            initializeClaimedDevice(attemptPeripheral, retryGate, lossAttempt, requestEpoch) {
+                                requireCurrentLink(retryGate, link)
+                                wasReadyConnected = true
+                                lossAttempt?.ready(currentTimeMillis())
+                                reportConnectionState(
+                                    ConnectionState.Connected(
+                                        deviceName = device.name,
+                                        deviceAddress = device.address,
+                                        hardwareModel = HardwareDetection.detectModel(device.name),
+                                    ),
+                                )
+                                if (retryGate.complete(Unit)) lossAttempt?.gateReady(retryGate)
+                            }
                         }
                     }
-
-                    // Issue #333 (v10 ready gate): connect() succeeding only means the
-                    // physical link is up. Wait for ready-up (MTU path, services, critical
-                    // notifications, polling) before reporting success to the caller.
-                    awaitBleReadyGate(readyGate) {
+                    awaitBleReadyGate(retryGate) {
                         deviceReadyJob?.cancel()
                         deviceReadyJob = null
                     }
                     advertisementLock.withLock {
-                        if (requestEpoch != teardownEpoch.value || scanGeneration != generation || automaticScan !== session) {
-                            throw ConnectionRequestSupersededException()
-                        }
+                        requireCurrentLink(retryGate, link)
                         return Result.success(Unit)
                     }
                 } catch (e: ConnectionRequestSupersededException) {
@@ -1210,6 +1142,7 @@ class KableBleConnectionManager(
                     // existing bounded NonCancellable settlement path.
                     break
                 } catch (_: TimeoutCancellationException) {
+                    retryGate.cancel()
                     lastException = Exception("Connection timeout after ${BleConstants.CONNECTION_TIMEOUT_MS}ms")
                     log.w { "Connection attempt $attempt timed out after ${BleConstants.CONNECTION_TIMEOUT_MS}ms" }
                     logConnectAttempt(attempt, trace, timedOut = true)
@@ -1237,6 +1170,7 @@ class KableBleConnectionManager(
                     break
                 } catch (e: Exception) {
                     e.rethrowIfCancellation()
+                    retryGate.cancel()
                     lastException = e
                     log.w { "Connection attempt $attempt failed: ${e.message}" }
                     logConnectAttempt(attempt, trace, error = e)
@@ -1281,6 +1215,59 @@ class KableBleConnectionManager(
         }
     }
 
+    private suspend fun initializeClaimedDevice(
+        p: Peripheral,
+        gate: CompletableDeferred<Unit>,
+        lossAttempt: BleFirstLossDiagnostics.Attempt?,
+        requestEpoch: Long,
+        publishReady: () -> Unit,
+    ) {
+        try {
+            withTimeout(BleConstants.CONNECTION_TIMEOUT_MS) {
+                onDeviceReady(p, gate, lossAttempt)
+            }
+            requireReadyAttempt(p, gate)
+            advertisementLock.withLock { publishReady() }
+        } catch (e: TimeoutCancellationException) {
+            val failure = BleDeviceInitializationException(
+                "Device initialization timeout after ${BleConstants.CONNECTION_TIMEOUT_MS}ms",
+                e,
+            )
+            log.e(e) { failure.message ?: "Device initialization timeout" }
+            logRepo.error(
+                LogEventType.ERROR,
+                "Device initialization timeout",
+                connectedDeviceName,
+                connectedDeviceAddress,
+                failure.message,
+            )
+            gate.completeExceptionally(failure)
+        } catch (e: CancellationException) {
+            val failure = if (requestEpoch != teardownEpoch.value) {
+                ConnectionRequestSupersededException()
+            } else {
+                BleDeviceInitializationException("Device initialization cancelled", e)
+            }
+            gate.completeExceptionally(failure)
+            throw e
+        } catch (e: Exception) {
+            log.e(e) { "onDeviceReady failed: ${e.message}" }
+            logRepo.error(
+                LogEventType.ERROR,
+                "Device initialization failed",
+                connectedDeviceName,
+                connectedDeviceAddress,
+                e.message,
+            )
+            gate.completeExceptionally(
+                BleDeviceInitializationException(
+                    "Device initialization failed: ${e.message}",
+                    e,
+                ),
+            )
+        }
+    }
+
     /** Called only by the admitted connect caller; includes job settlement in the bound. */
     private suspend fun cleanupFailedConnection(attemptPeripheral: Peripheral?, generation: Long) {
         withContext(NonCancellable) {
@@ -1304,10 +1291,6 @@ class KableBleConnectionManager(
     // 5. onDeviceReady()
     // -------------------------------------------------------------------------
 
-    /**
-     * Called when the device is connected and ready.
-     * Requests MTU, starts observing notifications, and starts heartbeat.
-     */
     private suspend fun requireReadyAttempt(p: Peripheral, gate: CompletableDeferred<Unit>) {
         currentCoroutineContext().ensureActive()
         if (peripheral !== p || readyGate !== gate || isExplicitDisconnect) {
@@ -1315,10 +1298,14 @@ class KableBleConnectionManager(
         }
     }
 
+    /** Requests MTU, starts observing notifications, and starts polling. */
     private suspend fun onDeviceReady(p: Peripheral, gate: CompletableDeferred<Unit>, lossAttempt: BleFirstLossDiagnostics.Attempt?) {
         requireReadyAttempt(p, gate)
         compatibilityPathActive = isCompatibilityPath()
         val useCompatibilityPath = compatibilityPathActive
+        // #1490: the optional acknowledged heartbeat write can hold the shared queue
+        // across every monitor timeout. iOS already polls the trainer continuously.
+        val includeHeartbeat = !isIos && !useCompatibilityPath
 
         if (useCompatibilityPath) {
             // Issue #333: small-MTU compatibility path. Android 14+ coerces the FIRST
@@ -1480,23 +1467,23 @@ class KableBleConnectionManager(
 
         logRepo.info(
             LogEventType.SERVICE_DISCOVERED,
-            if (useCompatibilityPath) {
-                "[#333 compat] Device ready, starting notifications without heartbeat"
-            } else {
-                "Device ready, starting notifications and heartbeat"
+            when {
+                useCompatibilityPath -> "[#333 compat] Device ready, starting notifications without heartbeat"
+                !includeHeartbeat -> "Device ready, starting iOS notifications and polling without heartbeat"
+                else -> "Device ready, starting notifications and heartbeat"
             },
             connectedDeviceName,
             connectedDeviceAddress,
         )
 
-        startObservingNotifications(p, gate)
+        startObservingNotifications(p, gate, includeHeartbeat)
     }
 
     // -------------------------------------------------------------------------
     // 6. startObservingNotifications()
     // -------------------------------------------------------------------------
 
-    private suspend fun startObservingNotifications(p: Peripheral, gate: CompletableDeferred<Unit>) {
+    private suspend fun startObservingNotifications(p: Peripheral, gate: CompletableDeferred<Unit>, includeHeartbeat: Boolean) {
         requireReadyAttempt(p, gate)
 
         logRepo.info(
@@ -1565,8 +1552,7 @@ class KableBleConnectionManager(
 
         // ===== POLLING (delegated to MetricPollingEngine) =====
         discoMode.stop()
-        val includeHeartbeat = !compatibilityPathActive
-        if (!includeHeartbeat) {
+        if (compatibilityPathActive) {
             logRepo.info(
                 LogEventType.NOTIFICATION,
                 "[#333 compat] BLE ready gate complete; starting polling without heartbeat",
