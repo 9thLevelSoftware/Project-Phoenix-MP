@@ -13,6 +13,7 @@ import com.devil.phoenixproject.data.preferences.RecentJustLiftExerciseStore
 import com.devil.phoenixproject.data.repository.ActiveProfileContext
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeRepository
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeResumeResult
+import com.devil.phoenixproject.data.repository.ManualResumeContinuation
 import com.devil.phoenixproject.data.repository.AutoStopUiState
 import com.devil.phoenixproject.data.repository.BleRepository
 import com.devil.phoenixproject.data.repository.CompletedSetRepository
@@ -231,6 +232,7 @@ internal sealed interface RoutineResumeUiDecision {
     data class NavigateManualSetReady(
         val exerciseIndex: Int,
         val setIndex: Int,
+        val continuation: ManualResumeContinuation? = null,
     ) : RoutineResumeUiDecision
     data object EnterFreshRoutine : RoutineResumeUiDecision
     data class RetainDialog(val retryAction: RoutineResumeRetryAction) : RoutineResumeUiDecision
@@ -246,6 +248,7 @@ internal sealed interface RoutineResumeUiOperation {
         override val handle: RoutineResumeHandle.Persisted,
         val exerciseIndex: Int,
         val setIndex: Int,
+        val continuation: ManualResumeContinuation? = null,
     ) : RoutineResumeUiOperation
 }
 
@@ -290,12 +293,14 @@ internal interface RoutineResumeUiPort {
     fun isInMemoryHandleCurrent(handle: RoutineResumeHandle.InMemory): Boolean
     suspend fun loadDailyRoutine(
         routine: Routine,
+        continuation: ManualResumeContinuation?,
         publicationStillCurrent: () -> Boolean,
     ): Boolean
     suspend fun loadCycleRoutine(
         routine: Routine,
         cycleId: String,
         dayNumber: Int,
+        continuation: ManualResumeContinuation?,
         publicationStillCurrent: () -> Boolean,
     ): Boolean
 }
@@ -317,6 +322,7 @@ internal suspend fun runRoutineResumeUiOperation(
             RoutineResumeUiDecision.NavigateManualSetReady(
                 exerciseIndex = operation.exerciseIndex,
                 setIndex = operation.setIndex,
+                continuation = operation.continuation,
             )
     }
     if (!authority.isCurrent()) return RoutineResumeUiOutcome.StaleNoOp
@@ -328,6 +334,11 @@ internal suspend fun runRoutineResumeUiOperation(
     )
 }
 
+private fun ManualResumeContinuation.matches(handle: RoutineResumeHandle): Boolean =
+    handle is RoutineResumeHandle.Persisted && profileId == handle.selectedProfileId &&
+        profileId == handle.lookupKey.profileId && routineId == handle.selectedRoutine.id &&
+        routineSessionId == handle.lookupKey.routineSessionId
+
 private suspend fun routeRoutineResumeUiDecision(
     handle: RoutineResumeHandle,
     decision: RoutineResumeUiDecision,
@@ -338,9 +349,11 @@ private suspend fun routeRoutineResumeUiDecision(
         RoutineResumeUiOutcome.NavigateActiveWorkout
 
     is RoutineResumeUiDecision.NavigateManualSetReady -> {
+        val continuation = decision.continuation
+        if (continuation != null && !continuation.matches(handle)) return RoutineResumeUiOutcome.DismissDialog
         val loaded = try { when (authority.entryPoint) {
             RoutineResumeEntryPoint.DAILY_ROUTINES -> authority.awaitCurrentPublication { stillCurrent ->
-                port.loadDailyRoutine(handle.selectedRoutine, stillCurrent)
+                port.loadDailyRoutine(handle.selectedRoutine, continuation, stillCurrent)
             }
 
             RoutineResumeEntryPoint.HOME_CYCLE,
@@ -360,6 +373,7 @@ private suspend fun routeRoutineResumeUiDecision(
                         routine = handle.selectedRoutine,
                         cycleId = cycleId,
                         dayNumber = dayNumber,
+                        continuation = continuation,
                         publicationStillCurrent = stillCurrent,
                     )
                 }
@@ -367,7 +381,7 @@ private suspend fun routeRoutineResumeUiDecision(
         } } catch (_: com.devil.phoenixproject.presentation.manager.RoutineFlowManager.RecoveryWeightsUnavailableException) {
             return if (!authority.isCurrent()) RoutineResumeUiOutcome.StaleNoOp else RoutineResumeUiOutcome.WeightUnavailable(
                 (handle as? RoutineResumeHandle.Persisted)?.let {
-                    RoutineResumeUiOperation.RetryManualLoad(it, decision.exerciseIndex, decision.setIndex)
+                    RoutineResumeUiOperation.RetryManualLoad(it, decision.exerciseIndex, decision.setIndex, continuation)
                 },
             )
         }
@@ -380,6 +394,7 @@ private suspend fun routeRoutineResumeUiDecision(
                         handle = persisted,
                         exerciseIndex = decision.exerciseIndex,
                         setIndex = decision.setIndex,
+                        continuation = continuation,
                     )
                 },
             )
@@ -463,6 +478,7 @@ internal suspend fun runFreshCycleUiOperation(
                 routine = routine,
                 cycleId = exactCycleId,
                 dayNumber = exactDayNumber,
+                continuation = null,
                 publicationStillCurrent = stillCurrent,
             )
         }
@@ -492,6 +508,7 @@ internal fun routineResumeUiDecision(
             RoutineResumeUiDecision.NavigateManualSetReady(
                 exerciseIndex = result.exerciseIndex,
                 setIndex = result.setIndex,
+                continuation = result.continuation,
             )
         } else {
             RoutineResumeUiDecision.DismissDialog
@@ -1400,9 +1417,11 @@ class MainViewModel(
 
         override suspend fun loadDailyRoutine(
             routine: Routine,
+            continuation: ManualResumeContinuation?,
             publicationStillCurrent: () -> Boolean,
         ): Boolean = workoutSessionManager.loadRoutineForResumeAsync(
             routine = routine,
+            continuation = continuation,
             publicationStillCurrent = publicationStillCurrent,
         )
 
@@ -1410,11 +1429,13 @@ class MainViewModel(
             routine: Routine,
             cycleId: String,
             dayNumber: Int,
+            continuation: ManualResumeContinuation?,
             publicationStillCurrent: () -> Boolean,
         ): Boolean = workoutSessionManager.loadRoutineFromCycleForResumeAsync(
             routine = routine,
             cycleId = cycleId,
             dayNumber = dayNumber,
+            continuation = continuation,
             publicationStillCurrent = publicationStillCurrent,
         )
     }

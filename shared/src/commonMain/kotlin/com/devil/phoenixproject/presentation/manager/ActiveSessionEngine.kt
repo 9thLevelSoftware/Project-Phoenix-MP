@@ -17,6 +17,7 @@ import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeLoadResult
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeLookupKey
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeRepository
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeResumeResult
+import com.devil.phoenixproject.data.repository.ManualResumeContinuation
 import com.devil.phoenixproject.data.repository.AutoStopUiState
 import com.devil.phoenixproject.data.repository.BleRepository
 import com.devil.phoenixproject.data.repository.CompletedSetRepository
@@ -432,7 +433,8 @@ private data class RuntimeCleanupTarget(
     val exitPresentation: Boolean,
 )
 
-private enum class RuntimeCleanupResult { CLEARED, RETRYABLE_FAILURE, SUPERSEDED }
+// A missing row is not proof that this invocation deleted the discovered revision.
+private enum class RuntimeCleanupResult { CLEARED, DELETED_EXACT, RETRYABLE_FAILURE, SUPERSEDED }
 
 private data class RuntimeCleanupDetachedEffects(
     val completeNavigationFollower: (() -> Unit)? = null,
@@ -931,7 +933,7 @@ class ActiveSessionEngine(
                         return ActiveWorkoutRuntimeResumeResult.Superseded
                     }
                     return when (cleanupResult) {
-                        RuntimeCleanupResult.CLEARED -> ActiveWorkoutRuntimeResumeResult.Missing
+                        RuntimeCleanupResult.CLEARED, RuntimeCleanupResult.DELETED_EXACT -> ActiveWorkoutRuntimeResumeResult.Missing
 
                         RuntimeCleanupResult.RETRYABLE_FAILURE ->
                             ActiveWorkoutRuntimeResumeResult.RetryableFailure
@@ -991,9 +993,13 @@ class ActiveSessionEngine(
         currentCoroutineContext().ensureActive()
         if (!runtimeResumeAuthorityIsCurrent(handle, pending)) return ActiveWorkoutRuntimeResumeResult.Superseded
 
-        if (!validateRuntimeHydrationBeforeDurability(document, preparation, source, plannedSets)) {
+        if (!validateRuntimeSourceAndOptionalPlan(document, preparation, source, plannedSets)) {
             return deleteInvalidDiscoveredRuntime(handle, pending)
         }
+
+        // Navigation has already consumed the rest plan. Only history grouping can survive;
+        // this branch never enters the restored-runtime publication path below.
+        val plan = document.restTransitionPlan ?: return deleteInvalidDiscoveredRuntime(handle, pending, document)
 
         val durable = try {
             completedSetRepository.isAttemptDurable(
@@ -1011,8 +1017,6 @@ class ActiveSessionEngine(
         if (!durable) return deleteInvalidDiscoveredRuntime(handle, pending)
         if (!runtimeResumeAuthorityIsCurrent(handle, pending)) return ActiveWorkoutRuntimeResumeResult.Superseded
 
-        val plan = document.restTransitionPlan
-            ?: return deleteInvalidDiscoveredRuntime(handle, pending)
         if (!validateRuntimeCurrentAuthority(document, preparation, source) ||
             !planMatchesRestoredDocument(plan, document, source, preparation)
         ) {
@@ -1160,7 +1164,7 @@ class ActiveSessionEngine(
         if (existingTarget != null) {
             if (!routineResumeHandleProfileIsCurrent(handle)) return RoutineResumeDiscardResult.Superseded
             return when (clearActiveWorkoutRuntime(existingTarget)) {
-                RuntimeCleanupResult.CLEARED -> RoutineResumeDiscardResult.Discarded
+                RuntimeCleanupResult.CLEARED, RuntimeCleanupResult.DELETED_EXACT -> RoutineResumeDiscardResult.Discarded
                 RuntimeCleanupResult.RETRYABLE_FAILURE -> RoutineResumeDiscardResult.RetryableFailure
                 RuntimeCleanupResult.SUPERSEDED -> RoutineResumeDiscardResult.Superseded
             }
@@ -1190,7 +1194,7 @@ class ActiveSessionEngine(
         if (loaded is ActiveWorkoutRuntimeLoadResult.Loaded) {
             pendingTrackedRuntimeCleanupTarget(handle, loaded.document)?.let { target ->
                 return when (clearActiveWorkoutRuntime(target)) {
-                    RuntimeCleanupResult.CLEARED -> RoutineResumeDiscardResult.Discarded
+                    RuntimeCleanupResult.CLEARED, RuntimeCleanupResult.DELETED_EXACT -> RoutineResumeDiscardResult.Discarded
                     RuntimeCleanupResult.RETRYABLE_FAILURE -> RoutineResumeDiscardResult.RetryableFailure
                     RuntimeCleanupResult.SUPERSEDED -> RoutineResumeDiscardResult.Superseded
                 }
@@ -1214,7 +1218,7 @@ class ActiveSessionEngine(
         executionGuard.supersedeQueuedSuccessors()
         supersedePendingResetStart()
         return when (clearActiveWorkoutRuntime(installed)) {
-            RuntimeCleanupResult.CLEARED -> RoutineResumeDiscardResult.Discarded
+            RuntimeCleanupResult.CLEARED, RuntimeCleanupResult.DELETED_EXACT -> RoutineResumeDiscardResult.Discarded
             RuntimeCleanupResult.RETRYABLE_FAILURE -> RoutineResumeDiscardResult.RetryableFailure
             RuntimeCleanupResult.SUPERSEDED -> RoutineResumeDiscardResult.Superseded
         }
@@ -1223,6 +1227,7 @@ class ActiveSessionEngine(
     private suspend fun deleteInvalidDiscoveredRuntime(
         handle: RoutineResumeHandle.Persisted,
         pending: PendingRuntimeResume,
+        planlessSource: ActiveWorkoutRuntimeDocument? = null,
     ): ActiveWorkoutRuntimeResumeResult = try {
         if (!runtimeResumeAuthorityIsCurrent(handle, pending)) {
             return ActiveWorkoutRuntimeResumeResult.Superseded
@@ -1231,6 +1236,18 @@ class ActiveSessionEngine(
         if (existingTarget?.reason == RuntimeCleanupReason.DISCARD_RECOVERY) {
             return ActiveWorkoutRuntimeResumeResult.RetryableFailure
         }
+        val verifiedSource = planlessSource?.takeIf { source ->
+            handle.manualRecoveryCoordinates == RestTransitionPlan.Coordinates(source.sourceExerciseIndex, source.sourceSetIndex) &&
+                workoutRepository.hasManualResumeSource(
+                    profileId = source.profileId,
+                    routineId = source.routineId,
+                    stableSessionId = source.sourceStableSessionId,
+                    key = source.logicalSetKey,
+                    attemptNumber = source.sourceAttemptNumber,
+                )
+        }
+        currentCoroutineContext().ensureActive()
+        if (!runtimeResumeAuthorityIsCurrent(handle, pending)) return ActiveWorkoutRuntimeResumeResult.Superseded
         val target = existingTarget ?: run {
             val current = activeWorkoutRuntimeRepository.load(
                 profileId = handle.lookupKey.profileId,
@@ -1260,13 +1277,21 @@ class ActiveSessionEngine(
                 ?: return ActiveWorkoutRuntimeResumeResult.Superseded
         }
         when (clearActiveWorkoutRuntime(target)) {
-            RuntimeCleanupResult.CLEARED ->
+            RuntimeCleanupResult.CLEARED -> ActiveWorkoutRuntimeResumeResult.Missing
+            RuntimeCleanupResult.DELETED_EXACT -> {
+                if (!runtimeResumeAuthorityIsCurrent(handle, pending)) return ActiveWorkoutRuntimeResumeResult.Superseded
                 handle.manualRecoveryCoordinates?.let { coordinates ->
                     ActiveWorkoutRuntimeResumeResult.ManualSetReady(
                         exerciseIndex = coordinates.exerciseIndex,
                         setIndex = coordinates.setIndex,
+                        continuation = verifiedSource?.let { source ->
+                            ManualResumeContinuation(
+                                source.profileId, source.routineId, source.routineSessionId,
+                            )
+                        },
                     )
                 } ?: ActiveWorkoutRuntimeResumeResult.FreshStart
+            }
 
             RuntimeCleanupResult.RETRYABLE_FAILURE -> ActiveWorkoutRuntimeResumeResult.RetryableFailure
 
@@ -1278,7 +1303,7 @@ class ActiveSessionEngine(
         ActiveWorkoutRuntimeResumeResult.RetryableFailure
     }
 
-    private fun validateRuntimeHydrationBeforeDurability(
+    private fun validateRuntimeSourceAndOptionalPlan(
         document: ActiveWorkoutRuntimeDocument,
         preparation: RoutineRecoveryPreparation,
         source: RestoredRetrySourceContext,
@@ -1305,7 +1330,7 @@ class ActiveSessionEngine(
             return false
         }
 
-        val plan = document.restTransitionPlan ?: return false
+        val plan = document.restTransitionPlan ?: return true // Manual grouping only; never hydrate without a plan.
         return planMatchesRestoredDocumentStructure(plan, document, source)
     }
 
@@ -8459,6 +8484,12 @@ class ActiveSessionEngine(
         )
     }
 
+    internal fun hasOwnedResetTeardown(profileId: String): Boolean {
+        val owner = resetMachineTeardownOwner.value ?: return false
+        return owner.lease.profileId == profileId &&
+            executionGuard.captureMachineTeardownLease()?.sameExecutionAs(owner.lease) == true
+    }
+
     private fun deferStartUntilOwnedResetCompletes(
         skipCountdown: Boolean,
         isJustLiftMode: Boolean,
@@ -11185,7 +11216,11 @@ class ActiveSessionEngine(
                                     loaded.document == currentTarget.expectedDocument
                             }
                             if (!exactLoadedTarget) {
-                                val successor = pendingEngineReplacementTarget(currentTarget, loaded.document)
+                                val successor = if (currentTarget.source is RuntimeCleanupSource.ColdHandle) {
+                                    null // A cold handle may consume only its discovered revision.
+                                } else {
+                                    pendingEngineReplacementTarget(currentTarget, loaded.document)
+                                }
                                 if (successor != null) {
                                     handoffStopWorkoutCleanupTarget(currentTarget, successor)
                                 }
@@ -11254,7 +11289,7 @@ class ActiveSessionEngine(
                         return@withLock RuntimeCleanupResult.RETRYABLE_FAILURE
                     }
                     finishRuntimeCleanupLocked(currentTarget)
-                    return@withLock RuntimeCleanupResult.CLEARED
+                    return@withLock RuntimeCleanupResult.DELETED_EXACT
                 }
                 @Suppress("UNREACHABLE_CODE")
                 RuntimeCleanupResult.SUPERSEDED

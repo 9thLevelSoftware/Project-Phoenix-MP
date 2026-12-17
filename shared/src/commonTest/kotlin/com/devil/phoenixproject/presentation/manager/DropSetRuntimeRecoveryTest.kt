@@ -4121,6 +4121,63 @@ class DropSetRuntimeRecoveryTest {
         }
     }
 
+    @Test
+    fun `consumed planless runtime carries grouping only for its durable source`() = runTest {
+        for (scenario in listOf("verified", "deleted", "wrong-attempt", "wrong-routine", "wrong-profile", "missing-at-consume", "replaced-at-consume")) {
+            val harness = enabledRecoveryHarness()
+            try {
+                val routine = WorkoutStateFixtures.createTestRoutine(exerciseCount = 1, setsPerExercise = 2, weightKg = 25f)
+                val document = installValidNormalRuntime(harness, routine, scenario).document.copy(restTransitionPlan = null)
+                val repository = harness.fakeActiveWorkoutRuntimeRepository
+                repository.replace(document.profileId, scenario, document)
+                harness.fakeWorkoutRepo.saveSession(
+                    com.devil.phoenixproject.domain.model.WorkoutSession(
+                        id = document.sourceStableSessionId,
+                        profileId = if (scenario == "wrong-profile") "other" else document.profileId,
+                        routineId = if (scenario == "wrong-routine") "other" else routine.id,
+                        routineSessionId = scenario,
+                    ),
+                )
+                if (scenario == "deleted") harness.fakeCompletedSetRepo.softDeleteSession(document.sourceStableSessionId)
+                if (scenario == "wrong-attempt") {
+                    val saved = harness.fakeCompletedSetRepo.getCompletedSets(document.sourceStableSessionId).single()
+                    harness.fakeCompletedSetRepo.insertCompletedSet(saved.copy(attemptNumber = 2))
+                }
+                val handle = assertIs<RoutineResumeDiscovery.Candidate>(
+                    harness.dwsm.discoverRoutineResume(routine, RoutineLaunchOrigin.DAILY_ROUTINES),
+                ).handle
+                repository.beforeConditionalDelete = {
+                    when (scenario) {
+                        "missing-at-consume" -> repository.delete(document.profileId, scenario)
+                        "replaced-at-consume" -> repository.replace(document.profileId, scenario, document)
+                        else -> Unit
+                    }
+                }
+                val result = harness.dwsm.resumeRoutine(handle)
+                when (scenario) {
+                    "missing-at-consume" -> assertIs<ActiveWorkoutRuntimeResumeResult.Missing>(result)
+                    "replaced-at-consume" -> assertIs<ActiveWorkoutRuntimeResumeResult.Superseded>(result)
+                    else -> {
+                        val manual = assertIs<ActiveWorkoutRuntimeResumeResult.ManualSetReady>(result)
+                        assertEquals(0, manual.exerciseIndex)
+                        assertEquals(0, manual.setIndex)
+                        if (scenario == "verified") {
+                            val grouping = assertNotNull(manual.continuation)
+                            assertEquals(document.profileId, grouping.profileId)
+                            assertEquals(document.routineId, grouping.routineId)
+                            assertEquals(document.routineSessionId, grouping.routineSessionId)
+                            assertIs<ActiveWorkoutRuntimeResumeResult.Missing>(harness.dwsm.resumeRoutine(handle))
+                        } else assertNull(manual.continuation, scenario)
+                    }
+                }
+                assertNull(harness.activeSessionEngine.activeRuntimeDocumentForTest())
+                assertTrue(harness.fakeBleRepo.programCommands.isEmpty())
+            } finally {
+                harness.cleanup()
+            }
+        }
+    }
+
     private data class InstalledRuntime(
         val document: ActiveWorkoutRuntimeDocument,
         val handle: RoutineResumeHandle.Persisted,

@@ -10,6 +10,7 @@ import com.devil.phoenixproject.data.preferences.RecentJustLiftExerciseStore
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeLookupKey
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeRepository
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeResumeResult
+import com.devil.phoenixproject.data.repository.ManualResumeContinuation
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeRowRevision
 import com.devil.phoenixproject.data.repository.BleRepository
 import com.devil.phoenixproject.data.repository.CompletedSetRepository
@@ -377,6 +378,7 @@ class DefaultWorkoutSessionManager(
                 reason: TeardownReason,
                 afterReady: () -> Unit,
             ): Boolean = activeSessionEngine.requestTeardownForTransition(expectedLease, reason, afterReady)
+            override fun hasOwnedResetTeardown(profileId: String): Boolean = activeSessionEngine.hasOwnedResetTeardown(profileId)
             override fun currentExecutionLeaseOrNull(): ExecutionLease? = activeSessionEngine.currentExecutionLeaseOrNull()
             override fun isCurrentExecution(lease: ExecutionLease): Boolean = activeSessionEngine.isCurrentExecution(lease)
             override fun setWorkoutParametersInternal(params: WorkoutParameters) {
@@ -1008,12 +1010,15 @@ class DefaultWorkoutSessionManager(
     suspend fun loadRoutineAsync(routine: Routine) = routineFlowManager.loadRoutineAsync(routine)
     internal suspend fun loadRoutineForResumeAsync(
         routine: Routine,
+        continuation: ManualResumeContinuation? = null,
         publicationStillCurrent: () -> Boolean,
     ) = routineFlowManager.loadRoutineForResumeAsync(
         routine = routine,
         launchOrigin = RoutineLaunchOrigin.DAILY_ROUTINES,
         cycleId = null,
         cycleDayNumber = null,
+        continuation = continuation,
+        reportUnavailable = true,
         publicationStillCurrent = publicationStillCurrent,
     )
     suspend fun enterRoutineOverviewAsync(routine: Routine, modifier: AppliedRoutineModifier? = null) = routineFlowManager.enterRoutineOverviewAsync(routine, modifier)
@@ -1245,13 +1250,23 @@ class DefaultWorkoutSessionManager(
         routine: Routine,
         cycleId: String,
         dayNumber: Int,
+        continuation: ManualResumeContinuation? = null,
         publicationStillCurrent: () -> Boolean,
-    ) = activeSessionEngine.loadRoutineFromCycleForResumeAsync(
-        routine = routine,
-        cycleId = cycleId,
-        dayNumber = dayNumber,
-        publicationStillCurrent = publicationStillCurrent,
-    )
+    ): Boolean {
+        if (continuation == null) return activeSessionEngine.loadRoutineFromCycleForResumeAsync(
+            routine, cycleId, dayNumber, publicationStillCurrent,
+        )
+        if (cycleId.isBlank() || dayNumber <= 0) return false
+        return routineFlowManager.loadRoutineForResumeAsync(
+            routine = routine,
+            launchOrigin = RoutineLaunchOrigin.TRAINING_CYCLES,
+            cycleId = cycleId,
+            cycleDayNumber = dayNumber,
+            continuation = continuation,
+            reportUnavailable = true,
+            publicationStillCurrent = publicationStillCurrent,
+        )
+    }
     fun clearCycleContext() = activeSessionEngine.clearCycleContext()
 
     // ===== Rest/Flow Control — delegated to ActiveSessionEngine =====

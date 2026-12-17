@@ -1,8 +1,10 @@
 package com.devil.phoenixproject.presentation.manager
 
 import co.touchlab.kermit.Logger
+import com.devil.phoenixproject.data.repository.ActiveProfileContext
 import com.devil.phoenixproject.data.repository.EquipmentRackRepository
 import com.devil.phoenixproject.data.repository.ExerciseRepository
+import com.devil.phoenixproject.data.repository.ManualResumeContinuation
 import com.devil.phoenixproject.data.repository.SqlDelightWorkoutRepository
 import com.devil.phoenixproject.data.repository.UserProfileRepository
 import com.devil.phoenixproject.data.repository.WorkoutRepository
@@ -141,6 +143,9 @@ class RoutineFlowManager(
             reason: TeardownReason,
             afterReady: () -> Unit,
         ): Boolean
+
+        /** Whether this profile's outgoing execution still owns an in-flight reset. */
+        fun hasOwnedResetTeardown(profileId: String): Boolean
 
         /** Lease captured by an asynchronous routine transition, if a set owns it. */
         fun currentExecutionLeaseOrNull(): ExecutionLease?
@@ -1023,6 +1028,7 @@ class RoutineFlowManager(
         resumeLaunchOrigin: RoutineLaunchOrigin? = null,
         resumeCycleId: String? = null,
         resumeCycleDayNumber: Int? = null,
+        continuation: ManualResumeContinuation? = null,
         publicationStillCurrent: (() -> Boolean)? = null,
     ): Boolean {
         val normalized = normalizeExerciseOrder(routine)
@@ -1068,9 +1074,10 @@ class RoutineFlowManager(
         val hasVariableWarmups = firstExercise.warmupSets.isNotEmpty() && !isFirstBodyweight
 
         val publish: () -> Unit = {
+            publishRoutineRunIdentity(normalized, continuation)
             if (resumeLaunchOrigin != null) {
                 coordinator.routineLaunchOrigin = resumeLaunchOrigin
-                if (resumeLaunchOrigin != RoutineLaunchOrigin.DAILY_ROUTINES) {
+                if (continuation != null || resumeLaunchOrigin != RoutineLaunchOrigin.DAILY_ROUTINES) {
                     coordinator.activeCycleId = resumeCycleId
                     coordinator.activeCycleDayNumber = resumeCycleDayNumber
                 }
@@ -1271,12 +1278,14 @@ class RoutineFlowManager(
         launchOrigin: RoutineLaunchOrigin,
         cycleId: String?,
         cycleDayNumber: Int?,
+        continuation: ManualResumeContinuation? = null,
         reportUnavailable: Boolean = false,
         publicationStillCurrent: () -> Boolean,
     ): Boolean {
         if (routine.exercises.isEmpty() || !publicationStillCurrent()) {
             return false
         }
+        val epoch = continuation?.let { lifecycleDelegate.captureConfigurationInputs { Unit }.configurationInputEpoch }
         var unavailable = false
         val resolvedRoutine = resolveRoutineWeights(routine) { failure ->
             val published = publishWeightFailureIfCurrent(publicationStillCurrent, failure)
@@ -1292,8 +1301,41 @@ class RoutineFlowManager(
             resumeLaunchOrigin = launchOrigin,
             resumeCycleId = cycleId,
             resumeCycleDayNumber = cycleDayNumber,
-            publicationStillCurrent = publicationStillCurrent,
+            continuation = continuation,
+            publicationStillCurrent = {
+                publicationStillCurrent() && (continuation == null ||
+                    (lifecycleDelegate.captureConfigurationInputs { Unit }.configurationInputEpoch == epoch &&
+                        manualContinuationStillOwned(continuation, resolvedRoutine)))
+            },
         )
+    }
+
+    // Called under the configuration guard, immediately before publishing routine and run together.
+    private fun manualContinuationStillOwned(continuation: ManualResumeContinuation, routine: Routine): Boolean {
+        val profile = userProfileRepository.activeProfileContext.value as? ActiveProfileContext.Ready ?: return false
+        val loaded = coordinator._loadedRoutine.value
+        val sessionId = coordinator.currentRoutineSessionId
+        val routineId = coordinator.currentRoutineId
+        return continuation.profileId == profile.profile.id && continuation.profileId == routine.profileId &&
+            continuation.routineId == routine.id && continuation.routineSessionId.isNotBlank() &&
+            (sessionId == null || sessionId == continuation.routineSessionId) &&
+            (routineId == null || routineId == continuation.routineId) &&
+            (loaded == null || (loaded.id == routine.id && loaded.profileId == routine.profileId)) &&
+            coordinator._workoutState.value == WorkoutState.Idle && !hasCurrentRoutineReplacement()
+    }
+
+    private fun publishRoutineRunIdentity(routine: Routine, continuation: ManualResumeContinuation?) {
+        // During RESET the outgoing run remains visible until guarded start assigns the
+        // different routine a fresh session. A same-routine reload must still clear it.
+        val outgoing = coordinator._loadedRoutine.value
+        if (continuation == null && outgoing != null && outgoing.id == coordinator.currentRoutineId &&
+            outgoing.id != routine.id && outgoing.profileId == routine.profileId &&
+            lifecycleDelegate.hasOwnedResetTeardown(routine.profileId)
+        ) return
+
+        coordinator.currentRoutineId = continuation?.routineId
+        coordinator.currentRoutineSessionId = continuation?.routineSessionId
+        coordinator.currentRoutineName = if (continuation == null) null else routine.name
     }
 
     /**
@@ -1355,6 +1397,7 @@ class RoutineFlowManager(
             pendingOverview = null
             lifecycleDelegate.beginRoutineAbandonmentRuntimeCleanup()
             coordinator.routineLaunchOrigin = RoutineLaunchOrigin.DAILY_ROUTINES
+            publishRoutineRunIdentity(normalized, continuation = null)
             coordinator.activeCycleId = null
             coordinator.activeCycleDayNumber = null
             resetSessionBodyweightStateForRoutine(normalized)
