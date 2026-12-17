@@ -2,6 +2,7 @@ package com.devil.phoenixproject.presentation.viewmodel
 
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeLookupKey
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeResumeResult
+import com.devil.phoenixproject.data.repository.ManualResumeContinuation
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeRowRevision
 import com.devil.phoenixproject.domain.model.Routine
 import com.devil.phoenixproject.domain.model.RoutineLaunchOrigin
@@ -54,13 +55,15 @@ class RoutineResumeUiOrchestratorTest {
             assertEquals(0, port.dailyLoadCalls, entryPoint.name)
             assertEquals(0, port.cycleLoadCalls, entryPoint.name)
 
-            port.resumeResult = ActiveWorkoutRuntimeResumeResult.ManualSetReady(0, 1)
+            val continuation = ManualResumeContinuation(selectedRoutine.profileId, selectedRoutine.id, handle.lookupKey.routineSessionId)
+            port.resumeResult = ActiveWorkoutRuntimeResumeResult.ManualSetReady(0, 1, continuation)
             val manual = runRoutineResumeUiOperation(
                 operation = RoutineResumeUiOperation.Resume(handle),
                 authority = currentAuthority(entryPoint),
                 port = port,
             )
             assertEquals(RoutineResumeUiOutcome.EnterSetReady(0, 1), manual, entryPoint.name)
+            assertEquals(continuation, port.lastContinuation, entryPoint.name)
             assertEquals(0, port.connectionCalls, entryPoint.name)
             assertSame(selectedRoutine, port.lastLoadedRoutine, entryPoint.name)
             if (entryPoint == RoutineResumeEntryPoint.DAILY_ROUTINES) {
@@ -552,8 +555,9 @@ class RoutineResumeUiOrchestratorTest {
                 setIndex = 1,
             ),
         )
+        val continuation = ManualResumeContinuation(selectedRoutine.profileId, selectedRoutine.id, handle.lookupKey.routineSessionId)
         val port = FakeRoutineResumeUiPort().apply {
-            resumeResult = ActiveWorkoutRuntimeResumeResult.ManualSetReady(0, 1)
+            resumeResult = ActiveWorkoutRuntimeResumeResult.ManualSetReady(0, 1, continuation)
             loadFailure = IllegalStateException("first exact load failed")
         }
 
@@ -580,6 +584,7 @@ class RoutineResumeUiOrchestratorTest {
         assertEquals(1, port.resumeCalls)
         port.loadFailure = null
         port.resumeResult = ActiveWorkoutRuntimeResumeResult.Missing
+        port.lastContinuation = null
         assertEquals(
             RoutineResumeUiOutcome.EnterSetReady(0, 1),
             runRoutineResumeUiOperation(
@@ -589,6 +594,24 @@ class RoutineResumeUiOrchestratorTest {
             ),
         )
         assertEquals(1, port.resumeCalls, "manual retry must not query the already-deleted runtime again")
+        assertEquals(continuation, port.lastContinuation)
+    }
+
+    @Test
+    fun `retry for another persisted run cannot publish even when the routine matches`() = runTest {
+        val entryPoint = RoutineResumeEntryPoint.DAILY_ROUTINES
+        val handle = persistedHandle(entryPoint)
+        val port = FakeRoutineResumeUiPort()
+        val other = ManualResumeContinuation(selectedRoutine.profileId, selectedRoutine.id, "other-run")
+        assertEquals(
+            RoutineResumeUiOutcome.DismissDialog,
+            runRoutineResumeUiOperation(
+                RoutineResumeUiOperation.RetryManualLoad(handle, 0, 1, other), currentAuthority(entryPoint), port,
+            ),
+        )
+        assertEquals(0, port.resumeCalls)
+        assertEquals(0, port.dailyLoadCalls)
+        assertEquals(0, port.connectionCalls)
     }
 
     private fun currentAuthority(entryPoint: RoutineResumeEntryPoint) = RoutineResumeActionAuthority(
@@ -670,6 +693,7 @@ class RoutineResumeUiOrchestratorTest {
         var dailyLoadCalls = 0
         var cycleLoadCalls = 0
         var lastLoadedRoutine: Routine? = null
+        var lastContinuation: ManualResumeContinuation? = null
         var lastCycleId: String? = null
         var lastCycleDayNumber: Int? = null
 
@@ -689,8 +713,10 @@ class RoutineResumeUiOrchestratorTest {
 
         override suspend fun loadDailyRoutine(
             routine: Routine,
+            continuation: ManualResumeContinuation?,
             publicationStillCurrent: () -> Boolean,
         ): Boolean {
+            lastContinuation = continuation
             dailyLoadCalls += 1
             lastLoadedRoutine = routine
             loadFailure?.let { throw it }
@@ -701,8 +727,10 @@ class RoutineResumeUiOrchestratorTest {
             routine: Routine,
             cycleId: String,
             dayNumber: Int,
+            continuation: ManualResumeContinuation?,
             publicationStillCurrent: () -> Boolean,
         ): Boolean {
+            lastContinuation = continuation
             cycleLoadCalls += 1
             lastLoadedRoutine = routine
             lastCycleId = cycleId

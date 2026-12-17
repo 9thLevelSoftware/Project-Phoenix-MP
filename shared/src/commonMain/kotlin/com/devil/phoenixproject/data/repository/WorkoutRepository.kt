@@ -154,6 +154,15 @@ interface WorkoutRepository {
      */
     suspend fun getSession(sessionId: String): WorkoutSession?
 
+    /** The exact completed attempt and its undeleted parent must share this ownership. */
+    suspend fun hasManualResumeSource(
+        profileId: String,
+        routineId: String,
+        stableSessionId: String,
+        key: com.devil.phoenixproject.domain.model.LogicalSetKey,
+        attemptNumber: Int,
+    ): Boolean = false
+
     /**
      * Get completed workout sessions belonging to a routine session.
      */

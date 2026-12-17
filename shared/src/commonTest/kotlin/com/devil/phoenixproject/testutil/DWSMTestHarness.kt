@@ -300,6 +300,7 @@ internal class DWSMTestHarness(
     machineSafetyBarrier: Boolean = true,
     val machineSafetyStore: InMemoryMachineSafetyHazardRepository = InMemoryMachineSafetyHazardRepository(),
     resolveWeightsUseCaseOverride: ResolveRoutineWeightsUseCase? = null,
+    activeWorkoutRuntimeRepositoryOverride: ActiveWorkoutRuntimeRepository? = null,
     onPostSaveComputed: suspend (exerciseId: String, profileId: String, sessionMcvMmS: Float?) -> Unit = { _, _, _ -> },
 ) {
     companion object {
@@ -414,7 +415,7 @@ internal class DWSMTestHarness(
         gamificationManager = gamificationManager,
         trainingCycleRepository = trainingCycleRepositoryOverride ?: fakeTrainingCycleRepo,
         completedSetRepository = completedSetRepository,
-        activeWorkoutRuntimeRepository = fakeActiveWorkoutRuntimeRepository,
+        activeWorkoutRuntimeRepository = activeWorkoutRuntimeRepositoryOverride ?: fakeActiveWorkoutRuntimeRepository,
         dropSetEligibilityPolicy = dropSetEligibilityPolicy,
         dropSetConfigurationProvider = dropSetConfigurationProvider,
         transitionIdGenerator = transitionIdGenerator,
