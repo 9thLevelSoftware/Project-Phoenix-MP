@@ -1127,8 +1127,18 @@ class ActiveSessionEngine(
         ) return deleteInvalidDiscoveredRuntime(handle, pending)
         val flow = flowDelegate ?: return ActiveWorkoutRuntimeResumeResult.RetryableFailure
         return try {
-            val preparation = flow.prepareRoutineForRecovery(handle.selectedRoutine, start.sourceExerciseIndex,
-                start.sourceSetIndex, handle.launchOrigin, start.cycleId, start.cycleDayNumber)
+            val preparation = flow.prepareRoutineForRecovery(
+                routine = handle.selectedRoutine,
+                exerciseIndex = start.sourceExerciseIndex,
+                setIndex = start.sourceSetIndex,
+                launchOrigin = handle.launchOrigin,
+                cycleId = start.cycleId,
+                cycleDayNumber = start.cycleDayNumber,
+                publicationStillCurrent = { runtimeResumeAuthorityIsCurrent(handle, pending) },
+                publishWeightFailure = { failure -> publishRecoveryWeightFailure(handle, pending, failure) },
+            )
+            currentCoroutineContext().ensureActive()
+            if (!runtimeResumeAuthorityIsCurrent(handle, pending)) return ActiveWorkoutRuntimeResumeResult.Superseded
             if (preparation == null || preparation.sourceExercise.id != start.routineExerciseId ||
                 (start.selection?.reps == 0 && !preparation.sourceExercise.isAmrapSet(start.sourceSetIndex) && preparation.sourceExercise.duration == null)) {
                 return deleteInvalidDiscoveredRuntime(handle, pending)
