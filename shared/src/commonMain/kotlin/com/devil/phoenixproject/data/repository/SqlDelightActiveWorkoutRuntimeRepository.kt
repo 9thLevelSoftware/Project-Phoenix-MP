@@ -66,7 +66,11 @@ class SqlDelightActiveWorkoutRuntimeRepository internal constructor(
         decode(row.document_version, row.runtime_json, row.updated_at_epoch_ms)
     }
 
-    override fun insertRunStart(document: RoutineRunStartDocument): ActiveWorkoutRuntimeRowRevision? = queries.transactionWithResult {
+    override suspend fun insertRunStart(document: RoutineRunStartDocument): ActiveWorkoutRuntimeRowRevision? = withContext(Dispatchers.IO) {
+        insertRunStartTransaction(document)
+    }
+
+    private fun insertRunStartTransaction(document: RoutineRunStartDocument): ActiveWorkoutRuntimeRowRevision? = queries.transactionWithResult {
         if (queries.selectActiveWorkoutRuntime(document.profileId, document.routineSessionId).executeAsOneOrNull() != null) {
             return@transactionWithResult null
         }
@@ -166,7 +170,8 @@ class SqlDelightActiveWorkoutRuntimeRepository internal constructor(
             )
         }
 
-        if (storedVersion == RoutineRunStartDocument.VERSION.toLong() && payloadVersion == RoutineRunStartDocument.VERSION) {
+        if (storedVersion == payloadVersion.toLong() &&
+            (payloadVersion == RoutineRunStartDocument.VERSION || payloadVersion == RoutineRunStartDocument.LEGACY_VERSION)) {
             return try {
                 ActiveWorkoutRuntimeLoadResult.Started(startJson.decodeFromString<RoutineRunStartDocument>(payload), rowRevision)
             } catch (_: IllegalArgumentException) {

@@ -1196,6 +1196,34 @@ class DWSMRoutineFlowTest {
     }
 
     @Test
+    fun perSetCompletionWritesForCapturedOwnerWithoutOpeningEffortPrompt() = runTest {
+        val commits = mutableListOf<Pair<String, String>>()
+        val repo = object : WorkoutRepository by FakeWorkoutRepository() {
+            override suspend fun markRoutineWorkoutComplete(profileId: String, routineSessionId: String, completedAtMs: Long) {
+                commits += profileId to routineSessionId
+            }
+        }
+        val harness = DWSMTestHarness(this, workoutRepositoryOverride = repo)
+        val effort = RoutineEffortCompletion(backgroundScope, { _, _ -> true }, { _, _, _ -> true })
+        try {
+            advanceUntilIdle()
+            val routine = WorkoutStateFixtures.createTestRoutine()
+            routine.exercises.forEach { harness.fakeExerciseRepo.addExercise(it.exercise) }
+            harness.dwsm.loadRoutine(routine)
+            advanceUntilIdle()
+            harness.dwsm.coordinator.currentRoutineSessionId = "captured-run"
+            harness.dwsm.activeSessionEngine.routineEffortRun.start("captured-owner", "captured-run", RoutineEffortMode.AFTER_EACH_SET)
+            harness.dwsm.routineFlowManager.routineEffortCompletion = effort
+            harness.dwsm.showRoutineComplete()
+            runCurrent()
+            assertEquals(listOf("captured-owner" to "captured-run"), commits)
+            assertEquals(RoutineEffortStatus.HIDDEN, effort.state.value.status)
+        } finally {
+            harness.cleanup()
+        }
+    }
+
+    @Test
     fun visibleCompleteCanRetryFailedWriterWithOriginalIdentityAndTimestamp() = runTest {
         val attempts = mutableListOf<Triple<String, String, Long>>()
         val repo = object : WorkoutRepository by FakeWorkoutRepository() {
@@ -1222,12 +1250,12 @@ class DWSMRoutineFlowTest {
             assertIs<RoutineFlowState.Complete>(coordinator.routineFlowState.value)
             assertEquals(RoutineEffortStatus.UNAVAILABLE, effort.state.value.status)
             assertTrue(checked.isEmpty())
-            effort.select(8)
+            effort.select(effort.state.value, 8)
             assertNull(effort.state.value.score)
             coordinator.currentRoutineSessionId = null // Retry must not resample cleaned-up run state.
             harness.dwsm.showRoutineComplete() // Duplicate navigation must not act as a retry.
             assertEquals(1, attempts.size)
-            effort.retry()
+            effort.retry(effort.state.value)
             runCurrent()
             assertEquals(2, attempts.size)
             assertEquals(attempts.first(), attempts.last())

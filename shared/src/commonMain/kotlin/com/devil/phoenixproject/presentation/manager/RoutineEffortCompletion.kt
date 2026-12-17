@@ -14,6 +14,7 @@ data class RoutineEffortCompletionState(
     val run: String = "",
     val score: Int? = null,
     val status: RoutineEffortStatus = RoutineEffortStatus.HIDDEN,
+    val completionId: Long = 0L,
 )
 
 /** One app-scoped queue orders accepted selections even after the screen is gone. */
@@ -46,7 +47,7 @@ class RoutineEffortCompletion(
     fun open(owner: String, run: String, commit: (suspend () -> Unit)? = null) {
         val token = ++generation
         pendingCommit = commit
-        mutable.value = RoutineEffortCompletionState(owner, run, status = RoutineEffortStatus.CHECKING)
+        mutable.value = RoutineEffortCompletionState(owner, run, status = RoutineEffortStatus.CHECKING, completionId = token)
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val status = try {
                 commit?.invoke()
@@ -68,19 +69,22 @@ class RoutineEffortCompletion(
         mutable.value = RoutineEffortCompletionState()
     }
 
-    fun select(score: Int) {
-        if (score !in 6..10 || mutable.value.status !in setOf(RoutineEffortStatus.READY, RoutineEffortStatus.SAVING, RoutineEffortStatus.SAVED, RoutineEffortStatus.ERROR)) return
+    fun select(rendered: RoutineEffortCompletionState, score: Int) {
         val current = mutable.value
+        if (rendered.completionId != current.completionId || rendered.owner != current.owner || rendered.run != current.run) return
+        if (score !in 6..10 || current.status !in setOf(RoutineEffortStatus.READY, RoutineEffortStatus.SAVING, RoutineEffortStatus.SAVED, RoutineEffortStatus.ERROR)) return
         val token = ++generation
         mutable.value = current.copy(score = score, status = RoutineEffortStatus.SAVING)
         writes.trySend(Write(current.owner, current.run, score, token))
     }
 
-    fun retry() {
+    fun retry(rendered: RoutineEffortCompletionState) {
         val current = mutable.value
+        // Don't retry another completion or a different score's save failure.
+        if (rendered != current) return
         when (current.status) {
             RoutineEffortStatus.UNAVAILABLE -> open(current.owner, current.run, pendingCommit)
-            RoutineEffortStatus.ERROR -> current.score?.let(::select)
+            RoutineEffortStatus.ERROR -> current.score?.let { select(rendered, it) }
             else -> Unit
         }
     }

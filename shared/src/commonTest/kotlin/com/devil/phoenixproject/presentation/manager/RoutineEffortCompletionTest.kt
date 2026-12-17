@@ -8,6 +8,38 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class RoutineEffortCompletionTest {
+    @Test fun staleScoreCallbackCannotRateAnotherOwnerOrReopenedCompletion() = runTest {
+        val writes = mutableListOf<Triple<String, String, Int>>()
+        val controller = RoutineEffortCompletion(backgroundScope, { _, _ -> true }, { owner, run, score ->
+            writes.add(Triple(owner, run, score))
+        })
+        controller.open("first", "run")
+        val first = controller.state.value
+        controller.open("second", "run")
+        controller.select(first, 6)
+        controller.open("first", "run")
+        controller.select(first, 7)
+        assertNull(controller.state.value.score)
+        controller.select(controller.state.value, 9)
+        runCurrent()
+        assertEquals(listOf(Triple("first", "run", 9)), writes)
+    }
+
+    @Test fun staleRetryCannotCommitAReopenedCompletion() = runTest {
+        var attempts = 0
+        val controller = RoutineEffortCompletion(backgroundScope, { _, _ -> true }, { _, _, _ -> true })
+        val commit: suspend () -> Unit = { if (++attempts <= 2) error("unavailable") }
+        controller.open("owner", "run", commit)
+        val firstFailure = controller.state.value
+        controller.open("owner", "run", commit)
+        controller.retry(firstFailure)
+        assertEquals(2, attempts)
+        assertEquals(RoutineEffortStatus.UNAVAILABLE, controller.state.value.status)
+        controller.retry(controller.state.value)
+        assertEquals(3, attempts)
+        assertEquals(RoutineEffortStatus.READY, controller.state.value.status)
+    }
+
     @Test fun committedEligibilityAndSkippedSelection() = runTest {
         val writes = mutableListOf<Int>()
         val controller = RoutineEffortCompletion(backgroundScope, { _, _ -> true }, { _, _, score -> writes.add(score); true })
@@ -28,9 +60,10 @@ class RoutineEffortCompletionTest {
         })
         controller.open("owner", "run")
         runCurrent()
-        controller.select(6)
+        val rendered = controller.state.value
+        controller.select(rendered, 6)
         runCurrent()
-        controller.select(10)
+        controller.select(rendered, 10)
         gate.complete(Unit)
         runCurrent()
         assertEquals(listOf(6, 10), writes)
@@ -48,9 +81,10 @@ class RoutineEffortCompletionTest {
         })
         controller.open("owner", "run")
         runCurrent()
-        controller.select(5)
-        controller.select(11)
-        controller.select(6)
+        val rendered = controller.state.value
+        controller.select(rendered, 5)
+        controller.select(rendered, 11)
+        controller.select(rendered, 6)
         runCurrent()
         controller.hide()
         gate.complete(Unit)
@@ -67,9 +101,9 @@ class RoutineEffortCompletionTest {
         }, { _, _, _ -> error("no rating was selected") })
         controller.open("owner", "run")
         runCurrent()
-        controller.select(9)
+        controller.select(controller.state.value, 9)
         assertNull(controller.state.value.score)
-        controller.retry()
+        controller.retry(controller.state.value)
         runCurrent()
         assertEquals(RoutineEffortStatus.READY, controller.state.value.status)
     }
@@ -83,14 +117,14 @@ class RoutineEffortCompletionTest {
         }, { _, _, _ -> error("no rating was selected") })
         controller.open("owner", "run") { if (++commits == 1) error("commit failed") }
         runCurrent()
-        controller.select(7)
+        controller.select(controller.state.value, 7)
         assertEquals(RoutineEffortStatus.UNAVAILABLE, controller.state.value.status)
         assertNull(controller.state.value.score)
         assertEquals(0, checks)
-        controller.retry()
+        controller.retry(controller.state.value)
         runCurrent()
         assertEquals(RoutineEffortStatus.UNAVAILABLE, controller.state.value.status)
-        controller.retry()
+        controller.retry(controller.state.value)
         runCurrent()
         assertEquals(RoutineEffortStatus.READY, controller.state.value.status)
         assertEquals(2, commits)
@@ -108,8 +142,8 @@ class RoutineEffortCompletionTest {
                 gate.await()
             }
             runCurrent()
-            controller.retry()
-            controller.retry()
+            controller.retry(controller.state.value)
+            controller.retry(controller.state.value)
             runCurrent()
             controller.hide()
             gate.complete(Unit)
@@ -127,7 +161,7 @@ class RoutineEffortCompletionTest {
         val controller = RoutineEffortCompletion(backgroundScope, { _, _ -> false }, { _, _, score -> writes.add(score); true })
         controller.open("owner", "run")
         runCurrent()
-        controller.select(8)
+        controller.select(controller.state.value, 8)
         runCurrent()
         assertEquals(RoutineEffortStatus.HIDDEN, controller.state.value.status)
         assertEquals(emptyList(), writes)
@@ -144,11 +178,11 @@ class RoutineEffortCompletionTest {
         gate.complete(Unit)
         runCurrent()
         assertEquals("new", controller.state.value.run)
-        controller.select(8)
+        controller.select(controller.state.value, 8)
         runCurrent()
         assertEquals(RoutineEffortStatus.ERROR, controller.state.value.status)
         succeeds = true
-        controller.retry()
+        controller.retry(controller.state.value)
         runCurrent()
         assertEquals(RoutineEffortStatus.SAVED, controller.state.value.status)
     }

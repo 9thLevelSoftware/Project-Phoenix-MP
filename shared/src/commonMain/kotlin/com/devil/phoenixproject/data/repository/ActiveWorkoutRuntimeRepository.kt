@@ -13,6 +13,9 @@ import com.devil.phoenixproject.domain.model.SetType
 import com.devil.phoenixproject.domain.model.WorkoutParameters
 import com.devil.phoenixproject.domain.powerloss.TargetMode
 import com.devil.phoenixproject.presentation.manager.RestTransitionPlan
+import com.devil.phoenixproject.util.CommandLimits
+import com.devil.phoenixproject.util.Constants
+import com.devil.phoenixproject.util.WorkoutCommandValidator
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -463,10 +466,24 @@ data class ActiveWorkoutRuntimeDocument(
     }
 }
 
-/** A run exists, but no completed attempt or rest transition is being claimed. */
+/** The accepted Set Ready values, not the template's programmed load and reps. */
+@Serializable
+data class RunStartSelection(
+    val weightPerCableKg: Float,
+    val reps: Int,
+    val progressionKg: Float,
+    val echoLevel: EchoLevel,
+    val eccentricLoad: EccentricLoad,
+) {
+    init {
+        require(weightPerCableKg in 0f..Constants.MAX_WEIGHT_PER_CABLE_KG)
+        require(reps in 0..WorkoutCommandValidator.MAX_FINITE_REP_BYTE) // 0 can represent an AMRAP target.
+        require(progressionKg == CommandLimits.clampProgressionKg(progressionKg))
+    }
+}
+
 @Serializable
 data class RoutineRunStartDocument(
-    val version: Int = VERSION,
     val profileId: String,
     val routineId: String,
     val routineSessionId: String,
@@ -476,21 +493,27 @@ data class RoutineRunStartDocument(
     val routineEffortMode: String,
     val cycleId: String?,
     val cycleDayNumber: Int?,
+    val selection: RunStartSelection? = null, // Absent in legacy version 3 documents.
+    val version: Int = if (selection == null) LEGACY_VERSION else VERSION,
 ) {
     init {
-        require(version == VERSION && profileId.isNotBlank() && routineId.isNotBlank())
+        require(version == if (selection == null) LEGACY_VERSION else VERSION)
+        require(profileId.isNotBlank() && routineId.isNotBlank())
         require(routineSessionId.isNotBlank() && routineExerciseId.isNotBlank())
         require(sourceExerciseIndex >= 0 && sourceSetIndex >= 0)
         require((cycleId == null) == (cycleDayNumber == null))
         require(cycleId == null || cycleId.isNotBlank())
         require(cycleDayNumber == null || cycleDayNumber > 0)
     }
-    companion object { const val VERSION = 3 }
+    companion object {
+        const val LEGACY_VERSION = 3
+        const val VERSION = 4
+    }
 }
 
 interface ActiveWorkoutRuntimeRepository {
     /** Insert only: a late start must never overwrite a promoted rest document. */
-    fun insertRunStart(document: RoutineRunStartDocument): ActiveWorkoutRuntimeRowRevision?
+    suspend fun insertRunStart(document: RoutineRunStartDocument): ActiveWorkoutRuntimeRowRevision?
     suspend fun discover(profileId: String, routineId: String): ActiveWorkoutRuntimeDiscoveryResult
     suspend fun load(profileId: String, routineSessionId: String): ActiveWorkoutRuntimeLoadResult
     suspend fun replace(profileId: String, routineSessionId: String, document: ActiveWorkoutRuntimeDocument)

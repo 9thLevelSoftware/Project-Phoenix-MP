@@ -35,6 +35,7 @@ import com.devil.phoenixproject.domain.usecase.RoutineSetWeightResolver
 import com.devil.phoenixproject.presentation.powerloss.powerLossExecutionConfig
 import com.devil.phoenixproject.presentation.powerloss.powerLossRuntimeSettingsFor
 import com.devil.phoenixproject.util.CommandLimits
+import com.devil.phoenixproject.data.repository.RunStartSelection
 import com.devil.phoenixproject.util.Constants
 import com.devil.phoenixproject.util.rethrowIfCancellation
 import kotlinx.coroutines.CancellationException
@@ -81,6 +82,7 @@ internal data class RoutineRecoveryPreparation(
     val launchOrigin: RoutineLaunchOrigin,
     val cycleId: String?,
     val cycleDayNumber: Int?,
+    val startSelection: RunStartSelection? = null,
 )
 
 /**
@@ -164,8 +166,8 @@ class RoutineFlowManager(
 
         fun currentRoutineEffortRun(): RoutineEffortRun? = null
 
-        /** Capture run identity and effort policy at the accepted start boundary. */
-        fun beginRoutineRun() {}
+        /** Capture under the configuration guard; perform persistence after releasing it. */
+        fun beginRoutineRun(): (() -> Unit)? = null
 
         /** Capture persisted-runtime cleanup before intentionally abandoning/replacing a routine. */
         fun beginRoutineAbandonmentRuntimeCleanup()
@@ -1415,6 +1417,7 @@ class RoutineFlowManager(
             exercise, exerciseIndex, 0, adjustedWeight, adjustedReps,
             initializeWarmups = exerciseIndex != coordinator._currentExerciseIndex.value,
             callerLabel = "launchOverviewExercise",
+            isOverviewStart = true,
             adjustedEchoLevel = adjustedEchoLevel,
             adjustedEccentricLoad = adjustedEccentricLoad,
         ) {
@@ -1432,8 +1435,11 @@ class RoutineFlowManager(
         exercise = preparation.sourceExercise,
         exerciseIndex = preparation.sourceExerciseIndex,
         setIndex = preparation.sourceSetIndex,
-        defaultWeight = preparation.programmedBaseWeightPerCableKg,
-        defaultReps = preparation.sourceExercise.setReps[preparation.sourceSetIndex] ?: preparation.sourceExercise.reps,
+        defaultWeight = preparation.startSelection?.weightPerCableKg ?: preparation.programmedBaseWeightPerCableKg,
+        defaultReps = preparation.startSelection?.reps ?: preparation.sourceExercise.setReps[preparation.sourceSetIndex] ?: preparation.sourceExercise.reps,
+        restoredProgression = preparation.startSelection?.progressionKg,
+        adjustedEchoLevel = preparation.startSelection?.echoLevel,
+        adjustedEccentricLoad = preparation.startSelection?.eccentricLoad,
         initializeWarmups = preparation.sourceSetIndex == 0,
         callerLabel = "resumeRoutineStart",
         commitRecovery = { publish -> commit {
@@ -1461,11 +1467,13 @@ class RoutineFlowManager(
         adjustedEchoLevel: EchoLevel? = null,
         adjustedEccentricLoad: EccentricLoad? = null,
         commitRecovery: ((() -> Unit) -> Boolean)? = null,
+        isOverviewStart: Boolean = false,
+        restoredProgression: Float? = null,
         candidateStillCurrent: () -> Boolean = { true },
     ): Boolean {
         val rackSelection = resolveDefaultRackSelection(exercise)
         val preserveRestEditedProgression = shouldPreserveRestEditedProgression()
-        val defaultProgressionKg = if (preserveRestEditedProgression) {
+        val defaultProgressionKg = restoredProgression ?: if (preserveRestEditedProgression) {
             coordinator._workoutParameters.value.progressionRegressionKg
         } else {
             exercise.progressionKg
@@ -1527,6 +1535,7 @@ class RoutineFlowManager(
                 isBodyweight = exercise.exercise.isBodyweight,
             ),
         )
+        var persistStart: (() -> Unit)? = null
         val publish: () -> Unit = {
             coordinator._currentExerciseIndex.value = exerciseIndex
             coordinator._currentSetIndex.value = setIndex
@@ -1542,7 +1551,11 @@ class RoutineFlowManager(
             coordinator._workoutParameters.value = nextParams.withPublishedRackSelection(
                 coordinator._workoutParameters.value,
             )
-            if (callerLabel == "launchOverviewExercise") lifecycleDelegate.beginRoutineRun()
+            val freshCycle = coordinator.routineLaunchOrigin == RoutineLaunchOrigin.TRAINING_CYCLES &&
+                coordinator.currentRoutineSessionId.isNullOrBlank()
+            if (commitRecovery == null && (isOverviewStart || freshCycle)) {
+                persistStart = lifecycleDelegate.beginRoutineRun()
+            }
             // Normal and adjusted set-ready paths both publish the effective rep target.
             publishPowerLossRuntimeSettings(
                 exercise,
@@ -1552,6 +1565,7 @@ class RoutineFlowManager(
 
         val accepted = commitRecovery?.invoke(publish) ?: lifecycleDelegate.mutateConfigurationInputsIf(candidateStillCurrent, publish)
         if (!accepted) return false
+        persistStart?.invoke()
         partnerPolicy?.takeIf { it === coordinator.partnerPolicy }?.onSetReadyPublished(routineDefaults)
         Logger.d {
             "$callerLabel: exercise=${exercise.exercise.name}, set=$setIndex, isAMRAP=$isSetAmrap, stallDetection=${exercise.stallDetectionEnabled}"
@@ -1737,15 +1751,16 @@ class RoutineFlowManager(
         }
         val routine = coordinator._loadedRoutine.value
         val routineSessionId = coordinator.currentRoutineSessionId
-        val effortRun = lifecycleDelegate.currentRoutineEffortRun()?.takeIf {
-            it.run == routineSessionId && it.mode == com.devil.phoenixproject.data.preferences.RoutineEffortMode.AT_END &&
+        val capturedRun = lifecycleDelegate.currentRoutineEffortRun()?.takeIf { it.run == routineSessionId }
+        val effortRun = capturedRun?.takeIf {
+            it.mode == com.devil.phoenixproject.data.preferences.RoutineEffortMode.AT_END &&
                 coordinator.partnerPolicy == null && !coordinator._workoutParameters.value.isJustLift
         }
         val effortCompletion = routineEffortCompletion
         effortCompletion?.hide()
         val completedAtMs = currentTimeMillis()
         if (routine != null && routineSessionId != null) {
-            val profileId = effortRun?.owner ?: userProfileRepository.activeProfile.value?.id ?: routine.profileId ?: "default"
+            val profileId = capturedRun?.owner ?: userProfileRepository.activeProfile.value?.id ?: routine.profileId ?: "default"
             // Capture all writer inputs before cleanup, including the original completion time.
             if (effortRun != null && effortCompletion != null) {
                 effortCompletion.open(effortRun.owner, effortRun.run) {

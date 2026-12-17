@@ -275,14 +275,14 @@ fun RoutineCompleteScreen(
                 }
 
                 viewModel.routineEffortCompletion?.let { effort ->
-                    val state by effort.state.collectAsState()
+                    val state = effort.state.collectAsState().value
                     if (state.status == RoutineEffortStatus.UNAVAILABLE) {
                         Column(modifier = widthConstraint.fillMaxWidth().padding(Spacing.medium)) {
                             Text(
                                 stringResource(Res.string.routine_effort_unavailable),
                                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             )
-                            OutlinedButton(onClick = effort::retry) { Text(stringResource(Res.string.routine_effort_retry)) }
+                            OutlinedButton(onClick = { effort.retry(state) }) { Text(stringResource(Res.string.routine_effort_retry)) }
                         }
                     } else if (state.status !in setOf(RoutineEffortStatus.HIDDEN, RoutineEffortStatus.CHECKING)) {
                         Card(modifier = widthConstraint.fillMaxWidth()) {
@@ -294,7 +294,7 @@ fun RoutineCompleteScreen(
                                         val chosen = state.score == score
                                         FilterChip(
                                             selected = chosen,
-                                            onClick = { effort.select(score) },
+                                            onClick = { effort.select(state, score) },
                                             label = { Text(stringResource(Res.string.routine_effort_choice, score)) },
                                             leadingIcon = if (chosen) ({ Icon(Icons.Default.Check, contentDescription = null) }) else null,
                                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).semantics { selected = chosen },
@@ -309,7 +309,7 @@ fun RoutineCompleteScreen(
                                 }
                                 if (status != null) Text(status, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                                 if (state.status == RoutineEffortStatus.ERROR) {
-                                    OutlinedButton(onClick = effort::retry) { Text(stringResource(Res.string.routine_effort_retry)) }
+                                    OutlinedButton(onClick = { effort.retry(state) }) { Text(stringResource(Res.string.routine_effort_retry)) }
                                 }
                             }
                         }

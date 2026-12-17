@@ -98,7 +98,14 @@ class FakeActiveWorkoutRuntimeRepository : ActiveWorkoutRuntimeRepository {
     val replacements = mutableListOf<ReplaceCall>()
     val replaceEvents = mutableListOf<String>()
     private val starts = mutableMapOf<Pair<String, String>, ActiveWorkoutRuntimeLoadResult.Started>()
-    override fun insertRunStart(document: RoutineRunStartDocument): ActiveWorkoutRuntimeRowRevision? {
+    var failNextStartInsert = false
+    var beforeStartInsert: (suspend () -> Unit)? = null
+    override suspend fun insertRunStart(document: RoutineRunStartDocument): ActiveWorkoutRuntimeRowRevision? {
+        beforeStartInsert?.invoke()
+        if (failNextStartInsert) {
+            failNextStartInsert = false
+            error("Injected run start checkpoint failure")
+        }
         val key = document.profileId to document.routineSessionId
         if (key in documentSequences) return null
         val sequence = nextDocumentSequence++
