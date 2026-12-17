@@ -95,6 +95,13 @@ internal data class RoutineRecoveryPreparation(
  *
  * Scope: Receives the SAME CoroutineScope as DWSM for TestScope compatibility.
  */
+data class RoutineWeightFailure(
+    val routineId: String,
+    val exerciseName: String,
+    val basis: com.devil.phoenixproject.domain.model.ScalingBasis,
+    val reason: String,
+)
+
 class RoutineFlowManager(
     val coordinator: WorkoutCoordinator,
     private val workoutRepository: WorkoutRepository,
@@ -832,14 +839,20 @@ class RoutineFlowManager(
     /**
      * Resolve PR percentage weights to absolute values for all exercises in a routine.
      */
-    private suspend fun resolveRoutineWeights(routine: Routine): Routine? {
+    private suspend fun resolveRoutineWeights(
+        routine: Routine,
+        publish: suspend (RoutineWeightFailure?) -> Boolean,
+    ): Routine? {
         val resolvedExercises = routine.exercises.map { exercise ->
             if (exercise.usePercentOfPR) {
                 val resolved = resolveWeightsUseCase(exercise, exercise.programMode, routine.profileId)
                 if (!resolved.isAvailable) {
                     val message = "Cannot start ${exercise.exercise.name}: ${resolved.fallbackReason}. Add an estimated 1RM or edit the routine to use a manual weight."
                     Logger.w { message }
-                    coordinator._bleErrorEvents.tryEmit(message)
+                    publish(RoutineWeightFailure(
+                        routine.id, exercise.exercise.name, exercise.effectiveScalingBasis,
+                        resolved.fallbackReason ?: "No scaling source is available",
+                    ))
                     return null
                 }
                 if (resolved.fallbackReason != null) {
@@ -862,8 +875,19 @@ class RoutineFlowManager(
                 exercise
             }
         }
+        if (!publish(null)) return null
         return routine.copy(exercises = resolvedExercises)
     }
+
+    private fun publishWeightFailureIfCurrent(
+        stillCurrent: () -> Boolean,
+        failure: RoutineWeightFailure?,
+    ): Boolean = lifecycleDelegate.captureConfigurationInputs {
+        if (!stillCurrent()) false else {
+            coordinator._routineWeightFailure.value = failure
+            true
+        }
+    }.value
 
     /** A valid recovery can be temporarily blocked by missing weight data, not corrupt. */
     internal class RecoveryWeightsUnavailableException : Exception()
@@ -875,9 +899,13 @@ class RoutineFlowManager(
         launchOrigin: RoutineLaunchOrigin,
         cycleId: String?,
         cycleDayNumber: Int?,
+        publicationStillCurrent: suspend () -> Boolean = { true },
+        publishWeightFailure: suspend (RoutineWeightFailure?) -> Boolean = { failure ->
+            if (!publicationStillCurrent()) false else publishWeightFailureIfCurrent({ true }, failure)
+        },
     ): RoutineRecoveryPreparation? {
         if (routine.exercises.isEmpty() || exerciseIndex < 0 || setIndex < 0) return null
-        val resolvedRoutine = normalizeExerciseOrder(resolveRoutineWeights(routine) ?: throw RecoveryWeightsUnavailableException())
+        val resolvedRoutine = normalizeExerciseOrder(resolveRoutineWeights(routine, publishWeightFailure) ?: throw RecoveryWeightsUnavailableException())
         val exercise = resolvedRoutine.exercises.getOrNull(exerciseIndex) ?: return null
         if (setIndex !in exercise.setReps.indices) return null
         val programmedBaseWeightPerCableKg = RoutineSetWeightResolver(
@@ -1212,7 +1240,7 @@ class RoutineFlowManager(
 
         scope.launch {
             try {
-                val resolvedRoutine = resolveRoutineWeights(routine) ?: return@launch
+                val resolvedRoutine = resolveRoutineWeights(routine) { failure -> publishWeightFailureIfCurrent({ replacementIsCurrent(request) }, failure) } ?: return@launch
                 currentCoroutineContext().ensureActive()
                 loadRoutineInternal(resolvedRoutine, resumeLaunchOrigin = RoutineLaunchOrigin.DAILY_ROUTINES, publicationStillCurrent = { replacementIsCurrent(request) })
             } catch (e: Exception) {
@@ -1237,7 +1265,7 @@ class RoutineFlowManager(
         val request = beginRoutineReplacement()
 
         try {
-            val resolvedRoutine = resolveRoutineWeights(routine) ?: return false
+            val resolvedRoutine = resolveRoutineWeights(routine) { failure -> publishWeightFailureIfCurrent({ replacementIsCurrent(request) }, failure) } ?: return false
             currentCoroutineContext().ensureActive()
             return loadRoutineInternal(resolvedRoutine, resumeLaunchOrigin = RoutineLaunchOrigin.DAILY_ROUTINES, publicationStillCurrent = { replacementIsCurrent(request) })
         } finally {
@@ -1251,13 +1279,22 @@ class RoutineFlowManager(
         cycleId: String?,
         cycleDayNumber: Int?,
         continuation: ManualResumeContinuation? = null,
+        reportUnavailable: Boolean = false,
         publicationStillCurrent: () -> Boolean,
     ): Boolean {
         if (routine.exercises.isEmpty() || !publicationStillCurrent()) {
             return false
         }
         val epoch = continuation?.let { lifecycleDelegate.captureConfigurationInputs { Unit }.configurationInputEpoch }
-        val resolvedRoutine = resolveRoutineWeights(routine) ?: return false
+        var unavailable = false
+        val resolvedRoutine = resolveRoutineWeights(routine) { failure ->
+            val published = publishWeightFailureIfCurrent(publicationStillCurrent, failure)
+            if (published && failure != null) unavailable = true
+            published
+        } ?: run {
+            if (unavailable && reportUnavailable) throw RecoveryWeightsUnavailableException()
+            return false
+        }
         currentCoroutineContext().ensureActive()
         return publicationStillCurrent() && loadRoutineInternal(
             routine = resolvedRoutine,
@@ -1315,10 +1352,7 @@ class RoutineFlowManager(
         val request = beginRoutineReplacement()
         scope.launch {
             try {
-                val resolvedRoutine = resolveRoutineWeights(routine) ?: return@launch
-                val adjustedRoutine = modifier?.let { applyRoutineModifierUseCase(resolvedRoutine, it, resolvedRoutine.profileId) } ?: resolvedRoutine
-                currentCoroutineContext().ensureActive()
-                enterRoutineOverviewInternal(adjustedRoutine, request)
+                enterRoutineOverviewForRequest(routine, modifier, request)
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
                 Logger.e(e) { "Failed to enter routine overview for ${routine.id}" }
@@ -1326,13 +1360,40 @@ class RoutineFlowManager(
         }.invokeOnCompletion { finishRoutineReplacement(request) }
     }
 
-    private fun enterRoutineOverviewInternal(routine: Routine, request: RoutineReplacementRequest) {
+    suspend fun enterRoutineOverviewAsync(routine: Routine, modifier: AppliedRoutineModifier? = null): Boolean {
+        val request = beginRoutineReplacement()
+        return try {
+            lifecycleDelegate.captureConfigurationInputs {
+                if (replacementIsCurrent(request)) coordinator._routineOverviewFailure.value = false
+            }
+            enterRoutineOverviewForRequest(routine, modifier, request)
+        } catch (e: Exception) {
+            e.rethrowIfCancellation()
+            Logger.e(e) { "Failed to enter routine overview for ${routine.id}" }
+            lifecycleDelegate.captureConfigurationInputs {
+                if (replacementIsCurrent(request)) coordinator._routineOverviewFailure.value = true
+            }
+            false
+        } finally {
+            finishRoutineReplacement(request)
+        }
+    }
+
+    private suspend fun enterRoutineOverviewForRequest(routine: Routine, modifier: AppliedRoutineModifier?, request: RoutineReplacementRequest): Boolean {
+        val resolvedRoutine = resolveRoutineWeights(routine) { failure -> publishWeightFailureIfCurrent({ replacementIsCurrent(request) }, failure) } ?: return false
+        val adjustedRoutine = modifier?.let { applyRoutineModifierUseCase(resolvedRoutine, it, resolvedRoutine.profileId) } ?: resolvedRoutine
+        currentCoroutineContext().ensureActive()
+        if (!replacementIsCurrent(request)) return false
+        return enterRoutineOverviewInternal(adjustedRoutine, request)
+    }
+
+    private fun enterRoutineOverviewInternal(routine: Routine, request: RoutineReplacementRequest): Boolean {
         val normalized = normalizeExerciseOrder(routine)
         // Issue #356: Initialize warm-up state for the first exercise
         val firstExercise = normalized.exercises.firstOrNull()
         val isFirstBodyweight = firstExercise?.exercise?.isBodyweight ?: false
         val warmupExercise = firstExercise?.takeIf { it.warmupSets.isNotEmpty() && !isFirstBodyweight }
-        lifecycleDelegate.mutateConfigurationInputsIf({ replacementIsCurrent(request) }) {
+        val accepted = lifecycleDelegate.mutateConfigurationInputsIf({ replacementIsCurrent(request) }) {
             pendingOverview = null
             lifecycleDelegate.beginRoutineAbandonmentRuntimeCleanup()
             coordinator.routineLaunchOrigin = RoutineLaunchOrigin.DAILY_ROUTINES
@@ -1355,9 +1416,10 @@ class RoutineFlowManager(
             coordinator._currentWarmupSetIndex.value = if (warmupExercise != null) 0 else -1
             coordinator.preWarmupWorkingParameters = null
         }
-        warmupExercise?.let { exercise ->
+        if (accepted) warmupExercise?.let { exercise ->
             Logger.d(tag = "RoutineFlowManager") { "Issue #356: Overview init warm-up for ${exercise.exercise.name}: ${exercise.warmupSets.size} sets" }
         }
+        return accepted
     }
 
     // ===== SetReady Navigation =====

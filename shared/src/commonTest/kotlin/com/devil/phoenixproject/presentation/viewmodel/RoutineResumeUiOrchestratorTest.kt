@@ -31,6 +31,44 @@ class RoutineResumeUiOrchestratorTest {
     )
 
     @Test
+    fun `unavailable cycle weights do not become missing routine failures`() = runTest {
+        val port = FakeRoutineResumeUiPort().apply {
+            loadFailure = com.devil.phoenixproject.presentation.manager.RoutineFlowManager.RecoveryWeightsUnavailableException()
+            resumeResult = ActiveWorkoutRuntimeResumeResult.ManualSetReady(0, 1)
+        }
+        val authority = currentAuthority(RoutineResumeEntryPoint.TRAINING_CYCLES)
+        val handle = persistedHandle(RoutineResumeEntryPoint.TRAINING_CYCLES)
+        assertEquals(
+            RoutineResumeUiOutcome.WeightUnavailable(RoutineResumeUiOperation.RetryManualLoad(handle, 0, 1)),
+            runRoutineResumeUiOperation(RoutineResumeUiOperation.Resume(handle), authority, port),
+        )
+        assertEquals(
+            RoutineResumeUiOutcome.WeightUnavailable(),
+            runFreshCycleUiOperation(selectedRoutine, "cycle-id", 2, authority, port),
+        )
+    }
+
+    @Test
+    fun `unavailable weights retain verified continuation on retry`() = runTest {
+        RoutineResumeEntryPoint.entries.forEach { entryPoint ->
+            val handle = persistedHandle(entryPoint)
+            val continuation = ManualResumeContinuation(selectedRoutine.profileId, selectedRoutine.id, handle.lookupKey.routineSessionId)
+            val port = FakeRoutineResumeUiPort().apply {
+                resumeResult = ActiveWorkoutRuntimeResumeResult.ManualSetReady(0, 1, continuation)
+                loadFailure = com.devil.phoenixproject.presentation.manager.RoutineFlowManager.RecoveryWeightsUnavailableException()
+            }
+            val authority = currentAuthority(entryPoint)
+            val outcome = runRoutineResumeUiOperation(RoutineResumeUiOperation.Resume(handle), authority, port)
+            val retry = RoutineResumeUiOperation.RetryManualLoad(handle, 0, 1, continuation)
+            assertEquals(RoutineResumeUiOutcome.WeightUnavailable(retry), outcome, entryPoint.name)
+            port.loadFailure = null
+            assertEquals(RoutineResumeUiOutcome.EnterSetReady(0, 1), runRoutineResumeUiOperation(retry, authority, port), entryPoint.name)
+            assertEquals(continuation, port.lastContinuation, entryPoint.name)
+            assertEquals(0, port.connectionCalls, entryPoint.name)
+        }
+    }
+
+    @Test
     fun `persisted restored and manual routes never connect or start a workout`() = runTest {
         listOf(
             RoutineResumeEntryPoint.DAILY_ROUTINES,

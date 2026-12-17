@@ -192,6 +192,8 @@ internal class RoutineResumeActionAuthority(
             load(::isCurrent)
         } catch (error: CancellationException) {
             throw error
+        } catch (error: com.devil.phoenixproject.presentation.manager.RoutineFlowManager.RecoveryWeightsUnavailableException) {
+            throw error
         } catch (_: Exception) {
             false
         }
@@ -261,6 +263,7 @@ internal sealed interface RoutineResumeUiOutcome {
     data class LoadFailed(
         val retryOperation: RoutineResumeUiOperation.RetryManualLoad? = null,
     ) : RoutineResumeUiOutcome
+    data class WeightUnavailable(val retryOperation: RoutineResumeUiOperation.RetryManualLoad? = null) : RoutineResumeUiOutcome
     data object StaleNoOp : RoutineResumeUiOutcome
 }
 
@@ -348,7 +351,7 @@ private suspend fun routeRoutineResumeUiDecision(
     is RoutineResumeUiDecision.NavigateManualSetReady -> {
         val continuation = decision.continuation
         if (continuation != null && !continuation.matches(handle)) return RoutineResumeUiOutcome.DismissDialog
-        val loaded = when (authority.entryPoint) {
+        val loaded = try { when (authority.entryPoint) {
             RoutineResumeEntryPoint.DAILY_ROUTINES -> authority.awaitCurrentPublication { stillCurrent ->
                 port.loadDailyRoutine(handle.selectedRoutine, continuation, stillCurrent)
             }
@@ -375,6 +378,12 @@ private suspend fun routeRoutineResumeUiDecision(
                     )
                 }
             }
+        } } catch (_: com.devil.phoenixproject.presentation.manager.RoutineFlowManager.RecoveryWeightsUnavailableException) {
+            return if (!authority.isCurrent()) RoutineResumeUiOutcome.StaleNoOp else RoutineResumeUiOutcome.WeightUnavailable(
+                (handle as? RoutineResumeHandle.Persisted)?.let {
+                    RoutineResumeUiOperation.RetryManualLoad(it, decision.exerciseIndex, decision.setIndex, continuation)
+                },
+            )
         }
         when {
             !authority.isCurrent() -> RoutineResumeUiOutcome.StaleNoOp
@@ -463,14 +472,18 @@ internal suspend fun runFreshCycleUiOperation(
     val connected = port.awaitConnection()
     if (!authority.isCurrent()) return RoutineResumeUiOutcome.StaleNoOp
     if (!connected) return RoutineResumeUiOutcome.ConnectionFailed
-    val loaded = authority.awaitCurrentPublication { stillCurrent ->
-        port.loadCycleRoutine(
-            routine = routine,
-            cycleId = exactCycleId,
-            dayNumber = exactDayNumber,
-            continuation = null,
-            publicationStillCurrent = stillCurrent,
-        )
+    val loaded = try {
+        authority.awaitCurrentPublication { stillCurrent ->
+            port.loadCycleRoutine(
+                routine = routine,
+                cycleId = exactCycleId,
+                dayNumber = exactDayNumber,
+                continuation = null,
+                publicationStillCurrent = stillCurrent,
+            )
+        }
+    } catch (_: com.devil.phoenixproject.presentation.manager.RoutineFlowManager.RecoveryWeightsUnavailableException) {
+        return if (authority.isCurrent()) RoutineResumeUiOutcome.WeightUnavailable() else RoutineResumeUiOutcome.StaleNoOp
     }
     return when {
         !authority.isCurrent() -> RoutineResumeUiOutcome.StaleNoOp
@@ -1283,6 +1296,11 @@ class MainViewModel(
 
     /** Issue #2 Fix: Suspend version that completes after routine is fully loaded (including PR weight resolution) */
     suspend fun loadRoutineAsync(routine: Routine) = workoutSessionManager.loadRoutineAsync(routine)
+    val routineOverviewFailure get() = workoutSessionManager.coordinator.routineOverviewFailure
+    fun dismissRoutineOverviewFailure() { workoutSessionManager.coordinator._routineOverviewFailure.value = false }
+    val routineWeightFailure get() = workoutSessionManager.coordinator.routineWeightFailure
+    fun dismissRoutineWeightFailure() { workoutSessionManager.coordinator._routineWeightFailure.value = null }
+    suspend fun enterRoutineOverviewAsync(routine: Routine, modifier: AppliedRoutineModifier? = null) = workoutSessionManager.enterRoutineOverviewAsync(routine, modifier)
     fun enterRoutineOverview(routine: Routine) = workoutSessionManager.enterRoutineOverview(routine)
     fun enterRoutineOverview(routine: Routine, modifier: AppliedRoutineModifier) = workoutSessionManager.enterRoutineOverview(routine, modifier)
     fun selectExerciseInOverview(index: Int) = workoutSessionManager.selectExerciseInOverview(index)
