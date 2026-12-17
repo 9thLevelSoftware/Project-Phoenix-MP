@@ -318,6 +318,7 @@ internal class DWSMTestHarness(
     val machineSafetyStore: InMemoryMachineSafetyHazardRepository = InMemoryMachineSafetyHazardRepository(),
     routineEffortStore: com.devil.phoenixproject.data.preferences.SettingsRoutineEffortPreferenceStore? = null,
     val fakeActiveWorkoutRuntimeRepository: FakeActiveWorkoutRuntimeRepository = FakeActiveWorkoutRuntimeRepository(),
+    resolveWeightsUseCaseOverride: ResolveRoutineWeightsUseCase? = null,
     onPostSaveComputed: suspend (exerciseId: String, profileId: String, sessionMcvMmS: Float?) -> Unit = { _, _, _ -> },
 ) {
     companion object {
@@ -371,7 +372,7 @@ internal class DWSMTestHarness(
 
     val repCounter = RepCounterFromMachine()
     val fakeBaselineRepo = FakeProfileExerciseBaselineRepository()
-    val resolveWeightsUseCase = ResolveRoutineWeightsUseCase(
+    val resolveWeightsUseCase = resolveWeightsUseCaseOverride ?: ResolveRoutineWeightsUseCase(
         fakePRRepo,
         fakeBaselineRepo,
         FakeVelocityOneRepMaxRepository(),

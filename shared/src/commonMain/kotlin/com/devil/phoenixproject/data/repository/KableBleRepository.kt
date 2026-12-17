@@ -20,6 +20,7 @@ import com.devil.phoenixproject.domain.model.ConnectionState
 import com.devil.phoenixproject.domain.model.HeuristicStatistics
 import com.devil.phoenixproject.domain.model.WorkoutMetric
 import com.devil.phoenixproject.domain.model.elapsedRealtimeMillis
+import com.devil.phoenixproject.isIosPlatform
 import com.devil.phoenixproject.util.BlePacketFactory
 import com.devil.phoenixproject.util.rethrowIfCancellation
 import com.juul.kable.Advertisement
@@ -62,6 +63,7 @@ class KableBleRepository internal constructor(
     monotonicNowMs: () -> Long = ::elapsedRealtimeMillis,
     /** Issue #1490: phone Bluetooth power-state names for the log export (iOS supplies one). */
     bluetoothStates: () -> Flow<String> = { emptyFlow() },
+    isIos: Boolean = isIosPlatform,
 ) : BleRepository {
     constructor() : this(
         dispatcher = Dispatchers.Default,
@@ -196,6 +198,7 @@ class KableBleRepository internal constructor(
         createPeripheral = createPeripheral,
         bluetoothStates = bluetoothStates,
         monotonicNowMs = monotonicNowMs,
+        isIos = isIos,
     )
 
     // ===== Connection lifecycle delegations =====
@@ -290,8 +293,8 @@ class KableBleRepository internal constructor(
 
     override fun startActiveWorkoutPolling() {
         log.i { "Starting active workout polling (no auto-start)" }
-        val p = connectionManager.currentPeripheral ?: run {
-            log.w { "Cannot start active workout polling - peripheral is null" }
+        val p = connectionManager.readyPeripheral ?: run {
+            log.w { "Cannot start active workout polling before the trainer is ready" }
             return
         }
         stopDiscoMode()
