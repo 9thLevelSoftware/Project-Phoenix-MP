@@ -50,6 +50,7 @@ import com.devil.phoenixproject.data.repository.WorkoutRepository
 import com.devil.phoenixproject.presentation.components.SessionHeartRateCard
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +86,7 @@ import com.devil.phoenixproject.presentation.components.StartGateLabel
 import com.devil.phoenixproject.presentation.components.WorkoutStartGateNotice
 import com.devil.phoenixproject.presentation.components.formatRackLoadContributionSummary
 import com.devil.phoenixproject.presentation.components.toStartGatePresentation
+import com.devil.phoenixproject.presentation.manager.FinalRestPhase
 import com.devil.phoenixproject.presentation.manager.MachineTeardownState
 import com.devil.phoenixproject.presentation.manager.RestActionIdentity
 import com.devil.phoenixproject.presentation.manager.actionIdentity
@@ -116,9 +118,7 @@ fun WorkoutTab(
     actions: WorkoutActions,
     exerciseRepository: ExerciseRepository,
     modifier: Modifier = Modifier,
-    // Issue #1018: editor-pair dependencies for the session-only Add Exercise flow on the
-    // terminal routine summary. Defaults keep PreviewWorkoutTab compiling unchanged; the
-    // button stays hidden while these are null or the summary is non-terminal.
+    // Only the live workout supplies the full exercise editor dependencies.
     personalRecordRepository: PersonalRecordRepository? = null,
     userPreferences: UserPreferences? = null,
     // Issue #1227: TOKEN -> LABEL custom-equipment overlay for the picker dialogs. The host
@@ -374,19 +374,6 @@ fun WorkoutTab(
                     // skip) for this summary, the decision sticks so we never re-prompt (no nag).
                     var showTagPrompt by remember(summarySessionId) { mutableStateOf(false) }
                     var tagPromptResolved by remember(summarySessionId) { mutableStateOf(false) }
-                    // Issue #1018: session-only Add Exercise flow on the terminal routine
-                    // summary. holdAutoContinue is remembered per summary and survives dialog
-                    // dismissal — dismissing the picker/sheet must never restart either
-                    // countdown (a restarted countdown could complete the routine out from
-                    // under the user).
-                    var holdAutoContinue by remember(summarySessionId) { mutableStateOf(false) }
-                    var showAddExercisePicker by remember(summarySessionId) { mutableStateOf(false) }
-                    var addExerciseToConfig by remember(summarySessionId) { mutableStateOf<RoutineExercise?>(null) }
-                    // Entry point: terminal session predicate + the editor pair's dependencies.
-                    // This live card is never history, so no history check is needed here.
-                    val canAddExercise = state.isTerminalRoutineSummary &&
-                        personalRecordRepository != null &&
-                        userPreferences != null
                     val scope = rememberCoroutineScope()
 
                     // Only offer the prompt for an untagged Just Lift set with real reps.
@@ -410,7 +397,7 @@ fun WorkoutTab(
                                 // (state.isTerminalRoutineSummary = getNextStep == null / cached
                                 // successor == null), not list position — a routine ending in a
                                 // superset is terminal before its last flat-list entry.
-                                isLastSetOfExercise && state.isTerminalRoutineSummary -> stringResource(Res.string.workout_complete_routine)
+                                state.isTerminalRoutineSummary -> stringResource(Res.string.workout_continue_to_rest)
                                 isLastSetOfExercise -> stringResource(Res.string.workout_next_exercise_title)
                                 else -> stringResource(Res.string.workout_next_set)
                             }
@@ -456,23 +443,6 @@ fun WorkoutTab(
                                 null
                             },
                             buttonLabel = buttonLabel,
-                            // Issue #1018: Add Exercise above Complete Routine. The tap cancels
-                            // the manager auto-advance and sets the Compose countdown hold
-                            // BEFORE the picker opens.
-                            onAddExercise = if (canAddExercise) {
-                                {
-                                    actions.onCancelSummaryAutoAdvance()
-                                    holdAutoContinue = true
-                                    showAddExercisePicker = true
-                                }
-                            } else {
-                                null
-                            },
-                            addExerciseLabel = stringResource(Res.string.add_exercise),
-                            holdAutoContinue = holdAutoContinue,
-                            // Issue #1226: the terminal routine summary is held — the Compose
-                            // auto-continue countdown (scheduler #3 of 3) must be inert there.
-                            isTerminalSummary = state.isTerminalRoutineSummary,
                         )
 
                         if (showExerciseTagPicker && summarySessionId != null) {
@@ -560,44 +530,81 @@ fun WorkoutTab(
                             )
                         }
 
-                        // Issue #1018: the signed-off add flow reuses the routine editor's
-                        // ExercisePickerDialog + ExerciseEditBottomSheet pair unchanged except
-                        // for the caller-provided "Add to Workout" commit copy. Dismissing
-                        // either dialog leaves the routine and the auto-continue hold in place.
-                        if (showAddExercisePicker && canAddExercise) {
-                            ExercisePickerDialog(
-                                showDialog = true,
-                                customEquipmentOverlay = customEquipmentOverlay,
-                                onDismiss = { showAddExercisePicker = false },
-                                onExerciseSelected = { selectedExercise ->
-                                    val prefs = userPreferences
-                                    addExerciseToConfig = if (prefs != null) {
-                                        buildDefaultRoutineExerciseForEditor(
+                    }
+                }
+
+                is WorkoutState.Resting -> {
+                    val decision = state.finalRestDecision
+                    val scope = rememberCoroutineScope()
+                    var failed by remember(decision) { mutableStateOf(false) }
+                    var pending by remember(decision) { mutableStateOf(false) }
+                    var confirmEnd by remember(decision) { mutableStateOf(false) }
+                    fun submit(command: suspend () -> Boolean) {
+                        if (pending) return
+                        pending = true
+                        failed = false
+                        scope.launch {
+                            try {
+                                failed = !command()
+                            } finally {
+                                pending = false
+                            }
+                        }
+                    }
+                    if (failed && decision?.phase != FinalRestPhase.EDITING) {
+                        AlertDialog(
+                            onDismissRequest = { failed = false },
+                            text = { Text(stringResource(Res.string.final_rest_action_failed)) },
+                            confirmButton = {
+                                TextButton(onClick = { failed = false }) { Text(stringResource(Res.string.action_ok)) }
+                            },
+                        )
+                    }
+                    if (confirmEnd && decision != null) {
+                        AlertDialog(
+                            onDismissRequest = { confirmEnd = false },
+                            title = { Text(stringResource(Res.string.rest_end_workout)) },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    confirmEnd = false
+                                    submit { actions.finalRest.end(decision) }
+                                }) { Text(stringResource(Res.string.rest_end_workout)) }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { confirmEnd = false }) { Text(stringResource(Res.string.action_cancel)) }
+                            },
+                        )
+                    }
+                    if (decision?.phase == FinalRestPhase.EDITING && userPreferences != null && personalRecordRepository != null) {
+                        key(decision.runId, decision.generation) {
+                            var draft by remember { mutableStateOf<RoutineExercise?>(null) }
+                            val exerciseToAppend = draft
+                            // A dismiss can race a checkpoint. Let the manager arbitrate both
+                            // captured commands; never leave a hidden sheet holding EDITING.
+                            val cancel: () -> Unit = {
+                                scope.launch { if (!actions.finalRest.cancel(decision)) failed = true }
+                            }
+                            if (exerciseToAppend == null) {
+                                ExercisePickerDialog(
+                                    showDialog = true,
+                                    customEquipmentOverlay = customEquipmentOverlay,
+                                    // The library picker also dismisses immediately after selection.
+                                    // Only a dismissal without a selected row cancels the decision.
+                                    onDismiss = { if (draft == null) cancel() },
+                                    onExerciseSelected = { selectedExercise ->
+                                        draft = buildDefaultRoutineExerciseForEditor(
                                             id = generateUUID(),
                                             selectedExercise = selectedExercise,
                                             orderIndex = loadedRoutine?.exercises?.size ?: 0,
                                             supersetId = null,
-                                            userPreferences = prefs,
+                                            userPreferences = userPreferences,
                                         )
-                                    } else {
-                                        null
-                                    }
-                                    showAddExercisePicker = false
-                                },
-                                exerciseRepository = exerciseRepository,
-                                enableVideoPlayback = false,
-                                // Issue #1358 round-4 P1: attach follows the Exercise
-                                // Demos preference (same value already collected for
-                                // ExerciseEditBottomSheet below), decoupled from the
-                                // picker's list-thumbnail suppression above.
-                                enablePhotoAttach = enableVideoPlayback,
-                            )
-                        }
-
-                        addExerciseToConfig?.let { exerciseToAppend ->
-                            val prefs = userPreferences
-                            val prRepo = personalRecordRepository
-                            if (prefs != null && prRepo != null) {
+                                    },
+                                    exerciseRepository = exerciseRepository,
+                                    enableVideoPlayback = false,
+                                    enablePhotoAttach = enableVideoPlayback,
+                                )
+                            } else {
                                 ExerciseEditBottomSheet(
                                     exercise = exerciseToAppend,
                                     weightUnit = weightUnit,
@@ -605,34 +612,23 @@ fun WorkoutTab(
                                     kgToDisplay = kgToDisplay,
                                     displayToKg = displayToKg,
                                     exerciseRepository = exerciseRepository,
-                                    personalRecordRepository = prRepo,
+                                    personalRecordRepository = personalRecordRepository,
                                     formatWeight = formatWeight,
                                     rackItems = rackItems,
-                                    weightStepOverride = prefs.effectiveWeightIncrementKg,
-                                    planningMaxWeightPerCableKg = CommandLimits.planningMaxWeightPerCableKg(
-                                        prefs.lastConnectedModel,
-                                    ),
-                                    onSave = { configuredExercise ->
-                                        // Session-only append + cached-successor rebind inside
-                                        // the manager. Never updateExercises / saveRoutine /
-                                        // updateRoutine — the saved routine template is not
-                                        // written, and no auto-proceed: the summary stays so the
-                                        // Next Exercise label is visible.
-                                        actions.onAppendExerciseToActiveSession(configuredExercise)
-                                        addExerciseToConfig = null
-                                    },
-                                    onDismiss = {
-                                        // Dismiss keeps the routine and the hold in place.
-                                        addExerciseToConfig = null
+                                    weightStepOverride = userPreferences.effectiveWeightIncrementKg,
+                                    planningMaxWeightPerCableKg = CommandLimits.planningMaxWeightPerCableKg(userPreferences.lastConnectedModel),
+                                    onSave = { configured -> submit { actions.finalRest.confirm(decision, configured) } },
+                                    onDismiss = cancel,
+                                    scopeLabel = stringResource(Res.string.for_this_workout_only),
+                                    primaryActionEnabled = !pending,
+                                    primaryActionSupportingContent = {
+                                        if (failed) Text(stringResource(Res.string.final_rest_action_failed), color = MaterialTheme.colorScheme.error)
                                     },
                                     buttonText = stringResource(Res.string.add_to_workout),
                                 )
                             }
                         }
                     }
-                }
-
-                is WorkoutState.Resting -> {
                     // Issue #222: a bodyweight next exercise has no config card. An unknown next
                     // exercise keeps the config card for the parameters the engine published.
                     val nextExercise = workoutState.nextExerciseIndex?.let { loadedRoutine?.exercises?.getOrNull(it) }
@@ -655,7 +651,9 @@ fun WorkoutTab(
                         behaviorOverrides = activeRackBehaviorOverrides,
                         onRackSelectionChange = onUpdateRackSelection,
                         onRackBehaviorOverrideChange = onUpdateRackBehaviorOverrides,
-                        currentExerciseIndex = if (loadedRoutine != null) currentExerciseIndex else null,
+                        currentExerciseIndex = if (decision?.phase == FinalRestPhase.UP_NEXT) {
+                            workoutState.nextExerciseIndex
+                        } else currentExerciseIndex.takeIf { loadedRoutine != null },
                         totalExercises = loadedRoutine?.exercises?.size,
                         weightUnit = weightUnit,
                         formatWeightWithUnit = formatWeight,
@@ -678,9 +676,15 @@ fun WorkoutTab(
                         ),
                         onAcceptDropSet = onAcceptDropSet,
                         onDeclineDropSet = onDeclineDropSet,
+                        waitingForContinue = decision != null,
+                        onAddExercise = if (decision?.phase == FinalRestPhase.HELD && personalRecordRepository != null && userPreferences != null) {
+                            { submit { actions.finalRest.begin(decision) } }
+                        } else null,
                         onSkipRest = {
                             val identity = restTransitionPlan?.actionIdentity()
-                            if (identity != null) {
+                            if (decision != null) {
+                                submit { actions.finalRest.proceed(decision) }
+                            } else if (identity != null) {
                                 onSkipRestWithIdentity(identity)
                             } else {
                                 onSkipRest()
@@ -689,7 +693,7 @@ fun WorkoutTab(
                         onExtendRest = onExtendRest,
                         onToggleRestPause = onToggleRestPause,
                         onResetRest = onResetRest,
-                        onEndWorkout = onStopWorkout,
+                        onEndWorkout = { if (decision != null) confirmEnd = true else onStopWorkout() },
                         onUpdateReps = { newReps ->
                             onUpdateParameters(workoutParameters.copy(reps = newReps))
                         },
@@ -726,6 +730,7 @@ fun WorkoutTab(
             // Only show during states where navigation makes sense (not during active workout)
             if (loadedRoutine != null &&
                 loadedRoutine.exercises.size > 1 &&
+                state.finalRestDecision == null && // Only Continue may start an appended row.
                 workoutState !is WorkoutState.Active
             ) {
                 Spacer(modifier = Modifier.height(Spacing.medium))

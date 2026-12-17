@@ -91,6 +91,7 @@ import com.devil.phoenixproject.presentation.manager.MachineSafetyHazardIdentity
 import com.devil.phoenixproject.presentation.manager.MachineSafetyRecoveryRequestResult
 import com.devil.phoenixproject.presentation.manager.MachineSafetyUiState
 import com.devil.phoenixproject.presentation.manager.RestActionIdentity
+import com.devil.phoenixproject.presentation.manager.FinalRestDecision
 import com.devil.phoenixproject.presentation.manager.RestTransitionCommand
 import com.devil.phoenixproject.presentation.manager.RoutineResumeDiscardResult
 import com.devil.phoenixproject.presentation.manager.RoutineResumeDiscovery
@@ -1153,11 +1154,12 @@ class MainViewModel(
     fun resetForNewWorkout() = workoutSessionManager.resetForNewWorkout()
     fun proceedFromSummary() = workoutSessionManager.proceedFromSummary()
 
-    // ===== Issue #1018: session-only "Add Exercise" from the terminal set summary =====
-    fun appendExerciseToActiveSession(exercise: RoutineExercise): Boolean =
-        workoutSessionManager.appendExerciseToActiveSession(exercise)
-
-    fun cancelSummaryAutoAdvance() = workoutSessionManager.cancelSummaryAutoAdvance()
+    val finalRestDecision get() = workoutSessionManager.finalRestDecision
+    suspend fun beginFinalRestEdit(expected: FinalRestDecision) = workoutSessionManager.beginFinalRestEdit(expected)
+    suspend fun cancelFinalRestEdit(expected: FinalRestDecision) = workoutSessionManager.cancelFinalRestEdit(expected)
+    suspend fun confirmFinalRestEdit(expected: FinalRestDecision, exercise: RoutineExercise) = workoutSessionManager.confirmFinalRestEdit(expected, exercise)
+    suspend fun continueFinalRest(expected: FinalRestDecision) = workoutSessionManager.continueFinalRest(expected)
+    suspend fun endFinalRest(expected: FinalRestDecision) = workoutSessionManager.endFinalRest(expected)
 
     fun isTerminalRoutineSummary(): Boolean = workoutSessionManager.isTerminalRoutineSummary()
     fun skipRest() = workoutSessionManager.skipRest()

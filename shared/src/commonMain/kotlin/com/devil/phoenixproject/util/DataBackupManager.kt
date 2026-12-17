@@ -151,6 +151,10 @@ interface DataBackupManager {
      */
     suspend fun exportRoutine(routineSessionId: String): Result<String>
 
+    /** Export a run belonging to the captured profile, irrespective of later profile switches. */
+    suspend fun exportRoutine(routineSessionId: String, profileId: String): Result<String> =
+        Result.failure(UnsupportedOperationException("Profile-bound routine export is unavailable"))
+
     /**
      * Returns file count and total size of session auto-backup files on disk.
      */
@@ -4944,17 +4948,44 @@ abstract class BaseDataBackupManager(
      */
     override suspend fun exportRoutine(routineSessionId: String): Result<String> = withContext(Dispatchers.IO) {
         try {
-            val activeProfileId = queries.getActiveProfile().executeAsOneOrNull()?.id ?: "default"
+            exportRoutine(routineSessionId, queries.getActiveProfile().executeAsOneOrNull()?.id ?: "default")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun exportRoutine(routineSessionId: String, profileId: String): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            require(profileId.isNotBlank()) { "Profile ID must not be blank" }
+            val backupData = readRoutineBackup(routineSessionId, profileId)
+            val sessions = backupData.data.workoutSessions
+            val jsonString = json.encodeToString(backupData)
+            val isoDate = KmpUtils.formatTimestamp(sessions.minOf { it.timestamp }, "yyyy-MM-dd")
+            val filePath = "${getSessionBackupDirectory()}/phoenix-routine-$isoDate-$routineSessionId.json"
+            val writtenPath = writeSessionBackupFileWithLocation(filePath, jsonString)
+            pruneOldBackups(MAX_ROUTINE_BACKUPS)
+            Logger.d { "Routine auto-backup saved: $writtenPath (${jsonString.length} bytes, ${sessions.size} sessions)" }
+            Result.success(writtenPath)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.e(e) { "Routine auto-backup failed for routine $routineSessionId" }
+            Result.failure(e)
+        }
+    }
+
+    /** All sections describe the same SQLite snapshot; file I/O never holds the transaction. */
+    private fun readRoutineBackup(routineSessionId: String, profileId: String): BackupData =
+        database.transactionWithResult {
+            val privacy = backupPrivacy()
             val sessions = queries.selectSessionsByRoutineSessionId(
-                profileId = activeProfileId,
+                profileId = profileId,
                 routineSessionId = routineSessionId,
             ).executeAsList()
 
-            if (sessions.isEmpty()) {
-                return@withContext Result.failure(
-                    Exception("No sessions found for routine: $routineSessionId"),
-                )
-            }
+            require(sessions.isNotEmpty()) { "No sessions found for routine: $routineSessionId" }
 
             // Aggregate metrics and completed sets across all sessions in the routine.
             // Done per-session to mirror exportSession()'s OOM-safe pattern.
@@ -4963,7 +4994,7 @@ abstract class BaseDataBackupManager(
             val allBeatSamples = mutableListOf<PolarBeatSample>()
             val allEcgSegments = mutableListOf<PolarEcgSegment>()
             for (session in sessions) {
-                if (includeRawTelemetryInBackups) {
+                if (privacy.containsRawTelemetry) {
                     allMetrics.addAll(queries.selectMetricsBySession(session.id).executeAsList())
                     allBeatSamples.addAll(queries.selectPolarBeatSamplesBySession(session.id).executeAsList())
                     allEcgSegments.addAll(queries.selectPolarEcgSegmentsBySession(session.id).executeAsList())
@@ -4972,12 +5003,12 @@ abstract class BaseDataBackupManager(
             }
 
             val routineNowMs = KmpUtils.currentTimeMillis()
-            val backupData = BackupData(
+            BackupData(
                 version = CURRENT_BACKUP_VERSION,
                 exportedAt = KmpUtils.formatTimestamp(routineNowMs, "yyyy-MM-dd") + "T" +
                     KmpUtils.formatTimestamp(routineNowMs, "HH:mm:ss") + "Z",
                 appVersion = Constants.APP_VERSION,
-                privacy = backupPrivacy(),
+                privacy = privacy,
                 data = BackupContent(
                     userProfiles = referencedUserProfiles(sessions.map { it.profile_id }),
                     customExercises = referencedCustomExercises(sessions.map { it.exerciseId }),
@@ -4991,7 +5022,7 @@ abstract class BaseDataBackupManager(
                     powerLossSetCompanions = sessions.flatMap { session ->
                         queries.selectPowerLossSetCompanionsBySession(session.id).executeAsList()
                     }.map { mapPowerLossSetCompanionToBackup(it) },
-                    powerLossObservationCompanions = if (includeRawTelemetryInBackups) {
+                    powerLossObservationCompanions = if (privacy.containsRawTelemetry) {
                         sessions.flatMap { session ->
                             queries.selectPowerLossAttemptCompanionsBySession(session.id).executeAsList()
                         }.map { mapPowerLossObservationCompanionToBackup(it) }
@@ -5004,31 +5035,7 @@ abstract class BaseDataBackupManager(
                 ),
             )
 
-            val jsonString = json.encodeToString(backupData)
-
-            // Filename: phoenix-routine-{yyyy-MM-dd}-{routineSessionId}.json
-            // Use the earliest session timestamp so consecutive routines sort by date.
-            val earliestTimestamp = sessions.minOf { it.timestamp }
-            val isoDate = KmpUtils.formatTimestamp(earliestTimestamp, "yyyy-MM-dd")
-            val fileName = "phoenix-routine-$isoDate-$routineSessionId.json"
-
-            val backupDir = getSessionBackupDirectory()
-            val filePath = "$backupDir/$fileName"
-
-            val writtenPath = writeSessionBackupFileWithLocation(filePath, jsonString)
-
-            // Retention policy: keep only the last MAX_ROUTINE_BACKUPS files
-            pruneOldBackups(MAX_ROUTINE_BACKUPS)
-
-            Logger.d { "Routine auto-backup saved: $writtenPath (${jsonString.length} bytes, ${sessions.size} sessions)" }
-            Result.success(writtenPath)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.e(e) { "Routine auto-backup failed for routine $routineSessionId" }
-            Result.failure(e)
         }
-    }
 
     /**
      * Write backup JSON content to a file at the given path.

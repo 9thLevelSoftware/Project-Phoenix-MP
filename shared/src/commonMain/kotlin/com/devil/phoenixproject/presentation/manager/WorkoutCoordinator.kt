@@ -533,7 +533,13 @@ class WorkoutCoordinator(
     // that safe. See its KDoc before touching it.
     internal val setRepMetrics = CollectedMetricsBuffer<RepMetricData>()
 
+    internal val _finalRestDecision = MutableStateFlow<FinalRestDecision?>(null)
+    val finalRestDecision = _finalRestDecision.asStateFlow()
     internal var currentRoutineSessionId: String? = null
+        set(value) {
+            if (field != value) _finalRestDecision.value = null
+            field = value
+        }
     internal var currentRoutineName: String? = null
     internal var currentRoutineId: String? = null
 

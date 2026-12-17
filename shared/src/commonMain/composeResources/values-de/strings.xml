@@ -234,6 +234,9 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
     <string name="add_exercise">Übung hinzufügen</string>
     <!-- Issue #1018: commit label for the session-only add flow on the terminal set summary (not the editor's template-writing "Add to Routine"). -->
     <string name="add_to_workout">Zum Training hinzufügen</string>
+    <string name="workout_continue_to_rest">Weiter zur Pause</string>
+    <string name="for_this_workout_only">Nur für dieses Training</string>
+    <string name="final_rest_action_failed">Die Änderung konnte nicht gespeichert werden. Versuche es erneut.</string>
     <string name="delete_routine">Routine löschen</string>
     <string name="delete_routine_message">Möchtest du „%1$s“ wirklich löschen?</string>
     <!-- #772: routine CSV import and export -->

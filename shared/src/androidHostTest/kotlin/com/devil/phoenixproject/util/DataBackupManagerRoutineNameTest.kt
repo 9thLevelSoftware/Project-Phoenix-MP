@@ -1469,6 +1469,126 @@ class DataBackupManagerRoutineNameTest {
     }
 
     @Test
+    fun `exportRoutine uses captured profile after active profile changes`() = runTest {
+        val queries = database.phoenixDatabaseQueries
+        queries.insertProfile("profile-a", "A", 0L, 1L, 1L)
+        queries.insertProfile("profile-b", "B", 1L, 2L, 0L)
+        for (profile in listOf("profile-a", "profile-b")) {
+            workoutRepository.saveSession(
+                WorkoutSession(
+                    id = "session-$profile", routineSessionId = "shared-run",
+                    exerciseName = "Row", totalReps = 8, workingReps = 8,
+                    profileId = profile,
+                ),
+            )
+        }
+        queries.setActiveProfile("profile-b")
+
+        val path = backupManager.exportRoutine("shared-run", "profile-a").getOrThrow()
+        try {
+            val backup = testJson.decodeFromString<BackupData>(File(path).readText())
+            assertEquals(listOf("session-profile-a"), backup.data.workoutSessions.map { it.id })
+            assertEquals(listOf("profile-a"), backup.data.userProfiles.map { it.id })
+        } finally {
+            File(path).delete()
+        }
+    }
+
+    @Test
+    fun `routine finish exports only committed history after a failed delayed extension retries`() = runTest {
+        val driver = com.devil.phoenixproject.testutil.createTestDriver()
+        val db = PhoenixDatabase(driver)
+        val queries = db.phoenixDatabaseQueries
+        val workouts = SqlDelightWorkoutRepository(db, FakeExerciseRepository())
+        val backups = TestDataBackupManager(db, includeRawTelemetryInBackups = false)
+        val run = com.devil.phoenixproject.presentation.manager.RoutineCommitBarrier("default", "extended-run")
+        var effects = 0
+        var path: String? = null
+        var exports = 0
+        suspend fun finish() = run.finish({ effects++ }, { true }) { owner, id ->
+            exports++
+            path = backups.exportRoutine(id, owner).getOrThrow()
+        }
+        // Final occurrence ended after set 0. The other planned sets and a skipped row have no transactions.
+        val rows = listOf("original" to 0, "extension-a" to 0, "extension-a" to 1, "extension-a" to 2, "extension-b" to 0)
+        suspend fun save(i: Int) {
+            val (row, index) = rows[i]
+            val session = WorkoutSession(id = "session-$i", routineSessionId = run.routineSessionId,
+                timestamp = 1000L + i, exerciseName = "Curl", totalReps = i + 1, workingReps = i + 1)
+            val set = com.devil.phoenixproject.domain.model.CompletedSet.create(id = "set-$i", sessionId = session.id,
+                routineExerciseId = row, setNumber = index, actualReps = i + 1, actualWeightKg = 12.5f + i)
+            run.register(session.id, set.id).record {
+                workouts.commitCompletedSet(session, emptyList(), set, emptyList(), emptyList())
+            }
+        }
+        try {
+            for (i in 0 until rows.lastIndex) save(i)
+            val i = rows.lastIndex
+            run.register("session-$i", "set-$i") // registered before asynchronous persistence launches
+            val pending = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { finish() }
+            assertFalse(pending.isCompleted)
+            driver.execute(null, "CREATE TRIGGER fail_set BEFORE INSERT ON CompletedSet BEGIN SELECT RAISE(ABORT, 'disk full'); END", 0)
+            assertFailsWith<Exception> { save(i) }
+            assertTrue(pending.await().isFailure)
+            assertNull(queries.selectSessionById("session-$i").executeAsOneOrNull())
+            assertEquals(0, effects)
+            assertEquals(0, exports)
+            driver.execute(null, "DROP TRIGGER fail_set", 0)
+            save(i)
+            finish().getOrThrow()
+            finish().getOrThrow()
+            assertEquals(1, effects)
+            assertEquals(1, exports)
+            val data = testJson.decodeFromString<BackupData>(File(requireNotNull(path)).readText()).data
+            val sessions = queries.selectSessionsByRoutineSessionId("default", run.routineSessionId).executeAsList()
+            assertEquals(rows.indices.map { "session-$it" }, sessions.map { it.id })
+            assertEquals(sessions.map { it.id }, data.workoutSessions.map { it.id })
+            val sets = sessions.flatMap { queries.selectCompletedSetsBySession(it.id).executeAsList() }
+            assertEquals(rows, sets.map { it.routine_exercise_id to it.set_number.toInt() })
+            assertEquals(sets.map { it.id }, data.completedSets.map { it.id })
+            assertEquals(sets.map { it.session_id }, data.completedSets.map { it.sessionId })
+            assertEquals(sets.map { it.actual_reps.toInt() }, data.completedSets.map { it.actualReps })
+            assertEquals(sets.map { it.actual_weight_kg.toFloat() }, data.completedSets.map { it.actualWeightKg })
+            assertEquals(rows, data.completedSets.map { it.routineExerciseId to it.setNumber })
+        } finally {
+            path?.let { File(it).delete() }
+            driver.close()
+        }
+    }
+
+    @Test
+    fun `failed routine file write retries without repeating finish or set transaction`() = runTest {
+        val directory = File.createTempFile("routine-backup-destination", ".tmp")
+        val backups = TestDataBackupManager(database, sessionBackupDirectory = directory)
+        val run = com.devil.phoenixproject.presentation.manager.RoutineCommitBarrier("default", "retry-file")
+        val session = WorkoutSession(id = "retry-session", routineSessionId = run.routineSessionId, workingReps = 5)
+        val set = com.devil.phoenixproject.domain.model.CompletedSet.create(
+            id = "retry-set", sessionId = session.id, setNumber = 0, actualReps = 5, actualWeightKg = 15f,
+        )
+        var writes = 0
+        var finishes = 0
+        suspend fun commit() = run.register(session.id, set.id).record {
+            writes++
+            workoutRepository.commitCompletedSet(session, emptyList(), set, emptyList(), emptyList())
+        }
+        suspend fun finish() = run.finish({ finishes++ }, { true }) { owner, id -> backups.exportRoutine(id, owner).getOrThrow() }
+        try {
+            commit()
+            assertTrue(finish().isFailure) // ENOTDIR: the parent path is a regular file
+            assertTrue(directory.delete() && directory.mkdir())
+            finish().getOrThrow()
+            commit() // a duplicate claimant still cannot rewrite the durable transaction
+            finish().getOrThrow()
+            assertEquals(1, finishes)
+            assertEquals(1, writes)
+            val backup = testJson.decodeFromString<BackupData>(directory.listFiles()!!.single().readText())
+            assertEquals(listOf("retry-set"), backup.data.completedSets.map { it.id })
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `exportRoutine returns failure when no sessions share the routineSessionId`() = runTest {
         val result = backupManager.exportRoutine("non-existent-routine")
         assertTrue(result.isFailure, "Should fail for unknown routineSessionId")
@@ -3599,6 +3719,7 @@ class DataBackupManagerRoutineNameTest {
         private val stagingAreaFactory: (() -> BackupImportStagingArea)? = null,
         // These tests exercise sample export/restore, so they opt in to raw telemetry.
         override val includeRawTelemetryInBackups: Boolean = true,
+        private val sessionBackupDirectory: File? = null,
     ) : BaseDataBackupManager(
         database,
         profilePreferencesRepository,
@@ -3647,6 +3768,7 @@ class DataBackupManagerRoutineNameTest {
         override suspend fun shareBackup() = Unit
 
         override fun getSessionBackupDirectory(): String {
+            sessionBackupDirectory?.let { return it.absolutePath }
             val dir = File(System.getProperty("java.io.tmpdir"), "PhoenixBackupsTest")
             if (!dir.exists()) dir.mkdirs()
             return dir.absolutePath

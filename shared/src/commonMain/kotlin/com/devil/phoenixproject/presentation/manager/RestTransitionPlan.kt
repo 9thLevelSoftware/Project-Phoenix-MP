@@ -8,6 +8,11 @@ import com.devil.phoenixproject.domain.model.PlannedSetAttemptState
 import com.devil.phoenixproject.domain.model.consumeRepeat
 import kotlinx.serialization.Serializable
 
+enum class FinalRestPhase { HELD, EDITING, UP_NEXT }
+
+/** An editor or button action is valid only for the decision it was rendered for. */
+data class FinalRestDecision(val runId: String, val generation: Long, val phase: FinalRestPhase)
+
 @Serializable
 sealed interface RestTransitionPlan {
     val transitionId: String

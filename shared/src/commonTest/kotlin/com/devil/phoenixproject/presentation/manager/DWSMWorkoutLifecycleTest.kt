@@ -10175,7 +10175,7 @@ class DWSMWorkoutLifecycleTest {
 
             // Non-SetSummary state refuses.
             var snapshot = harness.coordinator.loadedRoutine.value
-            assertFalse(harness.dwsm.appendExerciseToActiveSession(sessionExtra(harness)), "non-SetSummary must refuse")
+            assertFalse(harness.acceptFinalExercise(sessionExtra(harness)), "non-SetSummary must refuse")
             assertEquals(snapshot, harness.coordinator.loadedRoutine.value)
 
             // Terminal summary, but a proceed is already in flight.
@@ -10183,7 +10183,7 @@ class DWSMWorkoutLifecycleTest {
             harness.coordinator.proceedFromSummaryInProgress.value = true
             snapshot = harness.coordinator.loadedRoutine.value
             assertFalse(
-                harness.dwsm.appendExerciseToActiveSession(sessionExtra(harness)),
+                harness.acceptFinalExercise(sessionExtra(harness)),
                 "a proceed already in progress must refuse the append",
             )
             assertEquals(snapshot, harness.coordinator.loadedRoutine.value)
@@ -10193,7 +10193,7 @@ class DWSMWorkoutLifecycleTest {
             installTerminalSummaryState(harness, loaded, exerciseIndex = 0, setIndex = 0)
             snapshot = harness.coordinator.loadedRoutine.value
             assertFalse(
-                harness.dwsm.appendExerciseToActiveSession(sessionExtra(harness)),
+                harness.acceptFinalExercise(sessionExtra(harness)),
                 "a non-terminal summary must refuse the append",
             )
             assertEquals(snapshot, harness.coordinator.loadedRoutine.value)
@@ -10203,7 +10203,7 @@ class DWSMWorkoutLifecycleTest {
             harness.coordinator._workoutParameters.value =
                 harness.coordinator._workoutParameters.value.copy(isJustLift = true)
             snapshot = harness.coordinator.loadedRoutine.value
-            assertFalse(harness.dwsm.appendExerciseToActiveSession(sessionExtra(harness)), "Just Lift must refuse")
+            assertFalse(harness.acceptFinalExercise(sessionExtra(harness)), "Just Lift must refuse")
             assertEquals(snapshot, harness.coordinator.loadedRoutine.value)
             harness.coordinator._workoutParameters.value =
                 harness.coordinator._workoutParameters.value.copy(isJustLift = false)
@@ -10217,7 +10217,7 @@ class DWSMWorkoutLifecycleTest {
             )
             snapshot = harness.coordinator.loadedRoutine.value
             assertFalse(
-                harness.dwsm.appendExerciseToActiveSession(sessionExtra(harness)),
+                harness.acceptFinalExercise(sessionExtra(harness)),
                 "temp_single_ routine must refuse",
             )
             assertEquals(snapshot, harness.coordinator.loadedRoutine.value)
@@ -10245,11 +10245,11 @@ class DWSMWorkoutLifecycleTest {
             val storedBefore = harness.fakeWorkoutRepo.getRoutineById(routine.id)
             assertNotNull(storedBefore)
             val storedIdsBefore = storedBefore.exercises.map { it.id }
+            harness.enterFinalRest(loaded, 1, 1)
             val routineSessionBefore = harness.coordinator.currentRoutineSessionId
-            installTerminalSummaryState(harness, loaded, exerciseIndex = 1, setIndex = 1)
 
             val sheetRow = sessionExtra(harness)
-            assertTrue(harness.dwsm.appendExerciseToActiveSession(sheetRow), "append must be accepted")
+            assertTrue(harness.acceptFinalExercise(sheetRow), "append must be accepted")
             advanceUntilIdle()
 
             // The repository still holds the original template.
@@ -10317,7 +10317,9 @@ class DWSMWorkoutLifecycleTest {
             assertTrue(harness.dwsm.isTerminalRoutineSummary(), "terminal summary must offer Add Exercise")
 
             // Session-only append + cache rebind commit together.
-            assertTrue(harness.dwsm.appendExerciseToActiveSession(sessionExtra(harness)), "append must be accepted")
+            harness.dwsm.proceedFromSummary()
+            runCurrent()
+            assertTrue(harness.acceptFinalExercise(sessionExtra(harness)), "append must be accepted")
             advanceUntilIdle()
             val cachedAfter = harness.activeSessionEngine.cachedTransitionNavigationSnapshot()
             assertNotNull(cachedAfter)
@@ -10332,7 +10334,7 @@ class DWSMWorkoutLifecycleTest {
             assertFalse(harness.dwsm.isTerminalRoutineSummary(), "a summary with a successor must not offer Add Exercise")
 
             // Advance: consume the rest transition; it must enter the appended exercise.
-            harness.dwsm.proceedFromSummary()
+            assertTrue(harness.dwsm.continueFinalRest(assertNotNull(harness.dwsm.finalRestDecision.value)))
             runCurrent()
             advanceTimeBy(2_000)
             if (harness.coordinator.workoutState.value is WorkoutState.Resting) {
@@ -10369,17 +10371,8 @@ class DWSMWorkoutLifecycleTest {
             // No workout execution, no installed plan, no cache: a plain terminal summary.
             installTerminalSummaryState(harness, harness.coordinator.loadedRoutine.value!!, exerciseIndex = 0, setIndex = 0)
             assertNull(harness.activeSessionEngine.cachedTransitionNavigationSnapshot(), "this path has no cache")
-            assertTrue(harness.dwsm.appendExerciseToActiveSession(sessionExtra(harness)), "append must be accepted")
-            assertEquals(2, harness.coordinator.loadedRoutine.value!!.exercises.size)
-
-            harness.dwsm.proceedFromSummary()
-            advanceUntilIdle()
-            assertEquals(1, harness.coordinator.currentExerciseIndex.value, "live getNextStep must enter the appended exercise")
-            assertEquals(0, harness.coordinator.currentSetIndex.value)
-            assertFalse(
-                harness.coordinator.routineFlowState.value is RoutineFlowState.Complete,
-                "proceed must not complete the routine",
-            )
+            assertFalse(harness.acceptFinalExercise(sessionExtra(harness)), "summary without an execution cannot grant append authority")
+            assertEquals(1, harness.coordinator.loadedRoutine.value!!.exercises.size)
         } finally {
             harness.cleanup()
         }
@@ -10396,11 +10389,11 @@ class DWSMWorkoutLifecycleTest {
             advanceUntilIdle()
             val loaded = harness.coordinator.loadedRoutine.value
             assertNotNull(loaded)
-            installTerminalSummaryState(harness, loaded, exerciseIndex = 1, setIndex = 1)
+            harness.enterFinalRest(loaded, 1, 1)
             harness.coordinator._completedExercises.value = setOf(0, 1)
             harness.coordinator._skippedExercises.value = emptySet()
 
-            assertTrue(harness.dwsm.appendExerciseToActiveSession(sessionExtra(harness)), "append must be accepted")
+            assertTrue(harness.acceptFinalExercise(sessionExtra(harness)), "append must be accepted")
 
             assertEquals(
                 setOf(0, 1),

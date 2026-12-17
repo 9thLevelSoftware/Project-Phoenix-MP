@@ -393,7 +393,6 @@ class DefaultWorkoutSessionManager(
             override fun resolveOccurrenceSetWeight(exercise: RoutineExercise, setIndex: Int): Float = activeSessionEngine.resolveOccurrenceSetWeight(exercise, setIndex)
             override fun beginRoutineCompletedRuntimeCleanup() = activeSessionEngine.beginRoutineCompletedRuntimeCleanup()
             override fun beginRoutineAbandonmentRuntimeCleanup() = activeSessionEngine.beginRoutineAbandonmentRuntimeCleanup()
-            override fun rebindTerminalSuccessor(newExerciseIndex: Int): Boolean = activeSessionEngine.rebindTerminalSuccessor(newExerciseIndex)
             override fun completeRoutineRun(backupTag: String) = activeSessionEngine.completeRoutineRun(backupTag = backupTag)
             override fun invalidateSkippedExecutionLease(lease: ExecutionLease) = activeSessionEngine.invalidateSkippedExecutionLease(lease)
             override fun clearRestTransitionForExerciseSkip() = activeSessionEngine.clearRestTransitionForExerciseSkip()
@@ -487,7 +486,9 @@ class DefaultWorkoutSessionManager(
                 launchOrigin: RoutineLaunchOrigin,
                 cycleId: String?,
                 cycleDayNumber: Int?,
+                runtime: com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeDocument?,
             ): RoutineRecoveryPreparation? = routineFlowManager.prepareRoutineForRecovery(
+                runtime = runtime,
                 routine = routine,
                 exerciseIndex = exerciseIndex,
                 setIndex = setIndex,
@@ -1249,6 +1250,14 @@ class DefaultWorkoutSessionManager(
 
     // ===== Rest/Flow Control — delegated to ActiveSessionEngine =====
 
+    val finalRestDecision get() = coordinator.finalRestDecision
+    suspend fun beginFinalRestEdit(expected: FinalRestDecision) = activeSessionEngine.beginFinalRestEdit(expected)
+    suspend fun cancelFinalRestEdit(expected: FinalRestDecision) = activeSessionEngine.cancelFinalRestEdit(expected)
+    suspend fun confirmFinalRestEdit(expected: FinalRestDecision, exercise: RoutineExercise) =
+        activeSessionEngine.confirmFinalRestEdit(expected, exercise)
+    suspend fun continueFinalRest(expected: FinalRestDecision) = activeSessionEngine.consumeFinalRest(expected, end = false)
+    suspend fun endFinalRest(expected: FinalRestDecision) = activeSessionEngine.consumeFinalRest(expected, end = true)
+
     fun skipRest() = activeSessionEngine.skipRest()
     fun applyRestTransition(command: RestTransitionCommand) = activeSessionEngine.applyRestTransition(command)
     suspend fun discoverRoutineResume(
@@ -1337,22 +1346,6 @@ class DefaultWorkoutSessionManager(
         )
     }
 
-    // ===== Issue #1018: session-only "Add Exercise" from the terminal set summary =====
-
-    /**
-     * Append one extra exercise to the active session's in-memory routine and rebind the
-     * cached terminal successor, refusing while a summary proceed is already in flight so a
-     * proceed that has passed the cache read cannot race a late rebind.
-     * Session-only: the saved routine template is never written (see
-     * [RoutineFlowManager.appendExerciseToActiveSession]).
-     */
-    fun appendExerciseToActiveSession(exercise: RoutineExercise): Boolean {
-        if (coordinator.proceedFromSummaryInProgress.value) {
-            Logger.d { "SESSION_APPEND: refused - proceedFromSummary already in progress" }
-            return false
-        }
-        return routineFlowManager.appendExerciseToActiveSession(exercise)
-    }
 
     /**
      * Cancel the manager-level summary auto-advance countdown and hold every remaining

@@ -119,6 +119,24 @@ internal class DWSMTerminalSummaryPredicateTest {
         }
     }
 
+    @Test
+    fun `invalid summary cursor cannot authorize terminal decision or append`() = runTest {
+        val harness = DWSMTestHarness(this)
+        try {
+            val routine = WorkoutStateFixtures.createTestRoutine(exerciseCount = 1, setsPerExercise = 1)
+            for ((exerciseIndex, setIndex) in listOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1)) {
+                installSummaryState(harness, routine, exerciseIndex = 0, setIndex = 0)
+                harness.coordinator._currentExerciseIndex.value = exerciseIndex
+                harness.coordinator._currentSetIndex.value = setIndex
+                assertFalse(harness.dwsm.isTerminalRoutineSummary(), "invalid cursor $exerciseIndex/$setIndex")
+                assertFalse(harness.acceptFinalExercise(extraExercise(harness)), "invalid cursor must not append")
+                assertEquals(routine, harness.coordinator.loadedRoutine.value)
+            }
+        } finally {
+            harness.cleanup()
+        }
+    }
+
     // ===== T10: a second extra is offered only after the first extra is terminal =====
 
     @Test
@@ -126,11 +144,8 @@ internal class DWSMTerminalSummaryPredicateTest {
         val harness = DWSMTestHarness(this)
         try {
             val routine = WorkoutStateFixtures.createTestRoutine(exerciseCount = 1, setsPerExercise = 1)
-            installSummaryState(harness, routine, exerciseIndex = 0, setIndex = 0)
-            assertTrue(harness.dwsm.isTerminalRoutineSummary())
-
-            // First extra: accepted, and the summary that now has a successor is not terminal.
-            assertTrue(harness.dwsm.appendExerciseToActiveSession(extraExercise(harness)), "first extra must append")
+            harness.enterFinalRest(routine, 0, 0)
+            assertTrue(harness.acceptFinalExercise(extraExercise(harness)), "first extra must append")
             val afterFirst = harness.coordinator.loadedRoutine.value
             assertNotNull(afterFirst)
             assertEquals(2, afterFirst.exercises.size)
@@ -139,18 +154,16 @@ internal class DWSMTerminalSummaryPredicateTest {
                 "summary with a successor must not offer Add Exercise again",
             )
             assertFalse(
-                harness.dwsm.appendExerciseToActiveSession(extraExercise(harness)),
+                harness.acceptFinalExercise(extraExercise(harness)),
                 "a second extra must be refused while the first successor exists",
             )
 
             // The first extra is itself running and reaches its own terminal summary.
-            val extraIndex = afterFirst.exercises.lastIndex
-            installSummaryState(harness, afterFirst, exerciseIndex = extraIndex, setIndex = 0)
-            assertTrue(
-                harness.dwsm.isTerminalRoutineSummary(),
-                "the first extra's own terminal summary must offer Add Exercise again",
-            )
-            assertTrue(harness.dwsm.appendExerciseToActiveSession(extraExercise(harness)), "second extra must append")
+            assertTrue(harness.dwsm.continueFinalRest(assertNotNull(harness.dwsm.finalRestDecision.value)))
+            advanceTimeBy(2_000)
+            runCurrent()
+            harness.completeIntoFinalRest()
+            assertTrue(harness.acceptFinalExercise(extraExercise(harness)), "second extra must append")
             assertEquals(3, harness.coordinator.loadedRoutine.value!!.exercises.size)
         } finally {
             harness.cleanup()
@@ -187,15 +200,15 @@ internal class DWSMTerminalSummaryPredicateTest {
             // Append one extra exercise for this session only and advance into it.
             val extra = extraExercise(harness)
             val extraExerciseId = extra.exercise.id
-            assertTrue(harness.dwsm.appendExerciseToActiveSession(extra), "append must be accepted on the terminal summary")
             harness.dwsm.proceedFromSummary()
-            advanceUntilIdle()
-            drainRestIntoNextStep(harness)
+            runCurrent()
+            assertTrue(harness.acceptFinalExercise(extra))
+            assertTrue(harness.dwsm.continueFinalRest(assertNotNull(harness.dwsm.finalRestDecision.value)))
+            runCurrent()
             assertEquals(1, harness.coordinator.currentExerciseIndex.value, "proceed must enter the appended exercise")
             assertEquals(0, harness.coordinator.currentSetIndex.value)
 
             // Perform and complete one set of the appended exercise.
-            harness.dwsm.startSetFromReady()
             advanceUntilIdle()
             val extraLease = harness.activeSessionEngine.currentExecutionLeaseForTest()
             harness.coordinator._repCount.value = com.devil.phoenixproject.domain.model.RepCount(

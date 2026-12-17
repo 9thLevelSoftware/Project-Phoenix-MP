@@ -15,6 +15,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -60,7 +62,7 @@ internal class DWSMTerminalSummaryHoldTest {
     }
 
     @Test
-    fun `terminal summary is presented and held under a timed countdown`() = runTest {
+    fun `timed terminal summary advances into held final rest`() = runTest {
         val harness = DWSMTestHarness(this)
         try {
             harness.setActiveSummaryCountdownSeconds(5) // timed: auto-advance after 5s
@@ -69,13 +71,14 @@ internal class DWSMTerminalSummaryHoldTest {
             assertIs<WorkoutState.SetSummary>(harness.coordinator.workoutState.value)
             assertTrue(harness.dwsm.isTerminalRoutineSummary())
 
-            // The countdown must not fire at terminal (engine delay and manager job inert).
+            // Expiration of either countdown cannot finish the run.
             advanceTimeBy(60_000)
             runCurrent()
-            assertIs<WorkoutState.SetSummary>(
+            assertIs<WorkoutState.Resting>(
                 harness.coordinator.workoutState.value,
-                "the terminal summary must hold past the countdown",
+                "the terminal rest must hold past the countdown",
             )
+            assertEquals(FinalRestPhase.HELD, harness.dwsm.finalRestDecision.value?.phase)
             assertFalse(harness.coordinator.routineFlowState.value is RoutineFlowState.Complete)
         } finally {
             harness.cleanup()
@@ -177,8 +180,11 @@ internal class DWSMTerminalSummaryHoldTest {
 
                 // The user's Complete Routine tap is the no-args proceedFromSummary.
                 harness.dwsm.proceedFromSummary()
-                advanceUntilIdle()
-                drainRestIfPresent(harness)
+                runCurrent()
+                val held = assertNotNull(harness.dwsm.finalRestDecision.value)
+                assertTrue(harness.dwsm.continueFinalRest(held))
+                assertFalse(harness.dwsm.endFinalRest(held))
+                runCurrent()
 
                 assertIs<RoutineFlowState.Complete>(
                     harness.coordinator.routineFlowState.value,
@@ -186,7 +192,7 @@ internal class DWSMTerminalSummaryHoldTest {
                 )
                 assertFalse(harness.dwsm.isTerminalRoutineSummary(), "a completed flow is not a terminal summary")
                 assertFalse(
-                    harness.dwsm.appendExerciseToActiveSession(extra),
+                    harness.acceptFinalExercise(extra),
                     "post-Complete SESSION_APPEND must stay refused",
                 )
             } finally {
@@ -230,9 +236,9 @@ internal class DWSMTerminalSummaryHoldTest {
             assertIs<WorkoutState.SetSummary>(harness.coordinator.workoutState.value)
             advanceTimeBy(60_000)
             runCurrent()
-            assertIs<WorkoutState.SetSummary>(
+            assertIs<WorkoutState.Resting>(
                 harness.coordinator.workoutState.value,
-                "the iOS manager job must not fire at the terminal summary",
+                "the engine advances the timed iOS summary into held rest exactly once",
             )
             assertFalse(harness.coordinator.routineFlowState.value is RoutineFlowState.Complete)
         } finally {
@@ -252,7 +258,22 @@ internal class DWSMTerminalSummaryHoldTest {
             assertIs<WorkoutState.SetSummary>(harness.coordinator.workoutState.value)
             assertTrue(harness.dwsm.isTerminalRoutineSummary(), "the held summary must offer Add Exercise")
 
-            assertTrue(harness.dwsm.appendExerciseToActiveSession(extraExercise(harness)), "append must be accepted")
+            harness.dwsm.proceedFromSummary()
+            runCurrent()
+            val held = assertNotNull(harness.dwsm.finalRestDecision.value)
+            assertTrue(harness.dwsm.beginFinalRestEdit(held))
+            val oldDraft = assertNotNull(harness.dwsm.finalRestDecision.value)
+            assertTrue(harness.dwsm.cancelFinalRestEdit(oldDraft))
+            assertTrue(harness.dwsm.beginFinalRestEdit(assertNotNull(harness.dwsm.finalRestDecision.value)))
+            val draft = assertNotNull(harness.dwsm.finalRestDecision.value)
+            val extra = extraExercise(harness).copy(setReps = listOf(8, 6, 4))
+            assertFalse(harness.dwsm.confirmFinalRestEdit(oldDraft, extra))
+            assertTrue(harness.dwsm.confirmFinalRestEdit(draft, extra))
+            assertFalse(harness.dwsm.confirmFinalRestEdit(draft, extra))
+            assertFalse(harness.dwsm.endFinalRest(held))
+            val rest = assertIs<WorkoutState.Resting>(harness.coordinator.workoutState.value)
+            assertEquals(1, rest.nextExerciseIndex)
+            assertEquals(3, rest.totalSets)
             val loaded = assertNotNull(harness.coordinator.loadedRoutine.value)
             assertEquals(2, loaded.exercises.size, "the session routine gains the extra")
             assertEquals(
@@ -267,6 +288,90 @@ internal class DWSMTerminalSummaryHoldTest {
         } finally {
             harness.cleanup()
         }
+    }
+
+    @Test
+    fun `failed then ambiguously acknowledged append beats concurrent end without starting`() = runTest {
+        val harness = DWSMTestHarness(this)
+        try {
+            harness.setActiveSummaryCountdownSeconds(0)
+            val template = completeSingleSetOfTerminalRoutine(harness)
+            harness.dwsm.proceedFromSummary()
+            runCurrent()
+            val manager = harness.dwsm
+            val held = assertNotNull(manager.finalRestDecision.value)
+            assertTrue(manager.beginFinalRestEdit(held))
+            val editor = assertNotNull(manager.finalRestDecision.value)
+            val runtime = harness.fakeActiveWorkoutRuntimeRepository
+            val row = extraExercise(harness).copy(setReps = listOf(9, 7, 5))
+            runtime.failingReplaceCallsRemaining = 1
+            assertFalse(manager.confirmFinalRestEdit(editor, row))
+            assertEquals(template.exercises.size, harness.coordinator.loadedRoutine.value?.exercises?.size)
+            val writing = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            runtime.afterReplaceCommit = {
+                writing.complete(Unit)
+                release.await()
+                error("lost acknowledgement")
+            }
+            val confirm = async { manager.confirmFinalRestEdit(editor, row) }
+            writing.await()
+            val end = async { manager.endFinalRest(editor) }
+            val duplicate = async { manager.confirmFinalRestEdit(editor, row) }
+            runCurrent()
+            assertFalse(end.isCompleted)
+            release.complete(Unit)
+            assertTrue(confirm.await())
+            assertFalse(end.await())
+            assertFalse(duplicate.await())
+            runtime.afterReplaceCommit = null
+            val upNext = assertNotNull(manager.finalRestDecision.value)
+            assertEquals(FinalRestPhase.UP_NEXT, upNext.phase)
+            assertIs<WorkoutState.Resting>(harness.coordinator.workoutState.value)
+            assertEquals(0, harness.coordinator.currentExerciseIndex.value)
+            assertTrue(manager.continueFinalRest(upNext))
+            assertFalse(manager.continueFinalRest(upNext))
+            runCurrent()
+            assertEquals(1, harness.coordinator.currentExerciseIndex.value)
+            assertEquals(0, harness.coordinator.currentSetIndex.value)
+            assertEquals(9, harness.coordinator.workoutParameters.value.reps)
+        } finally { harness.cleanup() }
+    }
+
+    @Test
+    fun `cold manager restores draft as held and accepted rows as waiting without an execution`() = runTest {
+        val live = DWSMTestHarness(this)
+        try {
+            live.setActiveSummaryCountdownSeconds(0)
+            val routine = completeSingleSetOfTerminalRoutine(live)
+            live.dwsm.proceedFromSummary()
+            runCurrent()
+            val held = assertNotNull(live.dwsm.finalRestDecision.value)
+            assertTrue(live.dwsm.beginFinalRestEdit(held))
+            for (phase in listOf(FinalRestPhase.HELD, FinalRestPhase.UP_NEXT)) {
+                if (phase == FinalRestPhase.UP_NEXT) assertTrue(live.dwsm.confirmFinalRestEdit(
+                    assertNotNull(live.dwsm.finalRestDecision.value), extraExercise(live).copy(setReps = listOf(8, 6, 4)),
+                ))
+                val document = assertNotNull(live.fakeActiveWorkoutRuntimeRepository.committedDocument(routine.profileId, held.runId))
+                // The two fake repositories have no SQL JOIN. Populate the foreign-key lookup
+                // strictly from the actual session written by the manager, not from the checkpoint.
+                val saved = assertNotNull(live.fakeWorkoutRepo.getSession(document.sourceStableSessionId))
+                live.fakeCompletedSetRepo.setSessionRoutine(saved.id, assertNotNull(saved.routineSessionId))
+                assertTrue(live.fakeCompletedSetRepo.isAttemptDurable(saved.id, document.logicalSetKey, document.sourceAttemptNumber))
+                val cold = DWSMTestHarness(this, workoutRepositoryOverride = live.fakeWorkoutRepo, completedSetRepositoryOverride = live.fakeCompletedSetRepo)
+                try {
+                    runCurrent()
+                    cold.fakeActiveWorkoutRuntimeRepository.replace(routine.profileId, held.runId, document)
+                    val discovery = cold.dwsm.discoverRoutineResume(routine, com.devil.phoenixproject.domain.model.RoutineLaunchOrigin.DAILY_ROUTINES)
+                    val handle = assertIs<RoutineResumeDiscovery.Candidate>(discovery).handle
+                    assertIs<com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeResumeResult.RestoredRest>(cold.dwsm.resumeRoutine(handle))
+                    assertEquals(phase, cold.dwsm.finalRestDecision.value?.phase)
+                    assertEquals(live.coordinator.loadedRoutine.value?.exercises, cold.coordinator.loadedRoutine.value?.exercises)
+                    assertIs<WorkoutState.Resting>(cold.coordinator.workoutState.value)
+                    assertEquals(null, cold.activeSessionEngine.currentExecutionLeaseOrNull())
+                } finally { cold.cleanup() }
+            }
+        } finally { live.cleanup() }
     }
 
     // ===== helpers =====

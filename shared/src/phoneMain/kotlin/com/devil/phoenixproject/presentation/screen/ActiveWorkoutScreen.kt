@@ -156,6 +156,7 @@ fun ActiveWorkoutScreen(
     val currentRackLoadAdjustment by viewModel.currentRackLoadAdjustment.collectAsState()
     val machineTeardownState by viewModel.machineTeardownState.collectAsState()
     val restTransitionPlan by viewModel.restTransitionPlan.collectAsState()
+    val finalRestDecision by viewModel.finalRestDecision.collectAsState()
 
     val userPreferences by viewModel.userPreferences.collectAsState()
     val routineFlowState by viewModel.routineFlowState.collectAsState()
@@ -466,6 +467,7 @@ fun ActiveWorkoutScreen(
         rackItems, activeRackItemIds, activeRackBehaviorOverrides,
         machineTeardownState,
         restTransitionPlan,
+        finalRestDecision,
         recentJustLiftExerciseIds,
     ) {
         WorkoutUiState(
@@ -509,10 +511,9 @@ fun ActiveWorkoutScreen(
             activeRackBehaviorOverrides = activeRackBehaviorOverrides,
             machineTeardownState = machineTeardownState,
             restTransitionPlan = restTransitionPlan,
+            finalRestDecision = finalRestDecision,
             recentJustLiftExerciseIds = recentJustLiftExerciseIds,
-            // Issue #1018: terminal routine set summary (session query, not list position).
-            // Recomputed with the keys above; the loadedRoutine collection is what recomposes
-            // the screen after an Add Exercise append.
+            // Terminal is an executable-step predicate, not a flat-list position.
             isTerminalRoutineSummary = viewModel.isTerminalRoutineSummary(),
         )
     }
@@ -554,11 +555,13 @@ fun ActiveWorkoutScreen(
             onConfirmBodyweightSetResult = { reps, variant ->
                 viewModel.confirmBodyweightSetResult(reps, variant)
             },
-            // Issue #1018: session-only Add Exercise from the terminal set summary.
-            onAppendExerciseToActiveSession = { exercise ->
-                viewModel.appendExerciseToActiveSession(exercise)
-            },
-            onCancelSummaryAutoAdvance = { viewModel.cancelSummaryAutoAdvance() },
+            finalRest = FinalRestActions(
+                begin = viewModel::beginFinalRestEdit,
+                cancel = viewModel::cancelFinalRestEdit,
+                confirm = viewModel::confirmFinalRestEdit,
+                proceed = viewModel::continueFinalRest,
+                end = viewModel::endFinalRest,
+            ),
         )
     }
 

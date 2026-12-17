@@ -372,6 +372,10 @@ data class ActiveWorkoutRuntimeDocument(
      */
     val cycleId: String? = null,
     val cycleDayNumber: Int? = null,
+    /** Null preserves the strict legacy payload for runs without a terminal decision. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val extension: WorkoutExtensionSnapshot? = null,
 ) {
     init {
         require(version == CURRENT_VERSION)

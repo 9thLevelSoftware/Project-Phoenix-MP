@@ -226,6 +226,9 @@
     <string name="add_exercise">Aggiungi esercizio</string>
     <!-- Issue #1018: commit label for the session-only add flow on the terminal set summary (not the editor's template-writing "Add to Routine"). -->
     <string name="add_to_workout">Aggiungi all’allenamento</string>
+    <string name="workout_continue_to_rest">Passa al recupero</string>
+    <string name="for_this_workout_only">Solo per questo allenamento</string>
+    <string name="final_rest_action_failed">Impossibile salvare la modifica. Riprova.</string>
     <string name="delete_routine">Elimina routine</string>
     <string name="delete_routine_message">Vuoi davvero eliminare '%1$s'?</string>
     <!-- #772: routine CSV import and export -->
