@@ -137,6 +137,9 @@ class RoutineFlowManager(
             afterReady: () -> Unit,
         ): Boolean
 
+        /** Whether this profile's outgoing execution still owns an in-flight reset. */
+        fun hasOwnedResetTeardown(profileId: String): Boolean
+
         /** Lease captured by an asynchronous routine transition, if a set owns it. */
         fun currentExecutionLeaseOrNull(): ExecutionLease?
 
@@ -1285,6 +1288,14 @@ class RoutineFlowManager(
     }
 
     private fun publishRoutineRunIdentity(routine: Routine, continuation: ManualResumeContinuation?) {
+        // During RESET the outgoing run remains visible until guarded start assigns the
+        // different routine a fresh session. A same-routine reload must still clear it.
+        val outgoing = coordinator._loadedRoutine.value
+        if (continuation == null && outgoing != null && outgoing.id == coordinator.currentRoutineId &&
+            outgoing.id != routine.id && outgoing.profileId == routine.profileId &&
+            lifecycleDelegate.hasOwnedResetTeardown(routine.profileId)
+        ) return
+
         coordinator.currentRoutineId = continuation?.routineId
         coordinator.currentRoutineSessionId = continuation?.routineSessionId
         coordinator.currentRoutineName = if (continuation == null) null else routine.name

@@ -8454,6 +8454,12 @@ class ActiveSessionEngine(
         )
     }
 
+    internal fun hasOwnedResetTeardown(profileId: String): Boolean {
+        val owner = resetMachineTeardownOwner.value ?: return false
+        return owner.lease.profileId == profileId &&
+            executionGuard.captureMachineTeardownLease()?.sameExecutionAs(owner.lease) == true
+    }
+
     private fun deferStartUntilOwnedResetCompletes(
         skipCountdown: Boolean,
         isJustLiftMode: Boolean,

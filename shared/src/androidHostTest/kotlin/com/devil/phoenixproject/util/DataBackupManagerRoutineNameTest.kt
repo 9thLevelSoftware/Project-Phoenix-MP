@@ -211,7 +211,13 @@ class DataBackupManagerRoutineNameTest {
             target.activeSessionEngine.handleSetCompletion(second, SetEndReason.TARGET_REPS_REACHED)
             awaitState("terminal summary") { target.coordinator._workoutState.value is WorkoutState.SetSummary }
             target.dwsm.proceedFromSummary()
+            // The frozen clocks also hold the final rest. Consume it through the normal UI action.
+            awaitState("terminal rest") {
+                (target.coordinator._workoutState.value as? WorkoutState.Resting)?.isLastExercise == true
+            }
+            target.dwsm.skipRest()
             awaitState("automatic routine export") { exported.isCompleted }
+            assertIs<RoutineFlowState.Complete>(target.coordinator._routineFlowState.value)
             val file = File(exported.await().getOrThrow())
             assertEquals(directory.canonicalFile, file.parentFile.canonicalFile)
             val backup = testJson.decodeFromString<BackupData>(file.readText()).data

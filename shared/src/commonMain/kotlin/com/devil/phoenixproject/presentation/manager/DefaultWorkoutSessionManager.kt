@@ -378,6 +378,7 @@ class DefaultWorkoutSessionManager(
                 reason: TeardownReason,
                 afterReady: () -> Unit,
             ): Boolean = activeSessionEngine.requestTeardownForTransition(expectedLease, reason, afterReady)
+            override fun hasOwnedResetTeardown(profileId: String): Boolean = activeSessionEngine.hasOwnedResetTeardown(profileId)
             override fun currentExecutionLeaseOrNull(): ExecutionLease? = activeSessionEngine.currentExecutionLeaseOrNull()
             override fun isCurrentExecution(lease: ExecutionLease): Boolean = activeSessionEngine.isCurrentExecution(lease)
             override fun setWorkoutParametersInternal(params: WorkoutParameters) {
