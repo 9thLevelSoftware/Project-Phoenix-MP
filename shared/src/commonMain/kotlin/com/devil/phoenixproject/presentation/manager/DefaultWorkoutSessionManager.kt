@@ -472,6 +472,7 @@ class DefaultWorkoutSessionManager(
                 launchOrigin: RoutineLaunchOrigin,
                 cycleId: String?,
                 cycleDayNumber: Int?,
+                reportUnavailable: Boolean,
                 publicationStillCurrent: () -> Boolean,
             ): Boolean = routineFlowManager.loadRoutineForResumeAsync(
                 routine = routine,
@@ -479,6 +480,7 @@ class DefaultWorkoutSessionManager(
                 cycleId = cycleId,
                 cycleDayNumber = cycleDayNumber,
                 publicationStillCurrent = publicationStillCurrent,
+                reportUnavailable = reportUnavailable,
             )
             override suspend fun prepareRoutineForRecovery(
                 routine: Routine,
@@ -487,6 +489,8 @@ class DefaultWorkoutSessionManager(
                 launchOrigin: RoutineLaunchOrigin,
                 cycleId: String?,
                 cycleDayNumber: Int?,
+                publicationStillCurrent: suspend () -> Boolean,
+                publishWeightFailure: suspend (RoutineWeightFailure?) -> Boolean,
             ): RoutineRecoveryPreparation? = routineFlowManager.prepareRoutineForRecovery(
                 routine = routine,
                 exerciseIndex = exerciseIndex,
@@ -494,6 +498,8 @@ class DefaultWorkoutSessionManager(
                 launchOrigin = launchOrigin,
                 cycleId = cycleId,
                 cycleDayNumber = cycleDayNumber,
+                publicationStillCurrent = publicationStillCurrent,
+                publishWeightFailure = publishWeightFailure,
             )
             override fun enterSetReady(exerciseIndex: Int, setIndex: Int) = routineFlowManager.enterSetReady(exerciseIndex, setIndex)
             override fun enterSetReadyWithAdjustments(exerciseIndex: Int, setIndex: Int, adjustedWeight: Float, adjustedReps: Int) = routineFlowManager.enterSetReadyWithAdjustments(exerciseIndex, setIndex, adjustedWeight, adjustedReps)
@@ -1010,6 +1016,7 @@ class DefaultWorkoutSessionManager(
         cycleDayNumber = null,
         publicationStillCurrent = publicationStillCurrent,
     )
+    suspend fun enterRoutineOverviewAsync(routine: Routine, modifier: AppliedRoutineModifier? = null) = routineFlowManager.enterRoutineOverviewAsync(routine, modifier)
     fun enterRoutineOverview(routine: Routine) = routineFlowManager.enterRoutineOverview(routine)
     fun enterRoutineOverview(routine: Routine, modifier: AppliedRoutineModifier) = routineFlowManager.enterRoutineOverview(routine, modifier)
 

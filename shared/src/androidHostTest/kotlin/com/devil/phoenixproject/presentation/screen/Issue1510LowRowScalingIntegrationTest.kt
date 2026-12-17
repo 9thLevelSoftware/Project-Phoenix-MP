@@ -396,7 +396,10 @@ class Issue1510LowRowScalingIntegrationTest {
                         harness.coordinator.bleErrorEvents.first()
                     }
                     assertFalse(harness.routineFlowManager.loadRoutineAsync(routine))
-                    assertTrue(error.await().contains("Cannot start Low Row"))
+                    assertEquals("Low Row", harness.coordinator.routineWeightFailure.value?.exerciseName)
+                    assertEquals(ScalingBasis.ESTIMATED_1RM, harness.coordinator.routineWeightFailure.value?.basis)
+                    assertFalse(error.isCompleted)
+                    error.cancel()
                     assertNull(harness.coordinator.loadedRoutine.value)
                     assertIs<RoutineFlowState.NotInRoutine>(harness.coordinator.routineFlowState.value)
                     assertTrue(commands.isEmpty())
