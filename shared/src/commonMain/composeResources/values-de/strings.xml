@@ -2380,4 +2380,17 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="power_loss_rom_percent_of_reference">%1$d % der Referenz</string>
     <string name="power_loss_trigger_only_row">Arbeitsversuch %1$d • Auslöser-Beobachtung, keine abgeschlossene Wiederholung erfasst</string>
     <string name="exercise_edit_pending_percent_weight">Warte auf den Basiswert, wähle einen verfügbaren Basiswert oder deaktiviere die prozentuale Skalierung und gib deine Gewichte erneut manuell ein. Beim Deaktivieren werden die vorherigen manuellen Gewichte wiederhergestellt.</string>
+    <string name="settings_routine_effort">Anstrengung der Routine bewerten</string>
+    <string name="settings_routine_effort_description">Gilt für zukünftige Routinen.</string>
+    <string name="settings_routine_effort_after_set">Nach jedem Satz</string>
+    <string name="settings_routine_effort_at_end">Am Ende</string>
+    <string name="routine_effort_prompt">Wie anstrengend war die gesamte Routine?</string>
+    <string name="routine_effort_optional">Optional. Wähle einen Wert von 6 bis 10.</string>
+    <string name="routine_effort_choice">%1$d / 10</string>
+    <string name="routine_effort_history">Anstrengung der Routine: %1$d / 10</string>
+    <string name="routine_effort_saving">Wird gespeichert…</string>
+    <string name="routine_effort_saved">Anstrengung der Routine gespeichert.</string>
+    <string name="routine_effort_error">Anstrengung konnte nicht gespeichert werden.</string>
+    <string name="routine_effort_unavailable">Die Bewertung ist nicht verfügbar. Versuche es erneut oder beende die Routine ohne Bewertung.</string>
+    <string name="routine_effort_retry">Erneut versuchen</string>
 </resources>

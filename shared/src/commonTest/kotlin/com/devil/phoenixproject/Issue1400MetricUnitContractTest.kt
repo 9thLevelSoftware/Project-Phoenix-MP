@@ -128,7 +128,8 @@ class Issue1400MetricUnitContractTest {
         assertEquals(1f, legacyMetricUnitScaleFor(8))
         assertEquals(10f, legacyMetricUnitScaleFor(7))
         assertEquals(10f, legacyMetricUnitScaleFor(1))
-        assertEquals(8, CURRENT_BACKUP_VERSION)
+        assertEquals(8, FIRST_MM_SCALE_BACKUP_VERSION)
+        assertEquals(legacy, legacy.scaledToCurrentMetricUnits(backupVersion = CURRENT_BACKUP_VERSION))
     }
 
     @Test

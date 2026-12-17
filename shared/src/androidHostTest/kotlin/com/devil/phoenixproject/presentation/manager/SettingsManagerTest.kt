@@ -45,6 +45,30 @@ class SettingsManagerTest {
     }
 
     @Test
+    fun `routine effort choice is local to ready profile and ignored while switching`() = runTest {
+        val managerScope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val store = com.devil.phoenixproject.data.preferences.SettingsRoutineEffortPreferenceStore(MapSettings())
+            val manager = SettingsManager(fakePreferencesManager, fakeProfileRepository, managerScope, store)
+            val first = readyProfile().profile.id
+            assertEquals(com.devil.phoenixproject.data.preferences.RoutineEffortMode.AFTER_EACH_SET, manager.routineEffortMode.value)
+            manager.setRoutineEffortMode(com.devil.phoenixproject.data.preferences.RoutineEffortMode.AT_END)
+            advanceUntilIdle()
+            assertEquals(com.devil.phoenixproject.data.preferences.RoutineEffortMode.AT_END, store.read(first))
+            fakeProfileRepository.emitSwitchingForTest("second")
+            manager.setRoutineEffortMode(com.devil.phoenixproject.data.preferences.RoutineEffortMode.AFTER_EACH_SET)
+            fakeProfileRepository.setActiveProfileForTest(id = "second")
+            advanceUntilIdle()
+            assertEquals(com.devil.phoenixproject.data.preferences.RoutineEffortMode.AFTER_EACH_SET, manager.routineEffortMode.value)
+            fakeProfileRepository.emitReadyForTest(first)
+            advanceUntilIdle()
+            assertEquals(com.devil.phoenixproject.data.preferences.RoutineEffortMode.AT_END, manager.routineEffortMode.value)
+        } finally {
+            managerScope.cancel()
+        }
+    }
+
+    @Test
     fun `autoplayEnabled derives from summary countdown seconds`() = runTest {
         val managerScope = CoroutineScope(coroutineContext + SupervisorJob())
         try {

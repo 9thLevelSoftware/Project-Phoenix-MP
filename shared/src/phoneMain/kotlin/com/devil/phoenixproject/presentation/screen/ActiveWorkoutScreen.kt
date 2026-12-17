@@ -160,6 +160,7 @@ fun ActiveWorkoutScreen(
     val userPreferences by viewModel.userPreferences.collectAsState()
     val routineFlowState by viewModel.routineFlowState.collectAsState()
     val partnerState by viewModel.partnerSession.state.collectAsState()
+    val effortRun by viewModel.workoutSessionManager.activeSessionEngine.routineEffortRun.value.collectAsState()
     val partnerProfiles by viewModel.partnerSession.profiles.collectAsState()
 
     // State for confirmation dialog
@@ -606,6 +607,11 @@ fun ActiveWorkoutScreen(
             WorkoutTab(
                 state = workoutUiState,
                 actions = workoutActions,
+                suppressLiveRpe = effortRun?.let {
+                    viewModel.workoutSessionManager.activeSessionEngine.isRoutineEffortRunCurrent(it) &&
+                        it.mode == com.devil.phoenixproject.data.preferences.RoutineEffortMode.AT_END &&
+                        partnerState == null && !workoutUiState.workoutParameters.isJustLift
+                } == true,
                 exerciseRepository = exerciseRepository,
                 modifier = Modifier.weight(1f),
                 // Issue #1018: editor-pair dependencies for the session-only Add Exercise

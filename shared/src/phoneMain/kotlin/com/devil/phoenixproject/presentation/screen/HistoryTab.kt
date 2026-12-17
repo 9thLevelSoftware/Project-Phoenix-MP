@@ -811,6 +811,14 @@ internal fun GroupedRoutineCard(
                 exit = if (reduceMotion) ExitTransition.None else shrinkVertically(animationSpec = ExpressiveMotion.SpringDefaultIntSize),
             ) {
                 Column(modifier = Modifier.padding(top = Spacing.medium)) {
+                    groupedItem.routineEffort?.let { effort ->
+                        Text(
+                            text = stringResource(Res.string.routine_effort_history, effort),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(modifier = Modifier.height(Spacing.small))
+                    }
                     PhoenixSectionTitle(stringResource(Res.string.history_detailed_set_metrics))
 
                     groupedItem.sessions.forEachIndexed { index, session ->

@@ -51,6 +51,19 @@ class ActiveWorkoutRuntimeCodecInvariantTest {
     }
 
     @Test
+    fun routineEffortModeDefaultsForOldSnapshotsAndRoundTripsEndMode() {
+        val oldPayload = JsonObject(documentJson() - "routineEffortMode")
+        val restored = json.decodeFromJsonElement<ActiveWorkoutRuntimeDocument>(oldPayload)
+        assertEquals(JsonPrimitive("AFTER_EACH_SET"), json.encodeToJsonElement(restored).jsonObject["routineEffortMode"])
+
+        val endPayload = oldPayload.with("routineEffortMode", JsonPrimitive("AT_END"))
+        val endRestored = json.decodeFromJsonElement<ActiveWorkoutRuntimeDocument>(endPayload)
+        assertEquals(JsonPrimitive("AT_END"), json.encodeToJsonElement(endRestored).jsonObject["routineEffortMode"])
+        assertEquals(oldPayload["profileId"], endPayload["profileId"])
+        assertEquals(oldPayload["routineSessionId"], endPayload["routineSessionId"])
+    }
+
+    @Test
     fun everyTopLevelCurrentDocumentInvariantRejectsCorruptJsonByName() = runTest {
         val source = documentJson()
         val logicalKey = source.getValue("logicalSetKey").jsonObject

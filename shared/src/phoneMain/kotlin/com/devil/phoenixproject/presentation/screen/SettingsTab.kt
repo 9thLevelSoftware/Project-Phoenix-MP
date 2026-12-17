@@ -102,6 +102,12 @@ import com.devil.phoenixproject.presentation.components.TelemetryCleanupSheet
 import com.devil.phoenixproject.data.maintenance.TelemetryCompactionService
 import com.devil.phoenixproject.data.maintenance.WorkoutSessionGuardBinding
 import com.devil.phoenixproject.data.preferences.PreferencesManager
+import com.devil.phoenixproject.data.preferences.RoutineEffortMode
+import com.devil.phoenixproject.data.repository.ActiveProfileContext
+import projectphoenix.shared.generated.resources.settings_routine_effort
+import projectphoenix.shared.generated.resources.settings_routine_effort_after_set
+import projectphoenix.shared.generated.resources.settings_routine_effort_at_end
+import projectphoenix.shared.generated.resources.settings_routine_effort_description
 import com.devil.phoenixproject.presentation.manager.TelemetryCleanupController
 import com.devil.phoenixproject.presentation.manager.TelemetryCleanupUiState
 import com.devil.phoenixproject.presentation.components.ProfileRecoverySettingsSection
@@ -436,6 +442,8 @@ fun SettingsTab(
     onLanguageChange: (String) -> Unit,
     weightTextScale: WeightTextScale,
     onWeightTextScaleChange: (WeightTextScale) -> Unit,
+    routineEffortSelection: Pair<String, RoutineEffortMode>? = null,
+    onRoutineEffortModeChange: (String, RoutineEffortMode) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
     onBackupSaved: () -> Unit = {},
 ) {
@@ -474,6 +482,7 @@ fun SettingsTab(
     val exerciseRepository: ExerciseRepository = koinInject()
     val userProfileRepository: UserProfileRepository = koinInject()
     val activeProfile by userProfileRepository.activeProfile.collectAsState()
+    val profileContext by userProfileRepository.activeProfileContext.collectAsState()
     var wgerRefreshInProgress by remember { mutableStateOf(false) }
     var wgerRefreshMessage by remember { mutableStateOf<String?>(null) }
     // Inject SyncTriggerManager for sync error indicator
@@ -543,6 +552,33 @@ fun SettingsTab(
                     leadingIcon = Icons.Default.Extension,
                     onClick = onNavigateToIntegrations,
                 )
+            }
+
+            (profileContext as? ActiveProfileContext.Ready)?.takeIf {
+                it.profile.id == routineEffortSelection?.first
+            }?.let { ready ->
+                SettingsSection(stringResource(Res.string.settings_routine_effort)) {
+                    PhoenixGroupCard {
+                        PhoenixMutedText(stringResource(Res.string.settings_routine_effort_description))
+                        val options = listOf(
+                            RoutineEffortMode.AFTER_EACH_SET to stringResource(Res.string.settings_routine_effort_after_set),
+                            RoutineEffortMode.AT_END to stringResource(Res.string.settings_routine_effort_at_end),
+                        )
+                        options.forEach { (option, label) ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                                    .toggleable(value = routineEffortSelection?.second == option, role = Role.RadioButton,
+                                        onValueChange = { onRoutineEffortModeChange(ready.profile.id, option) })
+                                    .padding(horizontal = Spacing.small),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = routineEffortSelection?.second == option, onClick = null)
+                                Spacer(modifier = Modifier.width(Spacing.small))
+                                Text(label, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
             }
 
             // Appearance Section

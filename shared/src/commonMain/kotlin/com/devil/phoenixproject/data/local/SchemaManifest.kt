@@ -532,6 +532,19 @@ internal val manifestTables: List<SchemaTableOperation> = listOf(
         """.trimIndent(),
     ),
 
+    // RoutineEffortRating -- migration 73, local-only completed-run annotation.
+    SchemaTableOperation(
+        table = "RoutineEffortRating",
+        createSql = """
+            CREATE TABLE IF NOT EXISTS RoutineEffortRating (
+                profile_id TEXT NOT NULL,
+                routine_session_id TEXT NOT NULL,
+                score INTEGER NOT NULL CHECK(typeof(score) = 'integer' AND score BETWEEN 6 AND 10),
+                PRIMARY KEY (profile_id, routine_session_id)
+            )
+        """.trimIndent(),
+    ),
+
     // ActiveWorkoutRuntime -- migration 45, device-local retry recovery state.
     SchemaTableOperation(
         table = "ActiveWorkoutRuntime",

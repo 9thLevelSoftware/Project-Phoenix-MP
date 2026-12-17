@@ -35,6 +35,78 @@ class SqlDelightWorkoutRepositoryTest {
         repository = SqlDelightWorkoutRepository(database, exerciseRepository)
     }
 
+    @Test
+    fun `routine effort observer emits saved changes and deletion`() = runTest {
+        database.phoenixDatabaseQueries.insertProfile("default", "Default", 0L, 1L, 1L)
+        repository.saveSession(createTestSession("observed-set").copy(routineSessionId = "observed-run"))
+        database.phoenixDatabaseQueries.insertCompletedSet("observed-cs", "observed-set", null, null, 1, "STANDARD", 1, 8, 20.0, null, 0, 1, "UNKNOWN")
+        repository.markRoutineWorkoutComplete("default", "observed-run", 2L)
+        repository.observeRoutineEfforts("default").test {
+            assertEquals(emptyMap(), awaitItem())
+            assertTrue(repository.saveRoutineEffort("default", "observed-run", 6))
+            assertEquals(mapOf("observed-run" to 6), awaitItem())
+            assertTrue(repository.saveRoutineEffort("default", "observed-run", 10))
+            assertEquals(mapOf("observed-run" to 10), awaitItem())
+            repository.deleteSessionsByRoutineSessionId("default", "observed-run")
+            assertEquals(emptyMap(), awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `routine effort requires committed working set and is removed with group`() = runTest {
+        database.phoenixDatabaseQueries.insertProfile("default", "Default", 0L, 1L, 1L)
+        repository.saveSession(createTestSession("effort-set").copy(routineSessionId = "effort-run"))
+        assertEquals(false, repository.isRoutineEffortEligible("default", "effort-run"))
+        assertEquals(false, repository.saveRoutineEffort("default", "effort-run", 6))
+        database.phoenixDatabaseQueries.insertCompletedSet("cs-effort", "effort-set", null, null, 1, "STANDARD", 1, 8, 20.0, null, 0, 1, "UNKNOWN")
+        assertEquals(false, repository.saveRoutineEffort("default", "effort-run", 6))
+        repository.markRoutineWorkoutComplete("default", "effort-run", 2L)
+        assertEquals(false, repository.saveRoutineEffort("other", "effort-run", 6))
+        assertEquals(true, repository.saveRoutineEffort("default", "effort-run", 6))
+        assertEquals(true, repository.saveRoutineEffort("default", "effort-run", 10))
+        assertEquals(mapOf("effort-run" to 10), repository.getRoutineEfforts("default"))
+        assertFailsWith<IllegalArgumentException> { repository.saveRoutineEffort("default", "effort-run", 5) }
+        repository.deleteSessionsByRoutineSessionId("default", "effort-run")
+        assertEquals(emptyMap(), repository.getRoutineEfforts("default"))
+        assertEquals(false, repository.saveRoutineEffort("default", "effort-run", 6))
+    }
+
+    @Test
+    fun `routine effort accepts expired timed working set but not stall or warmup`() = runTest {
+        database.phoenixDatabaseQueries.insertProfile("default", "Default", 0L, 1L, 1L)
+        val q = database.phoenixDatabaseQueries
+        for ((id, type, reason) in listOf(
+            Triple("timed", "STANDARD", "TIMER_EXPIRED"),
+            Triple("stall", "STANDARD", "STALL_FAILURE"),
+            Triple("warmup", "WARMUP", "TIMER_EXPIRED"),
+        )) {
+            repository.saveSession(createTestSession(id).copy(routineSessionId = id, workingReps = 0, totalReps = 0))
+            q.insertCompletedSet("cs-$id", id, null, null, 1, type, 1, 0, 20.0, null, 0, 1, reason)
+            repository.markRoutineWorkoutComplete("default", id, 2L)
+        }
+        assertEquals(true, repository.isRoutineEffortEligible("default", "timed"))
+        assertEquals(false, repository.isRoutineEffortEligible("default", "stall"))
+        assertEquals(false, repository.isRoutineEffortEligible("default", "warmup"))
+        assertEquals(listOf("timed"), repository.getHistoryVisibleSessions("default").first().map { it.id })
+        assertEquals(listOf("timed"), q.selectSessionsByRoutineSessionId("default", "timed").executeAsList().map { it.id })
+    }
+
+    @Test
+    fun `stopped set with reps is not working set evidence but does not veto another completed set`() = runTest {
+        val q = database.phoenixDatabaseQueries
+        q.insertProfile("default", "Default", 0L, 1L, 1L)
+        repository.saveSession(createTestSession("partial").copy(routineSessionId = "run"))
+        q.insertCompletedSet("stopped", "partial", null, null, 1, "STANDARD", 8, 3, 20.0, null, 0, 1, "USER_STOPPED")
+        repository.markRoutineWorkoutComplete("default", "run", 2L)
+        assertEquals(false, repository.isRoutineEffortEligible("default", "run"))
+        assertEquals(false, repository.saveRoutineEffort("default", "run", 8))
+        assertTrue(q.selectAllRoutineEffortRatings().executeAsList().isEmpty())
+
+        q.insertCompletedSet("finished", "partial", null, null, 2, "STANDARD", 8, 8, 20.0, null, 0, 2, "TARGET_REPS_REACHED")
+        assertTrue(repository.saveRoutineEffort("default", "run", 8))
+    }
+
     // ========== Session CRUD Tests ==========
 
     @Test
