@@ -959,6 +959,8 @@ class ActiveSessionEngine(
                 // cycle run resumed from Daily Routines still credits its day.
                 cycleId = document.cycleId ?: handle.cycleId,
                 cycleDayNumber = if (document.cycleId != null) document.cycleDayNumber else handle.cycleDayNumber,
+                publicationStillCurrent = { runtimeResumeAuthorityIsCurrent(handle, pending) },
+                publishWeightFailure = { failure -> publishRecoveryWeightFailure(handle, pending, failure) },
             )
         } catch (error: CancellationException) {
             throw error
@@ -1018,7 +1020,11 @@ class ActiveSessionEngine(
         }
         val validation = RuntimeHydrationValidation.Valid(document, preparation, source)
         val restRackSelection = try {
-            resolveRestoredRestRackSelection(preparation)
+            resolveRestoredRestRackSelection(
+                preparation,
+                { runtimeResumeAuthorityIsCurrent(handle, pending) },
+                { failure -> publishRecoveryWeightFailure(handle, pending, failure) },
+            )
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
@@ -1113,6 +1119,22 @@ class ActiveSessionEngine(
     ): Boolean = routineResumeHandleIsCurrent(handle) &&
         runtimeResumeAttemptIsCurrent(pending) &&
         captureExternalCommandInputStamp() == pending.externalCommandInputStamp
+
+    private suspend fun publishRecoveryWeightFailure(
+        handle: RoutineResumeHandle.Persisted,
+        pending: PendingRuntimeResume,
+        failure: RoutineWeightFailure?,
+    ): Boolean = runtimeResumeMutex.withLock {
+        if (pendingRuntimeResume !== pending) return@withLock false
+        executionGuard.captureConfigurationInputs {
+            if (!routineResumeHandleIsCurrent(handle) ||
+                captureExternalCommandInputStamp() != pending.externalCommandInputStamp
+            ) false else {
+                coordinator._routineWeightFailure.value = failure
+                true
+            }
+        }.value
+    }
 
     private fun pendingColdRuntimeCleanupTarget(
         handle: RoutineResumeHandle.Persisted,
@@ -1569,6 +1591,8 @@ class ActiveSessionEngine(
 
     private suspend fun resolveRestoredRestRackSelection(
         preparation: RoutineRecoveryPreparation,
+        publicationStillCurrent: suspend () -> Boolean,
+        publishWeightFailure: suspend (RoutineWeightFailure?) -> Boolean,
     ): RoutineRackSelectionSnapshot {
         val nextStep = flowDelegate?.getNextStepForRecovery(
             preparation.resolvedRoutine,
@@ -1585,6 +1609,8 @@ class ActiveSessionEngine(
             launchOrigin = preparation.launchOrigin,
             cycleId = preparation.cycleId,
             cycleDayNumber = preparation.cycleDayNumber,
+            publicationStillCurrent = publicationStillCurrent,
+            publishWeightFailure = publishWeightFailure,
         )?.rackSelection ?: preparation.rackSelection
     }
 
@@ -5213,6 +5239,7 @@ class ActiveSessionEngine(
             launchOrigin: RoutineLaunchOrigin,
             cycleId: String?,
             cycleDayNumber: Int?,
+            reportUnavailable: Boolean = false,
             publicationStillCurrent: () -> Boolean,
         ): Boolean
 
@@ -5224,6 +5251,8 @@ class ActiveSessionEngine(
             launchOrigin: RoutineLaunchOrigin,
             cycleId: String?,
             cycleDayNumber: Int?,
+            publicationStillCurrent: suspend () -> Boolean,
+            publishWeightFailure: suspend (RoutineWeightFailure?) -> Boolean,
         ): RoutineRecoveryPreparation?
 
         /** Enter SetReady screen for a specific exercise/set */
@@ -7738,6 +7767,7 @@ class ActiveSessionEngine(
             cycleId = cycleId,
             cycleDayNumber = dayNumber,
             publicationStillCurrent = publicationStillCurrent,
+            reportUnavailable = true,
         ) ?: false
         currentCoroutineContext().ensureActive()
         return result && publicationStillCurrent()

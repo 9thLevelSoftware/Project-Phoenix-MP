@@ -30,6 +30,24 @@ class RoutineResumeUiOrchestratorTest {
     )
 
     @Test
+    fun `unavailable cycle weights do not become missing routine failures`() = runTest {
+        val port = FakeRoutineResumeUiPort().apply {
+            loadFailure = com.devil.phoenixproject.presentation.manager.RoutineFlowManager.RecoveryWeightsUnavailableException()
+            resumeResult = ActiveWorkoutRuntimeResumeResult.ManualSetReady(0, 1)
+        }
+        val authority = currentAuthority(RoutineResumeEntryPoint.TRAINING_CYCLES)
+        val handle = persistedHandle(RoutineResumeEntryPoint.TRAINING_CYCLES)
+        assertEquals(
+            RoutineResumeUiOutcome.WeightUnavailable(RoutineResumeUiOperation.RetryManualLoad(handle, 0, 1)),
+            runRoutineResumeUiOperation(RoutineResumeUiOperation.Resume(handle), authority, port),
+        )
+        assertEquals(
+            RoutineResumeUiOutcome.WeightUnavailable(),
+            runFreshCycleUiOperation(selectedRoutine, "cycle-id", 2, authority, port),
+        )
+    }
+
+    @Test
     fun `persisted restored and manual routes never connect or start a workout`() = runTest {
         listOf(
             RoutineResumeEntryPoint.DAILY_ROUTINES,
