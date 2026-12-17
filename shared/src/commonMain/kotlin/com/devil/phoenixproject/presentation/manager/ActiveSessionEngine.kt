@@ -1816,6 +1816,7 @@ class ActiveSessionEngine(
     }
 
     internal suspend fun beginFinalRestEdit(expected: FinalRestDecision): Boolean = restTransitionMutex.withLock {
+        if (uncertainDecision?.first == expected) return@withLock false
         if (expected.phase != FinalRestPhase.HELD || decisionDocument(expected) == null) return@withLock false
         coordinator._finalRestDecision.value = expected.copy(phase = FinalRestPhase.EDITING)
         true
@@ -1857,6 +1858,7 @@ class ActiveSessionEngine(
         if (expected.phase != FinalRestPhase.EDITING) return@withLock false
         val routine = coordinator._loadedRoutine.value ?: return@withLock false
         val pending = uncertainDecision?.takeIf { it.first == expected }?.second
+        if (pending != null && pending.heldPhase() != FinalRestPhase.UP_NEXT) return@withLock false
         val row = pending?.extension?.rows?.lastOrNull() ?: routine.standaloneExtensionRow(exercise)
         val updated = try {
             pending ?: document.copy(extension = WorkoutExtensionSnapshot(expected.generation + 1, WorkoutExtensionPhase.UP_NEXT, document.extension!!.rows + row))
@@ -1886,6 +1888,9 @@ class ActiveSessionEngine(
         val plan = requireNotNull(document.restTransitionPlan)
         val lease = executionGuard.currentLease
         val next = !end && expected.phase == FinalRestPhase.UP_NEXT
+        // Continue bypasses the durable write, so it must explicitly respect an
+        // ambiguous End. Only retrying that End can reconcile its checkpoint.
+        if (next && uncertainDecision?.first == expected) return@withLock false
         val routine = coordinator._loadedRoutine.value ?: return@withLock false
         val cleared = document.copy(restTransitionPlan = null, extension = document.extension?.takeIf { it.rows.isNotEmpty() }?.copy(phase = WorkoutExtensionPhase.IN_PROGRESS))
         withContext(NonCancellable) {
@@ -11979,16 +11984,19 @@ class ActiveSessionEngine(
                     repMetrics = emptyList(),
                     repBiomechanics = emptyList(),
                 )
+                var retriedLegacyCommit = false
                 if (legacyAttempt == null) commitLegacy() else {
                     try {
                         legacyAttempt.record { commitLegacy() }
                     } catch (e: Exception) {
+                        e.rethrowIfCancellation()
+                        val committedOnRetry = CompletableDeferred<Unit>()
                         val retry: suspend () -> Unit = {
                             try {
                                 requireNotNull(legacyBarrier).register(session.id, completedSet?.id).record { commitLegacy() }
                                 legacySaveRetries.update { it - session.id }
                                 coordinator.withdrawWorkoutSaveFailure(session.id)
-                                ownerRunAtStop?.let { finishRetries.value[it]?.invoke() }
+                                committedOnRetry.complete(Unit)
                             } catch (failure: Exception) {
                                 failure.rethrowIfCancellation()
                                 coordinator.offerWorkoutSaveFailure(session.id)
@@ -11996,8 +12004,14 @@ class ActiveSessionEngine(
                         }
                         legacySaveRetries.update { it + (session.id to retry) }
                         coordinator.offerWorkoutSaveFailure(session.id)
-                        e.rethrowIfCancellation()
-                        return@launchPresentationContinuation
+                        // Resume the original post-save path exactly once, not just the
+                        // transaction. Never publish its summary into a replacement run.
+                        committedOnRetry.await()
+                        if (coordinator.currentRoutineSessionId != ownerRunAtStop) {
+                            ownerRunAtStop?.let { finishRetries.value[it]?.invoke() }
+                            return@launchPresentationContinuation
+                        }
+                        retriedLegacyCommit = true
                     }
                 }
                 exportCommittedStandaloneSession(session, manualBackupEligibleAtStop && creditsLegacyRoutineOwner)
@@ -12087,6 +12101,8 @@ class ActiveSessionEngine(
                 applyManualStopEndState(shouldExitToIdle, nonExitState = persistedSummary)
                 if (shouldExitToIdle && legacyBarrier != null) {
                     finishAfterCommits(legacyBarrier.ownerProfileId, legacyBarrier.routineSessionId, "routine-end-manual") {}
+                } else if (retriedLegacyCommit) {
+                    ownerRunAtStop?.let { finishRetries.value[it]?.invoke() }
                 }
             }
         }

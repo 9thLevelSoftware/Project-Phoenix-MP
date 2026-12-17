@@ -10,6 +10,12 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.assertNotNull
 
+internal suspend fun DWSMTestHarness.finishHeldRoutine() {
+    val held = assertNotNull(dwsm.finalRestDecision.value)
+    kotlin.test.assertEquals(FinalRestPhase.HELD, held.phase)
+    kotlin.test.assertTrue(dwsm.continueFinalRest(held))
+}
+
 internal suspend fun DWSMTestHarness.acceptFinalExercise(row: RoutineExercise): Boolean {
     val held = dwsm.finalRestDecision.value ?: return false
     if (!dwsm.beginFinalRestEdit(held)) return false

@@ -374,6 +374,65 @@ internal class DWSMTerminalSummaryHoldTest {
         } finally { live.cleanup() }
     }
 
+    @Test
+    fun `unacknowledged End fences competing final rest actions`() = runTest {
+        for (phase in FinalRestPhase.entries) {
+            val harness = DWSMTestHarness(this)
+            try {
+                harness.setActiveSummaryCountdownSeconds(0)
+                completeSingleSetOfTerminalRoutine(harness)
+                harness.dwsm.proceedFromSummary()
+                runCurrent()
+                val manager = harness.dwsm
+                val row = extraExercise(harness)
+                when (phase) {
+                    FinalRestPhase.HELD -> Unit
+                    FinalRestPhase.EDITING -> assertTrue(manager.beginFinalRestEdit(assertNotNull(manager.finalRestDecision.value)))
+                    FinalRestPhase.UP_NEXT -> assertTrue(harness.acceptFinalExercise(row))
+                }
+                val decision = assertNotNull(manager.finalRestDecision.value)
+                val runtime = harness.fakeActiveWorkoutRuntimeRepository
+                runtime.afterReplaceCommit = { error("lost End acknowledgement") }
+                runtime.afterLoadSnapshot = { _, _, _ -> error("read-back unavailable") }
+                assertFalse(manager.endFinalRest(decision))
+                when (phase) {
+                    FinalRestPhase.HELD -> assertFalse(manager.beginFinalRestEdit(decision))
+                    FinalRestPhase.EDITING -> assertFalse(manager.confirmFinalRestEdit(decision, row))
+                    FinalRestPhase.UP_NEXT -> assertFalse(manager.continueFinalRest(decision), "End may already be durable; Continue must not start")
+                }
+                assertEquals(0, harness.coordinator.currentExerciseIndex.value)
+                runtime.afterReplaceCommit = null
+                runtime.afterLoadSnapshot = null
+                assertTrue(manager.endFinalRest(decision))
+                runCurrent()
+                assertIs<RoutineFlowState.Complete>(harness.coordinator.routineFlowState.value)
+            } finally { harness.cleanup() }
+        }
+    }
+
+    @Test
+    fun `retry of a failed legacy set publishes the saved summary`() = runTest {
+        val harness = DWSMTestHarness(this)
+        try {
+            val routine = WorkoutStateFixtures.createTestRoutine(exerciseCount = 1, setsPerExercise = 1)
+            harness.dwsm.loadRoutine(routine)
+            advanceUntilIdle()
+            harness.dwsm.enterSetReady(0, 0)
+            // Model an already-running routine with the legacy stop path's absent lease.
+            harness.coordinator.currentRoutineSessionId = "legacy-retry-run"
+            harness.coordinator._repCount.value = RepCount(workingReps = 8, totalReps = 8, isWarmupComplete = true)
+            harness.fakeWorkoutRepo.beforeSaveSession = { error("disk full") }
+            harness.dwsm.stopWorkout()
+            runCurrent()
+            val sessionId = assertNotNull(harness.coordinator.workoutSaveFailureSessionId.value)
+            harness.fakeWorkoutRepo.beforeSaveSession = {}
+            assertTrue(harness.activeSessionEngine.retryWorkoutExitPersistence(sessionId))
+            runCurrent()
+            assertEquals(sessionId, assertNotNull(harness.fakeWorkoutRepo.getSession(sessionId)).id)
+            assertEquals(sessionId, assertIs<WorkoutState.SetSummary>(harness.coordinator.workoutState.value).sessionId)
+        } finally { harness.cleanup() }
+    }
+
     // ===== helpers =====
 
     /**
