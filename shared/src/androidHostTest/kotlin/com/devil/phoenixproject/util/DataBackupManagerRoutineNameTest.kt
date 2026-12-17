@@ -7,7 +7,10 @@ import app.cash.sqldelight.db.SqlPreparedStatement
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.devil.phoenixproject.data.preferences.ProfileLocalSafetyStore
 import com.devil.phoenixproject.data.preferences.SettingsProfileLocalSafetyStore
+import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeResumeResult
 import com.devil.phoenixproject.data.repository.ProfilePreferencesRepository
+import com.devil.phoenixproject.data.repository.SqlDelightActiveWorkoutRuntimeRepository
+import com.devil.phoenixproject.data.repository.SqlDelightCompletedSetRepository
 import com.devil.phoenixproject.data.repository.SqlDelightGamificationRepository
 import com.devil.phoenixproject.data.repository.SqlDelightProfilePreferencesRepository
 import com.devil.phoenixproject.data.repository.SqlDelightUserProfileRepository
@@ -24,31 +27,45 @@ import com.devil.phoenixproject.domain.model.RackItem
 import com.devil.phoenixproject.domain.model.RackItemBehavior
 import com.devil.phoenixproject.domain.model.RackItemCategory
 import com.devil.phoenixproject.domain.model.RackPreferences
+import com.devil.phoenixproject.domain.model.RepCount
 import com.devil.phoenixproject.domain.model.Routine
 import com.devil.phoenixproject.domain.model.RoutineExercise
+import com.devil.phoenixproject.domain.model.RoutineFlowState
+import com.devil.phoenixproject.domain.model.RoutineLaunchOrigin
 import com.devil.phoenixproject.domain.model.ScalingBasis
+import com.devil.phoenixproject.domain.model.SetEndReason
+import com.devil.phoenixproject.domain.model.UserProfilePreferences
 import com.devil.phoenixproject.domain.model.VbtPreferences
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutPreferences
 import com.devil.phoenixproject.domain.model.WorkoutSession
-import com.devil.phoenixproject.domain.model.UserProfilePreferences
+import com.devil.phoenixproject.domain.model.WorkoutState
+import com.devil.phoenixproject.presentation.manager.RoutineResumeDiscovery
+import com.devil.phoenixproject.testutil.DWSMTestHarness
 import com.devil.phoenixproject.testutil.FakeExerciseRepository
+import com.devil.phoenixproject.testutil.WorkoutStateFixtures
 import com.devil.phoenixproject.testutil.createTestDatabase
 import com.devil.phoenixproject.testutil.createTestSchema
 import com.devil.phoenixproject.testutil.seedExercise
 import com.russhwolf.settings.MapSettings
 import java.io.File
+import java.nio.file.Files
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -66,6 +83,165 @@ import org.junit.Before
 import org.junit.Test
 
 class DataBackupManagerRoutineNameTest {
+
+    @Test
+    fun `manual recovery retains both sets in the automatic routine backup`() = assertRecoveryBackup(consumeRest = true)
+
+    @Test
+    fun `restored rest retains both sets in the automatic routine backup`() = assertRecoveryBackup(consumeRest = false)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private fun assertRecoveryBackup(consumeRest: Boolean) = runTest {
+        val queries = database.phoenixDatabaseQueries
+        val sets = SqlDelightCompletedSetRepository(database)
+        val directory = Files.createTempDirectory("routine-recovery-").toFile()
+        val exporter = TestDataBackupManager(database, backupDirectory = directory)
+        val exported = CompletableDeferred<Result<String>>()
+        val automaticBackup = object : DataBackupManager by exporter {
+            override suspend fun exportRoutine(routineSessionId: String): Result<String> =
+                exporter.exportRoutine(routineSessionId).also { exported.complete(it) }
+        }
+        fun harness() = DWSMTestHarness(
+            testScope = this, workoutRepositoryOverride = workoutRepository,
+            activeWorkoutRuntimeRepositoryOverride = SqlDelightActiveWorkoutRuntimeRepository(database),
+            completedSetRepositoryOverride = sets, dataBackupManager = automaticBackup,
+            // JDBC uses real IO while runTest skips delays. Freeze both engine clocks so
+            // neither the source nor restored rest can expire during a database read.
+            wallClockMillisProvider = { DWSMTestHarness.TEST_WALL_CLOCK_EPOCH_MS },
+            elapsedRealtimeProviderOverride = { 1_000L },
+        )
+        fun awaitState(description: String, ready: () -> Boolean) {
+            val deadline = System.nanoTime() + 10_000_000_000L
+            do {
+                runCurrent()
+                if (ready()) return
+                advanceTimeBy(10)
+                Thread.sleep(5) // Let host IO finish; a virtual delay alone cannot do this.
+            } while (System.nanoTime() < deadline)
+            error("Timed out waiting for $description")
+        }
+        val source = harness()
+        val target = harness()
+        try {
+            val routine = WorkoutStateFixtures.createTestRoutine(
+                exerciseCount = 1, setsPerExercise = 2, weightKg = 25f,
+            )
+            source.fakeBleRepo.simulateConnect("Vee_Test")
+            routine.exercises.forEach { source.fakeExerciseRepo.addExercise(it.exercise) }
+            source.setActiveSummaryCountdownSeconds(10) // Enable the live rest plan; completion below is explicit.
+            runCurrent()
+            assertTrue(source.dwsm.loadRoutineAsync(routine))
+            source.dwsm.enterSetReady(0, 0)
+            source.dwsm.startWorkout(skipCountdown = true)
+            awaitState("first set active") { source.coordinator._workoutState.value is WorkoutState.Active }
+            source.coordinator._repCount.value = RepCount(workingReps = 6, totalReps = 6, isWarmupComplete = true)
+            val first = source.activeSessionEngine.currentExecutionLeaseForTest()
+            source.activeSessionEngine.handleSetCompletion(first, SetEndReason.STALL_FAILURE)
+            awaitState("first summary") { source.coordinator._workoutState.value is WorkoutState.SetSummary }
+            source.dwsm.proceedFromSummary()
+            awaitState("durable rest") {
+                source.coordinator._workoutState.value is WorkoutState.Resting &&
+                    source.activeSessionEngine.activeRuntimeDocumentForTest()?.restTransitionPlan != null
+            }
+            val runId = assertNotNull(source.coordinator.currentRoutineSessionId)
+            val firstSet = queries.selectCompletedSetsBySession(first.sessionId).executeAsOne()
+            assertEquals(6L, firstSet.actual_reps)
+            val firstRow = queries.selectSessionsByRoutineSessionId(first.profileId, runId).executeAsOne()
+            assertEquals(first.sessionId to 6L, firstRow.id to firstRow.workingReps)
+            if (consumeRest) {
+                source.dwsm.skipRest()
+                awaitState("successor started before interruption") {
+                    source.coordinator._workoutState.value is WorkoutState.Active &&
+                        source.coordinator._currentSetIndex.value == 1
+                }
+            }
+            source.cleanup()
+
+            // Same profile, routine and exercise, but a different run: its rows must stay
+            // in SQL and must not be pulled into this run's file by a routine-id fallback.
+            workoutRepository.saveSession(WorkoutSession(
+                id = "other-session", routineSessionId = "other-run", routineId = routine.id,
+                routineName = routine.name, exerciseId = routine.exercises.single().exercise.id,
+                profileId = first.profileId, workingReps = 9, totalReps = 9,
+            ))
+            queries.insertCompletedSetIgnore(
+                id = "other-set", session_id = "other-session", planned_set_id = null,
+                routine_exercise_id = routine.exercises.single().id, set_number = 1, set_type = "STANDARD",
+                attempt_number = 1, actual_reps = 9, actual_weight_kg = 25.0, logged_rpe = null,
+                is_pr = 0, completed_at = 1L, set_end_reason = "TARGET_REPS_REACHED",
+            )
+
+            target.fakePrefsManager.setAutoBackupEnabled(true)
+            target.fakeBleRepo.simulateConnect("Vee_Test")
+            routine.exercises.forEach { target.fakeExerciseRepo.addExercise(it.exercise) }
+
+            val candidate = assertIs<RoutineResumeDiscovery.Candidate>(
+                target.dwsm.discoverRoutineResume(routine, RoutineLaunchOrigin.DAILY_ROUTINES),
+            )
+            val result = target.dwsm.resumeRoutine(candidate.handle)
+            if (consumeRest) {
+                val manual = assertIs<ActiveWorkoutRuntimeResumeResult.ManualSetReady>(result)
+                val continuation = assertNotNull(manual.continuation)
+                assertEquals(first.profileId, continuation.profileId)
+                assertEquals(routine.id, continuation.routineId)
+                assertEquals(runId, continuation.routineSessionId)
+                assertTrue(target.dwsm.loadRoutineForResumeAsync(routine, continuation = continuation) { true })
+                assertEquals(runId, target.coordinator.currentRoutineSessionId)
+                target.dwsm.enterSetReady(manual.exerciseIndex, manual.setIndex)
+                assertEquals(0 to 0, manual.exerciseIndex to manual.setIndex)
+                val ready = assertIs<RoutineFlowState.SetReady>(target.coordinator._routineFlowState.value)
+                assertEquals(0 to 0, ready.exerciseIndex to ready.setIndex)
+                // Manual recovery opens the completed source set; the user skips to set two.
+                target.dwsm.setReadySkip()
+            } else {
+                assertEquals(ActiveWorkoutRuntimeResumeResult.RestoredRest, result)
+                assertIs<WorkoutState.Resting>(target.coordinator._workoutState.value)
+                target.dwsm.skipRest()
+            }
+            awaitState("second set ready") {
+                (target.coordinator._routineFlowState.value as? RoutineFlowState.SetReady)?.setIndex == 1
+            }
+            assertEquals(runId, target.coordinator.currentRoutineSessionId)
+            assertTrue(target.fakeBleRepo.programCommands.isEmpty(), "Resume must wait for an explicit start")
+            target.dwsm.startSetFromReady()
+            awaitState("second set active") { target.coordinator._workoutState.value is WorkoutState.Active }
+            target.coordinator._repCount.value = RepCount(workingReps = 7, totalReps = 7, isWarmupComplete = true)
+            val second = target.activeSessionEngine.currentExecutionLeaseForTest()
+            assertNotEquals(first.sessionId, second.sessionId)
+            target.activeSessionEngine.handleSetCompletion(second, SetEndReason.TARGET_REPS_REACHED)
+            awaitState("terminal summary") { target.coordinator._workoutState.value is WorkoutState.SetSummary }
+            target.dwsm.proceedFromSummary()
+            // The frozen clocks also hold the final rest. Consume it through the normal UI action.
+            awaitState("terminal rest") {
+                (target.coordinator._workoutState.value as? WorkoutState.Resting)?.isLastExercise == true
+            }
+            target.dwsm.skipRest()
+            awaitState("automatic routine export") { exported.isCompleted }
+            assertIs<RoutineFlowState.Complete>(target.coordinator._routineFlowState.value)
+            val file = File(exported.await().getOrThrow())
+            assertEquals(directory.canonicalFile, file.parentFile.canonicalFile)
+            val backup = testJson.decodeFromString<BackupData>(file.readText()).data
+
+            val expectedSessions = listOf(first.sessionId to 6, second.sessionId to 7)
+            val sessions = queries.selectSessionsByRoutineSessionId(first.profileId, runId).executeAsList()
+            assertEquals(expectedSessions, sessions.map { it.id to it.workingReps.toInt() }.sortedBy { it.second })
+            assertEquals(expectedSessions, backup.workoutSessions.map { it.id to it.workingReps }.sortedBy { it.second })
+            assertTrue(backup.workoutSessions.all { it.routineSessionId == runId && it.profileId == first.profileId })
+
+            val secondSet = queries.selectCompletedSetsBySession(second.sessionId).executeAsOne()
+            assertNotEquals(firstSet.id, secondSet.id)
+            val expectedSets = listOf(Triple(firstSet.id, first.sessionId, 6), Triple(secondSet.id, second.sessionId, 7))
+            val sqlSets = sessions.flatMap { queries.selectCompletedSetsBySession(it.id).executeAsList() }
+            assertEquals(expectedSets, sqlSets.map { Triple(it.id, it.session_id, it.actual_reps.toInt()) }.sortedBy { it.third })
+            assertEquals(expectedSets, backup.completedSets.map { Triple(it.id, it.sessionId, it.actualReps) }.sortedBy { it.third })
+            assertEquals("other-run", queries.selectSessionById("other-session").executeAsOne().routineSessionId)
+            assertEquals("other-set", queries.selectCompletedSetsBySession("other-session").executeAsOne().id)
+        } finally {
+            source.cleanup()
+            target.cleanup()
+            directory.deleteRecursively()
+        }
+    }
 
     private lateinit var database: com.devil.phoenixproject.database.PhoenixDatabase
     private lateinit var workoutRepository: SqlDelightWorkoutRepository
@@ -3597,6 +3773,7 @@ class DataBackupManagerRoutineNameTest {
             profilePreferencesRepository,
         ),
         private val stagingAreaFactory: (() -> BackupImportStagingArea)? = null,
+        private val backupDirectory: File? = null,
         // These tests exercise sample export/restore, so they opt in to raw telemetry.
         override val includeRawTelemetryInBackups: Boolean = true,
     ) : BaseDataBackupManager(
@@ -3647,7 +3824,7 @@ class DataBackupManagerRoutineNameTest {
         override suspend fun shareBackup() = Unit
 
         override fun getSessionBackupDirectory(): String {
-            val dir = File(System.getProperty("java.io.tmpdir"), "PhoenixBackupsTest")
+            val dir = backupDirectory ?: File(System.getProperty("java.io.tmpdir"), "PhoenixBackupsTest")
             if (!dir.exists()) dir.mkdirs()
             return dir.absolutePath
         }

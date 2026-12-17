@@ -325,6 +325,19 @@ class FakeWorkoutRepository : WorkoutRepository {
 
     override suspend fun getSession(sessionId: String): WorkoutSession? = sessions[sessionId]
 
+    override suspend fun hasManualResumeSource(
+        profileId: String,
+        routineId: String,
+        stableSessionId: String,
+        key: com.devil.phoenixproject.domain.model.LogicalSetKey,
+        attemptNumber: Int,
+    ): Boolean {
+        val session = sessions[stableSessionId] ?: return false
+        return session.profileId == profileId && session.routineId == routineId &&
+            session.routineSessionId == key.routineSessionId &&
+            completedSetRepository?.isAttemptDurable(stableSessionId, key, attemptNumber) == true
+    }
+
     override suspend fun getSessionsForRoutineSession(
         profileId: String,
         routineSessionId: String,

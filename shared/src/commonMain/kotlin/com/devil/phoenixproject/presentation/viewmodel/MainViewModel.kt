@@ -13,6 +13,7 @@ import com.devil.phoenixproject.data.preferences.RecentJustLiftExerciseStore
 import com.devil.phoenixproject.data.repository.ActiveProfileContext
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeRepository
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeResumeResult
+import com.devil.phoenixproject.data.repository.ManualResumeContinuation
 import com.devil.phoenixproject.data.repository.AutoStopUiState
 import com.devil.phoenixproject.data.repository.BleRepository
 import com.devil.phoenixproject.data.repository.CompletedSetRepository
@@ -191,6 +192,8 @@ internal class RoutineResumeActionAuthority(
             load(::isCurrent)
         } catch (error: CancellationException) {
             throw error
+        } catch (error: com.devil.phoenixproject.presentation.manager.RoutineFlowManager.RecoveryWeightsUnavailableException) {
+            throw error
         } catch (_: Exception) {
             false
         }
@@ -230,6 +233,7 @@ internal sealed interface RoutineResumeUiDecision {
     data class NavigateManualSetReady(
         val exerciseIndex: Int,
         val setIndex: Int,
+        val continuation: ManualResumeContinuation? = null,
     ) : RoutineResumeUiDecision
     data object EnterFreshRoutine : RoutineResumeUiDecision
     data class RetainDialog(val retryAction: RoutineResumeRetryAction) : RoutineResumeUiDecision
@@ -245,6 +249,7 @@ internal sealed interface RoutineResumeUiOperation {
         override val handle: RoutineResumeHandle.Persisted,
         val exerciseIndex: Int,
         val setIndex: Int,
+        val continuation: ManualResumeContinuation? = null,
     ) : RoutineResumeUiOperation
 }
 
@@ -260,6 +265,7 @@ internal sealed interface RoutineResumeUiOutcome {
     data class LoadFailed(
         val retryOperation: RoutineResumeUiOperation.RetryManualLoad? = null,
     ) : RoutineResumeUiOutcome
+    data class WeightUnavailable(val retryOperation: RoutineResumeUiOperation.RetryManualLoad? = null) : RoutineResumeUiOutcome
     data object StaleNoOp : RoutineResumeUiOutcome
 }
 
@@ -289,12 +295,14 @@ internal interface RoutineResumeUiPort {
     fun isInMemoryHandleCurrent(handle: RoutineResumeHandle.InMemory): Boolean
     suspend fun loadDailyRoutine(
         routine: Routine,
+        continuation: ManualResumeContinuation?,
         publicationStillCurrent: () -> Boolean,
     ): Boolean
     suspend fun loadCycleRoutine(
         routine: Routine,
         cycleId: String,
         dayNumber: Int,
+        continuation: ManualResumeContinuation?,
         publicationStillCurrent: () -> Boolean,
     ): Boolean
 }
@@ -316,6 +324,7 @@ internal suspend fun runRoutineResumeUiOperation(
             RoutineResumeUiDecision.NavigateManualSetReady(
                 exerciseIndex = operation.exerciseIndex,
                 setIndex = operation.setIndex,
+                continuation = operation.continuation,
             )
     }
     if (!authority.isCurrent()) return RoutineResumeUiOutcome.StaleNoOp
@@ -326,6 +335,11 @@ internal suspend fun runRoutineResumeUiOperation(
         port = port,
     )
 }
+
+private fun ManualResumeContinuation.matches(handle: RoutineResumeHandle): Boolean =
+    handle is RoutineResumeHandle.Persisted && profileId == handle.selectedProfileId &&
+        profileId == handle.lookupKey.profileId && routineId == handle.selectedRoutine.id &&
+        routineSessionId == handle.lookupKey.routineSessionId
 
 private suspend fun routeRoutineResumeUiDecision(
     handle: RoutineResumeHandle,
@@ -338,9 +352,11 @@ private suspend fun routeRoutineResumeUiDecision(
         RoutineResumeUiOutcome.NavigateActiveWorkout
 
     is RoutineResumeUiDecision.NavigateManualSetReady -> {
-        val loaded = when (authority.entryPoint) {
+        val continuation = decision.continuation
+        if (continuation != null && !continuation.matches(handle)) return RoutineResumeUiOutcome.DismissDialog
+        val loaded = try { when (authority.entryPoint) {
             RoutineResumeEntryPoint.DAILY_ROUTINES -> authority.awaitCurrentPublication { stillCurrent ->
-                port.loadDailyRoutine(handle.selectedRoutine, stillCurrent)
+                port.loadDailyRoutine(handle.selectedRoutine, continuation, stillCurrent)
             }
 
             RoutineResumeEntryPoint.HOME_CYCLE,
@@ -360,10 +376,17 @@ private suspend fun routeRoutineResumeUiDecision(
                         routine = handle.selectedRoutine,
                         cycleId = cycleId,
                         dayNumber = dayNumber,
+                        continuation = continuation,
                         publicationStillCurrent = stillCurrent,
                     )
                 }
             }
+        } } catch (_: com.devil.phoenixproject.presentation.manager.RoutineFlowManager.RecoveryWeightsUnavailableException) {
+            return if (!authority.isCurrent()) RoutineResumeUiOutcome.StaleNoOp else RoutineResumeUiOutcome.WeightUnavailable(
+                (handle as? RoutineResumeHandle.Persisted)?.let {
+                    RoutineResumeUiOperation.RetryManualLoad(it, decision.exerciseIndex, decision.setIndex, continuation)
+                },
+            )
         }
         when {
             !authority.isCurrent() -> RoutineResumeUiOutcome.StaleNoOp
@@ -374,6 +397,7 @@ private suspend fun routeRoutineResumeUiDecision(
                         handle = persisted,
                         exerciseIndex = decision.exerciseIndex,
                         setIndex = decision.setIndex,
+                        continuation = continuation,
                     )
                 },
             )
@@ -451,13 +475,18 @@ internal suspend fun runFreshCycleUiOperation(
     val connected = port.awaitConnection()
     if (!authority.isCurrent()) return RoutineResumeUiOutcome.StaleNoOp
     if (!connected) return RoutineResumeUiOutcome.ConnectionFailed
-    val loaded = authority.awaitCurrentPublication { stillCurrent ->
-        port.loadCycleRoutine(
-            routine = routine,
-            cycleId = exactCycleId,
-            dayNumber = exactDayNumber,
-            publicationStillCurrent = stillCurrent,
-        )
+    val loaded = try {
+        authority.awaitCurrentPublication { stillCurrent ->
+            port.loadCycleRoutine(
+                routine = routine,
+                cycleId = exactCycleId,
+                dayNumber = exactDayNumber,
+                continuation = null,
+                publicationStillCurrent = stillCurrent,
+            )
+        }
+    } catch (_: com.devil.phoenixproject.presentation.manager.RoutineFlowManager.RecoveryWeightsUnavailableException) {
+        return if (authority.isCurrent()) RoutineResumeUiOutcome.WeightUnavailable() else RoutineResumeUiOutcome.StaleNoOp
     }
     return when {
         !authority.isCurrent() -> RoutineResumeUiOutcome.StaleNoOp
@@ -485,6 +514,7 @@ internal fun routineResumeUiDecision(
             RoutineResumeUiDecision.NavigateManualSetReady(
                 exerciseIndex = result.exerciseIndex,
                 setIndex = result.setIndex,
+                continuation = result.continuation,
             )
         } else {
             RoutineResumeUiDecision.DismissDialog
@@ -1277,6 +1307,11 @@ class MainViewModel(
 
     /** Issue #2 Fix: Suspend version that completes after routine is fully loaded (including PR weight resolution) */
     suspend fun loadRoutineAsync(routine: Routine) = workoutSessionManager.loadRoutineAsync(routine)
+    val routineOverviewFailure get() = workoutSessionManager.coordinator.routineOverviewFailure
+    fun dismissRoutineOverviewFailure() { workoutSessionManager.coordinator._routineOverviewFailure.value = false }
+    val routineWeightFailure get() = workoutSessionManager.coordinator.routineWeightFailure
+    fun dismissRoutineWeightFailure() { workoutSessionManager.coordinator._routineWeightFailure.value = null }
+    suspend fun enterRoutineOverviewAsync(routine: Routine, modifier: AppliedRoutineModifier? = null) = workoutSessionManager.enterRoutineOverviewAsync(routine, modifier)
     fun enterRoutineOverview(routine: Routine) = workoutSessionManager.enterRoutineOverview(routine)
     fun enterRoutineOverview(routine: Routine, modifier: AppliedRoutineModifier) = workoutSessionManager.enterRoutineOverview(routine, modifier)
     fun selectExerciseInOverview(index: Int) = workoutSessionManager.selectExerciseInOverview(index)
@@ -1393,9 +1428,11 @@ class MainViewModel(
 
         override suspend fun loadDailyRoutine(
             routine: Routine,
+            continuation: ManualResumeContinuation?,
             publicationStillCurrent: () -> Boolean,
         ): Boolean = workoutSessionManager.loadRoutineForResumeAsync(
             routine = routine,
+            continuation = continuation,
             publicationStillCurrent = publicationStillCurrent,
         )
 
@@ -1403,11 +1440,13 @@ class MainViewModel(
             routine: Routine,
             cycleId: String,
             dayNumber: Int,
+            continuation: ManualResumeContinuation?,
             publicationStillCurrent: () -> Boolean,
         ): Boolean = workoutSessionManager.loadRoutineFromCycleForResumeAsync(
             routine = routine,
             cycleId = cycleId,
             dayNumber = dayNumber,
+            continuation = continuation,
             publicationStillCurrent = publicationStillCurrent,
         )
     }

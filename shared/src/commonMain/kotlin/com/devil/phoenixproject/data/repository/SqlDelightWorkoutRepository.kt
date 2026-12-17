@@ -1668,6 +1668,28 @@ class SqlDelightWorkoutRepository(
         queries.selectSessionById(sessionId, ::mapToSession).executeAsOneOrNull()
     }
 
+    override suspend fun hasManualResumeSource(
+        profileId: String,
+        routineId: String,
+        stableSessionId: String,
+        key: com.devil.phoenixproject.domain.model.LogicalSetKey,
+        attemptNumber: Int,
+    ): Boolean = withContext(Dispatchers.IO) {
+        db.transactionWithResult {
+            val session = queries.selectSessionById(stableSessionId).executeAsOneOrNull()
+            session != null && session.deletedAt == null && session.profile_id == profileId &&
+                session.routineId == routineId && session.routineSessionId == key.routineSessionId &&
+                queries.countDurableCompletedSetAttempt(
+                    stableSessionId = stableSessionId,
+                    routineSessionId = key.routineSessionId,
+                    routineExerciseId = key.routineExerciseId,
+                    setIndex = key.setIndex.toLong(),
+                    setKind = key.setKind.name,
+                    attemptNumber = attemptNumber.toLong(),
+                ).executeAsOne() > 0L
+        }
+    }
+
     override suspend fun getSessionsForRoutineSession(
         profileId: String,
         routineSessionId: String,
