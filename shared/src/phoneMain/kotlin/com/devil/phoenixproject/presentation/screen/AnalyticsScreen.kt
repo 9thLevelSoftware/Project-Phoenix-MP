@@ -247,6 +247,7 @@ fun AnalyticsScreen(
     val groupedWorkoutHistory by viewModel.groupedWorkoutHistory.collectAsState()
     val isHistoryLoading by viewModel.isHistoryLoading.collectAsState()
     val allWorkoutSessions by viewModel.allWorkoutSessions.collectAsState()
+    val fullHistoryState by viewModel.fullHistoryState.collectAsState()
     val recentJustLiftExerciseIds by viewModel.recentJustLiftExerciseIds.collectAsState()
     val customEquipmentOverlay by viewModel.customEquipmentOverlay.collectAsState()
     val personalRecords by viewModel.allPersonalRecords.collectAsState()
@@ -370,6 +371,9 @@ fun AnalyticsScreen(
                     0 -> InsightsTab(
                         prs = personalRecords,
                         workoutSessions = workoutHistory,
+                        fullHistoryState = fullHistoryState,
+                        activeProfileId = activeProfileId,
+                        onRetryFullHistory = viewModel::retryFullHistory,
                         exerciseRepository = viewModel.exerciseRepository,
                         weightUnit = weightUnit,
                         modifier = Modifier.fillMaxSize(),

@@ -2080,6 +2080,10 @@
     <string name="workout_start_next_exercise">Iniciar siguiente ejercicio</string>
     <string name="workout_start_new">Iniciar nuevo entrenamiento</string>
     <string name="chart_period_week">Semana</string>
+    <string name="dashboard_volume_to_date">Volumen hasta ahora en tu zona horaria local.</string>
+    <string name="dashboard_volume_range">%1$s – %2$s</string>
+    <string name="dashboard_volume_bucket">%1$s: %2$s</string>
+    <string name="dashboard_volume_empty">No hay entrenamientos en este periodo.</string>
     <string name="chart_period_month">Mes</string>
     <string name="chart_period_year">Año</string>
     <string name="rpe_label_easy">Fácil</string>
