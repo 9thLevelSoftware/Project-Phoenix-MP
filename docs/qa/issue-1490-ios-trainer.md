@@ -23,6 +23,32 @@ or clearing the log. Note the time of each audio route change.
 5. On a stable connection, verify rep counting, normal STOP and the next set.
    Check that polling resumes and that reconnecting never restarts a set.
 
+## Lazy cue players
+
+The reporter's trainer connected and stayed connected with the Powerbeats
+connected once the iPhone's audio output was set to the iPhone speaker. nRF
+Connect also connected, with Phoenix closed and music playing on the
+Powerbeats. So the failure needs Phoenix's audio on the earbuds. Phoenix used
+to create and prepare all ~124 cue players at launch and on every foreground,
+and a prepared player holds its audio hardware until it plays or stops. Cue
+players are now created when a cue first plays, prepared just before playing,
+and at most 8 are kept. Whether this fixes the stall is unverified until it
+has been tried on the affected hardware.
+
+In addition to the steps above, on the patched build:
+
+1. With the Powerbeats as the audio output, connect Phoenix to the trainer and
+   keep live readings for at least a minute.
+2. Run a set with rep sounds, rep counts and the rest countdown. Check that
+   each cue plays on the Powerbeats without a noticeable delay, then on the
+   iPhone speaker.
+3. Background and foreground Phoenix during rest. Check that the next cue still
+   plays.
+
+In the export, `cue_sounds_resolved` replaces `players_loaded`,
+`player_cache_cleared` replaces `players_rebuilt`, and the recovery outcome
+`REACTIVATED` replaces `REPREPARED`. `player_result` adds `cachedPlayers`.
+
 ## Evaluate failures
 
 - Compare `CONNECT_ATTEMPT` stages and `BLUETOOTH_STATE` with the route times.
