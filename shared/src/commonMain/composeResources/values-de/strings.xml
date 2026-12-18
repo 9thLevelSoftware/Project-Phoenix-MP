@@ -2096,6 +2096,10 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="workout_start_next_exercise">Nächste Übung starten</string>
     <string name="workout_start_new">Neues Training starten</string>
     <string name="chart_period_week">Woche</string>
+    <string name="dashboard_volume_to_date">Volumen bis jetzt in deiner lokalen Zeitzone.</string>
+    <string name="dashboard_volume_range">%1$s – %2$s</string>
+    <string name="dashboard_volume_bucket">%1$s: %2$s</string>
+    <string name="dashboard_volume_empty">Keine Trainings in diesem Zeitraum.</string>
     <string name="chart_period_month">Monat</string>
     <string name="chart_period_year">Jahr</string>
     <string name="rpe_label_easy">Leicht</string>

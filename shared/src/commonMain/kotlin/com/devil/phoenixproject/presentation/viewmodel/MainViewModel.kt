@@ -1003,6 +1003,8 @@ class MainViewModel(
 
     val workoutHistory: StateFlow<List<WorkoutSession>> get() = historyManager.workoutHistory
     val allWorkoutSessions: StateFlow<List<WorkoutSession>> get() = historyManager.allWorkoutSessions
+    val fullHistoryState get() = historyManager.fullHistoryState
+    fun retryFullHistory() = historyManager.retryFullHistory()
 
     /**
      * Recent sessions for a specific exercise, filtered by profile.

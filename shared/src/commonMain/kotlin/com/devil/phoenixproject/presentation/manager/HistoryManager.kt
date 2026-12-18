@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -99,6 +102,13 @@ private fun groupHistorySessions(sessions: List<WorkoutSession>): List<HistoryIt
  * Manages workout history and personal records display.
  * Extracted from MainViewModel — pure read-only computed flows.
  */
+sealed interface FullHistoryState {
+    val profileId: String
+    data class Loading(override val profileId: String) : FullHistoryState
+    data class Ready(override val profileId: String, val sessions: List<WorkoutSession>) : FullHistoryState
+    data class Failed(override val profileId: String) : FullHistoryState
+}
+
 class HistoryManager(
     private val workoutRepository: WorkoutRepository,
     private val personalRecordRepository: PersonalRecordRepository,
@@ -108,17 +118,33 @@ class HistoryManager(
     private val _workoutHistory = MutableStateFlow<List<WorkoutSession>>(emptyList())
     val workoutHistory: StateFlow<List<WorkoutSession>> = _workoutHistory.asStateFlow()
 
+    private val historyRetry = MutableStateFlow(0L)
+    fun retryFullHistory() { historyRetry.value++ }
+
+    private val history = MutableStateFlow<FullHistoryState>(FullHistoryState.Loading(userProfileRepository.activeProfile.value?.id ?: "default"))
+    val fullHistoryState: StateFlow<FullHistoryState> = history.asStateFlow()
+
+    init {
+        scope.launch {
+            val observed = history.subscriptionCount.map { it > 0 }.distinctUntilChanged()
+            combine(userProfileRepository.activeProfile.map { it?.id ?: "default" }.distinctUntilChanged(), observed, historyRetry) { id, active, _ -> id to active }
+                .flatMapLatest { (id, active) ->
+                    kotlinx.coroutines.flow.flow<FullHistoryState> {
+                        emit(FullHistoryState.Loading(id))
+                        if (active) workoutRepository.getAllSessions(id).collect { emit(FullHistoryState.Ready(id, it)) }
+                    }.catch { error ->
+                        if (error is CancellationException) throw error
+                        emit(FullHistoryState.Failed(id))
+                    }
+                }.collect { state ->
+                    if (state.profileId == (userProfileRepository.activeProfile.value?.id ?: "default")) history.value = state
+                }
+        }
+    }
+
     val allWorkoutSessions: StateFlow<List<WorkoutSession>> =
-        userProfileRepository.activeProfile
-            .flatMapLatest { profile ->
-                val profileId = profile?.id ?: "default"
-                workoutRepository.getAllSessions(profileId)
-            }
-            .stateIn(
-                scope = scope,
-                started = SharingStarted.WhileSubscribed(5000),
-                initialValue = emptyList(),
-            )
+        fullHistoryState.map { (it as? FullHistoryState.Ready)?.sessions ?: emptyList() }
+            .stateIn(scope, SharingStarted.WhileSubscribed(stopTimeoutMillis = 0, replayExpirationMillis = 0), emptyList())
 
     /**
      * Issue #591: Analytics / History-visible sessions.
