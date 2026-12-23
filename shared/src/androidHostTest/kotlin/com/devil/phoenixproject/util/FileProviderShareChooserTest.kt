@@ -106,6 +106,18 @@ class FileProviderShareChooserTest {
     }
 
     @Test
+    fun staleRequestDoesNotLaunchAnActivity() {
+        val context = RecordingContext(ApplicationProvider.getApplicationContext())
+        val launched = context.launchFileProviderShareChooser(
+            uri = Uri.parse("content://com.devil.phoenixproject.fileprovider/exports/request.csv"),
+            mimeType = "text/csv", chooserTitle = "Share CSV", subject = "History",
+            newTaskOnSendIntent = true, isCurrent = { false },
+        )
+        assertFalse(launched)
+        assertTrue(context.started.isEmpty())
+    }
+
+    @Test
     fun callSitesKeepTheirOwnFailurePolicyAndChooserArguments() {
         val helper = readProjectFile(
             "src/androidMain/kotlin/com/devil/phoenixproject/util/FileProviderShareChooser.kt",
