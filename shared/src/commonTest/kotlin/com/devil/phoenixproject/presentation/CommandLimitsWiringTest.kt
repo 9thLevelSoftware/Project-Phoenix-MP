@@ -13,9 +13,9 @@ import kotlin.test.assertTrue
  *
  * These are source-wiring assertions in the style of `RestTimerProgressionWiringTest`, because the
  * screens are Compose and the shared suite has no Compose runtime. Without them a regression back to
- * `Constants.MAX_WEIGHT_PER_CABLE_KG` would leave a V-Form owner a 110 kg slider and the whole suite
- * would stay green: the command is still clamped at resolution, so the only symptom is a silently
- * lighter set plus a notice on every set.
+ * `Constants.MAX_WEIGHT_PER_CABLE_KG` would detach the sliders from the command ceiling and the whole
+ * suite would stay green: the command is still clamped at resolution, so if the two ever differ the
+ * only symptom is a silently lighter set plus a notice on every set.
  */
 class CommandLimitsWiringTest {
 

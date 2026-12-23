@@ -109,7 +109,7 @@ class StoredRoutineLimitsTest {
     }
 
     @Test
-    fun `the same 105 kg per cable routine is commanded in full on a Trainer+`() = runTest {
+    fun `the same 105 kg per cable routine is also capped to 100 on a Trainer+`() = runTest {
         val harness = DWSMTestHarness(this)
         try {
             startRoutine(
@@ -119,8 +119,13 @@ class StoredRoutineLimitsTest {
                 progressionKg = 0f,
             )
 
-            assertEquals(105f, harness.fakeBleRepo.programCommands.single().weightPerCableKg)
-            assertNull(harness.coordinator.commandLimitNotice.value)
+            assertEquals(WorkoutState.Active, harness.coordinator.workoutState.value)
+            assertEquals(100f, harness.fakeBleRepo.programCommands.single().weightPerCableKg)
+            assertEquals(105f, harness.coordinator.loadedRoutine.value!!.exercises[0].weightPerCableKg)
+            assertEquals(
+                "Weight capped to 100 kg/cable for this trainer",
+                harness.coordinator.commandLimitNotice.value,
+            )
         } finally {
             harness.cleanup()
         }
@@ -288,14 +293,14 @@ class StoredRoutineLimitsTest {
 
     @Test
     fun `live weight adjustment is bounded by the connected model`() = runTest {
-        // R-21: adjustWeight's bound moved from a hardcoded 110 to the connected model's ceiling.
+        // R-21: adjustWeight is bounded by the connected model's ceiling, 100 kg for every model.
         // The fail-closed Unknown case is pinned explicitly so it stays a decision.
         val harness = DWSMTestHarness(this)
         try {
             advanceUntilIdle()
             harness.fakeBleRepo.simulateConnect("VIT_Test")
             harness.activeSessionEngine.adjustWeight(115f, sendToMachine = false)
-            assertEquals(110f, harness.coordinator.workoutParameters.value.weightPerCableKg)
+            assertEquals(100f, harness.coordinator.workoutParameters.value.weightPerCableKg)
 
             harness.fakeBleRepo.simulateConnect("Vee_Test")
             harness.activeSessionEngine.adjustWeight(105f, sendToMachine = false)

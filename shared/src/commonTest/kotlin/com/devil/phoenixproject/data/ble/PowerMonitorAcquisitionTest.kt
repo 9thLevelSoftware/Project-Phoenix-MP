@@ -1,7 +1,6 @@
 package com.devil.phoenixproject.data.ble
 
 import com.devil.phoenixproject.util.BleConstants
-import com.devil.phoenixproject.util.Constants
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -60,7 +59,7 @@ class PowerMonitorAcquisitionTest {
         val outsidePositionRange = BleConstants.Thresholds.MAX_POSITION + 1f
         val clamped = assertNotNull(processor.processObserved(packet.copy(posA = outsidePositionRange)) { outcomes.add(it) })
         assertEquals(baseline.positionA, clamped.positionA)
-        val rejected = processor.processObserved(packet.copy(loadB = Constants.MAX_WEIGHT_PER_CABLE_KG + 1f)) { outcomes.add(it) }
+        val rejected = processor.processObserved(packet.copy(loadB = BleConstants.Thresholds.MAX_MEASURED_LOAD_PER_CABLE_KG + 1f)) { outcomes.add(it) }
         assertEquals(null, rejected)
         assertEquals(listOf(MonitorReadQuality.OBSERVED, MonitorReadQuality.CLAMPED, MonitorReadQuality.REJECTED), outcomes)
     }

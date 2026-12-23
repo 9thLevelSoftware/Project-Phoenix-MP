@@ -40,11 +40,11 @@ class DropSetCandidateResolver {
         }
         val candidateCommand = request.commandTemplate.copy(weightPerCableKg = candidateWeight)
         // A drop-set candidate is always LOWER than the weight that just failed, so a model
-        // ceiling can never be the reason it is rejected here. Use the absolute hardware
-        // maximum; the send site applies the connected model's ceiling.
+        // ceiling can never be the reason it is rejected here. Use the highest
+        // storable weight; the send site applies the connected model's ceiling.
         if (WorkoutCommandValidator.validateProgramParams(
                 candidateCommand,
-                Constants.MAX_WEIGHT_PER_CABLE_KG,
+                Constants.LEGACY_MAX_STORED_WEIGHT_PER_CABLE_KG,
             ).isFailure
         ) {
             return DropSetCandidateResolution.Invalid(DropSetCandidateInvalidReason.INVALID_COMMAND)

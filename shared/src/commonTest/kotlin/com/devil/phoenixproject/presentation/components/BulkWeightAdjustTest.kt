@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
  * Covers:
  * - Percentage mode (positive, negative, zero)
  * - Absolute mode (positive, negative, zero)
- * - Clamping to [0, MAX_WEIGHT_PER_CABLE_KG] (110kg Trainer+ ceiling)
+ * - Clamping to [0, MAX_WEIGHT_PER_CABLE_KG] (100kg per cable)
  * - Rounding to 0.5kg machine increment
  * - PR-scaled exercise skipping
  * - Per-set weight adjustment
@@ -136,7 +136,7 @@ class BulkWeightAdjustTest {
     @Test
     fun clamps_percentageExceedingMax() {
         val exercises = listOf(exercise(weightKg = 80f))
-        // 80 * 1.50 = 120 -> clamped to 110
+        // 80 * 1.50 = 120 -> clamped to 100
         val result = applyBulkAdjust(exercises, BulkAdjustMode.Percentage(50f))
         assertEquals(Constants.MAX_WEIGHT_PER_CABLE_KG, result[0].weightPerCableKg)
     }
@@ -214,7 +214,7 @@ class BulkWeightAdjustTest {
             ),
         )
         val result = applyBulkAdjust(exercises, BulkAdjustMode.Absolute(10f))
-        // All clamped to 110 (Trainer+ hardware ceiling)
+        // All clamped to 100
         assertEquals(Constants.MAX_WEIGHT_PER_CABLE_KG, result[0].weightPerCableKg)
         assertEquals(Constants.MAX_WEIGHT_PER_CABLE_KG, result[0].setWeightsPerCableKg[0])
         assertEquals(Constants.MAX_WEIGHT_PER_CABLE_KG, result[0].setWeightsPerCableKg[1])

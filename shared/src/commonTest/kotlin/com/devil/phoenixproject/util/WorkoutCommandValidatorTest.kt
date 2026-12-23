@@ -215,13 +215,16 @@ class WorkoutCommandValidatorTest {
 
     @Test
     fun `program params reject a weight above the connected model ceiling`() {
-        // F-009: the same 105kg/cable command is legal on a Trainer+ and illegal on a V-Form.
+        // F-009: 105kg/cable is past the rating of both the V-Form and the Trainer+.
         val params = WorkoutParameters(ProgramMode.OldSchool, reps = 8, weightPerCableKg = 105f)
         assertFailureContains(
             validateProgram(params, CommandLimits.V_FORM_MAX_WEIGHT_PER_CABLE_KG),
             "weightPerCableKg",
         )
-        assertTrue(validateProgram(params, CommandLimits.TRAINER_PLUS_MAX_WEIGHT_PER_CABLE_KG).isSuccess)
+        assertFailureContains(
+            validateProgram(params, CommandLimits.TRAINER_PLUS_MAX_WEIGHT_PER_CABLE_KG),
+            "weightPerCableKg",
+        )
 
         // Unknown fails closed to the lowest known ceiling.
         assertFailureContains(
@@ -240,9 +243,9 @@ class WorkoutCommandValidatorTest {
             validateProgram(atWeight(100.1f), CommandLimits.V_FORM_MAX_WEIGHT_PER_CABLE_KG),
             "weightPerCableKg",
         )
-        assertTrue(validateProgram(atWeight(110.04f), CommandLimits.TRAINER_PLUS_MAX_WEIGHT_PER_CABLE_KG).isSuccess)
+        assertTrue(validateProgram(atWeight(100.04f), CommandLimits.TRAINER_PLUS_MAX_WEIGHT_PER_CABLE_KG).isSuccess)
         assertFailureContains(
-            validateProgram(atWeight(110.1f), CommandLimits.TRAINER_PLUS_MAX_WEIGHT_PER_CABLE_KG),
+            validateProgram(atWeight(100.1f), CommandLimits.TRAINER_PLUS_MAX_WEIGHT_PER_CABLE_KG),
             "weightPerCableKg",
         )
     }
@@ -276,12 +279,12 @@ class WorkoutCommandValidatorTest {
         )
         assertTrue(WorkoutCommandValidator.validateFrame(validProgram, CommandLimits.V_FORM_MAX_WEIGHT_PER_CABLE_KG).isSuccess)
 
-        val trainerPlusFrame = BlePacketFactory.createProgramParams(
+        val overweightFrame = BlePacketFactory.createProgramParams(
             WorkoutParameters(ProgramMode.OldSchool, reps = 8, weightPerCableKg = 110f),
-            CommandLimits.TRAINER_PLUS_MAX_WEIGHT_PER_CABLE_KG,
+            maxWeightPerCableKg = 110f,
         )
         assertFailureContains(
-            WorkoutCommandValidator.validateFrame(trainerPlusFrame, CommandLimits.V_FORM_MAX_WEIGHT_PER_CABLE_KG),
+            WorkoutCommandValidator.validateFrame(overweightFrame, CommandLimits.V_FORM_MAX_WEIGHT_PER_CABLE_KG),
             "targetWeight",
         )
 

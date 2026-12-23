@@ -79,6 +79,7 @@ internal class CompositionGattFake(
     // Issue #1392: tests that need a per-read sequence replace this; by default each read
     // returns a copy of [monitorData].
     var monitorResponse: () -> ByteArray = { monitorData.copyOf() }
+    var versionData: ByteArray = byteArrayOf()
     var writeFailure: Exception? = null
     var heartbeatAckGate: CompletableDeferred<Unit>? = null
 
@@ -199,6 +200,7 @@ internal class CompositionGattFake(
                     it[0] = 42
                     it[12] = 25
                 }
+                BleConstants.VERSION_UUID -> versionData.copyOf()
                 BleConstants.FIRMWARE_REVISION_UUID -> "composition-fixture".encodeToByteArray()
                 BleConstants.Hrm.BATTERY_LEVEL_UUID -> byteArrayOf(87)
                 else -> byteArrayOf()

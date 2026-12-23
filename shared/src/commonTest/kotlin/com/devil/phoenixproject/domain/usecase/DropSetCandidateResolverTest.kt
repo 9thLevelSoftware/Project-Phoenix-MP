@@ -147,7 +147,7 @@ class DropSetCandidateResolverTest {
     }
 
     @Test
-    fun enforcesHardwareBoundsIncludingTrainerPlusMaximum() {
+    fun enforcesMinimumAndHighestStorableWeight() {
         assertEquals(
             0.5f,
             assertIs<DropSetCandidateResolution.Valid>(

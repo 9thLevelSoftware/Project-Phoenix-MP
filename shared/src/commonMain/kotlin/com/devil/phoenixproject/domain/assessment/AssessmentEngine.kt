@@ -93,7 +93,7 @@ class AssessmentEngine {
      * - <= 0.3 m/s: no more sets needed
      *
      * Result is snapped to 0.5 kg increments (machine resolution) and clamped to [loadCeiling].
-     * The assessment wizard passes total load, so the default ceiling is 220 kg.
+     * The assessment wizard passes total load, so the default ceiling is 200 kg.
      *
      * @param currentLoadKg Current set weight in kilograms
      * @param currentVelocity Mean concentric velocity of current set (m/s)
