@@ -88,8 +88,8 @@ class SingleExerciseOrderedIdParityTest {
                 fun option(body: Boolean, count: Int, label: String) {
                     if (menu) {
                         rule.onNodeWithText("${if (body) "Body part" else "Gear"} ($count)").performClick()
-                        rule.onNode(hasText(label) and hasAnyAncestor(isPopup())).performScrollTo().performClick()
-                        rule.onNodeWithText("Done").performClick()
+                        rule.onNode(hasText(label) and isToggleable()).performScrollTo().performClick()
+                        rule.onNodeWithText(if (body) "Body part (" else "Gear (", substring = true).performClick()
                     } else pill(if (body) 1 else 2, label)
                 }
                 fun query(text: String) = rule.onNode(hasSetTextAction()).performTextReplacement(text)

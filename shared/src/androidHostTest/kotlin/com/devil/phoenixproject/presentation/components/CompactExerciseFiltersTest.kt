@@ -18,6 +18,23 @@ import org.robolectric.annotation.Config
 class CompactExerciseFiltersTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun inlineHeadingsRemainAvailableAndCollapseWithoutDone() {
+        rule.setContent {
+            MaterialTheme {
+                ExerciseFilterShelf(showFavoritesOnly = false, onToggleFavorites = {},
+                    showCustomOnly = false, onToggleCustom = {}, selectedMuscles = emptySet(),
+                    onToggleMuscle = {}, selectedEquipment = emptySet(), onToggleEquipment = {}, onClearAll = {},
+                    filterPresentation = ExerciseFilterPresentation.CompactMenus)
+            }
+        }
+        rule.onNodeWithText("Body part (0)").performClick()
+        rule.onNodeWithText("Chest").assertExists()
+        rule.onNodeWithText("Gear (0)").assertIsDisplayed()
+        rule.onNodeWithText("Done").assertDoesNotExist()
+        rule.onNodeWithText("Body part (0)").performClick()
+        rule.onNodeWithText("Chest").assertDoesNotExist()
+    }
+
     @Test fun defaultPresentationStillShowsPills() {
         rule.setContent {
             MaterialTheme {
@@ -63,18 +80,19 @@ class CompactExerciseFiltersTest {
         }
         rule.onNodeWithText("Gear (0)").performClick()
         rule.onNodeWithText("Long Bar").performClick().assertIsOn()
-        rule.onNodeWithText("Done").assertIsDisplayed()
+        rule.onNodeWithText("Gear (1)").assertIsDisplayed()
         rule.onNodeWithText("Custom attachment").performScrollTo().performClick().assertIsOn()
         rule.runOnIdle { org.junit.Assert.assertEquals(setOf("Long Bar", "Custom attachment"), selected) }
-        rule.onNodeWithText("Done").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Body part (0)").performClick()
+        rule.onNodeWithText("Chest").assertExists()
+        rule.onNodeWithText("Custom attachment").assertDoesNotExist()
         rule.onNodeWithText("Gear (2)").performClick()
         rule.onNodeWithText("Custom attachment").performScrollTo().assertIsOn()
-        rule.onNodeWithText("Done").performClick()
         rule.onNodeWithText("Clear").performClick()
         rule.onNodeWithText("Gear (0)").assertExists()
     }
 
-    @Test fun selectionsRemainOpenAndSurviveDone() {
+    @Test fun selectionsRemainOpenAndSurviveCollapse() {
         rule.setContent {
             var muscles by remember { mutableStateOf(emptySet<String>()) }
             MaterialTheme {
@@ -91,7 +109,7 @@ class CompactExerciseFiltersTest {
         rule.onNodeWithText("Body part (0)").performClick()
         rule.onNodeWithText("Chest").performClick().assertIsOn()
         rule.onNodeWithText("Back").performClick().assertIsOn()
-        rule.onNodeWithText("Done").performClick()
+        rule.onNodeWithText("Body part (2)").performClick()
         rule.onNodeWithText("Body part (2)").performClick()
         rule.onNodeWithText("Chest").assertIsOn()
         rule.onNodeWithText("Back").assertIsOn()
