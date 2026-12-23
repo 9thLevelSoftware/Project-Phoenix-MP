@@ -21,8 +21,8 @@ object CommandLimits {
     /** V-Form Trainer (VIT-200): 100 kg per cable, 200 kg total. */
     const val V_FORM_MAX_WEIGHT_PER_CABLE_KG = 100f
 
-    /** Trainer+: 110 kg per cable, 220 kg total. */
-    const val TRAINER_PLUS_MAX_WEIGHT_PER_CABLE_KG = 110f
+    /** Trainer+ (VIT-300): 100 kg per cable, 200 kg (440 lb) total per the manufacturer spec. */
+    const val TRAINER_PLUS_MAX_WEIGHT_PER_CABLE_KG = 100f
 
     /** Absolute per-rep weight change the machine may be commanded to apply. */
     const val MAX_PROGRESSION_KG = 3.0f
@@ -47,8 +47,8 @@ object CommandLimits {
     /**
      * Per-cable ceiling for planning/editor UI, which is used offline.
      * Nothing is commanded from these screens, so an unknown model opens up to the
-     * highest ceiling: a Trainer+ owner must be able to plan 110 kg/cable before ever
-     * connecting. A V-Form owner who has connected once is held to 100.
+     * highest ceiling. Both known models are rated 100 kg/cable today, so this matches
+     * [maxWeightPerCableKg] for every model.
      */
     fun planningMaxWeightPerCableKg(model: PhoenixModel?): Float = when (model) {
         PhoenixModel.VFormTrainer -> V_FORM_MAX_WEIGHT_PER_CABLE_KG

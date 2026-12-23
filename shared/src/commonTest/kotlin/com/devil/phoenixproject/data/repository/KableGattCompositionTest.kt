@@ -62,6 +62,7 @@ abstract class KableGattCompositionContract {
         var scanCleanupGate: CompletableDeferred<Unit>? = null
         var connectGate: CompletableDeferred<Unit>? = null
         var repsSubscriptionGate: CompletableDeferred<Unit>? = null
+        var versionData: ByteArray = byteArrayOf()
         val bluetoothState = MutableSharedFlow<String>(replay = 1)
         private val dispatcher = StandardTestDispatcher(scope.testScheduler)
         val repository = KableBleRepository(
@@ -82,6 +83,7 @@ abstract class KableGattCompositionContract {
                 CompositionGattFake(advertisement, dispatcher).also {
                     it.connectGate = connectGate
                     it.repsSubscriptionGate = repsSubscriptionGate
+                    it.versionData = versionData
                     peripherals += it
                 }
             },
@@ -126,6 +128,26 @@ abstract class KableGattCompositionContract {
         WorkoutParameters(programMode = ProgramMode.OldSchool, reps = 10, weightPerCableKg = 20f),
         CommandLimits.V_FORM_MAX_WEIGHT_PER_CABLE_KG,
     )
+
+    @Test
+    fun `trainer version data reaches the exported connection log`() = runTest {
+        withFixture { f ->
+            f.versionData = ByteArray(102).also { bytes ->
+                "leo".encodeToByteArray().copyInto(bytes, 0)
+                val force = 100f.toRawBits()
+                for (i in 0 until 4) bytes[60 + i] = (force ushr (8 * i)).toByte()
+            }
+            connectChosen(f)
+            advanceTimeBy(1_000)
+            runCurrent()
+
+            val entry = ConnectionLogRepository.instance.logs.value.first { it.message == "Trainer version data" }
+            assertEquals(LogEventType.DIAGNOSTIC, entry.eventType)
+            val details = entry.details.orEmpty()
+            assertTrue(details.startsWith("hardware=leo; firmware=?; maxForce=100.0;"), details)
+            assertTrue(details.contains("size=102; raw="), details)
+        }
+    }
 
     @Test
     fun monitorSignalFormatIsReportedAndSurvivesPollRestart() = runTest {
@@ -1441,10 +1463,10 @@ abstract class KableGattCompositionContract {
                 frame[offset + 3] = ((bits ushr 24) and 0xFF).toByte()
             }
 
-            // "Vee_First" is a V-Form (100 kg/cable); 110 kg must be rejected before GATT write.
+            // Every model is capped at 100 kg/cable; 110 kg must be rejected before GATT write.
             val overWeightFrame = BlePacketFactory.createProgramParams(
                 WorkoutParameters(ProgramMode.OldSchool, reps = 8, weightPerCableKg = 110f),
-                CommandLimits.TRAINER_PLUS_MAX_WEIGHT_PER_CABLE_KG,
+                maxWeightPerCableKg = 110f,
             )
             assertTrue(f.repository.sendWorkoutCommand(overWeightFrame).isFailure)
             assertTrue(p.writes.isEmpty())

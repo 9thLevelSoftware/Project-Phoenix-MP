@@ -97,7 +97,7 @@ class ApplyEquipmentRackLoadUseCaseTest {
         )
 
         assertEquals(1f, minimum.adjustedMachineWeightPerCableKg)
-        assertEquals(Constants.MAX_WEIGHT_PER_CABLE_KG, maximum.adjustedMachineWeightPerCableKg)
+        assertEquals(Constants.LEGACY_MAX_STORED_WEIGHT_PER_CABLE_KG, maximum.adjustedMachineWeightPerCableKg)
     }
 
     @Test

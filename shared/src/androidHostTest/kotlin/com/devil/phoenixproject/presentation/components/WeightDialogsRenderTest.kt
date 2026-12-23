@@ -51,7 +51,7 @@ class WeightDialogsRenderTest {
             BulkWeightAdjustDialog(
                 exercises = listOf(
                     exercise("a", "Squat", 30f),
-                    exercise("b", "Leg Press", 108f),
+                    exercise("b", "Leg Press", 98f),
                     exercise("c", "Bench Press", 40f, usePercentOfPR = true),
                 ),
                 weightUnit = WeightUnit.KG,
@@ -68,7 +68,7 @@ class WeightDialogsRenderTest {
         rule.onNodeWithText("+5%").performClick()
         rule.saveDialog("weight-bulk-light.png")
         rule.onNodeWithText("Apply (2)").performClick()
-        assertEquals(listOf(31.5f, 110f, 40f), applied)
+        assertEquals(listOf(31.5f, 100f, 40f), applied)
     }
 
     @Test
