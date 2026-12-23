@@ -11,12 +11,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -26,6 +26,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
+import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.*
 
@@ -39,9 +40,19 @@ internal fun CompactFilterMenus(
 ) {
     var open by remember { mutableStateOf<FilterCategory?>(null) }
     var rowBounds by remember { mutableStateOf(Rect.Zero) }
-    val focus = LocalFocusManager.current
     val bodyFocus = remember { FocusRequester() }
     val gearFocus = remember { FocusRequester() }
+    var returnTo by remember { mutableStateOf<FilterCategory?>(null) }
+    val window = LocalWindowInfo.current
+    // Dismissal changes composition; the host cannot take focus until its popup window closes.
+    LaunchedEffect(open, returnTo) {
+        val target = returnTo ?: return@LaunchedEffect
+        if (open == null) {
+            snapshotFlow { window.isWindowFocused }.first { it }
+            (if (target == FilterCategory.Body) bodyFocus else gearFocus).requestFocus()
+            returnTo = null
+        }
+    }
     val density = LocalDensity.current
     val windowSize = LocalWindowInfo.current.containerSize
     val insets = WindowInsets.safeDrawing
@@ -65,8 +76,17 @@ internal fun CompactFilterMenus(
             val state = stringResource(if (expanded) Res.string.external_cd_expanded else Res.string.external_cd_collapsed)
             val requester = if (isBody) bodyFocus else gearFocus
             Box(Modifier.weight(1f)) {
-                OutlinedButton(onClick = { focus.clearFocus(); open = if (expanded) null else category },
+                val dismiss = { returnTo = category; open = null }
+                OutlinedButton(onClick = {
+                    if (expanded) dismiss() else {
+                        returnTo = null
+                        // Move focus off search and establish the popup's origin in the host window.
+                        requester.requestFocus()
+                        open = category
+                    }
+                },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(requester)
+                        .focusProperties { canFocus = true }
                         .semantics { stateDescription = state },
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                     Text(stringResource(Res.string.exercise_filter_count, title, selected.size), Modifier.weight(1f))
@@ -82,7 +102,6 @@ internal fun CompactFilterMenus(
                             }
                         }
                     }
-                    val dismiss = { open = null; requester.requestFocus(); Unit }
                     Popup(popupPositionProvider = provider, onDismissRequest = dismiss, properties = PopupProperties(focusable = true)) {
                         Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier.widthIn(max = with(density) { (right - left).coerceAtLeast(0).toDp() }).width(240.dp).heightIn(max = maxHeight)) {
