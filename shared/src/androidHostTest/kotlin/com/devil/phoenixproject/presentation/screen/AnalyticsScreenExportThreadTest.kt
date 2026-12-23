@@ -193,7 +193,10 @@ class AnalyticsScreenExportThreadTest {
         }
         assertTrue(recordingExporter.preparedRows.isEmpty())
         rule.onNodeWithText("Export CSV").performClick()
-        rule.waitUntil(5_000) { recordingExporter.sharedFiles.size == 1 }
+        rule.waitUntil(5_000) {
+            ShadowLooper.idleMainLooper()
+            recordingExporter.sharedFiles.size == 1
+        }
         assertEquals(listOf("c", "b", "a"), recordingExporter.preparedRows)
         assertEquals(listOf(false), recordingExporter.exportThreadsMain)
         assertEquals(listOf(true), recordingExporter.shareThreadsMain)
@@ -234,7 +237,10 @@ class AnalyticsScreenExportThreadTest {
         }
         assertTrue(recordingExporter.sharedFiles.isEmpty())
         rule.onNodeWithText("Export CSV").performClick()
-        rule.waitUntil(5_000) { recordingExporter.sharedFiles.size == 1 }
+        rule.waitUntil(5_000) {
+            ShadowLooper.idleMainLooper()
+            recordingExporter.sharedFiles.size == 1
+        }
         assertEquals(listOf("new", "b", "a"), recordingExporter.preparedRows)
     }
 
