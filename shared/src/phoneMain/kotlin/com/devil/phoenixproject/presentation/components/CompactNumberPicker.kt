@@ -5,6 +5,21 @@ import androidx.compose.ui.Modifier
 import com.devil.phoenixproject.util.KmpUtils
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.devil.phoenixproject.presentation.util.ExercisePickerFieldMetrics
+
+/** Opt-in layout for the exercise set selectors; null retains the existing picker. */
+data class ExercisePickerLayout(
+    val detachActions: Boolean,
+    val splitUnit: Boolean,
+    val fieldName: String,
+)
+
+@Composable
+internal expect fun rememberExercisePickerMetrics(
+    range: ClosedFloatingPointRange<Float>,
+    step: Float,
+    suffix: String,
+): ExercisePickerFieldMetrics?
 
 /**
  * Compact Number Picker - Platform-specific number picker
@@ -36,6 +51,7 @@ expect fun CompactNumberPicker(
     step: Float = 1.0f,
     compactWheel: Boolean = false,
     applySelectorScale: Boolean = false,
+    exerciseLayout: ExercisePickerLayout? = null,
 )
 
 /**
@@ -50,6 +66,7 @@ expect fun CompactNumberPicker(
     label: String = "",
     suffix: String = "",
     applySelectorScale: Boolean = false,
+    exerciseLayout: ExercisePickerLayout? = null,
 )
 
 /**

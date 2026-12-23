@@ -144,3 +144,63 @@ fun scaledSelectorIconSizeDp(baseIconSizeDp: Float = 24f, effectiveScale: Float)
     val e = sanitizedScale(effectiveScale).coerceIn(1f, WEIGHT_TEXT_MAX_EFFECTIVE_SCALE)
     return baseIconSizeDp * (1f + (e - 1f) * 0.5f)
 }
+
+/** Pixel measurements from the actual platform picker, including its native content insets. */
+internal data class ExercisePickerFieldMetrics(
+    val fullLabelWidth: Int,
+    val numericWidth: Int,
+    val unitWidth: Int,
+    val nativeWheelMinWidth: Int,
+    val nativeWheelMinHeight: Int,
+    val actionWidths: List<Int>,
+    val actionGap: Int,
+) {
+    val splitFloor: Int get() = maxOf(numericWidth, unitWidth, nativeWheelMinWidth, actionWidths.maxOrNull() ?: 0)
+    val inlineWidth: Int get() = maxOf(fullLabelWidth, nativeWheelMinWidth) +
+        actionWidths.sum() + actionGap * (actionWidths.size - 1).coerceAtLeast(0)
+}
+
+internal data class ExercisePickerFieldFit(
+    val detachActions: Boolean,
+    val splitUnit: Boolean,
+    val actionRows: List<Int>,
+    val fitsFloor: Boolean,
+)
+
+/** Allocations are actual independently rounded pixel widths, not an averaged estimate. */
+internal fun exercisePickersNeedStack(
+    forced: Boolean,
+    firstWidth: Int,
+    secondWidth: Int,
+    first: ExercisePickerFieldMetrics,
+    second: ExercisePickerFieldMetrics,
+): Boolean = forced || firstWidth < first.inlineWidth || secondWidth < second.inlineWidth
+
+internal fun exercisePickerNeedsFullWidth(innerWidth: Int, metrics: ExercisePickerFieldMetrics): Boolean =
+    innerWidth < metrics.splitFloor
+
+/** Pure policy; the caller must supply platform-measured values and retain picker state. */
+internal fun exercisePickerFieldFit(width: Int, metrics: ExercisePickerFieldMetrics): ExercisePickerFieldFit {
+    val rows = mutableListOf<Int>()
+    var rowWidth = 0
+    var count = 0
+    for (actionWidth in metrics.actionWidths) {
+        val nextWidth = if (count == 0) actionWidth else rowWidth + metrics.actionGap + actionWidth
+        if (count > 0 && nextWidth > width) {
+            rows.add(count)
+            count = 1
+            rowWidth = actionWidth
+        } else {
+            count++
+            rowWidth = nextWidth
+        }
+    }
+    if (count > 0) rows.add(count)
+    val detach = width < metrics.inlineWidth
+    return ExercisePickerFieldFit(
+        detachActions = detach,
+        splitUnit = detach && width < maxOf(metrics.fullLabelWidth, metrics.nativeWheelMinWidth),
+        actionRows = rows,
+        fitsFloor = width >= metrics.splitFloor,
+    )
+}

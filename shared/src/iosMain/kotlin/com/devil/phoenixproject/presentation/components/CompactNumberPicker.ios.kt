@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,12 +27,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,10 +55,14 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import co.touchlab.kermit.Logger
 import com.devil.phoenixproject.presentation.util.ContentAwareFit
+import com.devil.phoenixproject.presentation.util.ExercisePickerFieldMetrics
 import com.devil.phoenixproject.presentation.util.LocalWeightTextScale
 import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
 import com.devil.phoenixproject.presentation.util.WindowHeightSizeClass
@@ -180,13 +189,77 @@ private fun rememberPickerSizing(
 }
 
 /**
+ * Measures the Compose wheel used by exercise selectors (not a UIPickerView).
+ * A null result means the grid cannot be certified. Tall text expands the
+ * adaptive wheel's row rather than sending a valid grid to the legacy picker.
+ */
+@Composable
+internal actual fun rememberExercisePickerMetrics(
+    range: ClosedFloatingPointRange<Float>,
+    step: Float,
+    suffix: String,
+): ExercisePickerFieldMetrics? {
+    val sizing = rememberPickerSizing(compactWheel = false, applySelectorScale = true)
+    val density = LocalDensity.current
+    val inheritedStyle = LocalTextStyle.current
+    val measurer = rememberTextMeasurer()
+    val locale = Locale.current
+    val selectedStyle = inheritedStyle.merge(sizing.selectedTextStyle.copy(fontWeight = FontWeight.Bold))
+    val unselectedStyle = inheritedStyle.merge(sizing.unselectedTextStyle.copy(fontWeight = FontWeight.Normal))
+
+    return remember(range.start, range.endInclusive, step, suffix, sizing, density, selectedStyle, unselectedStyle, measurer, locale) {
+        // Avoid an unbounded allocation in the shared grid builder on invalid or pathological input.
+        val count = (range.endInclusive.toDouble() - range.start.toDouble()) / step.toDouble()
+        if (!range.start.isFinite() || !range.endInclusive.isFinite() || !step.isFinite() ||
+            step <= 0f || range.start > range.endInclusive || !(range.endInclusive - range.start).isFinite() ||
+            !count.isFinite() || count > 100_000 ||
+            suffix.contains('\n') || suffix.contains('\r')
+        ) return@remember null
+
+        val values = compactNumberPickerValues(range, step)
+        if (values.isEmpty()) return@remember null
+        val itemHeightPx = with(density) { sizing.itemHeight.roundToPx() }
+        var fullWidth = 0
+        var numericWidth = 0
+        var maxTextHeight = 0
+        fun measure(text: String, style: TextStyle): Int {
+            val result = measurer.measure(text = text, style = style, maxLines = 1, softWrap = false)
+            maxTextHeight = maxOf(maxTextHeight, result.size.height)
+            return result.size.width
+        }
+        for (value in values) {
+            val numeric = formatCompactNumberPickerValue(value, step)
+            val full = if (suffix.isNotEmpty()) "$numeric $suffix" else numeric
+            numericWidth = maxOf(numericWidth, measure(numeric, selectedStyle), measure(numeric, unselectedStyle))
+            fullWidth = maxOf(fullWidth, measure(full, selectedStyle))
+        }
+        val unitWidth = if (suffix.isNotEmpty()) measure(suffix, selectedStyle) else 0
+        val rowHeightPx = maxOf(itemHeightPx, maxTextHeight)
+
+        val actionSize = with(density) { sizing.buttonSize.roundToPx() }
+        val editSize = with(density) { 48.dp.roundToPx() }
+        ExercisePickerFieldMetrics(
+            fullLabelWidth = maxOf(fullWidth, numericWidth),
+            numericWidth = numericWidth,
+            unitWidth = unitWidth,
+            // Done and Cancel wrap below the editor; neither consumes wheel width.
+            nativeWheelMinWidth = numericWidth,
+            nativeWheelMinHeight = rowHeightPx * 3,
+            actionWidths = listOf(actionSize, editSize, actionSize),
+            // Detached FlowRow uses this gap; conservative for the gapless inline Row.
+            actionGap = with(density) { 8.dp.roundToPx() },
+        )
+    }
+}
+
+/**
  * iOS implementation using Compose-based scrollable picker.
  * Provides a wheel-like experience using LazyColumn with snap behavior.
  *
  * Note: This uses Compose rather than native UIPickerView due to the complexity
  * of iOS delegate/datasource patterns in Kotlin/Native. Can be enhanced later.
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 actual fun CompactNumberPicker(
     value: Float,
@@ -198,6 +271,7 @@ actual fun CompactNumberPicker(
     step: Float,
     compactWheel: Boolean,
     applySelectorScale: Boolean,
+    exerciseLayout: ExercisePickerLayout?,
 ) {
     val values = remember(range.start, range.endInclusive, step) {
         compactNumberPickerValues(range, step)
@@ -225,6 +299,9 @@ actual fun CompactNumberPicker(
     val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
     val focusManager = LocalFocusManager.current
     val pickerSizing = rememberPickerSizing(compactWheel = compactWheel, applySelectorScale = applySelectorScale)
+    val adaptiveMetrics = if (exerciseLayout != null) rememberExercisePickerMetrics(range, step, suffix) else null
+    val density = LocalDensity.current
+    val rowHeight = adaptiveMetrics?.let { with(density) { (it.nativeWheelMinHeight / 3).toDp() } } ?: pickerSizing.itemHeight
 
     // Inline editing state
     var isEditing by remember { mutableStateOf(false) }
@@ -291,7 +368,7 @@ actual fun CompactNumberPicker(
 
     // Issue #359 Fix: Re-sync scroll position when itemHeight changes (e.g., screen rotation)
     // Without this, changing itemHeight shifts which item appears "centered" in the viewport
-    LaunchedEffect(pickerSizing.itemHeight) {
+    LaunchedEffect(rowHeight, exerciseLayout?.splitUnit, if (exerciseLayout != null) isEditing else false) {
         if (!isUserInteracting && !isEditing && values.isNotEmpty()) {
             if (centeredVisibleIndex != targetIndexFromValue) {
                 listState.scrollToItem(targetIndexFromValue)
@@ -300,8 +377,8 @@ actual fun CompactNumberPicker(
     }
 
     // Keep list position valid and in sync when value/range changes.
-    LaunchedEffect(values.size, safeCurrentIndex) {
-        if (values.isNotEmpty()) {
+    LaunchedEffect(values.size, safeCurrentIndex, if (exerciseLayout != null) isEditing else false) {
+        if (values.isNotEmpty() && (!isEditing || exerciseLayout == null)) {
             val clampedIndex = listState.firstVisibleItemIndex.coerceIn(values.indices)
             if (clampedIndex != listState.firstVisibleItemIndex) {
                 listState.scrollToItem(clampedIndex)
@@ -320,8 +397,9 @@ actual fun CompactNumberPicker(
     // Commit the edited value
     // Issue #4 Fix: Sanitize input and handle parse failure gracefully
     fun commitEdit() {
+        if (!isEditing) return
+        isEditing = false
         if (values.isEmpty()) {
-            isEditing = false
             focusManager.clearFocus()
             return
         }
@@ -342,7 +420,7 @@ actual fun CompactNumberPicker(
             coroutineScope.launch {
                 listState.animateScrollToItem(closestIndex)
             }
-        } else {
+        } else if (exerciseLayout == null) {
             // Parse failed - keep current scroll position value instead of defaulting to max
             val currentScrollIndex = centeredVisibleIndex.coerceIn(values.indices)
             val currentValue = values[currentScrollIndex]
@@ -350,6 +428,10 @@ actual fun CompactNumberPicker(
             onValueChange(currentValue)
             Logger.w { "CompactNumberPicker: Failed to parse '$inputText', keeping current value" }
         }
+        focusManager.clearFocus()
+    }
+
+    fun cancelEdit() {
         isEditing = false
         focusManager.clearFocus()
     }
@@ -396,6 +478,7 @@ actual fun CompactNumberPicker(
                 kotlinx.coroutines.delay(if (attempt == 1) 150L else 100L)
                 try {
                     focusRequester.requestFocus()
+                    if (exerciseLayout != null && !hasFocusedOnce) continue
                     // Mark session as ready AFTER successful focus request
                     editSessionReady = true
                     break // Success, exit retry loop
@@ -469,7 +552,7 @@ actual fun CompactNumberPicker(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Decrease button
-            IconButton(
+            if (exerciseLayout == null || (!exerciseLayout.detachActions && !isEditing)) IconButton(
                 onClick = {
                     if (values.isNotEmpty()) {
                         val baseIndex = actionIndex.coerceIn(values.indices)
@@ -489,7 +572,7 @@ actual fun CompactNumberPicker(
             ) {
                 Icon(
                     imageVector = Icons.Default.Remove,
-                    contentDescription = "Decrease $label",
+                    contentDescription = "Decrease ${exerciseLayout?.fieldName ?: label}",
                     modifier = Modifier.size(pickerSizing.iconSize),
                     tint = if (values.isNotEmpty() && actionIndex > 0) {
                         MaterialTheme.colorScheme.primary
@@ -499,8 +582,8 @@ actual fun CompactNumberPicker(
                 )
             }
 
-            val itemHeight = pickerSizing.itemHeight
-            val containerHeight = pickerSizing.containerHeight
+            val itemHeight = if (exerciseLayout?.splitUnit == true && suffix.isNotEmpty()) rowHeight * 2 else rowHeight
+            val containerHeight = itemHeight * 3
             // Center padding pushes first item to middle of container
             val centerPadding = (containerHeight - itemHeight) / 2
 
@@ -545,17 +628,16 @@ actual fun CompactNumberPicker(
             ) {
                 val showCenteredOverlay = !isEditing && values.isNotEmpty()
                 val textMeasurer = rememberTextMeasurer()
-                val density = LocalDensity.current
                 val editButtonSize = 48.dp
                 val editIconSize = 18.dp
-                val previewIndexForWidth = if (listState.isScrollInProgress || isUserInteracting) {
+                val previewIndexForWidth = if (values.isNotEmpty() && (listState.isScrollInProgress || isUserInteracting)) {
                     centeredVisibleIndex.coerceIn(values.indices)
                 } else {
                     safeCurrentIndex
                 }
                 val fullPreviewText = if (values.isNotEmpty()) formatOverlayValue(values[previewIndexForWidth], useCompactOverlay = false) else ""
                 val textAvailableDp = (maxWidth.value - 44f).coerceAtLeast(32f)
-                val fullTextRequiredDp = if (fullPreviewText.isNotEmpty()) {
+                val fullTextRequiredDp = if (exerciseLayout == null && fullPreviewText.isNotEmpty()) {
                     ContentAwareFit.requiredTextWidthDp(
                         text = fullPreviewText,
                         style = pickerSizing.selectedTextStyle.copy(fontWeight = FontWeight.Bold),
@@ -567,7 +649,7 @@ actual fun CompactNumberPicker(
                     0f
                 }
                 // Switch to compact overlay whenever measured full text or scaled width would crowd the wheel
-                val useCompactOverlay = maxWidth < 110.dp || fullTextRequiredDp > textAvailableDp
+                val useCompactOverlay = exerciseLayout == null && (maxWidth < 110.dp || fullTextRequiredDp > textAvailableDp)
                 val baseOverlayStyle =
                     (if (useCompactOverlay) pickerSizing.compactOverlayTextStyle else pickerSizing.selectedTextStyle)
                         .copy(fontWeight = FontWeight.Bold)
@@ -576,14 +658,14 @@ actual fun CompactNumberPicker(
                 } else {
                     ""
                 }
-                val overlayFitScale = ContentAwareFit.singleLineFitFontScale(
+                val overlayFitScale = if (exerciseLayout != null) 1f else ContentAwareFit.singleLineFitFontScale(
                     text = overlayPreviewText,
                     style = baseOverlayStyle,
                     availableDp = textAvailableDp,
                     measurer = textMeasurer,
                     density = density,
                 )
-                val overlayTextStyle = if (overlayFitScale < 1f) {
+                val overlayTextStyle = if (exerciseLayout == null && overlayFitScale < 1f) {
                     baseOverlayStyle.copy(fontSize = baseOverlayStyle.fontSize * overlayFitScale)
                 } else {
                     baseOverlayStyle
@@ -600,7 +682,7 @@ actual fun CompactNumberPicker(
                     // `pointerInput` above toggles `dragStartedInCenterBand` synchronously
                     // with `awaitFirstDown`, so this flag is correct for the very first
                     // event the LazyColumn sees in each gesture.
-                    userScrollEnabled = dragStartedInCenterBand,
+                    userScrollEnabled = dragStartedInCenterBand && !(isEditing && exerciseLayout != null),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     itemsIndexed(values) { index, floatVal ->
@@ -610,18 +692,19 @@ actual fun CompactNumberPicker(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(itemHeight)
+                                .then(if (exerciseLayout != null) Modifier.clearAndSetSemantics {} else Modifier)
                                 // Issue #265 Fix: Selected item invisible when not editing —
                                 // overlay Text renders the value. Show item only when editing (TextField).
                                 .alpha(
                                     if (isSelected) {
-                                        if (isEditing) 1f else 0f
+                                        if (isEditing && exerciseLayout == null) 1f else 0f
                                     } else {
                                         0.5f
                                     },
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (isSelected && isEditing) {
+                            if (isSelected && isEditing && exerciseLayout == null) {
                                 // Issue #166 Fix: Row with TextField and visible Done button
                                 // iOS keyboard may not show Done button for numeric input
                                 Row(
@@ -687,11 +770,37 @@ actual fun CompactNumberPicker(
                                     textAlign = TextAlign.Center,
                                     maxLines = 1,
                                     softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
+                                    overflow = if (exerciseLayout == null) TextOverflow.Ellipsis else TextOverflow.Clip,
                                 )
                             }
                         }
                     }
+                }
+
+                // The exercise editor must not live inside a lazy item: changing row height
+                // can change the centered item or dispose it while the field has focus.
+                if (isEditing && exerciseLayout != null) {
+                    BasicTextField(
+                        value = inputText,
+                        onValueChange = { inputText = it },
+                        textStyle = pickerSizing.selectedTextStyle.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                        ),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = if (step >= 1.0f) KeyboardType.Number else KeyboardType.Decimal,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { commitEdit() }),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { contentDescription = exerciseLayout.fieldName }
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { if (it.isFocused) hasFocusedOnce = true },
+                    )
                 }
 
                 if (showCenteredOverlay) {
@@ -710,7 +819,38 @@ actual fun CompactNumberPicker(
                             .fillMaxWidth(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
+                        if (exerciseLayout != null) {
+                            val fullValue = formatValue(values[previewIndex])
+                            val splitUnit = exerciseLayout.splitUnit && suffix.isNotEmpty()
+                            val valueDescription = listOf(exerciseLayout.fieldName, fullValue)
+                                .filter { it.isNotBlank() }
+                                .joinToString(", ")
+                            Column(
+                                modifier = Modifier
+                                    .then(if (exerciseLayout.detachActions) Modifier else Modifier.padding(end = 48.dp))
+                                    .semantics(mergeDescendants = true) { contentDescription = valueDescription },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = if (splitUnit) formatCompactNumberPickerValue(values[previewIndex], step) else fullValue,
+                                    modifier = Modifier.clearAndSetSemantics {},
+                                    style = overlayTextStyle,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                                if (splitUnit) Text(
+                                    text = suffix,
+                                    modifier = Modifier.clearAndSetSemantics {},
+                                    style = overlayTextStyle,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        } else Text(
                             text = formatOverlayValue(values[previewIndex], useCompactOverlay),
                             modifier = Modifier.padding(end = 40.dp, start = 4.dp),
                             style = overlayTextStyle,
@@ -721,7 +861,7 @@ actual fun CompactNumberPicker(
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        IconButton(
+                        if (exerciseLayout?.detachActions != true) IconButton(
                             onClick = { isEditing = true },
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
@@ -729,7 +869,7 @@ actual fun CompactNumberPicker(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Edit,
-                                contentDescription = "Edit $label",
+                                contentDescription = "Edit ${exerciseLayout?.fieldName ?: label}",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(editIconSize),
                             )
@@ -753,7 +893,7 @@ actual fun CompactNumberPicker(
             }
 
             // Increase button
-            IconButton(
+            if (exerciseLayout == null || (!exerciseLayout.detachActions && !isEditing)) IconButton(
                 onClick = {
                     if (values.isNotEmpty()) {
                         val baseIndex = actionIndex.coerceIn(values.indices)
@@ -773,7 +913,7 @@ actual fun CompactNumberPicker(
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
-                    contentDescription = "Increase $label",
+                    contentDescription = "Increase ${exerciseLayout?.fieldName ?: label}",
                     modifier = Modifier.size(pickerSizing.iconSize),
                     tint = if (values.isNotEmpty() && actionIndex < values.lastIndex) {
                         MaterialTheme.colorScheme.primary
@@ -781,6 +921,70 @@ actual fun CompactNumberPicker(
                         MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                     },
                 )
+            }
+        }
+        if (exerciseLayout != null && isEditing) {
+            // The editor stays in one composition slot across all widths. Focus
+            // changes (including reflow) are not a decision to write the draft.
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                IconButton(onClick = { cancelEdit() }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Cancel ${exerciseLayout.fieldName}")
+                }
+                IconButton(onClick = { commitEdit() }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.Check, contentDescription = "Done ${exerciseLayout.fieldName}")
+                }
+            }
+        } else if (exerciseLayout?.detachActions == true) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                IconButton(
+                    onClick = {
+                        if (values.isNotEmpty()) {
+                            val base = actionIndex.coerceIn(values.indices)
+                            val next = (base - 1).coerceIn(values.indices)
+                            if (next != base) {
+                                lastScrollSetValue = values[next]
+                                currentOnValueChange(values[next])
+                                coroutineScope.launch { listState.animateScrollToItem(next) }
+                            }
+                        }
+                    },
+                    enabled = values.isNotEmpty() && actionIndex > 0,
+                    modifier = Modifier.size(pickerSizing.buttonSize),
+                ) {
+                    Icon(Icons.Default.Remove, contentDescription = "Decrease ${exerciseLayout.fieldName}", modifier = Modifier.size(pickerSizing.iconSize))
+                }
+                IconButton(
+                    onClick = { isEditing = true },
+                    enabled = values.isNotEmpty() && !isEditing,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(Icons.Default.Edit, contentDescription = "Edit ${exerciseLayout.fieldName}", modifier = Modifier.size(18.dp))
+                }
+                IconButton(
+                    onClick = {
+                        if (values.isNotEmpty()) {
+                            val base = actionIndex.coerceIn(values.indices)
+                            val next = (base + 1).coerceIn(values.indices)
+                            if (next != base) {
+                                lastScrollSetValue = values[next]
+                                currentOnValueChange(values[next])
+                                coroutineScope.launch { listState.animateScrollToItem(next) }
+                            }
+                        }
+                    },
+                    enabled = values.isNotEmpty() && actionIndex < values.lastIndex,
+                    modifier = Modifier.size(pickerSizing.buttonSize),
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Increase ${exerciseLayout.fieldName}", modifier = Modifier.size(pickerSizing.iconSize))
+                }
             }
         }
     }
@@ -798,6 +1002,7 @@ actual fun CompactNumberPicker(
     label: String,
     suffix: String,
     applySelectorScale: Boolean,
+    exerciseLayout: ExercisePickerLayout?,
 ) {
     CompactNumberPicker(
         value = value.toFloat(),
@@ -809,5 +1014,6 @@ actual fun CompactNumberPicker(
         step = 1.0f,
         compactWheel = false,
         applySelectorScale = applySelectorScale,
+        exerciseLayout = exerciseLayout,
     )
 }
