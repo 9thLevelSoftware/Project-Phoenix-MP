@@ -2345,4 +2345,9 @@
     <string name="power_loss_rom_percent_of_reference">%1$d% del riferimento</string>
     <string name="power_loss_trigger_only_row">Tentativo di lavoro %1$d • osservazione di attivazione, nessuna ripetizione completata registrata</string>
     <string name="exercise_edit_pending_percent_weight">Attendi il valore di riferimento, scegline uno disponibile oppure disattiva la scalatura percentuale e reinserisci manualmente i pesi. Disattivandola vengono ripristinati i pesi inseriti manualmente in precedenza.</string>
+    <string name="just_lift_fast_load">Carico rapido</string>
+    <string name="just_lift_fast_load_intent">Pensato per aumentare la resistenza più rapidamente vicino alla parte superiore di ogni ripetizione</string>
+    <string name="just_lift_fast_load_review">Old School · Carico rapido</string>
+    <string name="just_lift_fast_load_target">Obiettivo: %1$s · %2$d ripetizioni</string>
+    <string name="just_lift_fast_load_start">Avvia</string>
 </resources>
