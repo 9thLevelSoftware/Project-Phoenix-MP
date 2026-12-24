@@ -146,6 +146,7 @@ actual val platformModule: Module = module {
             recentJustLiftExerciseStore = get(),
             hrmBleManager = getOrNull(),
             profilePreferencesRepository = get(),
+            oldSchoolFastLoadPolicy = get(),
         )
     }
 }

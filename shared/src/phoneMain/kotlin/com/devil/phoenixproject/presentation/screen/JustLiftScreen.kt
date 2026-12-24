@@ -60,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -83,6 +84,8 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import co.touchlab.kermit.Logger
@@ -248,6 +251,20 @@ fun JustLiftScreen(navController: NavController, viewModel: MainViewModel) {
 
     // Enable handle detection for auto-start when connected
     val connectionState by viewModel.connectionState.collectAsState()
+    val fastLoadReview by viewModel.oldSchoolFastLoadReview.collectAsState()
+    val canOfferFastLoad = viewModel.oldSchoolFastLoadAvailable &&
+        selectedMode is WorkoutMode.OldSchool &&
+        connectionState is ConnectionState.Connected &&
+        workoutState is WorkoutState.Idle
+
+    LaunchedEffect(selectedMode, connectionState, workoutState, fastLoadReview?.token) {
+        if (!canOfferFastLoad && fastLoadReview != null) {
+            viewModel.cancelOldSchoolFastLoad(fastLoadReview?.token)
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { viewModel.cancelOldSchoolFastLoad() }
+    }
 
     // Single consolidated effect for handle detection (Issue: iOS autostart race condition fix)
     // Previously had two effects (Unit + connectionState) that could both fire and reset
@@ -495,7 +512,11 @@ fun JustLiftScreen(navController: NavController, viewModel: MainViewModel) {
 
                     Text(
                         when (selectedMode) {
-                            is WorkoutMode.OldSchool -> stringResource(Res.string.just_lift_mode_old_school_desc)
+                            is WorkoutMode.OldSchool -> if (fastLoadReview != null) {
+                                stringResource(Res.string.just_lift_fast_load_intent)
+                            } else {
+                                stringResource(Res.string.just_lift_mode_old_school_desc)
+                            }
                             is WorkoutMode.Pump -> stringResource(Res.string.just_lift_mode_pump_desc)
                             is WorkoutMode.TUTBeast -> stringResource(Res.string.config_mode_tut_beast_desc)
                             is WorkoutMode.TUT -> stringResource(Res.string.config_mode_tut_desc)
@@ -507,6 +528,65 @@ fun JustLiftScreen(navController: NavController, viewModel: MainViewModel) {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+            }
+
+            if (canOfferFastLoad) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(Spacing.small),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.small),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(Res.string.just_lift_fast_load), fontWeight = FontWeight.Bold)
+                                Text(
+                                    stringResource(Res.string.just_lift_fast_load_intent),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            val fastLoadLabel = stringResource(Res.string.just_lift_fast_load)
+                            Switch(
+                                checked = fastLoadReview != null,
+                                modifier = Modifier.semantics {
+                                    contentDescription = fastLoadLabel
+                                },
+                                onCheckedChange = { checked ->
+                                    if (checked) viewModel.armOldSchoolFastLoad()
+                                    else viewModel.cancelOldSchoolFastLoad(fastLoadReview?.token)
+                                },
+                            )
+                        }
+                        fastLoadReview?.let { review ->
+                            Text(stringResource(Res.string.just_lift_fast_load_review), fontWeight = FontWeight.Bold)
+                            Text(
+                                stringResource(
+                                    Res.string.just_lift_fast_load_target,
+                                    viewModel.kgToDisplay(review.parameters.weightPerCableKg, weightUnit),
+                                    weightUnit.name.lowercase(),
+                                    review.parameters.reps,
+                                ),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                                Button(onClick = { viewModel.confirmOldSchoolFastLoad(review.token) }) {
+                                    Text(stringResource(Res.string.just_lift_fast_load_start))
+                                }
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = { viewModel.cancelOldSchoolFastLoad(review.token) },
+                                ) {
+                                    Text(stringResource(Res.string.action_cancel))
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

@@ -622,6 +622,7 @@ class ActiveSessionEngine(
     private val machineSafetyCoordinator: MachineSafetyCoordinator? = null,
     private val biomechanicsDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val powerLossControlSource: PowerLossControlSource = RepositoryPowerLossControlSource(bleRepository),
+    private val oldSchoolFastLoadPolicy: OldSchoolFastLoadPolicy = OldSchoolFastLoadPolicy(false),
     private val biomechanicsRepProcessor: BiomechanicsRepProcessor = BiomechanicsRepProcessor.Default,
     private val beforeVbtCommit: (executionId: Long, sessionId: String, repNumber: Int) -> Unit = { _, _, _ -> },
     private val afterVbtDecisionCommit: (executionId: Long, sessionId: String, repNumber: Int) -> Unit = { _, _, _ -> },
@@ -640,6 +641,53 @@ class ActiveSessionEngine(
     private val hrmBleManager: HrmBleManager? = null,
     private val onAcceptedRoutineSetStart: () -> Unit = {},
 ) {
+    private val oldSchoolFastLoadAdmission = OldSchoolFastLoadAdmission()
+    private var oldSchoolFastLoadConnectionGeneration = 0L
+    val oldSchoolFastLoadReview = oldSchoolFastLoadAdmission.review
+
+    fun armOldSchoolFastLoad(): OldSchoolFastLoadReview? {
+        if (!oldSchoolFastLoadPolicy.enabled) return null
+        val params = coordinator._workoutParameters.value
+        if (!params.isJustLift || params.programMode !is ProgramMode.OldSchool) return null
+        if (bleRepository.connectionState.value !is ConnectionState.Connected) return null
+        if (coordinator._workoutState.value !is WorkoutState.Idle) return null
+        cancelAutoStartTimer()
+        oldSchoolFastLoadAdmission.updateConnectionGeneration(oldSchoolFastLoadConnectionGeneration)
+        return oldSchoolFastLoadAdmission.arm(params)
+    }
+
+    fun cancelOldSchoolFastLoad(token: Long? = null) {
+        oldSchoolFastLoadAdmission.cancelReview(token)
+    }
+
+    fun confirmOldSchoolFastLoad(token: Long): Boolean {
+        if (!oldSchoolFastLoadPolicy.enabled || isRemoteSetControlHoldActive()) return false
+        val current = coordinator._workoutParameters.value
+        if (!current.isJustLift || current.programMode !is ProgramMode.OldSchool ||
+            bleRepository.connectionState.value !is ConnectionState.Connected ||
+            coordinator._workoutState.value !is WorkoutState.Idle ||
+            coordinator._restTransitionPlan.value != null || acceptedRetryStartClaim.value != null ||
+            executionGuard.machineTeardownState.value !is MachineTeardownState.Ready
+        ) {
+            oldSchoolFastLoadAdmission.cancelReview(token)
+            return false
+        }
+        val reservation = oldSchoolFastLoadAdmission.confirm(token, current, oldSchoolFastLoadConnectionGeneration) ?: return false
+        val started = startWorkoutInternal(
+            skipCountdown = true,
+            isJustLiftMode = true,
+            retryRequest = null,
+            queuedSuccessorToken = null,
+            queuedStartCandidate = null,
+            autoStartReadyCue = false,
+            oldSchoolFastLoad = true,
+            oldSchoolFastLoadSnapshot = current,
+            oldSchoolFastLoadAdmissionId = reservation,
+        )
+        if (started == null) oldSchoolFastLoadAdmission.finish(reservation)
+        return started != null
+    }
+
     private data class PendingRestRackSelection(
         val itemIds: List<String>,
         val behaviorOverrides: Map<String, RackItemBehavior> = emptyMap(),
@@ -5358,6 +5406,16 @@ class ActiveSessionEngine(
     // ===== Init Block: Workout-Related Collectors (moved from DWSM) =====
 
     init {
+        scope.launch {
+            bleRepository.connectionState.collect { state ->
+                if (state !is ConnectionState.Connected) {
+                    oldSchoolFastLoadConnectionGeneration++
+                    oldSchoolFastLoadAdmission.updateConnectionGeneration(oldSchoolFastLoadConnectionGeneration)
+                    oldSchoolFastLoadAdmission.cancelReview()
+                }
+            }
+        }
+
         // Collectors #3-8 (workout lifecycle collectors).
         // Collectors #1-2 are in RoutineFlowManager (constructed before ActiveSessionEngine).
 
@@ -8169,6 +8227,7 @@ class ActiveSessionEngine(
     }
 
     fun updateWorkoutParameters(params: WorkoutParameters) {
+        if (params != coordinator._workoutParameters.value) oldSchoolFastLoadAdmission.cancelReview()
         supersedeConfigurationInputIntent()
         // Defense: reject near-zero weight writes in Just Lift mode.
         // The JustLiftScreen param-sync LaunchedEffect can fire before defaults
@@ -8472,16 +8531,29 @@ class ActiveSessionEngine(
         if (exercise?.exercise?.isBodyweight != true && deferStartUntilOwnedResetCompletes(skipCountdown, isJustLiftMode)) {
             return
         }
+        val parameters = coordinator._workoutParameters.value
+        val fastLoadAdmissionId = if (
+            oldSchoolFastLoadPolicy.enabled &&
+                isJustLiftMode &&
+                parameters.isJustLift &&
+                parameters.programMode is ProgramMode.OldSchool
+        ) {
+            oldSchoolFastLoadAdmission.claimHandleStart(parameters) ?: return
+        } else {
+            null
+        }
         executionGuard.supersedeQueuedSuccessors()
         supersedePendingResetStart()
-        startWorkoutInternal(
+        val started = startWorkoutInternal(
             skipCountdown = skipCountdown,
             isJustLiftMode = isJustLiftMode,
             retryRequest = null,
             queuedSuccessorToken = null,
             queuedStartCandidate = null,
             autoStartReadyCue = autoStartReadyCue,
+            oldSchoolFastLoadAdmissionId = fastLoadAdmissionId,
         )
+        if (started == null && fastLoadAdmissionId != null) oldSchoolFastLoadAdmission.finish(fastLoadAdmissionId)
     }
 
     internal fun hasOwnedResetTeardown(profileId: String): Boolean {
@@ -8540,6 +8612,9 @@ class ActiveSessionEngine(
         queuedSuccessorToken: NoCurrentSuccessorToken? = null,
         queuedStartCandidate: QueuedStartCandidate? = null,
         autoStartReadyCue: Boolean = false,
+        oldSchoolFastLoad: Boolean = false,
+        oldSchoolFastLoadSnapshot: WorkoutParameters? = null,
+        oldSchoolFastLoadAdmissionId: Long? = null,
     ): ExecutionLease? {
         // Issue #1391: queued/direct successor starts share this boundary; while a
         // remote set-control operation holds the no-autostart authority none may run.
@@ -8615,7 +8690,14 @@ class ActiveSessionEngine(
             return null
         }
 
-        val seedParams = retryRequest?.params
+        val frameParams = coordinator._workoutParameters.value
+        val acceptedFastLoad = oldSchoolFastLoadAdmissionId?.let {
+            oldSchoolFastLoadAdmission.isFastLoad(it, frameParams)
+        } == true && oldSchoolFastLoadPolicy.enabled &&
+            isJustLiftMode && frameParams.isJustLift &&
+            frameParams.programMode is ProgramMode.OldSchool && !frameParams.isEchoMode
+        val seedParams = oldSchoolFastLoadSnapshot
+            ?: retryRequest?.params
             ?: queuedStartCandidate?.workoutParameters
             ?: coordinator._workoutParameters.value
         val durationSeconds = currentExercise?.executionTimedDurationSeconds
@@ -8840,7 +8922,8 @@ class ActiveSessionEngine(
                     failStart(lease, priorWorkoutState)
                     return@launch
                 }
-                val baseParams = retryRequest?.params
+                val baseParams = oldSchoolFastLoadSnapshot
+                    ?: retryRequest?.params
                     ?: queuedStartCandidate?.workoutParameters
                     ?: coordinator._workoutParameters.value
 
@@ -9525,6 +9608,7 @@ class ActiveSessionEngine(
                             // Issue #1392 (SD4): the frame's total-rep byte agrees with the
                             // ONE frozen plan's effective target.
                             targetPlan = lease.targetPlan,
+                            oldSchoolFastLoad = acceptedFastLoad,
                         )
                     }
                     Logger.d { "Built ${command.size}-byte workout command for ${commandParams.programMode}" }
@@ -9742,6 +9826,7 @@ class ActiveSessionEngine(
                     failStart(lease, priorWorkoutState)
                 }
             } finally {
+                oldSchoolFastLoadAdmissionId?.let(oldSchoolFastLoadAdmission::finish)
                 if (retryRequest != null &&
                     !retryStartCommitted &&
                     ownsAcceptedRetryStartClaim(retryRequest) &&
@@ -15528,6 +15613,7 @@ class ActiveSessionEngine(
     // ===== Auto-Start Timer =====
 
     private fun startAutoStartTimer(expectedLease: ExecutionLease?) {
+        if (oldSchoolFastLoadAdmission.review.value != null) return
         // Issue #1391: handle auto-start (the grab countdown) stays suppressed while a
         // remote set-control operation owns the no-autostart authority.
         if (isRemoteSetControlHoldActive()) return
