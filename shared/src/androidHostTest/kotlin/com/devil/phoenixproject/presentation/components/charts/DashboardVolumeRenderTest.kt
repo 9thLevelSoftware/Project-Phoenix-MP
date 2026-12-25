@@ -12,6 +12,7 @@ import com.devil.phoenixproject.presentation.components.DashboardVolumeCard
 import com.devil.phoenixproject.presentation.components.DashboardVolumePeriod
 import com.devil.phoenixproject.presentation.components.DashboardVolumeSeries
 import com.devil.phoenixproject.presentation.components.DashboardVolumeState
+import com.devil.phoenixproject.presentation.components.formatDashboardDate
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,7 +32,7 @@ class DashboardVolumeRenderTest {
         rule.setContent { DashboardVolumeCard(DashboardVolumeState.Ready(series), DashboardVolumePeriod.MONTH, {}, WeightUnit.KG, {}) }
         rule.onNodeWithText("Month").assertIsSelected()
         rule.onNodeWithText("10 kg").assertExists()
-        rule.onNodeWithContentDescription("2025-03-03 – 2025-03-10: 0 kg").assertExists()
+        rule.onNodeWithContentDescription("${formatDashboardDate("2025-03-03")} – ${formatDashboardDate("2025-03-10")}: 0 kg").assertExists()
     }
 
     @Test fun failureRetryRemainsReachable() {

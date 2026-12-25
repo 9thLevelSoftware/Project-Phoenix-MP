@@ -77,20 +77,21 @@ fun DashboardVolumeCard(
                 }
                 is DashboardVolumeState.Ready -> {
                     val series = state.series
-                    Text(stringResource(Res.string.dashboard_volume_range, series.startDate, series.endDate), style = MaterialTheme.typography.bodySmall)
+                    val range = stringResource(Res.string.dashboard_volume_range, formatDashboardDate(series.startDate), formatDashboardDate(series.endDate))
+                    Text(range, style = MaterialTheme.typography.bodySmall)
                     Text(volumeText(series.totalKg, weightUnit, unit), style = MaterialTheme.typography.headlineSmall)
                     if (series.workoutCount == 0) Text(stringResource(Res.string.dashboard_volume_empty))
                     if (series.buckets.isNotEmpty()) {
                         val max = series.buckets.maxOf { it.volumeKg }.coerceAtLeast(1.0)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall), verticalAlignment = Alignment.Bottom) {
                             series.buckets.forEach { bucket ->
-                                val range = stringResource(Res.string.dashboard_volume_range, bucket.startDate, bucket.endDate)
-                                val description = stringResource(Res.string.dashboard_volume_bucket, range, volumeText(bucket.volumeKg, weightUnit, unit))
+                                val bucketRange = stringResource(Res.string.dashboard_volume_range, formatDashboardDate(bucket.startDate), formatDashboardDate(bucket.endDate))
+                                val description = stringResource(Res.string.dashboard_volume_bucket, bucketRange, volumeText(bucket.volumeKg, weightUnit, unit))
                                 Column(Modifier.width(88.dp).semantics(mergeDescendants = true) { contentDescription = description }, horizontalAlignment = Alignment.CenterHorizontally) {
                                     Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.BottomCenter) {
                                         Box(Modifier.fillMaxWidth().height((116 * (bucket.volumeKg / max).coerceIn(0.0, 1.0)).dp).background(MaterialTheme.colorScheme.primary))
                                     }
-                                    Text(bucket.startDate, style = MaterialTheme.typography.labelSmall)
+                                    Text(formatDashboardDate(bucket.startDate), style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }
