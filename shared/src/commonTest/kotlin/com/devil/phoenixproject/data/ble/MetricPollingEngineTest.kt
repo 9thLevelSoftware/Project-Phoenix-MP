@@ -75,6 +75,31 @@ class MetricPollingEngineTest {
     }
 
     @Test
+    fun `auxiliary polls leave a monitor turn within the freshness window`() = runTest {
+        withConnectedEngine { engine, fake ->
+            fake.operationDelayMs = 35L
+            fake.virtualTimeMs = { testScheduler.currentTime }
+            var tick = 0
+            fake.monitorResponse = {
+                ByteArray(SIGNED_VELOCITY_MONITOR_PACKET_BYTES).also { bytes ->
+                    bytes[0] = (++tick).toByte()
+                    bytes[12] = 40
+                }
+            }
+
+            engine.startAll(fake)
+            advanceTimeBy(1_500L)
+            runCurrent()
+
+            assertTrue(engine.diagnosticPollCount > 0, "diagnostic polling must continue")
+            assertTrue(fake.reads.count { it == BleConstants.heuristicCharacteristic } > 0, "heuristic polling must continue")
+            assertTrue(fake.monitorReadTimes.size > 8, "monitor polling must continue")
+            val largestGap = fake.monitorReadTimes.zipWithNext().maxOf { (left, right) -> right - left }
+            assertTrue(largestGap <= 100L, "monitor freshness gap was ${largestGap}ms")
+        }
+    }
+
+    @Test
     fun `stop during monitor dispatch cannot leave an unowned polling job`() = runTest {
         val delegate = StandardTestDispatcher(testScheduler)
         var onDispatch: (() -> Unit)? = null
