@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import com.devil.phoenixproject.presentation.components.exercisepicker.ExerciseFilterShelf
 import com.devil.phoenixproject.presentation.components.exercisepicker.ExerciseFilterPresentation
 import org.junit.Rule
@@ -90,6 +91,26 @@ class CompactExerciseFiltersTest {
         rule.onNodeWithText("Custom attachment").performScrollTo().assertIsOn()
         rule.onNodeWithText("Clear").performClick()
         rule.onNodeWithText("Gear (0)").assertExists()
+    }
+
+    @Test fun headingsKeepFullBoundsAfterChecklistScroll() {
+        rule.setContent {
+            MaterialTheme {
+                ExerciseFilterShelf(showFavoritesOnly = false, onToggleFavorites = {},
+                    showCustomOnly = false, onToggleCustom = {}, selectedMuscles = emptySet(),
+                    onToggleMuscle = {}, selectedEquipment = emptySet(), onToggleEquipment = {}, onClearAll = {},
+                    filterPresentation = ExerciseFilterPresentation.CompactMenus)
+            }
+        }
+        rule.onNodeWithText("Gear (0)").performClick()
+        rule.onNodeWithText("Bodyweight").performScrollTo()
+        val minHeightPx = with(rule.density) { 48.dp.toPx() }
+        rule.onNodeWithText("Body part (0)").assertHeightIsAtLeast(48.dp)
+        rule.onNodeWithText("Gear (0)").assertHeightIsAtLeast(48.dp)
+        rule.runOnIdle {
+            org.junit.Assert.assertTrue(rule.onNodeWithText("Body part (0)").fetchSemanticsNode().boundsInRoot.height >= minHeightPx)
+            org.junit.Assert.assertTrue(rule.onNodeWithText("Gear (0)").fetchSemanticsNode().boundsInRoot.height >= minHeightPx)
+        }
     }
 
     @Test fun selectionsRemainOpenAndSurviveCollapse() {

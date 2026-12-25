@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.*
@@ -64,7 +65,7 @@ internal fun CompactFilterMenus(
                     // Budget from the remaining picker constraints; leave room for results.
                     val limit = (maxHeight - 218.dp).coerceIn(56.dp, 168.dp)
                     Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                        Box(Modifier.fillMaxWidth().heightIn(max = limit)) {
+                        Box(Modifier.fillMaxWidth().heightIn(max = limit).clipToBounds()) {
                             Column(Modifier.fillMaxWidth().semantics {
                                 isTraversalGroup = true
                                 traversalIndex = if (body) 1f else 3f
