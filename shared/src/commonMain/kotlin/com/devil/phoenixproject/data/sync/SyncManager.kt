@@ -2183,6 +2183,9 @@ class SyncManager(
             .filter { it !in snapshotCompletedSetsBySessionId }
         val completedSetsBySessionId =
             snapshotCompletedSetsBySessionId + logicalSetCompletedSetsBySessionId(missingCompletedSetSessionIds)
+        // RCA #552: each session's own stored unit marker, already origin-gated in SQL
+        // (portal-pulled rows and unknown values are absent and their key is omitted).
+        val unitMarkersBySessionId = syncRepository.getSessionUnitMarkersForIds(sessions.map { it.id })
         val sessionsWithReps = sessions.map { session ->
             val snapshotReps = snapshotRepsBySessionId[session.id].orEmpty()
             val repMetrics = if (telemetryAllowed) {
@@ -2229,6 +2232,7 @@ class SyncManager(
                     completedSetsBySessionId[session.id].orEmpty(),
                 ),
                 isPendingUpload = session.id in deltaIds,
+                sessionMetricUnitVersion = unitMarkersBySessionId[session.id],
             )
         }
         // Each PR is paired with the session key it belongs to so its DTO carries the
@@ -3572,6 +3576,9 @@ class SyncManager(
             append(dto.echoLevel ?: 0); append('|')
             append(dto.warmupReps ?: 0); append('|')
             append(dto.workingReps ?: 0); append('|')
+            // RCA #552: like completedAt, a marker is hashed only when it is sent, so an
+            // unmarked row keeps the hash an earlier app version stored for it.
+            dto.metricUnitVersion?.let { append("unit="); append(it); append('|') }
             dto.exercises.sortedBy { it.orderIndex }.forEach { ex ->
                 // Exercise-level content (PortalExerciseDto).
                 append(ex.name); append('~')
@@ -3606,7 +3613,9 @@ class SyncManager(
                         append(rep.leftForceAvg ?: 0f); append('/')
                         append(rep.rightForceAvg ?: 0f); append('/')
                         append(rep.asymmetryPct ?: 0f); append('/')
-                        append(rep.vbtZone ?: ""); append('%')
+                        append(rep.vbtZone ?: "")
+                        rep.metricUnitVersion?.let { append("/unit="); append(it) }
+                        append('%')
                     }
                     append(';')
                 }
@@ -3621,7 +3630,9 @@ class SyncManager(
                 append(point.forceN ?: 0f); append('^')
                 append(point.velocityMps ?: 0f); append('^')
                 append(point.positionMm ?: 0f); append('^')
-                append(point.cable ?: ""); append('#')
+                append(point.cable ?: "")
+                point.metricUnitVersion?.let { append("^unit="); append(it) }
+                append('#')
             }
         }
         // 64-bit FNV-1a. Wider than the previous 32-bit digest so a hash collision

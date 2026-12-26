@@ -2378,6 +2378,14 @@
     <string name="routine_effort_error">No se pudo guardar el esfuerzo.</string>
     <string name="routine_effort_unavailable">No se puede valorar el esfuerzo. Vuelve a intentarlo o termina sin valorarlo.</string>
     <string name="routine_effort_retry">Reintentar</string>
+    <string name="just_lift_fast_load">Carga rápida</string>
+    <string name="just_lift_fast_load_intent">Pensado para aumentar la resistencia más rápido cerca de la parte superior de cada repetición</string>
+    <string name="just_lift_fast_load_review">Old School · Carga rápida · Solo esta serie</string>
+    <string name="just_lift_fast_load_target">Objetivo: %1$s</string>
+    <string name="just_lift_fast_load_start">Iniciar</string>
+    <string name="just_lift_fast_load_this_set_only">Solo esta serie</string>
+    <string name="just_lift_manual_start_title">INICIO MANUAL</string>
+    <string name="just_lift_manual_start_hint">Toca Iniciar para empezar</string>
     <string name="exercise_filter_body_part">Parte del cuerpo</string>
     <string name="exercise_filter_gear">Equipo</string>
     <string name="exercise_filter_count">%1$s (%2$d)</string>

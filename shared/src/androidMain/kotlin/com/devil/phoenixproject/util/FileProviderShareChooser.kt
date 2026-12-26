@@ -23,7 +23,8 @@ internal fun Context.launchFileProviderShareChooser(
     chooserTitle: String,
     subject: String,
     newTaskOnSendIntent: Boolean,
-) {
+    isCurrent: () -> Boolean = { true },
+): Boolean {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = mimeType
         putExtra(Intent.EXTRA_STREAM, uri)
@@ -33,9 +34,8 @@ internal fun Context.launchFileProviderShareChooser(
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }
-    startActivity(
-        Intent.createChooser(send, chooserTitle).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        },
-    )
+    val chooser = Intent.createChooser(send, chooserTitle).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+    val current = isCurrent()
+    if (current) startActivity(chooser)
+    return current
 }

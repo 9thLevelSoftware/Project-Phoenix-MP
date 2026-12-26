@@ -39,6 +39,7 @@ import com.devil.phoenixproject.presentation.manager.BleConnectionManager
 import com.devil.phoenixproject.presentation.manager.DefaultWorkoutSessionManager
 import com.devil.phoenixproject.presentation.manager.PowerLossControlSource
 import com.devil.phoenixproject.presentation.manager.GamificationManager
+import com.devil.phoenixproject.presentation.manager.OldSchoolFastLoadPolicy
 import com.devil.phoenixproject.presentation.manager.MachineSafetyCoordinator
 import com.devil.phoenixproject.presentation.manager.SettingsManager
 import com.devil.phoenixproject.presentation.manager.WorkoutServiceController
@@ -327,6 +328,7 @@ internal class DWSMTestHarness(
     val fakeActiveWorkoutRuntimeRepository: FakeActiveWorkoutRuntimeRepository = FakeActiveWorkoutRuntimeRepository(),
     resolveWeightsUseCaseOverride: ResolveRoutineWeightsUseCase? = null,
     activeWorkoutRuntimeRepositoryOverride: ActiveWorkoutRuntimeRepository? = null,
+    oldSchoolFastLoadEnabled: Boolean = false,
     onPostSaveComputed: suspend (exerciseId: String, profileId: String, sessionMcvMmS: Float?) -> Unit = { _, _, _ -> },
 ) {
     companion object {
@@ -474,6 +476,7 @@ internal class DWSMTestHarness(
         recentJustLiftExerciseStore = recentJustLiftExerciseStore,
         hrmBleManager = hrmBleManager,
         dataBackupManager = dataBackupManager,
+        oldSchoolFastLoadPolicy = OldSchoolFastLoadPolicy(oldSchoolFastLoadEnabled),
     )
 
     // BleConnectionManager receives errors via coordinator.bleErrorEvents (no circular dependency)

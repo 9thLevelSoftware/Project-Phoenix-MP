@@ -10,6 +10,14 @@ import com.devil.phoenixproject.domain.model.WorkoutSession
  * Phoenix history and personal-record CSV bodies come from [PhoenixCsvCodec].
  */
 interface CsvExporter {
+    /** Prepare an isolated file; never fall back to the legacy shared export path. */
+    fun prepareTargetedWorkoutHistory(
+        workoutSessions: List<WorkoutSession>,
+        exerciseNames: Map<String, String>,
+        weightUnit: WeightUnit,
+        formatWeight: (Float, WeightUnit) -> String,
+    ): PreparedHistoryCsv = error("Targeted history sharing is not supported")
+
     /**
      * Export personal records to CSV file
      *

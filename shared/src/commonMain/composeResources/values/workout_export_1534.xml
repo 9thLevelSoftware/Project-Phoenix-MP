@@ -1,0 +1,20 @@
+<resources>
+    <string name="workout_export_1534_title">Choose workouts for CSV</string>
+    <string name="workout_export_1534_one">One workout</string>
+    <string name="workout_export_1534_dates">Custom dates</string>
+    <string name="workout_export_1534_from">From</string>
+    <string name="workout_export_1534_through">Through</string>
+    <string name="workout_export_1534_from_value">From: %1$s</string>
+    <string name="workout_export_1534_through_value">Through: %1$s</string>
+    <string name="workout_export_1534_not_set">Not set</string>
+    <string name="workout_export_1534_choose_one">Select a workout to export.</string>
+    <string name="workout_export_1534_no_history">No workouts are available to export.</string>
+    <string name="workout_export_1534_missing">Choose both dates.</string>
+    <string name="workout_export_1534_reversed">Through must be on or after From.</string>
+    <string name="workout_export_1534_empty">No workouts match. Change the dates to try again.</string>
+    <string name="workout_export_1534_count">Selected workouts: %1$d · Sets: %2$d</string>
+    <string name="workout_export_1534_context">Exercises: %1$d · Sets: %2$d</string>
+    <string name="workout_export_1534_unknown">Workout</string>
+    <string name="workout_export_1534_export">Export CSV</string>
+    <string name="workout_export_1534_changed">Workouts changed. Review the updated selection and confirm again.</string>
+</resources>

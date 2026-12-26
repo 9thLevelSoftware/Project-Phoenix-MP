@@ -2367,6 +2367,14 @@
     <string name="routine_effort_error">Impossible d’enregistrer l’effort.</string>
     <string name="routine_effort_unavailable">Impossible de noter l’effort. Réessayez ou terminez sans donner de note.</string>
     <string name="routine_effort_retry">Réessayer</string>
+    <string name="just_lift_fast_load">Charge rapide</string>
+    <string name="just_lift_fast_load_intent">Conçu pour augmenter la résistance plus rapidement près du haut de chaque répétition</string>
+    <string name="just_lift_fast_load_review">Old School · Charge rapide · Cette série uniquement</string>
+    <string name="just_lift_fast_load_target">Objectif : %1$s</string>
+    <string name="just_lift_fast_load_start">Démarrer</string>
+    <string name="just_lift_fast_load_this_set_only">Cette série uniquement</string>
+    <string name="just_lift_manual_start_title">DÉMARRAGE MANUEL</string>
+    <string name="just_lift_manual_start_hint">Appuyez sur Démarrer pour commencer</string>
     <string name="exercise_filter_body_part">Partie du corps</string>
     <string name="exercise_filter_gear">Équipement</string>
     <string name="exercise_filter_count">%1$s (%2$d)</string>

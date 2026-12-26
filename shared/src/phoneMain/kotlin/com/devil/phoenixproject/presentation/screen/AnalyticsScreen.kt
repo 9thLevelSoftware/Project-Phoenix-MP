@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.devil.phoenixproject.data.repository.ActiveProfileContext
 import com.devil.phoenixproject.data.repository.ExerciseRepository
 import com.devil.phoenixproject.data.repository.PersonalRecordRepository
 import com.devil.phoenixproject.data.repository.UserProfileRepository
@@ -273,6 +274,8 @@ fun AnalyticsScreen(
     val personalRecordRepository: PersonalRecordRepository = koinInject()
     val activeProfile by userProfileRepository.activeProfile.collectAsState()
     val activeProfileId = activeProfile?.id ?: "default"
+    val profileContext by userProfileRepository.activeProfileContext.collectAsState()
+    var targetedRequest by remember { mutableStateOf<AnalyticsHistoryRequest?>(null) }
     val scope = rememberCoroutineScope()
 
     // Import state
@@ -518,6 +521,20 @@ fun AnalyticsScreen(
                     enabled = !isExporting && allWorkoutSessions.isNotEmpty(),
                 )
 
+                PhoenixNavRow(
+                    title = stringResource(Res.string.analytics_targeted_history_action),
+                    leadingIcon = Icons.AutoMirrored.Filled.List,
+                    endIcon = null,
+                    onClick = {
+                        val ready = userProfileRepository.activeProfileContext.value as? ActiveProfileContext.Ready
+                        if (ready != null && ready.profile.id == userProfileRepository.activeProfile.value?.id) {
+                            targetedRequest = AnalyticsHistoryRequest(ready)
+                            showExportMenu = false
+                        }
+                    },
+                    enabled = !isExporting && !isImporting && profileContext is ActiveProfileContext.Ready,
+                )
+
                 // Export PR Progression
                 PhoenixNavRow(
                     title = stringResource(Res.string.pr_progression),
@@ -571,6 +588,15 @@ fun AnalyticsScreen(
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
             }
+        }
+    }
+
+    targetedRequest?.let { request ->
+        key(request) {
+            AnalyticsTargetedHistoryPicker(request, viewModel, userProfileRepository, csvExporter,
+                isCurrent = { targetedRequest === request },
+                onDismiss = { if (targetedRequest === request) targetedRequest = null },
+            )
         }
     }
 

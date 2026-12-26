@@ -1905,6 +1905,12 @@ SELECT * FROM PhaseStatistics WHERE sessionId IN ?;
 selectAllPhaseStats:
 SELECT * FROM PhaseStatistics ORDER BY timestamp DESC;
 
+-- RCA #552: unit markers for the portal push, gated on origin. A portal-pulled row
+-- (portalOrigin = 1) carries the portal's own marker, which mobile never receives, so it is
+-- never reported here. An id missing from the result means unknown, and its key is omitted.
+selectSessionUnitMarkersForIds:
+SELECT id, metric_unit_version FROM WorkoutSession WHERE id IN ? AND portalOrigin = 0;
+
 -- ==================== REP METRIC QUERIES ====================
 
 insertRepMetric:

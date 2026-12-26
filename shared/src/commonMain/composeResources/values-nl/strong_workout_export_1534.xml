@@ -1,0 +1,8 @@
+<resources>
+    <string name="strong_export_format">CSV compatibel met Strong</string>
+    <string name="strong_export_power_title">Vermogensgegevens van het hele profiel exporteren?</string>
+    <string name="strong_export_power_detail">Deze afzonderlijke JSON-export bevat de vermogensgegevens van het hele profiel, niet alleen die van de geselecteerde trainingen.</string>
+    <string name="strong_export_confirm_json">JSON exporteren</string>
+    <string name="strong_export_retry">De export is niet voltooid. Controleer je selectie en probeer het opnieuw.</string>
+    <string name="strong_export_load_failed">De trainingen konden niet worden geladen. Probeer het opnieuw.</string>
+</resources>

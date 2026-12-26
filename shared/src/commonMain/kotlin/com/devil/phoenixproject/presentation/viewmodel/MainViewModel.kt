@@ -88,6 +88,7 @@ import com.devil.phoenixproject.presentation.manager.HistoryManager
 import com.devil.phoenixproject.presentation.manager.JustLiftDefaults
 import com.devil.phoenixproject.presentation.manager.MachineTeardownState
 import com.devil.phoenixproject.presentation.manager.MachineSafetyCoordinator
+import com.devil.phoenixproject.presentation.manager.OldSchoolFastLoadPolicy
 import com.devil.phoenixproject.presentation.manager.MachineSafetyHazardIdentity
 import com.devil.phoenixproject.presentation.manager.MachineSafetyRecoveryRequestResult
 import com.devil.phoenixproject.presentation.manager.MachineSafetyUiState
@@ -602,6 +603,7 @@ class MainViewModel(
     private val profilePreferencesRepository: ProfilePreferencesRepository? = null,
     private val routineEffortStore: com.devil.phoenixproject.data.preferences.SettingsRoutineEffortPreferenceStore? = null,
     val routineEffortCompletion: com.devil.phoenixproject.presentation.manager.RoutineEffortCompletion? = null,
+    private val oldSchoolFastLoadPolicy: OldSchoolFastLoadPolicy = OldSchoolFastLoadPolicy(false),
 ) : ViewModel() {
 
     // Shared haptic events flow - created here, passed to both GamificationManager and WorkoutSessionManager
@@ -796,6 +798,7 @@ class MainViewModel(
         recentJustLiftExerciseStore = recentJustLiftExerciseStore,
         hrmBleManager = hrmBleManager,
         biomechanicsDispatcher = biomechanicsDispatcher,
+        oldSchoolFastLoadPolicy = oldSchoolFastLoadPolicy,
     ).also { it.routineFlowManager.routineEffortCompletion = routineEffortCompletion }
 
     /** Issue #1428: the partner workout running on top of the routine engine, if any. */
@@ -902,6 +905,11 @@ class MainViewModel(
     val repRanges: StateFlow<com.devil.phoenixproject.domain.usecase.RepRanges?> get() = workoutSessionManager.coordinator.repRanges
     val autoStopState: StateFlow<AutoStopUiState> get() = workoutSessionManager.coordinator.autoStopState
     val autoStartCountdown: StateFlow<Int?> get() = workoutSessionManager.coordinator.autoStartCountdown
+    val oldSchoolFastLoadAvailable: Boolean get() = oldSchoolFastLoadPolicy.enabled
+    val oldSchoolFastLoadReview get() = workoutSessionManager.oldSchoolFastLoadReview
+    fun armOldSchoolFastLoad() = workoutSessionManager.armOldSchoolFastLoad()
+    fun cancelOldSchoolFastLoad(token: Long? = null) = workoutSessionManager.cancelOldSchoolFastLoad(token)
+    fun confirmOldSchoolFastLoad(token: Long) = workoutSessionManager.confirmOldSchoolFastLoad(token)
     val hapticEvents: SharedFlow<HapticEvent> get() = workoutSessionManager.coordinator.hapticEvents
     val userFeedbackEvents: SharedFlow<String> get() = workoutSessionManager.coordinator.userFeedbackEvents
 

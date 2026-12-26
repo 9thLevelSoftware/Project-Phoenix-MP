@@ -3,6 +3,7 @@ package com.devil.phoenixproject.data.integration
 import com.devil.phoenixproject.data.integration.CsvExporter.WEIGHT_MULTIPLIER
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutSession
+import com.devil.phoenixproject.domain.model.exportKey
 import com.devil.phoenixproject.domain.usecase.EchoAchievedLoadResolver
 import com.devil.phoenixproject.util.PhoenixCsvCodec
 import com.devil.phoenixproject.util.UnitConverter
@@ -40,17 +41,20 @@ object CsvExporter {
      * @param weightUnit Target weight unit for the Weight column ([WeightUnit.KG] or [WeightUnit.LB]).
      * @return A CSV string including the header row. Returns header-only when [sessions] is empty.
      */
-    fun generateStrongCsv(sessions: List<WorkoutSession>, weightUnit: WeightUnit): String {
-        if (sessions.isEmpty()) return STRONG_HEADER
+    fun generateStrongCsv(sessions: List<WorkoutSession>, weightUnit: WeightUnit): String =
+        serializeGroups(groupSessions(sessions).values, weightUnit)
+
+    /** Export already-selected rows without conflating routine and standalone IDs. */
+    fun generateTargetedStrongCsv(sessions: List<WorkoutSession>, weightUnit: WeightUnit): String =
+        serializeGroups(sessions.groupBy(WorkoutSession::exportKey).values, weightUnit)
+
+    private fun serializeGroups(groups: Collection<List<WorkoutSession>>, weightUnit: WeightUnit): String {
+        if (groups.isEmpty()) return STRONG_HEADER
 
         val sb = StringBuilder()
         sb.appendLine(STRONG_HEADER)
 
-        // Group sessions: routine sessions by routineSessionId, standalone by their own id.
-        // Within each group, track per-exercise set order.
-        val groups = groupSessions(sessions)
-
-        for ((_, groupSessions) in groups) {
+        for (groupSessions in groups) {
             // Per-exercise set counters reset for each workout group.
             val setOrderByExercise = mutableMapOf<String, Int>()
 

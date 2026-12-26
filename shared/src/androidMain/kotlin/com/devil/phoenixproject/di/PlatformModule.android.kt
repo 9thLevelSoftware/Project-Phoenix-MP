@@ -148,6 +148,7 @@ actual val platformModule: Module = module {
             profilePreferencesRepository = get(),
             routineEffortStore = com.devil.phoenixproject.data.preferences.SettingsRoutineEffortPreferenceStore(get()),
             routineEffortCompletion = get(),
+            oldSchoolFastLoadPolicy = get(),
         )
     }
 }
