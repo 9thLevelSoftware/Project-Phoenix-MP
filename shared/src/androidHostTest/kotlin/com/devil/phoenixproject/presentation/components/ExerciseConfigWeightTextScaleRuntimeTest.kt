@@ -191,7 +191,7 @@ class ExerciseConfigWeightTextScaleRuntimeTest {
     }
 
     @Test
-    fun `SetRow places Reps and Weight side-by-side at Standard and stacks when enlarged`() {
+    fun `SetRow stacks Reps and Weight at 320dp Standard under the measured fit contract and stacks when enlarged`() {
         val scaleState = mutableStateOf(WeightTextScale.STANDARD)
         val compactWindow = WindowSizeClass(
             widthSizeClass = WindowWidthSizeClass.Compact,
@@ -229,9 +229,11 @@ class ExerciseConfigWeightTextScaleRuntimeTest {
         rule.waitForIdle()
         val repsStd = rule.onNodeWithText("Reps").fetchSemanticsNode().boundsInRoot
         val weightStd = rule.onNodeWithText("Weight per Cable").fetchSemanticsNode().boundsInRoot
+        // #1529 fit contract: side-by-side only when both measured inline fields (value, unit and
+        // nonoverlapping actions) fit each half. At this 320dp window they do not, so Weight stacks.
         assertTrue(
-            weightStd.left >= repsStd.right - 1f,
-            "At Standard, Weight per Cable ($weightStd) should sit to the right of Reps ($repsStd)",
+            weightStd.top >= repsStd.bottom - 1f,
+            "At Standard 320dp, Weight per Cable ($weightStd) should stack below Reps ($repsStd) under the measured fit contract",
         )
 
         scaleState.value = WeightTextScale.LARGE
@@ -297,7 +299,7 @@ class ExerciseConfigWeightTextScaleRuntimeTest {
         val stdPickerSizes = stdPickers.map { it.textSize }
         val stdRepsLabelFont = textLayoutResult("Reps").layoutInput.style.fontSize.value
         val stdWeightLabelFont = textLayoutResult("Weight per Cable").layoutInput.style.fontSize.value
-        val stdDecWeightSize = rule.onNodeWithContentDescription("Decrease Weight per Cable").fetchSemanticsNode().size
+        val stdDecWeightSize = rule.onNodeWithContentDescription("Decrease Set 1, Weight per Cable").fetchSemanticsNode().size
         val stdIncRepsSize = rule.onNodeWithContentDescription("Increase Reps").fetchSemanticsNode().size
 
         scaleState.value = WeightTextScale.LARGE
@@ -331,7 +333,7 @@ class ExerciseConfigWeightTextScaleRuntimeTest {
         assertTrue(xlRepsLabelFont > stdRepsLabelFont, "Reps label should scale at Extra large")
         assertTrue(xlWeightLabelFont > stdWeightLabelFont, "Weight per Cable label should scale at Extra large")
 
-        val decWeightInteraction = rule.onNodeWithContentDescription("Decrease Weight per Cable")
+        val decWeightInteraction = rule.onNodeWithContentDescription("Decrease Set 1, Weight per Cable")
         decWeightInteraction.performScrollTo()
         val decWeightNode = decWeightInteraction.fetchSemanticsNode()
         val xlDecWeightSize = decWeightNode.size
