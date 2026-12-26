@@ -3,7 +3,9 @@ package com.devil.phoenixproject.presentation.components
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
 import com.devil.phoenixproject.domain.model.WorkoutExportIndex
 import com.devil.phoenixproject.domain.model.WorkoutSession
 import com.devil.phoenixproject.testutil.RENDER_PHONE
@@ -65,17 +67,43 @@ class WorkoutExportRender1534Test {
         ),
     )
 
-    private fun render(index: WorkoutExportIndex, fontScale: Float = 1f, themeMode: ThemeMode = ThemeMode.LIGHT) {
+    private fun render(index: WorkoutExportIndex, fontScale: Float = 1f, themeMode: ThemeMode = ThemeMode.LIGHT, loading: Boolean = false) {
         rule.setScreen(themeMode, fontScale) {
             WorkoutExportPicker1534(
                 index = index,
                 formatLabel = "Phoenix history CSV",
-                busy = false,
+                busy = loading,
                 changed = false,
+                loading = loading,
                 onConfirm = { _, _ -> },
                 onDismiss = {},
             )
         }
+    }
+
+    @Test
+    fun customDatesFromPickerTitle() {
+        render(sampleIndex())
+        rule.onNodeWithText("Custom dates").performClick()
+        rule.onNodeWithText("From: Not set").performClick()
+        rule.onNodeWithText("From").assertIsDisplayed()
+        rule.saveDialog("workout-export-1534-date-from.png")
+    }
+
+    @Test
+    fun customDatesThroughPickerTitle() {
+        render(sampleIndex())
+        rule.onNodeWithText("Custom dates").performClick()
+        rule.onNodeWithText("Through: Not set").performClick()
+        rule.onNodeWithText("Through").assertIsDisplayed()
+        rule.saveDialog("workout-export-1534-date-through.png")
+    }
+
+    @Test
+    fun strongLoadingDoesNotClaimNoHistory() {
+        render(WorkoutExportIndex(profileId = "p1", zone = utc, liveRows = emptyList()), loading = true)
+        rule.onAllNodesWithText("No workouts are available to export.").assertCountEquals(0)
+        rule.saveDialog("workout-export-1534-strong-loading.png")
     }
 
     @Test

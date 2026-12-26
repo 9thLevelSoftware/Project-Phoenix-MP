@@ -348,6 +348,7 @@ fun IntegrationsScreen(
             formatLabel = if (draft.failed) "$formatAndUnit · ${stringResource(Res.string.strong_export_retry)}" else formatAndUnit,
             busy = draft.phase != StrongExportPhase.Picker,
             changed = draft.changed,
+            loading = draft.phase == StrongExportPhase.Loading || draft.phase == StrongExportPhase.LoadFailed,
             onConfirm = { scope, preview -> strong.confirm(draft.id, scope::select, preview) },
             onDismiss = dismiss,
         )
@@ -712,7 +713,7 @@ fun IntegrationsScreen(
                     onDismiss = { viewModel.backFromPowerExportConfirmation() },
                     confirmLabel = stringResource(Res.string.strong_export_confirm_json),
                     onConfirm = { viewModel.confirmFullProfilePowerExport() },
-                    dismissLabel = stringResource(Res.string.action_cancel),
+                    dismissLabel = stringResource(Res.string.action_back),
                 ) {
                     PhoenixMutedText(stringResource(Res.string.strong_export_power_detail))
                 }

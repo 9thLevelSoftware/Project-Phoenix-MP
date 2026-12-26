@@ -43,6 +43,7 @@ fun WorkoutExportPicker1534(
     formatLabel: String,
     busy: Boolean,
     changed: Boolean,
+    loading: Boolean = false,
     onConfirm: (WorkoutExportScope1534, WorkoutExportSelection) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -61,6 +62,8 @@ fun WorkoutExportPicker1534(
     }
     val fallback = stringResource(Res.string.workout_export_1534_unknown)
     val message = when {
+        // Index is not yet loaded (or failed to load): no history can be claimed.
+        loading -> ""
         dateResult is WorkoutExportDateResult.MissingDates -> stringResource(Res.string.workout_export_1534_missing)
         dateResult is WorkoutExportDateResult.ReversedDates -> stringResource(Res.string.workout_export_1534_reversed)
         datesMode && preview?.groups?.isEmpty() == true -> stringResource(Res.string.workout_export_1534_empty)
@@ -140,6 +143,14 @@ fun WorkoutExportPicker1534(
             }) { Text(stringResource(Res.string.action_ok)) }
         }, dismissButton = {
             TextButton(onClick = { pickingFrom = null }) { Text(stringResource(Res.string.action_cancel)) }
-        }) { DatePicker(state = dateState, title = { Text(stringResource(if (isFrom) Res.string.workout_export_1534_from else Res.string.workout_export_1534_through)) }) }
+        }) {
+            DatePicker(state = dateState, title = {
+                // Dialog corner clips the title's start edge without explicit inset (#1534 gate: rendered as "rom").
+                Text(
+                    stringResource(if (isFrom) Res.string.workout_export_1534_from else Res.string.workout_export_1534_through),
+                    Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp),
+                )
+            })
+        }
     }
 }
