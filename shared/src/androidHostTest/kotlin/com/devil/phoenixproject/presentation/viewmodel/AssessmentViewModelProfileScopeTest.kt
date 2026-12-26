@@ -179,25 +179,25 @@ class AssessmentViewModelProfileScopeTest {
         assertEquals(10f, initial.suggestedWeightKg)
         assertEquals(false, initial.isTotalLoad)
 
-        // With LoadCeiling.PER_CABLE (110 kg), suggested next weight after 100 kg stays <= 110f (not 220f).
-        viewModel.recordSet(100f, 0.8f)
+        // With LoadCeiling.PER_CABLE (100 kg), 95 + 10 kg is held to 100 kg.
+        viewModel.recordSet(95f, 0.8f)
         val next = assertIs<AssessmentStep.ProgressiveLoading>(viewModel.currentStep.value)
-        assertEquals(110f, next.suggestedWeightKg)
+        assertEquals(100f, next.suggestedWeightKg)
         assertEquals(false, next.isTotalLoad)
 
         // Finish at high load -> acceptResult stores per-cable weight without halving.
-        viewModel.recordSet(110f, 0.25f)
+        viewModel.recordSet(100f, 0.25f)
         val results = assertIs<AssessmentStep.Results>(viewModel.currentStep.value)
         viewModel.acceptResult(profileId = "athlete-a", overrideKg = 115f)
         advanceUntilIdle()
 
         val saved = assessmentRepository.savedSessions.single()
-        assertEquals(105f, saved.weightPerCableKg)
+        assertEquals(97.5f, saved.weightPerCableKg)
         assertEquals(230f, saved.userOverrideTotalKg)
         assertEquals(results.estimatedOneRepMaxKg * 2f, saved.estimatedOneRepMaxTotalKg)
         val result = assessmentRepository.getLatestAssessment("single-curl", "athlete-a")!!
         val points = kotlinx.serialization.json.Json.decodeFromString<List<Map<String, String>>>(result.loadVelocityData)
-        assertEquals(listOf("200.0", "220.0"), points.map { it.getValue("loadKg") })
+        assertEquals(listOf("190.0", "200.0"), points.map { it.getValue("loadKg") })
         assertEquals(115f, (viewModel.currentStep.value as AssessmentStep.Complete).finalOneRepMaxKg)
     }
 

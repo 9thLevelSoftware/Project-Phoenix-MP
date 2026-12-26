@@ -43,6 +43,7 @@ fun DailyRoutinesScreen(
     val routineGroups by viewModel.routineGroups.collectAsState()
     val weightUnit by viewModel.weightUnit.collectAsState()
 
+
     // Profile data for move/copy to profile feature (#330)
     val profileRepository: UserProfileRepository = koinInject()
     val profiles by profileRepository.allProfiles.collectAsState()
@@ -87,8 +88,7 @@ fun DailyRoutinesScreen(
                 routines = routines,
                 onStartWorkout = { routine -> routineResume.launchDailyRoutine(routine) },
                 onStartWorkoutWithModifier = { routine, modifier ->
-                    viewModel.enterRoutineOverview(routine, modifier)
-                    navController.navigate(NavigationRoutes.RoutineOverview.route)
+                    routineResume.launchModifiedRoutine(routine, modifier)
                 },
                 onDeleteRoutine = { routineId -> viewModel.deleteRoutine(routineId) },
                 onDeleteRoutines = { routineIds -> viewModel.deleteRoutines(routineIds) },
@@ -192,6 +192,7 @@ fun DailyRoutinesScreen(
                 navController.navigate(NavigationRoutes.RoutineOverview.route)
             },
         )
+
 
         // Issue #130: Workout Active Dialog - blocks routine editing during workout
         if (showWorkoutActiveDialog) {

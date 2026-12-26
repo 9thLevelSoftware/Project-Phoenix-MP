@@ -118,7 +118,7 @@ class AssessmentEngineTest {
 
     @Test
     fun `estimateOneRepMax clamps total result at dual cable hardware maximum`() {
-        // Two total-load points with a gentle slope extrapolate beyond the 220kg ceiling.
+        // Two total-load points with a gentle slope extrapolate beyond the 200kg ceiling.
         // slope ≈ -0.002, intercept ≈ 1.2 → at 0.17 m/s: ~515kg unclamped.
         val points = listOf(
             LoadVelocityPoint(100f, 1.0f),
@@ -134,7 +134,7 @@ class AssessmentEngineTest {
     fun `estimateOneRepMax clamps a per-cable result between the two ceilings to the per-cable max`() {
         // Perfectly linear: slope = -0.01, intercept = 1.5.
         // At the default 0.17 m/s: load = (0.17 - 1.5) / -0.01 = 133 kg.
-        // 133 sits between the per-cable max (110) and the dual-cable total (220).
+        // 133 sits between the per-cable max (100) and the dual-cable total (200).
         val points = listOf(
             LoadVelocityPoint(70f, 0.80f),
             LoadVelocityPoint(90f, 0.60f),
@@ -330,8 +330,8 @@ class AssessmentEngineTest {
 
     @Test
     fun `suggestNextWeight clamps to the dual cable total maximum`() {
-        val result = engine.suggestNextWeight(215f, 1.0f, loadCeiling = LoadCeiling.TOTAL)
-        // 215 + 20 = 235, clamped to the total ceiling (220 kg)
+        val result = engine.suggestNextWeight(195f, 1.0f, loadCeiling = LoadCeiling.TOTAL)
+        // 195 + 20 = 215, clamped to the total ceiling (200 kg)
         assertEquals(
             Constants.MAX_WEIGHT_PER_CABLE_KG * 2f,
             result,
@@ -342,7 +342,7 @@ class AssessmentEngineTest {
     @Test
     fun `suggestNextWeight clamps a per-cable suggestion to the per-cable maximum`() {
         val perCable = engine.suggestNextWeight(100f, 1.0f, loadCeiling = LoadCeiling.PER_CABLE)
-        // 100 + 20 = 120, which is above 110 kg per cable and below the 220 kg total.
+        // 100 + 20 = 120, which is above 100 kg per cable and below the 200 kg total.
         assertEquals(Constants.MAX_WEIGHT_PER_CABLE_KG, perCable)
 
         val total = engine.suggestNextWeight(100f, 1.0f, loadCeiling = LoadCeiling.TOTAL)

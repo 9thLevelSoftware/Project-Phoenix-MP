@@ -2372,4 +2372,7 @@
     <string name="power_loss_rom_percent_of_reference">%1$d% of reference</string>
     <string name="power_loss_trigger_only_row">Working attempt %1$d • trigger observation, no completed rep recorded</string>
     <string name="exercise_edit_pending_percent_weight">Wait for the baseline, choose an available baseline, or turn off percentage scaling and re-enter your weights manually. Turning it off restores previous manual weights.</string>
+    <string name="exercise_filter_body_part">Body part</string>
+    <string name="exercise_filter_gear">Gear</string>
+    <string name="exercise_filter_count">%1$s (%2$d)</string>
 </resources>

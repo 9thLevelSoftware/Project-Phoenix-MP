@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) and other coding age
 - BEFORE ANYTHING ELSE: check the portal sibling `../Phoenix-portal` (Edge Functions in `supabase/functions/`, schema in `supabase/migrations/`) for how a feature is implemented on the other side before troubleshooting or changing it. Mobile and portal share a parity-critical contract (see Sync Architecture below).
 - Spawned agents must stay within this project's tools and skills (`.agents/skills/`: `agent-browser`, `phoenix-design-system`, `update-phoenix-version`); don't pull in tooling from unrelated projects.
 - Before any UI work (a new screen, restyling a composable, user-visible copy, a mockup), read `docs/design-system/README.md` and `docs/design-system/compose.md`. Colours, type, shapes and spacing come from the theme and the shared `Phoenix*` components, never from literals.
-- All weight fields are **per cable** unless the name says *Total*. Never treat a machine total (200/220 kg) as a per-cable value.
+- All weight fields are **per cable** unless the name says *Total*. Never treat a machine total (200 kg) as a per-cable value.
 - Never use `INSERT OR REPLACE` on a table with FK children. REPLACE deletes the old row, and `ON DELETE CASCADE` children (e.g. of `WorkoutSession`, `Exercise`) go with it. Use `INSERT OR IGNORE` + `UPDATE` instead.
 
 ## Project Overview
@@ -86,7 +86,7 @@ Located in `shared/src/commonMain/kotlin/com/devil/phoenixproject/domain/model/`
 
 ### Constants
 `util/Constants.kt` contains:
-- Weight limits, **per cable**: `MIN_WEIGHT_KG = 0`, `MAX_WEIGHT_PER_CABLE_KG = 110` (Trainer+ hardware ceiling). Live command ceilings are in `CommandLimits.kt` (V-Form 100 kg/cable, Trainer+ 110 kg/cable).
+- Weight limits, **per cable**: `MIN_WEIGHT_KG = 0`, `MAX_WEIGHT_PER_CABLE_KG = 100` (rated maximum of both trainers). Live command ceilings are in `CommandLimits.kt` (100 kg/cable for every model). `LEGACY_MAX_STORED_WEIGHT_PER_CABLE_KG = 110` only accepts data saved by older versions; never use it to bound a command.
 - Weight increment options: `[0.5, 1, 2.5, 5]` kg (`WEIGHT_INCREMENT_OPTIONS_KG`, default 0.5) and `[0.1, 0.5, 1, 2.5, 5]` lb
 - `APP_VERSION` and one-rep max formulas (`OneRepMaxCalculator`: Brzycki, Epley, hybrid `estimate()`)
 
@@ -101,7 +101,8 @@ See `gradle/libs.versions.toml` (single source of truth; don't copy versions int
 
 ## Hardware Support
 - **Phoenix V-Form Trainer** (VIT-200): 200 kg total = 100 kg per cable
-- **Phoenix Trainer+**: 220 kg total = 110 kg per cable
+- **Phoenix Trainer+** (VIT-300): 200 kg (440 lb) total = 100 kg per cable
+- The advertised name does not identify the model: a Trainer+ can advertise `Vee_`. Never use it to raise a limit.
 
 ## Schema changes
 1. Add `shared/src/commonMain/sqldelight/com/devil/phoenixproject/database/migrations/N.sqm` (N = highest existing + 1). Keep it additive (API 26 SQLite 3.18: no `DROP COLUMN`, no `ON CONFLICT DO UPDATE`).

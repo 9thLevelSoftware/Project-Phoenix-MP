@@ -13,6 +13,7 @@ import com.devil.phoenixproject.data.repository.ActiveProfileContext
 import com.devil.phoenixproject.data.repository.UserProfileRepository
 import com.devil.phoenixproject.domain.model.Routine
 import com.devil.phoenixproject.domain.model.RoutineLaunchOrigin
+import com.devil.phoenixproject.domain.model.AppliedRoutineModifier
 import com.devil.phoenixproject.presentation.components.ResumeRoutineDialog
 import com.devil.phoenixproject.presentation.components.StartGateLabel
 import com.devil.phoenixproject.presentation.components.WorkoutStartGateNotice
@@ -44,18 +45,22 @@ import projectphoenix.shared.generated.resources.workout_teardown_finishing
  */
 internal class RoutineResumeLauncher {
     private var launchDaily: (Routine) -> Unit = {}
+    private var launchModified: (Routine, AppliedRoutineModifier) -> Unit = { _, _ -> }
     private var launchCycle: (Routine, String, Int) -> Unit = { _, _, _ -> }
 
     fun launchDailyRoutine(routine: Routine) = launchDaily(routine)
+    fun launchModifiedRoutine(routine: Routine, modifier: AppliedRoutineModifier) = launchModified(routine, modifier)
 
     fun launchCycleRoutine(routine: Routine, cycleId: String, dayNumber: Int) =
         launchCycle(routine, cycleId, dayNumber)
 
     internal fun bind(
         daily: (Routine) -> Unit,
+        modified: (Routine, AppliedRoutineModifier) -> Unit,
         cycle: (Routine, String, Int) -> Unit,
     ) {
         launchDaily = daily
+        launchModified = modified
         launchCycle = cycle
     }
 }
@@ -102,10 +107,12 @@ internal fun RoutineResumeDialogHost(
         manualLoadRetry = null
     }
 
-    fun openDailyOverview(routine: Routine) {
+    suspend fun openDailyOverview(routine: Routine) {
+        val selectionToken = resumeOperationGate.currentToken
         clearResumeDialog()
-        viewModel.enterRoutineOverview(routine)
-        onNavigateOverview()
+        if (viewModel.enterRoutineOverviewAsync(routine) && resumeOperationGate.currentToken == selectionToken) {
+            onNavigateOverview()
+        }
     }
 
     suspend fun dispatchResumeOutcome(outcome: RoutineResumeUiOutcome) {
@@ -147,6 +154,11 @@ internal fun RoutineResumeDialogHost(
             RoutineResumeUiOutcome.ConnectionFailed -> {
                 resumeOperationInFlight = false
                 onConnectionFailed()
+            }
+
+            is RoutineResumeUiOutcome.WeightUnavailable -> {
+                manualLoadRetry = outcome.retryOperation
+                resumeOperationInFlight = false
             }
 
             is RoutineResumeUiOutcome.LoadFailed -> {
@@ -303,6 +315,14 @@ internal fun RoutineResumeDialogHost(
                     cycleId = null,
                     dayNumber = null,
                 )
+            },
+            modified = { routine, modifier ->
+                clearResumeDialog()
+                resumeOperationGate.launch(scope) { token ->
+                    if (viewModel.enterRoutineOverviewAsync(routine, modifier) && resumeOperationGate.currentToken == token) {
+                        onNavigateOverview()
+                    }
+                }
             },
             cycle = { routine, cycleId, dayNumber ->
                 beginSelection(

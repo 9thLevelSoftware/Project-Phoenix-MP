@@ -1405,26 +1405,24 @@ class BlePacketFactoryTest {
     }
 
     @Test
-    fun `program frame rejects a weight above the connected model ceiling`() {
-        // F-009: the ceiling is the connected model's, not a model-agnostic constant.
+    fun `program frame rejects a weight above the supplied ceiling`() {
+        // F-009: the ceiling is the caller's (from CommandLimits), and both models cap at 100 kg.
         val params = WorkoutParameters(
             programMode = ProgramMode.OldSchool,
             reps = 10,
             weightPerCableKg = 105f,
         )
-        val error = assertFailsWith<IllegalArgumentException> {
-            programParams(
-                params = params,
-                maxWeightPerCableKg = CommandLimits.V_FORM_MAX_WEIGHT_PER_CABLE_KG,
-            )
+        for (ceiling in listOf(
+            CommandLimits.V_FORM_MAX_WEIGHT_PER_CABLE_KG,
+            CommandLimits.TRAINER_PLUS_MAX_WEIGHT_PER_CABLE_KG,
+        )) {
+            val error = assertFailsWith<IllegalArgumentException> {
+                programParams(params = params, maxWeightPerCableKg = ceiling)
+            }
+            assertTrue(error.message!!.contains("weightPerCableKg"), error.message!!)
         }
-        assertTrue(error.message!!.contains("weightPerCableKg"), error.message!!)
 
-        // The same command is legal on a Trainer+.
-        val packet = programParams(
-            params = params,
-            maxWeightPerCableKg = CommandLimits.TRAINER_PLUS_MAX_WEIGHT_PER_CABLE_KG,
-        )
+        val packet = programParams(params = params, maxWeightPerCableKg = 110f)
         assertEquals(105f, getFloatLE(packet, 0x58), "targetWeight at 0x58")
     }
 

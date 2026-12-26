@@ -1,5 +1,6 @@
 package com.devil.phoenixproject.presentation.manager
 
+import com.devil.phoenixproject.data.repository.ManualResumeContinuation
 import com.devil.phoenixproject.domain.model.PRType
 import com.devil.phoenixproject.domain.model.PersonalRecord
 import com.devil.phoenixproject.domain.model.ProgramMode
@@ -15,6 +16,7 @@ import com.devil.phoenixproject.testutil.WorkoutStateFixtures
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -22,6 +24,43 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 class RoutineResumeExactLoaderRaceTest {
+    @Test
+    fun `manual recovery publishes the verified run but cannot replace a different owner`() = runTest {
+        val harness = DWSMTestHarness(this)
+        try {
+            advanceUntilIdle()
+            val routine = percentOfPrRoutine("manual")
+            harness.seedPr(routine)
+            val continuation = ManualResumeContinuation(routine.profileId, routine.id, "verified-run")
+            assertTrue(harness.dwsm.loadRoutineFromCycleForResumeAsync(routine, "verified-cycle", 2, continuation) { true })
+            assertEquals("verified-cycle", harness.coordinator.activeCycleId)
+            assertEquals(routine.id, harness.coordinator.currentRoutineId)
+            assertEquals(continuation.routineSessionId, harness.coordinator.currentRoutineSessionId)
+            assertTrue(harness.fakeBleRepo.programCommands.isEmpty())
+
+            // A subsequent load without recovery authority starts a different logical run,
+            // even if the user chose exactly the same routine.
+            assertTrue(harness.dwsm.loadRoutineForResumeAsync(routine) { true })
+            assertEquals(null, harness.coordinator.currentRoutineSessionId)
+            assertEquals(null, harness.coordinator.currentRoutineId)
+
+            val entered = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            harness.fakePRRepo.beforeGetBestWeightPRReturn = { _, _, _, _ ->
+                entered.complete(Unit)
+                release.await()
+            }
+            val pendingLoad = async { harness.dwsm.loadRoutineForResumeAsync(routine, continuation) { true } }
+            entered.await()
+            val expected = harness.installSentinelB()
+            release.complete(Unit)
+            assertFalse(pendingLoad.await())
+            harness.assertSentinelB(expected)
+        } finally {
+            harness.cleanup()
+        }
+    }
+
     @Test
     fun `daily Resume loader losing its action token during PR resolution leaves exact B configuration untouched`() = runTest {
         val harness = DWSMTestHarness(this)

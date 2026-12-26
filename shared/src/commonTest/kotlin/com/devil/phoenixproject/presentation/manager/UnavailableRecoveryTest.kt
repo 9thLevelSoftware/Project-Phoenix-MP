@@ -38,6 +38,26 @@ import kotlinx.coroutines.test.runTest
 
 class UnavailableRecoveryTest {
     @Test
+    fun obsoleteRecoveryCannotPublishOrClearWeightFailure() = runTest {
+        val h = DWSMTestHarness(this)
+        try {
+            val original = WorkoutStateFixtures.createTestRoutine(exerciseCount = 1, setsPerExercise = 2)
+            val unavailable = original.copy(exercises = listOf(original.exercises.first().copy(
+                usePercentOfPR = true,
+                scalingBasis = com.devil.phoenixproject.domain.model.ScalingBasis.ESTIMATED_1RM,
+            )))
+            val existing = RoutineWeightFailure("newer", "exercise", com.devil.phoenixproject.domain.model.ScalingBasis.ESTIMATED_1RM, "newer failure")
+            h.coordinator._routineWeightFailure.value = existing
+            for (routine in listOf(unavailable, original)) {
+                try {
+                    h.routineFlowManager.prepareRoutineForRecovery(routine, 0, 0, RoutineLaunchOrigin.DAILY_ROUTINES, null, null, { false })
+                } catch (_: RoutineFlowManager.RecoveryWeightsUnavailableException) { }
+                assertEquals(existing, h.coordinator.routineWeightFailure.value)
+            }
+        } finally { h.cleanup() }
+    }
+
+    @Test
     fun unavailableBaselineKeepsPersistedRuntimeAndReportsAction() = runTest {
         val h = DWSMTestHarness(this)
         try {
@@ -59,7 +79,12 @@ class UnavailableRecoveryTest {
             assertEquals(document, assertIs<ActiveWorkoutRuntimeLoadResult.Loaded>(
                 h.fakeActiveWorkoutRuntimeRepository.load(profileId, document.routineSessionId)).document)
             kotlin.test.assertNull(h.coordinator.loadedRoutine.value)
-            assertTrue(errors.any { it.contains("manual weight") && it.contains("1RM") })
+            val failure = assertNotNull(h.coordinator.routineWeightFailure.value)
+            assertEquals(routine.id, failure.routineId)
+            assertEquals(exercise.exercise.name, failure.exerciseName)
+            assertEquals(com.devil.phoenixproject.domain.model.ScalingBasis.ESTIMATED_1RM, failure.basis)
+            assertTrue(failure.reason.contains("1RM"))
+            assertTrue(errors.isEmpty(), "weight failure must not be reported as a BLE error")
             collector.cancel()
         } finally { h.cleanup() }
     }

@@ -284,6 +284,11 @@ class WorkoutCoordinator(
 
     // ===== Routine Flow State =====
 
+    internal val _routineOverviewFailure = MutableStateFlow(false)
+    val routineOverviewFailure = _routineOverviewFailure.asStateFlow()
+    internal val _routineWeightFailure = MutableStateFlow<RoutineWeightFailure?>(null)
+    val routineWeightFailure = _routineWeightFailure.asStateFlow()
+
     internal val _routineFlowState = MutableStateFlow<RoutineFlowState>(RoutineFlowState.NotInRoutine)
     val routineFlowState: StateFlow<RoutineFlowState> = _routineFlowState.asStateFlow()
 

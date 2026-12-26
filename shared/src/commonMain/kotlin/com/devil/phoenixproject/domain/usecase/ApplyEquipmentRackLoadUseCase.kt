@@ -30,11 +30,16 @@ class ApplyEquipmentRackLoadUseCase {
         } else {
             (programmedWeightPerCableKg - (counterweightKg / cableCount))
                 .coerceIn(
-                    // F373: clamp the lower bound below the ceiling. A caller-supplied
-                    // validatorMinimumPerCableKg above MAX_WEIGHT_PER_CABLE_KG would make
-                    // coerceIn(min, max) have min > max and throw.
-                    validatorMinimumPerCableKg.coerceIn(Constants.MIN_WEIGHT_KG, Constants.MAX_WEIGHT_PER_CABLE_KG),
-                    Constants.MAX_WEIGHT_PER_CABLE_KG,
+                    // F373: clamp the lower bound below the upper one. A caller-supplied
+                    // validatorMinimumPerCableKg above it would make coerceIn(min, max) have
+                    // min > max and throw.
+                    validatorMinimumPerCableKg.coerceIn(
+                        Constants.MIN_WEIGHT_KG,
+                        Constants.LEGACY_MAX_STORED_WEIGHT_PER_CABLE_KG,
+                    ),
+                    // Not the 100 kg command ceiling: capping here would hide an over-limit stored
+                    // weight from CommandLimits.resolve, which caps the send and tells the user.
+                    Constants.LEGACY_MAX_STORED_WEIGHT_PER_CABLE_KG,
                 )
         }
 

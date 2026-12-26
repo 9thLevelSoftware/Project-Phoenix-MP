@@ -496,11 +496,19 @@ sealed interface ActiveWorkoutRuntimeDiscoveryResult {
     ) : ActiveWorkoutRuntimeDiscoveryResult
 }
 
+/** Local history grouping only. Carries no timer, command, lease, or teardown authority. */
+class ManualResumeContinuation internal constructor(
+    val profileId: String,
+    val routineId: String,
+    val routineSessionId: String,
+)
+
 sealed interface ActiveWorkoutRuntimeResumeResult {
     data object RestoredRest : ActiveWorkoutRuntimeResumeResult
     data class ManualSetReady(
         val exerciseIndex: Int,
         val setIndex: Int,
+        val continuation: ManualResumeContinuation? = null,
     ) : ActiveWorkoutRuntimeResumeResult {
         init {
             require(exerciseIndex >= 0)

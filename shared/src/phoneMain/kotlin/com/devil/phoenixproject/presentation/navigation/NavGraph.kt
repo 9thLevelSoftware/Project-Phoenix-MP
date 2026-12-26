@@ -6,6 +6,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import com.devil.phoenixproject.presentation.components.LoadingIndicator
 import com.devil.phoenixproject.presentation.components.LoadingIndicatorSize
 import androidx.compose.runtime.Composable
@@ -132,6 +135,24 @@ fun NavGraph(
     onProfileRecoveryRequired: (ProfileContextRecoveryException) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val overviewFailure by viewModel.routineOverviewFailure.collectAsState()
+    if (overviewFailure) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissRoutineOverviewFailure,
+            title = { Text("Unable to open routine") },
+            text = { Text("The routine could not be opened. Please try again.") },
+            confirmButton = { TextButton(onClick = viewModel::dismissRoutineOverviewFailure) { Text("OK") } },
+        )
+    }
+    val weightFailure by viewModel.routineWeightFailure.collectAsState()
+    weightFailure?.let { failure ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissRoutineWeightFailure,
+            title = { Text("Weight source unavailable") },
+            text = { Text("${failure.exerciseName}: ${failure.reason}. Set a training baseline or complete a qualifying working set to establish an estimated 1RM. Alternatively, change the exercise configuration to use a manual weight or explicitly select Max-weight PR.") },
+            confirmButton = { TextButton(onClick = viewModel::dismissRoutineWeightFailure) { Text("OK") } },
+        )
+    }
     NavHost(
         navController = navController,
         startDestination = NavigationRoutes.Home.route,

@@ -2383,4 +2383,7 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="power_loss_rom_percent_of_reference">%1$d % der Referenz</string>
     <string name="power_loss_trigger_only_row">Arbeitsversuch %1$d • Auslöser-Beobachtung, keine abgeschlossene Wiederholung erfasst</string>
     <string name="exercise_edit_pending_percent_weight">Warte auf den Basiswert, wähle einen verfügbaren Basiswert oder deaktiviere die prozentuale Skalierung und gib deine Gewichte erneut manuell ein. Beim Deaktivieren werden die vorherigen manuellen Gewichte wiederhergestellt.</string>
+    <string name="exercise_filter_body_part">Körperteil</string>
+    <string name="exercise_filter_gear">Ausrüstung</string>
+    <string name="exercise_filter_count">%1$s (%2$d)</string>
 </resources>

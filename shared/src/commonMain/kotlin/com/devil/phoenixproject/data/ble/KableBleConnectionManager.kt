@@ -1720,21 +1720,34 @@ class KableBleConnectionManager(
 
     /**
      * Try to read proprietary Phoenix VERSION characteristic.
-     * Contains hardware/firmware info in a proprietary format.
+     * Written to the exported connection log so a user can send us the hardware codename,
+     * maximum force and feature bits. Diagnostic only; failures don't affect the connection.
      */
     private suspend fun tryReadPhoenixVersion(p: Peripheral) {
         try {
             val data = withTimeoutOrNull(2000L) {
                 bleQueue.read { p.read(versionCharacteristic) }
             }
-            if (data != null && data.isNotEmpty()) {
-                val hexString = data.joinToString(" ") { it.toHexString() }
-                log.i { "Phoenix VERSION characteristic: ${data.size} bytes - $hexString" }
+            if (data == null || data.isEmpty()) {
+                logTrainerVersion("Trainer version data unavailable", if (data == null) "read timed out" else "empty response")
+                return
             }
+            val hexString = data.joinToString("") { it.toHexString() }
+            log.i { "Phoenix VERSION characteristic: ${data.size} bytes - $hexString" }
+            val info = parseTrainerVersionInfo(data)
+            logTrainerVersion(
+                if (info != null) "Trainer version data" else "Trainer version data not recognized",
+                listOfNotNull(info?.toLogDetails(), "size=${data.size}", "raw=$hexString").joinToString("; "),
+            )
         } catch (e: Exception) {
             e.rethrowIfCancellation()
             log.d { "Phoenix VERSION characteristic not readable (expected): ${e.message}" }
+            logTrainerVersion("Trainer version data unavailable", e.message)
         }
+    }
+
+    private fun logTrainerVersion(message: String, details: String?) {
+        logRepo.info(LogEventType.DIAGNOSTIC, message, connectedDeviceName, connectedDeviceAddress, details)
     }
 
     // -------------------------------------------------------------------------

@@ -154,8 +154,8 @@ object BlePacketFactory {
         // with force/progression leaves EccentricOnly unable to apply weight.
         val targetWeightPerCable = params.weightPerCableKg
         // forceMax (0x54) is the firmware's force-limit headroom, not a commanded load: it is
-        // deliberately targetWeight + 10 and therefore sits ABOVE the per-cable ceiling (110 on
-        // a V-Form clamped to 100). The machine never pulls it; A-001 records that firmware caps
+        // deliberately targetWeight + 10 and therefore sits ABOVE the per-cable ceiling (110 for a
+        // 100 kg target). The machine never pulls it; A-001 records that firmware caps
         // force. It is the one field the model ceiling does not bound, so FakeBleRepository
         // records it without asserting on it.
         val effectiveKg = targetWeightPerCable + 10.0f
