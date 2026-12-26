@@ -3576,6 +3576,9 @@ class SyncManager(
             append(dto.echoLevel ?: 0); append('|')
             append(dto.warmupReps ?: 0); append('|')
             append(dto.workingReps ?: 0); append('|')
+            // RCA #552: like completedAt, a marker is hashed only when it is sent, so an
+            // unmarked row keeps the hash an earlier app version stored for it.
+            dto.metricUnitVersion?.let { append("unit="); append(it); append('|') }
             dto.exercises.sortedBy { it.orderIndex }.forEach { ex ->
                 // Exercise-level content (PortalExerciseDto).
                 append(ex.name); append('~')
@@ -3610,7 +3613,9 @@ class SyncManager(
                         append(rep.leftForceAvg ?: 0f); append('/')
                         append(rep.rightForceAvg ?: 0f); append('/')
                         append(rep.asymmetryPct ?: 0f); append('/')
-                        append(rep.vbtZone ?: ""); append('%')
+                        append(rep.vbtZone ?: "")
+                        rep.metricUnitVersion?.let { append("/unit="); append(it) }
+                        append('%')
                     }
                     append(';')
                 }
@@ -3625,7 +3630,9 @@ class SyncManager(
                 append(point.forceN ?: 0f); append('^')
                 append(point.velocityMps ?: 0f); append('^')
                 append(point.positionMm ?: 0f); append('^')
-                append(point.cable ?: ""); append('#')
+                append(point.cable ?: "")
+                point.metricUnitVersion?.let { append("^unit="); append(it) }
+                append('#')
             }
         }
         // 64-bit FNV-1a. Wider than the previous 32-bit digest so a hash collision
