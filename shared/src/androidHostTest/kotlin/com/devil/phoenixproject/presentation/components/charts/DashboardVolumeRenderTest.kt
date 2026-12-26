@@ -1,6 +1,9 @@
 package com.devil.phoenixproject.presentation.components.charts
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -35,11 +38,21 @@ class DashboardVolumeRenderTest {
         rule.onNodeWithContentDescription("${formatDashboardDate("2025-03-03")} – ${formatDashboardDate("2025-03-10")}: 0 kg").assertExists()
     }
 
-    @Test fun failureRetryRemainsReachable() {
+    @Test fun failureRetryRecoversToReadyTotal() {
+        val recovered = DashboardVolumeSeries("2025-03-01", "2025-03-01", 1, 19.0, listOf(DashboardVolumeBucket("2025-03-01", "2025-03-01", 19.0)))
+        var state by mutableStateOf<DashboardVolumeState>(DashboardVolumeState.Failed)
         var retries = 0
-        rule.setContent { DashboardVolumeCard(DashboardVolumeState.Failed, DashboardVolumePeriod.WEEK, {}, WeightUnit.KG, { retries++ }) }
+        rule.setContent {
+            DashboardVolumeCard(state, DashboardVolumePeriod.WEEK, {}, WeightUnit.KG, {
+                retries++
+                state = DashboardVolumeState.Ready(recovered)
+            })
+        }
         rule.onNodeWithText("Retry").performClick()
+        rule.waitForIdle()
         rule.runOnIdle { check(retries == 1) }
+        rule.onNodeWithText("19 kg").assertExists()
+        rule.onNodeWithText("Retry").assertDoesNotExist()
     }
 
     @Test fun zeroWorkoutsIsDifferentFromRecordedZero() {
