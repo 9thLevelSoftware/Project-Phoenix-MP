@@ -155,7 +155,9 @@ object RoutineCsvFormat {
     const val MAX_REST_SECONDS = 300
     const val DEFAULT_REST_SECONDS = 60
     val DEFAULT_SUPERSET_REST_SECONDS = Superset(id = "", routineId = "", name = "").restBetweenSeconds
-    const val MAX_WEIGHT_KG_PER_CABLE = Constants.MAX_WEIGHT_PER_CABLE_KG
+
+    /** Above the 100 kg command ceiling so files exported by older versions still import. */
+    const val MAX_WEIGHT_KG_PER_CABLE = Constants.LEGACY_MAX_STORED_WEIGHT_PER_CABLE_KG
 
     /** Percent cells (of a PR or of a working weight) read 0-200. */
     const val MAX_PERCENT = 200

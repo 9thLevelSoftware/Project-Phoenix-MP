@@ -33,6 +33,7 @@ import platform.Foundation.NSBundle
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSNumber
 import platform.Foundation.NSOperationQueue
+import platform.Foundation.NSURL
 import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.UIKit.UIApplicationState
@@ -237,22 +238,43 @@ internal fun <P : Any> selectIosSoundPlayer(
     else -> eventPlayers[event]
 }
 
+/** A bundled cue clip, resolved once. Holds no audio resources (#1490). */
+internal class IosCueSound(val fileName: String, val url: NSURL)
+
+/**
+ * Issue #1490: how many created players [IosSoundManager] keeps for replay.
+ * Enough for the cues that overlap in a set (rep, rep count, encouragement,
+ * final rep) and the countdown tick; players still playing are kept beyond it.
+ */
+internal const val IOS_CUE_PLAYER_CACHE_CAPACITY = 8
+
 /**
  * Manages sound playback for iOS using AVAudioPlayer.
- * Loads sounds from the app bundle and plays them for workout events.
+ * Resolves the bundled cue clips once and plays them for workout events.
+ *
+ * Issue #1490: the pools hold [IosCueSound] handles, not players. A player is
+ * created when a cue first needs it and prepared just before it plays, so the
+ * app holds no prepared player while idle (see [IosCuePlayerCache]).
  */
 internal class IosSoundManager {
-    private val players = mutableMapOf<HapticEvent, AVAudioPlayer?>()
-    private val badgeSoundPlayers = mutableListOf<AVAudioPlayer?>()
-    private val prSoundPlayers = mutableListOf<AVAudioPlayer?>()
-    private val repCountSoundPlayers = mutableListOf<AVAudioPlayer?>()
-    private var countdownTickPlayer: AVAudioPlayer? = null // Issue #100
+    private val eventSounds = mutableMapOf<HapticEvent, IosCueSound?>()
+    private val badgeSounds = mutableListOf<IosCueSound?>()
+    private val prSounds = mutableListOf<IosCueSound?>()
+    private val repCountSounds = mutableListOf<IosCueSound?>()
+    private var countdownTickSound: IosCueSound? = null // Issue #100
 
-    // Issue #611: Verbal encouragement pools (unlock SFX is the event-keyed players map)
-    private val encouragementNeutralSoundPlayers = mutableListOf<AVAudioPlayer?>()
-    private val encouragementMildSoundPlayers = mutableListOf<AVAudioPlayer?>()
-    private val encouragementStrongSoundPlayers = mutableListOf<AVAudioPlayer?>()
-    private val encouragementDominatrixSoundPlayers = mutableListOf<AVAudioPlayer?>()
+    // Issue #611: Verbal encouragement pools (unlock SFX is the event-keyed sounds map)
+    private val encouragementNeutralSounds = mutableListOf<IosCueSound?>()
+    private val encouragementMildSounds = mutableListOf<IosCueSound?>()
+    private val encouragementStrongSounds = mutableListOf<IosCueSound?>()
+    private val encouragementDominatrixSounds = mutableListOf<IosCueSound?>()
+
+    // Issue #1490: created players, keyed by clip name.
+    private val playerCache = IosCuePlayerCache<String, AVAudioPlayer>(
+        capacity = IOS_CUE_PLAYER_CACHE_CAPACITY,
+        isPlaying = { it.isPlaying() },
+        stop = { it.stop() },
+    )
 
     // Issue #522: Observer tokens for foreground + AVAudioSession interruption
     // notifications. Removed in release() to avoid leaking observers across
@@ -263,21 +285,18 @@ internal class IosSoundManager {
     // Issue #1357: session-recovery and player-rebuild flags, the rebuild cap
     // and the retry decision live in the UIKit-free IosSoundRecoveryPolicy.
     // Focus loss (background, interruption, background cue, refused play)
-    // arms a pool rebuild; re-preparing the cached players alone left them
-    // silent until the app was restarted.
+    // arms a rebuild, which discards the cached players; re-preparing them
+    // alone left them silent until the app was restarted.
     private val recoveryPolicy = IosSoundRecoveryPolicy(
         object : IosSoundRecoveryHost {
             override fun activateSession(): Boolean = setupAudioSession()
 
             override fun rebuildPlayers(reason: String) {
-                stopAndClearPlayers()
-                loadAllSounds()
-                IosAudioDiagnostics.record(AUDIO_DIAGNOSTIC_TAG, "players_rebuilt") {
-                    "reason=$reason ${playerCountsSummary()}"
+                val dropped = stopAndClearPlayers()
+                IosAudioDiagnostics.record(AUDIO_DIAGNOSTIC_TAG, "player_cache_cleared") {
+                    "reason=$reason dropped=$dropped"
                 }
             }
-
-            override fun reprepareCachedPlayers() = prepareAllPlayers()
 
             override fun recordRecovery(trigger: String, outcome: IosSoundRecoveryOutcome) {
                 IosAudioDiagnostics.record(
@@ -292,35 +311,50 @@ internal class IosSoundManager {
     init {
         IosAudioDiagnostics.record(AUDIO_DIAGNOSTIC_TAG, "manager_init")
         recoveryPolicy.onInitialActivation(setupAudioSession())
-        loadAllSounds()
+        resolveAllSounds()
         installLifecycleObservers()
     }
 
-    private fun playerCountsSummary(): String =
-        "eventPlayers=${players.values.count { it != null }} badge=${badgeSoundPlayers.count { it != null }} " +
-            "pr=${prSoundPlayers.count { it != null }} rep=${repCountSoundPlayers.count { it != null }} " +
-            "countdown=${countdownTickPlayer != null} neutral=${encouragementNeutralSoundPlayers.size} " +
-            "mild=${encouragementMildSoundPlayers.size} strong=${encouragementStrongSoundPlayers.size} " +
-            "dominatrix=${encouragementDominatrixSoundPlayers.size}"
+    private fun soundCountsSummary(): String =
+        "eventSounds=${eventSounds.values.count { it != null }} badge=${badgeSounds.count { it != null }} " +
+            "pr=${prSounds.count { it != null }} rep=${repCountSounds.count { it != null }} " +
+            "countdown=${countdownTickSound != null} neutral=${encouragementNeutralSounds.size} " +
+            "mild=${encouragementMildSounds.size} strong=${encouragementStrongSounds.size} " +
+            "dominatrix=${encouragementDominatrixSounds.size}"
 
-    private fun loadAllSounds() {
-        loadSounds()
-        loadNamedSoundPool(IOS_BADGE_SOUND_FILES, badgeSoundPlayers, "badge celebration sounds", ::loadSound)
-        loadNamedSoundPool(IOS_PR_SOUND_FILES, prSoundPlayers, "PR celebration sounds", ::loadSound)
-        loadRepCountSoundPool(repCountSoundPlayers, ::loadSound)
+    /** Looks up every clip in the bundle. Creates no players (#1490). */
+    private fun resolveAllSounds() {
+        resolveEventSounds()
+        loadNamedSoundPool(IOS_BADGE_SOUND_FILES, badgeSounds, "badge celebration sounds", ::resolveSound)
+        loadNamedSoundPool(IOS_PR_SOUND_FILES, prSounds, "PR celebration sounds", ::resolveSound)
+        loadRepCountSoundPool(repCountSounds, ::resolveSound)
         // Issue #611: verbal encouragement pools (PR #612 Sounds/ drop-in names).
         val targets = listOf(
-            encouragementNeutralSoundPlayers,
-            encouragementMildSoundPlayers,
-            encouragementStrongSoundPlayers,
-            encouragementDominatrixSoundPlayers,
+            encouragementNeutralSounds,
+            encouragementMildSounds,
+            encouragementStrongSounds,
+            encouragementDominatrixSounds,
         )
         IOS_ENCOURAGEMENT_POOL_SPECS.zip(targets).forEach { (spec, destination) ->
-            loadNumberedSoundPool(spec.prefix, spec.count, destination, spec.label, ::loadSound)
+            loadNumberedSoundPool(spec.prefix, spec.count, destination, spec.label, ::resolveSound)
         }
-        IosAudioDiagnostics.record(AUDIO_DIAGNOSTIC_TAG, "players_loaded") {
-            "${playerCountsSummary()} ${IosAudioDiagnostics.sessionDetails()}"
+        IosAudioDiagnostics.record(AUDIO_DIAGNOSTIC_TAG, "cue_sounds_resolved") {
+            "${soundCountsSummary()} ${IosAudioDiagnostics.sessionDetails()}"
         }
+    }
+
+    private fun clearSoundHandles() {
+        eventSounds.clear()
+        countdownTickSound = null
+        listOf(
+            badgeSounds,
+            prSounds,
+            repCountSounds,
+            encouragementNeutralSounds,
+            encouragementMildSounds,
+            encouragementStrongSounds,
+            encouragementDominatrixSounds,
+        ).forEach { it.clear() }
     }
 
     /**
@@ -371,8 +405,9 @@ internal class IosSoundManager {
      * session. Issue #1357: the cached AVAudioPlayer instances can become
      * invalid when the underlying AVAudioSession tears itself down during
      * backgrounding, and prepareToPlay() does not revive them, so a background
-     * transition or interruption Began arms a full pool rebuild for that
-     * recovery; otherwise the cached players are re-prepared.
+     * transition or interruption Began arms a rebuild that discards them for
+     * that recovery. Issue #1490: recovery never prepares players; each cue
+     * prepares its own.
      */
     private fun installLifecycleObservers() {
         if (released) return
@@ -414,7 +449,7 @@ internal class IosSoundManager {
             },
         )
         // Issue #1357: after a media services reset every AVAudioPlayer is
-        // dead and prepareToPlay() cannot revive it, so rebuild them.
+        // dead and prepareToPlay() cannot revive it, so discard them.
         val mediaResetObserver = center.addObserverForName(
             name = AVAudioSessionMediaServicesWereResetNotification,
             `object` = null,
@@ -468,10 +503,9 @@ internal class IosSoundManager {
     }
 
     /**
-     * Issue #1357: activates the session, then rebuilds the player pool when
-     * focus loss armed a rebuild (stopAndClearPlayers() + loadAllSounds() via
-     * the policy host), otherwise re-prepares the cached players. Skipped
-     * while the app is not active or after release.
+     * Issue #1357: activates the session, then discards the cached players
+     * when focus loss armed a rebuild (stopAndClearPlayers() via the policy
+     * host). Skipped while the app is not active or after release.
      */
     private fun recoverAudioSession() {
         IosAudioDiagnostics.record(AUDIO_DIAGNOSTIC_TAG, "recovery_requested") { "released=$released" }
@@ -486,55 +520,41 @@ internal class IosSoundManager {
         recoveryPolicy.onMediaServicesReset(isAppActive())
     }
 
-    /**
-     * Re-prepare every cached AVAudioPlayer for a recovery that did not arm a
-     * rebuild. Issue #1357: this cannot revive players the system invalidated
-     * while backgrounded; those recoveries rebuild the pool instead.
-     */
-    private fun prepareAllPlayers() {
-        players.values.forEach { it?.prepareToPlay() }
-        badgeSoundPlayers.forEach { it?.prepareToPlay() }
-        prSoundPlayers.forEach { it?.prepareToPlay() }
-        repCountSoundPlayers.forEach { it?.prepareToPlay() }
-        countdownTickPlayer?.prepareToPlay()
-        // Issue #611: Verbal encouragement pools
-        encouragementNeutralSoundPlayers.forEach { it?.prepareToPlay() }
-        encouragementMildSoundPlayers.forEach { it?.prepareToPlay() }
-        encouragementStrongSoundPlayers.forEach { it?.prepareToPlay() }
-        encouragementDominatrixSoundPlayers.forEach { it?.prepareToPlay() }
-    }
-
-    private fun loadSounds() {
+    private fun resolveEventSounds() {
         IOS_EVENT_SOUND_FILES.forEach { (event, fileName) ->
-            players[event] = loadSound(fileName)
+            eventSounds[event] = resolveSound(fileName)
         }
 
-        // Issue #100: Load countdown tick sound (reuses beep)
-        countdownTickPlayer = loadSound("beep")
+        // Issue #100: Countdown tick sound (reuses beep)
+        countdownTickSound = resolveSound("beep")
     }
 
-    private fun loadSound(fileName: String): AVAudioPlayer? {
+    private fun resolveSound(fileName: String): IosCueSound? {
         // Try different audio formats in order of preference
         val extensions = listOf("caf", "m4a", "wav", "mp3")
 
         for (ext in extensions) {
             val url = NSBundle.mainBundle.URLForResource(fileName, ext)
-            if (url != null) {
-                try {
-                    val player = AVAudioPlayer(url, null)
-                    player.prepareToPlay()
-                    player.volume = 0.8f
-                    log.d { "Loaded sound: $fileName.$ext" }
-                    return player
-                } catch (e: Exception) {
-                    log.w { "Failed to load $fileName.$ext: ${e.message}" }
-                }
-            }
+            if (url != null) return IosCueSound(fileName, url)
         }
 
         log.d { "Sound file not found: $fileName (tried: ${extensions.joinToString()})" }
         return null
     }
+
+    /**
+     * Issue #1490: the cached player for [sound], created on first use. Not
+     * prepared here: the play path prepares it immediately before play().
+     */
+    private fun cachedPlayer(sound: IosCueSound): AVAudioPlayer? =
+        playerCache.getOrCreate(sound.fileName) {
+            try {
+                AVAudioPlayer(sound.url, null).also { it.volume = 0.8f }
+            } catch (e: Exception) {
+                log.w { "Failed to create player for ${sound.fileName}: ${e.message}" }
+                null
+            }
+        }
 
     fun playSound(event: HapticEvent) {
         // ERROR and VELOCITY_THRESHOLD_REACHED are haptic-only (Issue #1442)
@@ -549,21 +569,23 @@ internal class IosSoundManager {
             // recovery and one retry on a player re-selected afterwards. A
             // player captured before a rebuild is never played. While the app
             // is not active a cue only arms recovery for the next foreground.
+            // Issue #1490: the player is looked up (or created) only here, so
+            // a rebuild's discarded instance is never reused.
             val outcome = recoveryPolicy.playCue<AVAudioPlayer>(
                 appActive = { isAppActive() },
                 selectPlayer = {
                     selectIosSoundPlayer(
                         event = event,
-                        eventPlayers = players,
-                        badgePlayers = badgeSoundPlayers,
-                        prPlayers = prSoundPlayers,
-                        repCountPlayers = repCountSoundPlayers,
-                        countdownTickPlayer = countdownTickPlayer,
-                        neutralPlayers = encouragementNeutralSoundPlayers,
-                        mildPlayers = encouragementMildSoundPlayers,
-                        strongPlayers = encouragementStrongSoundPlayers,
-                        dominatrixPlayers = encouragementDominatrixSoundPlayers,
-                    )
+                        eventPlayers = eventSounds,
+                        badgePlayers = badgeSounds,
+                        prPlayers = prSounds,
+                        repCountPlayers = repCountSounds,
+                        countdownTickPlayer = countdownTickSound,
+                        neutralPlayers = encouragementNeutralSounds,
+                        mildPlayers = encouragementMildSounds,
+                        strongPlayers = encouragementStrongSounds,
+                        dominatrixPlayers = encouragementDominatrixSounds,
+                    )?.let(::cachedPlayer)
                 },
                 play = { player, isRetry ->
                     // Issue #522: Defensively re-prepare the chosen player. The
@@ -585,7 +607,8 @@ internal class IosSoundManager {
                         warning = !prepared || !played,
                     ) {
                         "cue=${event::class.simpleName} prepared=$prepared played=$played isPlaying=${player.isPlaying()} " +
-                            "playerVolume=${player.volume} released=$released ${IosAudioDiagnostics.sessionDetails()}"
+                            "playerVolume=${player.volume} cachedPlayers=${playerCache.size} released=$released " +
+                            IosAudioDiagnostics.sessionDetails()
                     }
                     played
                 },
@@ -618,6 +641,8 @@ internal class IosSoundManager {
         lifecycleObservers.clear()
 
         stopAndClearPlayers()
+        // Post-release cues must find no sound, so none can create a player.
+        clearSoundHandles()
 
         try {
             // F063: AVAudioSession is process-wide. If SafeWordListener currently
@@ -642,47 +667,11 @@ internal class IosSoundManager {
         }
     }
 
-    private fun stopAndClearPlayers() {
-        players.values.forEach { player ->
-            try {
-                player?.stop()
-            } catch (e: Exception) {
-                // Ignore cleanup errors
-            }
-        }
-        players.clear()
-
-        repCountSoundPlayers.forEach { player ->
-            try {
-                player?.stop()
-            } catch (e: Exception) {
-                // Ignore cleanup errors
-            }
-        }
-        repCountSoundPlayers.clear()
-
-        try {
-            countdownTickPlayer?.stop()
-        } catch (e: Exception) {
-            // Ignore cleanup errors
-        }
-        countdownTickPlayer = null
-
-        // Stop and clear badge/PR pools with the verbal encouragement pools.
-        listOf(
-            badgeSoundPlayers,
-            prSoundPlayers,
-            encouragementNeutralSoundPlayers,
-            encouragementMildSoundPlayers,
-            encouragementStrongSoundPlayers,
-            encouragementDominatrixSoundPlayers,
-        ).forEach { pool ->
-            pool.forEach { player ->
-                try { player?.stop() } catch (e: Exception) { /* ignore */ }
-            }
-            pool.clear()
-        }
-    }
+    /**
+     * Stops and discards every created player; the sound handles stay, so the
+     * next cue creates a fresh player. Returns how many were discarded.
+     */
+    private fun stopAndClearPlayers(): Int = playerCache.clear()
 }
 
 /**

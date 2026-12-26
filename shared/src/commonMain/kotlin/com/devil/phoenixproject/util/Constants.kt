@@ -13,11 +13,17 @@ object Constants {
 
     // Weight limits (in kg) - per cable, not total.
     // V-Form Trainer: 100 kg per cable (200 kg total).
-    // Trainer+: 110 kg per cable (220 kg total). Live command ceilings are CommandLimits.
+    // Trainer+: 100 kg per cable (200 kg / 440 lb total, manufacturer spec). Live command
+    // ceilings are CommandLimits.
     const val MIN_WEIGHT_KG = 0f
 
-    // Trainer+ hardware ceiling — used by UI sliders to enforce absolute maximum
-    const val MAX_WEIGHT_PER_CABLE_KG = 110f
+    // Rated maximum of every supported trainer — used by UI sliders to enforce absolute maximum
+    const val MAX_WEIGHT_PER_CABLE_KG = 100f
+
+    // Highest per-cable weight older app versions could save (the Trainer+ was once treated as
+    // 110 kg/cable). Only for accepting existing data: CSV files and retry feasibility checks.
+    // Never a command bound; CommandLimits caps whatever is actually sent.
+    const val LEGACY_MAX_STORED_WEIGHT_PER_CABLE_KG = 110f
 
     // Configurable weight increment options per unit system (Issue #266)
     val WEIGHT_INCREMENT_OPTIONS_KG = listOf(0.5f, 1.0f, 2.5f, 5.0f)

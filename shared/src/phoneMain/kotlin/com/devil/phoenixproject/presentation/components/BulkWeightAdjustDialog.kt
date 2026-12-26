@@ -69,7 +69,7 @@ sealed class BulkAdjustMode {
  *   (their weight is PR-derived at runtime; adjusting the absolute field would be misleading).
  * - [RoutineExercise.weightPerCableKg] is adjusted.
  * - [RoutineExercise.setWeightsPerCableKg], if non-empty, has each entry adjusted.
- * - Results are clamped to [Constants.MIN_WEIGHT_KG]..[Constants.MAX_WEIGHT_PER_CABLE_KG] (110kg).
+ * - Results are clamped to [Constants.MIN_WEIGHT_KG]..[Constants.MAX_WEIGHT_PER_CABLE_KG] (100kg).
  * - Results are rounded to the 0.5kg machine increment via [UnitConverter.roundToMachineIncrement].
  * - All non-weight fields (id, exercise, orderIndex, etc.) are preserved unchanged.
  *

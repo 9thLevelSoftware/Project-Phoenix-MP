@@ -1200,7 +1200,7 @@ class WorkoutExitPersistenceTest {
             advanceUntilIdle()
 
             // The CONNECTED model's ceiling is what the machine was commanded with
-            // (100 kg on a V-Form), not the Trainer+ 110 kg band.
+            // (100 kg per cable), not the 500 kg request.
             val commanded = CommandLimits.maxWeightPerCableKg(harness.fakeBleRepo.connectedModel)
             val session = harness.fakeWorkoutRepo.allSessions().single { it.id == lease.sessionId }
             val savedSet = harness.fakeCompletedSetRepo.getCompletedSets(lease.sessionId).single()
@@ -1219,7 +1219,7 @@ class WorkoutExitPersistenceTest {
     /**
      * A non-finite request is the validator's to reject. The clamp must not
      * invent a plausible number for one: coerceIn would snap an infinity to a
-     * band end and the recorded history would claim the machine held 110 kg.
+     * band end and the recorded history would claim the machine held 100 kg.
      *
      * As above, the non-finite figure is the set's own start load — an
      * active-set edit cannot rewrite a frozen completion.
@@ -1327,9 +1327,9 @@ class WorkoutExitPersistenceTest {
     /**
      * GitHub #853 (codex 4078351397): with a counterweight the PROGRAMMED figure
      * is the machine command plus the counterweight, so it can legitimately sit
-     * above 110 kg while the machine holds far less. The start path froze that
+     * above 100 kg while the machine holds far less. The start path froze that
      * figure (already resolved against the connected model), and the completion
-     * must record it verbatim rather than re-clamp it to the 110 kg band.
+     * must record it verbatim rather than re-clamp it to the 100 kg band.
      */
     @Test
     fun `a counterweighted set records its frozen programmed load rather than a band re-clamp`() = runTest {
@@ -1368,7 +1368,7 @@ class WorkoutExitPersistenceTest {
 
             val session = harness.fakeWorkoutRepo.allSessions().single { it.id == lease.sessionId }
             val savedSet = harness.fakeCompletedSetRepo.getCompletedSets(lease.sessionId).single()
-            assertEquals(115f, session.weightPerCableKg, "The frozen programmed load must not be re-clamped to 110 kg")
+            assertEquals(115f, session.weightPerCableKg, "The frozen programmed load must not be re-clamped to 100 kg")
             assertEquals(115f, savedSet.actualWeightKg)
         } finally {
             harness.cleanup()
