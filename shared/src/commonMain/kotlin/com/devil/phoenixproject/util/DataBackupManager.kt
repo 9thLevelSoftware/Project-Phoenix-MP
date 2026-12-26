@@ -178,6 +178,13 @@ interface DataBackupManager {
     fun averageMetricSampleBackupBytes(rows: List<MetricSample>): Double? = null
 }
 
+/** Message prefix of the export failure for a routine run that saved no sessions. */
+internal const val NO_SESSIONS_FOR_ROUTINE_MESSAGE = "No sessions found for routine: "
+
+/** True when an export failed only because the routine run has no saved sessions to back up. */
+internal fun isNoSessionsForRoutineFailure(error: Throwable): Boolean =
+    error is IllegalArgumentException && error.message?.startsWith(NO_SESSIONS_FOR_ROUTINE_MESSAGE) == true
+
 /**
  * Common implementation that handles database operations.
  * Platform implementations extend this and add file I/O.
@@ -4985,7 +4992,7 @@ abstract class BaseDataBackupManager(
                 routineSessionId = routineSessionId,
             ).executeAsList()
 
-            require(sessions.isNotEmpty()) { "No sessions found for routine: $routineSessionId" }
+            require(sessions.isNotEmpty()) { "$NO_SESSIONS_FOR_ROUTINE_MESSAGE$routineSessionId" }
 
             // Aggregate metrics and completed sets across all sessions in the routine.
             // Done per-session to mirror exportSession()'s OOM-safe pattern.

@@ -112,6 +112,7 @@ import com.devil.phoenixproject.getPlatform
 import com.devil.phoenixproject.util.BleConstants
 import com.devil.phoenixproject.util.BlePacketFactory
 import com.devil.phoenixproject.util.CommandLimits
+import com.devil.phoenixproject.util.isNoSessionsForRoutineFailure
 import com.devil.phoenixproject.util.Constants
 import com.devil.phoenixproject.util.withPlatformLock
 import com.devil.phoenixproject.util.DataBackupManager
@@ -11574,10 +11575,36 @@ class ActiveSessionEngine(
         coordinator._routineFlowState.value = RoutineFlowState.NotInRoutine
     }
 
+    /**
+     * Stop Set / Skip Exercise leave a held final rest without completing the run. Drop the hold
+     * the way Continue does (durable clear, appended rows kept) so START is not gated by it.
+     */
+    private fun releaseHeldFinalRestForStop() {
+        val held = coordinator._finalRestDecision.value ?: return
+        val document = activeRuntimeDocument ?: return
+        if (document.heldPhase() == null || document.routineSessionId != held.runId ||
+            coordinator._workoutState.value !is WorkoutState.Resting
+        ) return
+        setActiveRuntimeDocument(
+            document.copy(
+                restTransitionPlan = null,
+                extension = document.extension?.takeIf { it.rows.isNotEmpty() }?.copy(phase = WorkoutExtensionPhase.IN_PROGRESS),
+            ),
+        )
+        coordinator._restTransitionPlan.value = null
+        coordinator._finalRestDecision.value = null
+        coordinator.restTimerJob?.cancel()
+        coordinator.restTimerJob = null
+    }
+
     fun stopWorkout(exitingWorkout: Boolean = false) {
-        // A decision-owned rest has already stopped the machine. Its caller must
-        // use endFinalRest with the captured identity, not an anonymous late End.
-        if (coordinator.finalRestDecision.value != null) return
+        // A decision-owned rest has already stopped the machine. Back > End Workout takes the
+        // rest card's End path (identity-checked consumeFinalRest); other callers must not
+        // end it anonymously.
+        coordinator.finalRestDecision.value?.let { held ->
+            if (exitingWorkout) scope.launch { consumeFinalRest(held, end = true) }
+            return
+        }
         pendingRestRackSelections.clear()
         val cleanupCandidateAtInvocation = if (exitingWorkout) runtimeCleanupCandidateRef.value else null
         val restoredOwnerAtInvocation = restoredRuntimeOwnerRef.value
@@ -12188,8 +12215,11 @@ class ActiveSessionEngine(
     }
 
     fun stopAndReturnToSetReady() {
+        // A held terminal final rest has no set left to stop or skip; End Workout is its exit.
+        if (coordinator.finalRestDecision.value?.phase == FinalRestPhase.HELD) return
         // C1: Atomic compareAndSet prevents TOCTOU race
         if (!coordinator.stopWorkoutInProgress.compareAndSet(expect = false, update = true)) return
+        releaseHeldFinalRestForStop()
 
         // Issue #320: When user has completed working reps in a real routine AND the set is still
         // Active, save partial reps and advance to next set instead of discarding.
@@ -12287,8 +12317,11 @@ class ActiveSessionEngine(
     }
 
     fun stopAndSkipCurrentExercise() {
+        // A held terminal final rest has no set left to stop or skip; End Workout is its exit.
+        if (coordinator.finalRestDecision.value?.phase == FinalRestPhase.HELD) return
         // C1: Atomic compareAndSet prevents TOCTOU race
         if (!coordinator.stopWorkoutInProgress.compareAndSet(expect = false, update = true)) return
+        releaseHeldFinalRestForStop()
         val lease = executionGuard.currentLease
         lease?.let(bodyweightCompletionGate::invalidate)
         lease?.let(::clearDangerZoneCountdownOverride)
@@ -14549,7 +14582,12 @@ class ActiveSessionEngine(
                 barrier.finish(
                     onCommitted = onCommitted,
                     backupEnabled = { dataBackupManager != null && preferencesManager.preferencesFlow.value.autoBackupEnabled },
-                    export = { owner, id -> requireNotNull(dataBackupManager).exportRoutine(id, owner).getOrThrow() },
+                    export = { owner, id ->
+                        requireNotNull(dataBackupManager).exportRoutine(id, owner).onFailure { error ->
+                            // A run that saved no sets has nothing to back up: a normal finish, not a lost save.
+                            if (!isNoSessionsForRoutineFailure(error)) throw error
+                        }
+                    },
                 ).onSuccess {
                     finishRetries.update { it - run }
                     coordinator.withdrawWorkoutSaveFailure(run)

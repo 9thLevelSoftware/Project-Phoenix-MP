@@ -53,6 +53,7 @@ import com.devil.phoenixproject.presentation.components.PRCelebrationDialog
 import com.devil.phoenixproject.presentation.components.GarminControlsArmStrip
 import com.devil.phoenixproject.presentation.components.HrmWorkoutStrip
 import com.devil.phoenixproject.presentation.manager.DefaultWorkoutSessionManager
+import com.devil.phoenixproject.presentation.manager.FinalRestPhase
 import com.devil.phoenixproject.presentation.manager.RestControlFeedback
 import com.devil.phoenixproject.presentation.navigation.JustLiftExitContext
 import com.devil.phoenixproject.presentation.navigation.NavigationRoutes
@@ -637,42 +638,46 @@ fun ActiveWorkoutScreen(
                     Column {
                         Text(stringResource(Res.string.stop_current_set_message))
                         Spacer(Modifier.height(16.dp))
-                        // Issue #320: stopAndReturnToSetReady routes through handleSetCompletion
-                        // when reps > 0 (saves reps, auto-advances). Only nav to SetReady when
-                        // no reps were completed (true "retry from scratch" scenario).
-                        OutlinedButton(
-                            onClick = {
-                                val hasCompletedReps = viewModel.repCount.value.workingReps > 0
-                                viewModel.stopAndReturnToSetReady()
-                                showExitConfirmation = false
-                                if (!hasCompletedReps) {
-                                    navController.navigate(NavigationRoutes.SetReady.route) {
-                                        // Issue #541: see comment at the first SetReady nav site.
-                                        popUpTo(NavigationRoutes.ActiveWorkout.route) {
-                                            inclusive = true
+                        // A held terminal final rest has no set left to stop or skip, so only
+                        // End Workout is offered there (engine ignores Stop Set / Skip Exercise too).
+                        if (finalRestDecision?.phase != FinalRestPhase.HELD) {
+                            // Issue #320: stopAndReturnToSetReady routes through handleSetCompletion
+                            // when reps > 0 (saves reps, auto-advances). Only nav to SetReady when
+                            // no reps were completed (true "retry from scratch" scenario).
+                            OutlinedButton(
+                                onClick = {
+                                    val hasCompletedReps = viewModel.repCount.value.workingReps > 0
+                                    viewModel.stopAndReturnToSetReady()
+                                    showExitConfirmation = false
+                                    if (!hasCompletedReps) {
+                                        navController.navigate(NavigationRoutes.SetReady.route) {
+                                            // Issue #541: see comment at the first SetReady nav site.
+                                            popUpTo(NavigationRoutes.ActiveWorkout.route) {
+                                                inclusive = true
+                                            }
                                         }
                                     }
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(Res.string.stop_set))
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp),
+                            ) {
+                                Text(stringResource(Res.string.stop_set))
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.stopAndSkipCurrentExercise()
+                                    showExitConfirmation = false
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp),
+                            ) {
+                                Text(stringResource(Res.string.skip_exercise))
+                            }
+                            Spacer(Modifier.height(8.dp))
                         }
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.stopAndSkipCurrentExercise()
-                                showExitConfirmation = false
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(Res.string.skip_exercise))
-                        }
-                        Spacer(Modifier.height(8.dp))
                         // Error-styled via ButtonDefaults token for proper touch-target semantics
                         // (lens-navigation-ux-15: use ButtonDefaults.outlinedButtonColors rather
                         // than passing color directly to Text)
