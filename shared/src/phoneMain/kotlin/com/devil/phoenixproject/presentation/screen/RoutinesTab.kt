@@ -73,6 +73,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
@@ -137,6 +141,20 @@ import projectphoenix.shared.generated.resources.routine_modifier_heavy_deload
 import projectphoenix.shared.generated.resources.routine_csv_export
 import projectphoenix.shared.generated.resources.routine_csv_import
 import projectphoenix.shared.generated.resources.start_workout
+
+/** Profile-tagged set of expanded routine-group IDs (#1536). Saved with the Daily Routines back-stack entry. */
+@Immutable
+private data class ExpandedGroups(val profileId: String, val ids: Set<String>)
+
+private val ExpandedGroupsSaver: Saver<ExpandedGroups, Any> = listSaver(
+    save = { listOf<Any>(it.profileId, ArrayList(it.ids)) },
+    restore = { saved ->
+        ExpandedGroups(
+            profileId = saved[0] as String,
+            ids = (saved[1] as List<*>).map { it as String }.toSet(),
+        )
+    },
+)
 
 /**
  * Routines tab showing list of saved routines with create/edit/delete functionality.
@@ -215,8 +233,13 @@ fun RoutinesTab(
         profiles.filter { it.id != activeProfileId }
     }
 
-    // Routine group state
-    val collapsedGroups = remember { mutableStateMapOf<String, Boolean>() }
+    // Routine group state. Named groups start closed; the open IDs are kept for this
+    // profile and saved with the Daily Routines back-stack entry (#1536).
+    var expandedGroups by rememberSaveable(activeProfileId, stateSaver = ExpandedGroupsSaver) {
+        mutableStateOf(ExpandedGroups(activeProfileId, emptySet()))
+    }
+    // A restored value from another profile is treated as empty even if the key did not change.
+    val expandedIds = if (expandedGroups.profileId == activeProfileId) expandedGroups.ids else emptySet()
     var showMoveToGroupDialog by remember { mutableStateOf(false) }
     var moveToGroupRoutineId by remember { mutableStateOf<String?>(null) }
     var showBatchMoveToGroupDialog by remember { mutableStateOf(false) }
@@ -342,7 +365,7 @@ fun RoutinesTab(
                     // --- Grouped sections ---
                     routineGroups.sortedBy { it.orderIndex }.forEach { group ->
                         val groupRoutines = groupedRoutineMap[group.id] ?: emptyList()
-                        val isExpanded = collapsedGroups[group.id] != true // default expanded
+                        val isExpanded = group.id in expandedIds // default collapsed
 
                         item(key = "group_header_${group.id}") {
                             Box(modifier = widthModifier) {
@@ -351,7 +374,13 @@ fun RoutinesTab(
                                     routineCount = groupRoutines.size,
                                     isExpanded = isExpanded,
                                     onToggleExpand = {
-                                        collapsedGroups[group.id] = isExpanded // toggle
+                                        // Recompute from the latest state, not the value captured at composition.
+                                        val current = if (expandedGroups.profileId == activeProfileId) expandedGroups.ids else emptySet()
+                                        val nowOpen = group.id in current
+                                        expandedGroups = ExpandedGroups(
+                                            profileId = activeProfileId,
+                                            ids = if (nowOpen) current - group.id else current + group.id,
+                                        )
                                     },
                                     onRename = { renameGroupTarget = group },
                                     onDelete = { deleteGroupTarget = group },
