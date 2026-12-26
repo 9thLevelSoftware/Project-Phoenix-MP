@@ -395,6 +395,8 @@ class DefaultWorkoutSessionManager(
             override fun <T> captureConfigurationInputs(block: () -> T): ConfigurationInputCapture<T> = activeSessionEngine.captureConfigurationInputs(block)
             override fun resolveOccurrenceSetWeight(exercise: RoutineExercise, setIndex: Int): Float = activeSessionEngine.resolveOccurrenceSetWeight(exercise, setIndex)
             override fun beginRoutineCompletedRuntimeCleanup() = activeSessionEngine.beginRoutineCompletedRuntimeCleanup()
+            override fun currentRoutineEffortRun() = activeSessionEngine.routineEffortRun.value.value
+            override fun beginRoutineRun() = activeSessionEngine.beginRoutineRun()
             override fun beginRoutineAbandonmentRuntimeCleanup() = activeSessionEngine.beginRoutineAbandonmentRuntimeCleanup()
             override fun rebindTerminalSuccessor(newExerciseIndex: Int): Boolean = activeSessionEngine.rebindTerminalSuccessor(newExerciseIndex)
             override fun completeRoutineRun(backupTag: String) = activeSessionEngine.completeRoutineRun(backupTag = backupTag)
@@ -486,6 +488,9 @@ class DefaultWorkoutSessionManager(
                 publicationStillCurrent = publicationStillCurrent,
                 reportUnavailable = reportUnavailable,
             )
+            override fun publishRecoveredRunStart(preparation: RoutineRecoveryPreparation, commit: (() -> Unit) -> Boolean) =
+                routineFlowManager.publishRecoveredRunStart(preparation, commit)
+
             override suspend fun prepareRoutineForRecovery(
                 routine: Routine,
                 exerciseIndex: Int,

@@ -228,6 +228,7 @@ internal class RoutineResumeOperationGate {
 }
 
 internal sealed interface RoutineResumeUiDecision {
+    data object NavigateRecoveredSetReady : RoutineResumeUiDecision
     data object ResumeInMemory : RoutineResumeUiDecision
     data object NavigateActiveWorkout : RoutineResumeUiDecision
     data class NavigateManualSetReady(
@@ -254,6 +255,7 @@ internal sealed interface RoutineResumeUiOperation {
 }
 
 internal sealed interface RoutineResumeUiOutcome {
+    data object NavigateRecoveredSetReady : RoutineResumeUiOutcome
     data object NavigateActiveWorkout : RoutineResumeUiOutcome
     data object StartAndNavigateActiveWorkout : RoutineResumeUiOutcome
     data class EnterSetReady(val exerciseIndex: Int, val setIndex: Int) : RoutineResumeUiOutcome
@@ -346,6 +348,7 @@ private suspend fun routeRoutineResumeUiDecision(
     authority: RoutineResumeActionAuthority,
     port: RoutineResumeUiPort,
 ): RoutineResumeUiOutcome = when (decision) {
+    RoutineResumeUiDecision.NavigateRecoveredSetReady -> RoutineResumeUiOutcome.NavigateRecoveredSetReady
     RoutineResumeUiDecision.NavigateActiveWorkout ->
         RoutineResumeUiOutcome.NavigateActiveWorkout
 
@@ -497,6 +500,9 @@ internal fun routineResumeUiDecision(
     handle: RoutineResumeHandle,
     result: ActiveWorkoutRuntimeResumeResult,
 ): RoutineResumeUiDecision = when (result) {
+    ActiveWorkoutRuntimeResumeResult.RestoredSetReady -> if (handle is RoutineResumeHandle.Persisted) {
+        RoutineResumeUiDecision.NavigateRecoveredSetReady
+    } else RoutineResumeUiDecision.DismissDialog
     ActiveWorkoutRuntimeResumeResult.RestoredRest ->
         if (handle is RoutineResumeHandle.Persisted) {
             RoutineResumeUiDecision.NavigateActiveWorkout
@@ -595,6 +601,8 @@ class MainViewModel(
     private val biomechanicsDispatcher: CoroutineDispatcher = Dispatchers.Default,
     // Issue #1428: a partner's own body weight for their bodyweight sets.
     private val profilePreferencesRepository: ProfilePreferencesRepository? = null,
+    private val routineEffortStore: com.devil.phoenixproject.data.preferences.SettingsRoutineEffortPreferenceStore? = null,
+    val routineEffortCompletion: com.devil.phoenixproject.presentation.manager.RoutineEffortCompletion? = null,
     private val oldSchoolFastLoadPolicy: OldSchoolFastLoadPolicy = OldSchoolFastLoadPolicy(false),
 ) : ViewModel() {
 
@@ -605,7 +613,10 @@ class MainViewModel(
     )
 
     // === Phase 1b: SettingsManager (extracted from this class) ===
-    private val settingsManager = SettingsManager(preferencesManager, userProfileRepository, viewModelScope)
+    private val settingsManager = SettingsManager(preferencesManager, userProfileRepository, viewModelScope, routineEffortStore)
+    val routineEffortSelection get() = settingsManager.routineEffortSelection
+    fun setRoutineEffortMode(profileId: String, mode: com.devil.phoenixproject.data.preferences.RoutineEffortMode) =
+        settingsManager.setRoutineEffortMode(mode, profileId)
 
     // === Phase 1a: HistoryManager (extracted from this class) ===
     val historyManager = HistoryManager(workoutRepository, personalRecordRepository, userProfileRepository, viewModelScope)
@@ -788,7 +799,7 @@ class MainViewModel(
         hrmBleManager = hrmBleManager,
         biomechanicsDispatcher = biomechanicsDispatcher,
         oldSchoolFastLoadPolicy = oldSchoolFastLoadPolicy,
-    )
+    ).also { it.routineFlowManager.routineEffortCompletion = routineEffortCompletion }
 
     /** Issue #1428: the partner workout running on top of the routine engine, if any. */
     internal val partnerSession = PartnerSessionController(

@@ -13,6 +13,7 @@ import com.devil.phoenixproject.domain.model.WorkoutSession
 import com.devil.phoenixproject.domain.onerepmax.WorkoutVelocityPoint
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 
 const val MAX_RECENT_EXERCISE_SESSIONS = 5
 
@@ -167,6 +168,17 @@ interface WorkoutRepository {
      * Get completed workout sessions belonging to a routine session.
      */
     suspend fun getSessionsForRoutineSession(profileId: String, routineSessionId: String): List<WorkoutSession>
+
+    /** Checks the persisted completion and working-set evidence for a run. */
+    suspend fun isRoutineEffortEligible(profileId: String, routineSessionId: String): Boolean = false
+
+    /** Returns false when the matching committed run is not eligible. Invalid scores throw. */
+    suspend fun saveRoutineEffort(profileId: String, routineSessionId: String, score: Int): Boolean = false
+
+    /** Visible local ratings for one profile, keyed by routine execution id. */
+    suspend fun getRoutineEfforts(profileId: String): Map<String, Int> = emptyMap()
+
+    fun observeRoutineEfforts(profileId: String): Flow<Map<String, Int>> = flow { emit(getRoutineEfforts(profileId)) }
 
     /** Persist the finish of a routine and make its saved sets eligible for push. */
     suspend fun markRoutineWorkoutComplete(profileId: String, routineSessionId: String, completedAtMs: Long) = Unit

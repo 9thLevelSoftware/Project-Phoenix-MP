@@ -2177,6 +2177,8 @@ class SqlDelightSyncRepository(
                     applyPulledWorkoutDeletion(ownerUserId, deletion, profileId)
                 }
 
+                // Claimed runs whose routine rating may need to follow their components.
+                val claimedRunTargets = linkedMapOf<String, String>()
                 val routedSessions = sessions.map { session ->
                     val portalSessionId = session.routineSessionId?.takeIf { it.isNotBlank() } ?: session.id
                     val claimedTargetProfileId = claimedPullProfileId(
@@ -2186,9 +2188,17 @@ class SqlDelightSyncRepository(
                     )
                     val targetProfileId = claimedTargetProfileId ?: profileId
                     if (claimedTargetProfileId != null) {
+                        // Every claimed session moves as it does on main, rated or not.
                         queries.adoptSessionProfile(profileId = targetProfileId, id = session.id)
+                        if (!session.routineSessionId.isNullOrBlank() && !claimedRunTargets.containsKey(portalSessionId)) {
+                            // Keep the first-seen target (commonMain has no Map.putIfAbsent on Kotlin/Native).
+                            claimedRunTargets[portalSessionId] = targetProfileId
+                        }
                     }
                     session.copy(profileId = targetProfileId)
+                }
+                for ((runId, targetProfileId) in claimedRunTargets) {
+                    moveClaimedRunRating(ownerUserId, runId, targetProfileId)
                 }
 
                 val liveSessions = routedSessions.filterNot { session ->
@@ -2905,10 +2915,11 @@ class SqlDelightSyncRepository(
 
         when (deletion.scope) {
             WorkoutDeletionScope.WORKOUT -> {
-                val targets = queries.selectLiveWorkoutComponentsForDeletion(deletion.portalSessionId).executeAsList()
+                val targets = queries.selectWorkoutComponentsForDeletion(deletion.portalSessionId).executeAsList()
                 targets.forEach { target ->
                     if (profileOwnerMatches(target.profile_id, ownerUserId)) {
                         queries.hardDeleteWorkoutComponent(target.id)
+                        target.routineSessionId?.let { queries.deleteOrphanRoutineEffort(target.profile_id, it) }
                     }
                 }
             }
@@ -2923,6 +2934,7 @@ class SqlDelightSyncRepository(
                     profileOwnerMatches(target.profile_id, ownerUserId)
                 ) {
                     queries.hardDeleteWorkoutComponent(exactId)
+                    target.routineSessionId?.let { queries.deleteOrphanRoutineEffort(target.profile_id, it) }
                 }
             }
         }
@@ -2966,6 +2978,22 @@ class SqlDelightSyncRepository(
             )
         }
         return claimedProfileId
+    }
+
+    /**
+     * Moves a claimed run's routine rating after its components have left the old profile.
+     * Never throws: a split run or a rating already held by the target keeps both scores.
+     */
+    private fun moveClaimedRunRating(ownerUserId: String, runId: String, targetProfileId: String) {
+        val claim = queries.selectLocalOwnershipClaim(ownerUserId, OwnershipEntityType.WORKOUT.name, runId)
+            .executeAsOneOrNull() ?: return
+        val source = claim.source_profile_id ?: return
+        if (source == targetProfileId) return
+        if (!queries.hasRoutineEffort(source, runId).executeAsOne()) return
+        if (queries.hasRoutineComponents(source, runId).executeAsOne()) return // Still split; a later pull retries.
+        if (queries.hasRoutineEffort(targetProfileId, runId).executeAsOne()) return // Conflict: keep both scores.
+        queries.adoptRoutineEffortIfGroupMoved(targetProfileId, source, runId)
+        queries.deleteOrphanRoutineEffort(source, runId)
     }
 
     private fun mergePulledSessionsInTransaction(

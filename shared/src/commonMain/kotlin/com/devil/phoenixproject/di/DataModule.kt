@@ -81,6 +81,14 @@ val dataModule = module {
             activeProfileId = { scope.getOrNull<UserProfileRepository>()?.activeProfile?.value?.id },
         )
     }
+    single {
+        val repository = get<WorkoutRepository>()
+        com.devil.phoenixproject.presentation.manager.RoutineEffortCompletion(
+            CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            repository::isRoutineEffortEligible,
+            repository::saveRoutineEffort,
+        )
+    }
     single<WorkoutDeletionRepository> { SqlDelightWorkoutDeletionRepository(get()) }
     single<PersonalRecordRepository> { SqlDelightPersonalRecordRepository(get()) }
     single<GamificationRepository> { SqlDelightGamificationRepository(get()) }
