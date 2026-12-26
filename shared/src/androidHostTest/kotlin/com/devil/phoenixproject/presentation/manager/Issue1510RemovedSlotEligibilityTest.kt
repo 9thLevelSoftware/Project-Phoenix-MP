@@ -187,7 +187,11 @@ class Issue1510RemovedSlotEligibilityTest {
         assertEquals(reps, h.coordinator.workoutParameters.value.reps)
         assertEquals(45f, h.coordinator.workoutParameters.value.weightPerCableKg)
         emitWorkingReps(rig, target = reps, reps = reps)
-        settleUntil("set $setIndex commit") { rig.sessions().size == before + 1 }
+        // The commit writes the WorkoutSession row first and its CompletedSet row in the same
+        // transaction. Wait for the set row itself, not just the session row.
+        settleUntil("set $setIndex commit") {
+            rig.sessions().size == before + 1 && rig.completedSetCount() == setIndex + 1
+        }
     }
 
     /** Load samples at the programmed weight, a 3-rep machine warm-up, then counted working reps. */
@@ -262,6 +266,8 @@ class Issue1510RemovedSlotEligibilityTest {
         fun sessions() = db.phoenixDatabaseQueries.selectAllSessions(PROFILE).executeAsList()
 
         fun completedSets(sessionId: String) = db.phoenixDatabaseQueries.selectCompletedSetsBySession(sessionId).executeAsList()
+
+        fun completedSetCount(): Int = sessions().sumOf { completedSets(it.id).size }
 
         suspend fun candidateIds(profileId: String, mode: ProgramMode, now: Long): List<String> =
             sets.getEligibleWorkingSetsForOneRepMax(EXERCISE_ID, profileId, mode.displayName, now - 28L * DAY_MS, now).map { it.id }
