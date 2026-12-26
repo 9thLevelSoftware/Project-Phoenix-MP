@@ -640,6 +640,20 @@ class ActiveWorkoutRuntimeCodecInvariantTest {
         assertEveryDocumentCaseIsCorrupt(cases)
     }
 
+    @Test
+    fun heldDecisionWithoutAPreviousRestPlanIsDiscoverable() = runTest {
+        val source = documentJson()
+        val held = Json.parseToJsonElement("""{"generation":1,"phase":"HELD","rows":[]}""")
+        insertRaw(source.with("extension", held))
+        val found = assertIs<ActiveWorkoutRuntimeDiscoveryResult.Found>(repository.discover("profile-a", "routine-a"))
+        val loaded = assertIs<ActiveWorkoutRuntimeLoadResult.Loaded>(found.loadResult)
+        assertEquals(held, json.encodeToJsonElement(loaded.document).jsonObject["extension"])
+        assertEveryDocumentCaseIsCorrupt(listOf(
+            case("up next without accepted row", source.with("extension", held.jsonObject.with("phase", JsonPrimitive("UP_NEXT")))),
+            case("unknown phase", source.with("extension", held.jsonObject.with("phase", JsonPrimitive("DRAFT")))),
+        ))
+    }
+
     private suspend fun assertEveryDocumentCaseIsCorrupt(cases: List<NamedPayload>) {
         cases.forEach { case ->
             insertRaw(case.payload)

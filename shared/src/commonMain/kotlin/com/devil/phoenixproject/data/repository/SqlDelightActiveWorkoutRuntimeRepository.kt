@@ -228,6 +228,19 @@ class SqlDelightActiveWorkoutRuntimeRepository internal constructor(
         ?.takeIf { it >= 0 }
 }
 
+/** Caller holds the run transition lock. Never replay an append on a lost acknowledgement. */
+internal suspend fun ActiveWorkoutRuntimeRepository.checkpointExtension(document: ActiveWorkoutRuntimeDocument) {
+    requireNotNull(document.extension)
+    try {
+        replace(document.profileId, document.routineSessionId, document)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        val observed = load(document.profileId, document.routineSessionId) as? ActiveWorkoutRuntimeLoadResult.Loaded
+        if (observed?.document != document) throw failure
+    }
+}
+
 internal interface ActiveWorkoutRuntimeJsonCodec {
     fun encode(document: ActiveWorkoutRuntimeDocument): String
     fun parseObject(payload: String): JsonObject?

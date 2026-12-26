@@ -675,6 +675,90 @@ class SqlDelightActiveWorkoutRuntimeRepositoryTest {
         }
     }
 
+    @Test
+    fun reopeningSqliteReconstructsOrderedPrescriptionsBeforeCheckingAnAddedCursor() = runTest {
+        val row = com.devil.phoenixproject.domain.model.RoutineExercise(
+            id = "addition-a", exercise = com.devil.phoenixproject.domain.model.Exercise("Curl", "Arms", id = "curl"),
+            orderIndex = 3, weightPerCableKg = 8f, setReps = listOf(10, 8, null),
+            setRestSeconds = listOf(60, 45, 30), setWeightsPerCableKg = listOf(8f, 10f, 12f),
+            warmupSets = listOf(com.devil.phoenixproject.domain.model.WarmupSet(5, 50)),
+            programMode = ProgramMode.Pump, defaultRackItemIds = listOf("plate"), stopAtTop = true,
+        )
+        val source = runtime().copy(restTransitionPlan = null)
+        val template = com.devil.phoenixproject.domain.model.Routine(
+            source.routineId, "Base", profileId = source.profileId,
+            exercises = (0..2).map { row.copy(id = "original-$it", orderIndex = it) },
+        )
+        val first = row.copy(id = source.routineExerciseId)
+        val second = row.copy(id = "addition-b", orderIndex = 4, setReps = listOf(4, 4))
+        val file = java.io.File.createTempFile("phoenix-extension", ".db")
+        val url = "jdbc:sqlite:${file.absolutePath}?foreign_keys=on"
+        try {
+            JdbcSqliteDriver(url).use { com.devil.phoenixproject.testutil.createTestSchema(it) }
+            val bareTemplate = template.copy(exercises = template.exercises + first.copy(setReps = listOf(10, 8)))
+            val held = source.copy(extension = WorkoutExtensionSnapshot(5, WorkoutExtensionPhase.HELD, emptyList()))
+            JdbcSqliteDriver(url).use { SqlDelightActiveWorkoutRuntimeRepository(PhoenixDatabase(it)).checkpointExtension(held) }
+            // Opening an editor has no durable representation. Process loss before Confirm
+            // must leave the original bare decision even with no preceding rest checkpoint.
+            JdbcSqliteDriver(url).use {
+                val repo = SqlDelightActiveWorkoutRuntimeRepository(PhoenixDatabase(it))
+                val stored = assertIs<ActiveWorkoutRuntimeLoadResult.Loaded>(repo.load(held.profileId, held.routineSessionId)).document
+                assertEquals(held, stored)
+                assertEquals(bareTemplate, stored.effectiveRoutineForRecovery(bareTemplate))
+            }
+            for ((phase, rows) in listOf(
+                WorkoutExtensionPhase.IN_PROGRESS to listOf(first),
+                WorkoutExtensionPhase.UP_NEXT to listOf(first.copy(setReps = listOf(10, 8)), second),
+            )) {
+                val doc = source.copy(extension = WorkoutExtensionSnapshot(7, phase, rows))
+                JdbcSqliteDriver(url).use { SqlDelightActiveWorkoutRuntimeRepository(PhoenixDatabase(it)).checkpointExtension(doc) }
+                JdbcSqliteDriver(url).use {
+                    val reader = SqlDelightActiveWorkoutRuntimeRepository(PhoenixDatabase(it))
+                    val found = assertIs<ActiveWorkoutRuntimeDiscoveryResult.Found>(reader.discover(source.profileId, source.routineId))
+                    val restored = assertIs<ActiveWorkoutRuntimeLoadResult.Loaded>(found.loadResult).document
+                    assertEquals(doc, restored)
+                    val effective = requireNotNull(restored.effectiveRoutineForRecovery(template))
+                    assertEquals(template.exercises + rows, effective.exercises)
+                    assertEquals(8, effective.exercises[restored.sourceExerciseIndex].setReps[restored.sourceSetIndex])
+                    assertNull(restored.effectiveRoutineForRecovery(effective)) // Never double-append.
+                    assertNull(restored.effectiveRoutineForRecovery(template.copy(profileId = "other")))
+                }
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun ambiguousAcknowledgementReconcilesExactGenerationWithoutASecondWrite() = runTest {
+        val doc = runtime().copy(restTransitionPlan = null, extension = WorkoutExtensionSnapshot(1, WorkoutExtensionPhase.HELD, emptyList()))
+        var writeFirst = true
+        var attempts = 0
+        val unreliable = object : ActiveWorkoutRuntimeRepository by repository {
+            override suspend fun replace(profileId: String, routineSessionId: String, document: ActiveWorkoutRuntimeDocument) {
+                attempts++
+                if (writeFirst) repository.replace(profileId, routineSessionId, document)
+                throw IllegalStateException("write acknowledgement lost")
+            }
+        }
+        unreliable.checkpointExtension(doc)
+        assertEquals(1, attempts)
+        writeFirst = false
+        assertFailsWith<IllegalStateException> {
+            unreliable.checkpointExtension(doc.copy(extension = doc.extension!!.copy(generation = 2)))
+        }
+        assertEquals(2, attempts)
+        assertEquals(doc, assertIs<ActiveWorkoutRuntimeLoadResult.Loaded>(repository.load(doc.profileId, doc.routineSessionId)).document)
+    }
+
+    @Test
+    fun legacyRunWithoutExtensionHasNoNewKeyForStrictOldReaders() = runTest {
+        val payload = objectJson()
+        assertFalse("extension" in payload)
+        insertRaw(2, payload)
+        assertNull(assertIs<ActiveWorkoutRuntimeLoadResult.Loaded>(repository.load("profile-a", "routine-session-a")).document.extension)
+    }
+
     private suspend fun assertRejected(expected: ActiveWorkoutRuntimeRejection) {
         val rejected = assertIs<ActiveWorkoutRuntimeLoadResult.Rejected>(repository.load("profile-a", "routine-session-a"))
         assertEquals(expected, rejected.reason)

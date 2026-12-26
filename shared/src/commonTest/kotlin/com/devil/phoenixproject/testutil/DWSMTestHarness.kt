@@ -291,6 +291,8 @@ internal class DWSMTestHarness(
     onRoutineBoundary: () -> Unit = { hrmBleManager?.requestRoutineBoundaryReconnect() },
     dataBackupManager: com.devil.phoenixproject.util.DataBackupManager? = null,
     completedSetRepositoryOverride: CompletedSetRepository? = null,
+    // Issue #1522: the final-rest hold is phone-only; harnesses opt in explicitly.
+    finalRestAddExerciseEnabled: Boolean = false,
     scopeDispatcher: CoroutineDispatcher = StandardTestDispatcher(testScope.testScheduler),
     biomechanicsDispatcher: CoroutineDispatcher = StandardTestDispatcher(testScope.testScheduler),
     powerLossControlSource: PowerLossControlSource? = null,
@@ -433,6 +435,7 @@ internal class DWSMTestHarness(
     }
 
     val dwsm = DefaultWorkoutSessionManager(
+        finalRestAddExerciseEnabled = finalRestAddExerciseEnabled,
         bleRepository = fakeBleRepo,
         workoutRepository = workoutRepository,
         exerciseRepository = fakeExerciseRepo,

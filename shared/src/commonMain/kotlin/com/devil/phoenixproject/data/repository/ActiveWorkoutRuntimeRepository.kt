@@ -375,6 +375,10 @@ data class ActiveWorkoutRuntimeDocument(
      */
     val cycleId: String? = null,
     val cycleDayNumber: Int? = null,
+    /** Null preserves the strict legacy payload for runs without a terminal decision. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val extension: WorkoutExtensionSnapshot? = null,
     /** Local run-scoped policy; documents written before #1514 default to per-set. */
     val routineEffortMode: String = "AFTER_EACH_SET",
 ) {

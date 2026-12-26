@@ -719,6 +719,9 @@ class GarminSessionController(
             }
             // Resting: identity-bound applyRestTransition only; no forced timer/index
             // mutation, no implicit drop-set answer, no chained summary→rest→start.
+            // A held final rest is decided on the phone (Continue / End); START cannot pass it.
+            state is WorkoutState.Resting && session.finalRestDecision.value != null ->
+                reject(cmd, GarminProtocol.REASON_NOT_READY, record)
             state is WorkoutState.Resting -> runRestTransition(cmd, record, deviceRef)
             // Routine SetReady + Idle: identical to phone START (skipCountdown = true
             // lives inside RoutineFlowManager — no remote-only countdown exists).

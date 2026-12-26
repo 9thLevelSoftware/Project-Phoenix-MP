@@ -2430,12 +2430,12 @@ class DWSMRoutineFlowTest {
      */
     @Test
     fun sessionAppend_linearRoutine_getNextStepFromOldLastSetReturnsAppendedExercise() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             val routine = WorkoutStateFixtures.createTestRoutine(exerciseCount = 2, setsPerExercise = 2)
-            installTerminalSummaryState(harness, routine, exerciseIndex = 1, setIndex = 1)
+            harness.enterFinalRest(routine, exerciseIndex = 1, setIndex = 1)
 
-            assertTrue(harness.dwsm.appendExerciseToActiveSession(extraExercise(harness)), "append must be accepted")
+            assertTrue(harness.acceptFinalExercise(extraExercise(harness)), "append must be accepted")
             val updated = harness.coordinator.loadedRoutine.value
             assertNotNull(updated)
             val appendedIndex = updated.exercises.lastIndex
@@ -2459,12 +2459,12 @@ class DWSMRoutineFlowTest {
      */
     @Test
     fun sessionAppend_supersetTail_getNextStepReturnsStandaloneAfterSuperset() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             val routine = supersetTailRoutine()
-            installTerminalSummaryState(harness, routine, exerciseIndex = 2, setIndex = 2)
+            harness.enterFinalRest(routine, exerciseIndex = 2, setIndex = 2)
 
-            assertTrue(harness.dwsm.appendExerciseToActiveSession(extraExercise(harness)), "append must be accepted")
+            assertTrue(harness.acceptFinalExercise(extraExercise(harness)), "append must be accepted")
             val updated = harness.coordinator.loadedRoutine.value
             assertNotNull(updated)
 

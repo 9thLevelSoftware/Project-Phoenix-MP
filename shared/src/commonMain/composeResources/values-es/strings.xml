@@ -222,6 +222,9 @@
     <string name="add_exercise">Añadir ejercicio</string>
     <!-- Issue #1018: commit label for the session-only add flow on the terminal set summary (not the editor's template-writing "Add to Routine"). -->
     <string name="add_to_workout">Añadir al entrenamiento</string>
+    <string name="workout_continue_to_rest">Continuar al descanso</string>
+    <string name="for_this_workout_only">Solo para este entrenamiento</string>
+    <string name="final_rest_action_failed">No se pudo guardar el cambio. Inténtalo de nuevo.</string>
     <string name="delete_routine">Eliminar rutina</string>
     <string name="delete_routine_message">¿Seguro que quieres eliminar '%1$s'?</string>
     <!-- #772: routine CSV import and export -->
@@ -2075,7 +2078,6 @@
     <string name="just_lift_auto_stop_ready">AUTO-PARADA LISTO</string>
     <string name="routine_overview_est_prefix">Est. </string>
     <string name="routine_overview_est_suffix"> (est.)</string>
-    <string name="workout_complete_routine">Completar rutina</string>
     <string name="workout_next_set">Siguiente serie</string>
     <string name="workout_start_next_exercise">Iniciar siguiente ejercicio</string>
     <string name="workout_start_new">Iniciar nuevo entrenamiento</string>
