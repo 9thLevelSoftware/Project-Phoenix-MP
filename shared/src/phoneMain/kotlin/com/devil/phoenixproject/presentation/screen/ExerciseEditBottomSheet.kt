@@ -389,7 +389,7 @@ fun ExerciseEditBottomSheet(
                 .navigationBarsPadding()
                 .padding(vertical = Spacing.extraSmall),
         ) {
-            Box(Modifier.padding(horizontal = SHEET_PADDING)) {
+            Column(Modifier.padding(horizontal = SHEET_PADDING)) {
                 PhoenixSheetHeader(
                     title = stringResource(Res.string.exercise_edit_title),
                     subtitle = exercise.exercise.displayName,
