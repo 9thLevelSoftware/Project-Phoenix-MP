@@ -13,10 +13,16 @@ import com.devil.phoenixproject.data.preferences.toLegacySingleExerciseDefaults
 import com.devil.phoenixproject.data.repository.ActiveProfileContext
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeDiscoveryResult
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeDocument
+import com.devil.phoenixproject.data.repository.WorkoutExtensionPhase
+import com.devil.phoenixproject.data.repository.WorkoutExtensionSnapshot
+import com.devil.phoenixproject.data.repository.effectiveRoutineForRecovery
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeLoadResult
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeLookupKey
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeRepository
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeResumeResult
+import com.devil.phoenixproject.data.repository.RoutineRunStartDocument
+import com.devil.phoenixproject.data.repository.RunStartSelection
+import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeRowRevision
 import com.devil.phoenixproject.data.repository.ManualResumeContinuation
 import com.devil.phoenixproject.data.repository.AutoStopUiState
 import com.devil.phoenixproject.data.repository.BleRepository
@@ -109,6 +115,7 @@ import com.devil.phoenixproject.getPlatform
 import com.devil.phoenixproject.util.BleConstants
 import com.devil.phoenixproject.util.BlePacketFactory
 import com.devil.phoenixproject.util.CommandLimits
+import com.devil.phoenixproject.util.isNoSessionsForRoutineFailure
 import com.devil.phoenixproject.util.Constants
 import com.devil.phoenixproject.util.withPlatformLock
 import com.devil.phoenixproject.util.DataBackupManager
@@ -599,6 +606,9 @@ internal const val SUMMARY_COMMIT_WAIT_MS = 5_000L
  */
 class ActiveSessionEngine(
     val coordinator: WorkoutCoordinator,
+    // Issue #1522: only phone surfaces that can offer Add Exercise on final rest hold
+    // the terminal rest. TV and every other surface keep normal immediate completion.
+    private val finalRestAddExerciseEnabled: Boolean = false,
     private val bleRepository: BleRepository,
     private val workoutRepository: WorkoutRepository,
     private val exerciseRepository: ExerciseRepository,
@@ -760,15 +770,23 @@ class ActiveSessionEngine(
         when (val loadResult = found.loadResult) {
             ActiveWorkoutRuntimeLoadResult.Missing -> return RoutineResumeDiscovery.Missing
 
+            is ActiveWorkoutRuntimeLoadResult.Started -> {
+                val start = loadResult.document
+                rowRevision = loadResult.rowRevision
+                manualRecoveryCoordinates = validatedManualRecoveryCoordinates(routine, start.routineExerciseId, start.sourceExerciseIndex, start.sourceSetIndex)
+                progressInfo = persistedProgressInfo(routine, manualRecoveryCoordinates)
+            }
+
             is ActiveWorkoutRuntimeLoadResult.Loaded -> {
                 rowRevision = loadResult.rowRevision
+                val effective = loadResult.document.effectiveRoutineForRecovery(routine) ?: return RoutineResumeDiscovery.Missing
                 manualRecoveryCoordinates = validatedManualRecoveryCoordinates(
-                    routine = routine,
+                    routine = effective,
                     routineExerciseId = loadResult.document.routineExerciseId,
                     exerciseIndex = loadResult.document.sourceExerciseIndex,
                     setIndex = loadResult.document.sourceSetIndex,
                 )
-                progressInfo = persistedProgressInfo(routine, manualRecoveryCoordinates)
+                progressInfo = persistedProgressInfo(effective, manualRecoveryCoordinates)
             }
 
             is ActiveWorkoutRuntimeLoadResult.Rejected -> {
@@ -961,6 +979,7 @@ class ActiveSessionEngine(
         if (!runtimeResumeAuthorityIsCurrent(handle, pending)) return ActiveWorkoutRuntimeResumeResult.Superseded
 
         val document = when (loaded) {
+            is ActiveWorkoutRuntimeLoadResult.Started -> return resumeRunStart(handle, pending, loaded)
             ActiveWorkoutRuntimeLoadResult.Missing -> return ActiveWorkoutRuntimeResumeResult.Missing
 
             is ActiveWorkoutRuntimeLoadResult.Rejected -> {
@@ -1002,6 +1021,7 @@ class ActiveSessionEngine(
             recoveryPreparationCallsForTest++
             flowDelegate?.prepareRoutineForRecovery(
                 routine = handle.selectedRoutine,
+                runtime = document,
                 exerciseIndex = document.sourceExerciseIndex,
                 setIndex = document.sourceSetIndex,
                 launchOrigin = handle.launchOrigin,
@@ -1152,6 +1172,65 @@ class ActiveSessionEngine(
         return publicationResult
     }
 
+    private suspend fun resumeRunStart(
+        handle: RoutineResumeHandle.Persisted,
+        pending: PendingRuntimeResume,
+        loaded: ActiveWorkoutRuntimeLoadResult.Started,
+    ): ActiveWorkoutRuntimeResumeResult {
+        val start = loaded.document
+        if (loaded.rowRevision != handle.rowRevision) return ActiveWorkoutRuntimeResumeResult.Superseded
+        if (start.profileId != handle.selectedProfileId || start.routineId != handle.selectedRoutine.id ||
+            start.routineSessionId != handle.lookupKey.routineSessionId || handle.manualRecoveryCoordinates == null
+        ) return deleteInvalidDiscoveredRuntime(handle, pending)
+        val flow = flowDelegate ?: return ActiveWorkoutRuntimeResumeResult.RetryableFailure
+        return try {
+            val preparation = flow.prepareRoutineForRecovery(
+                routine = handle.selectedRoutine,
+                exerciseIndex = start.sourceExerciseIndex,
+                setIndex = start.sourceSetIndex,
+                launchOrigin = handle.launchOrigin,
+                cycleId = start.cycleId,
+                cycleDayNumber = start.cycleDayNumber,
+                publicationStillCurrent = { runtimeResumeAuthorityIsCurrent(handle, pending) },
+                publishWeightFailure = { failure -> publishRecoveryWeightFailure(handle, pending, failure) },
+            )
+            currentCoroutineContext().ensureActive()
+            if (!runtimeResumeAuthorityIsCurrent(handle, pending)) return ActiveWorkoutRuntimeResumeResult.Superseded
+            if (preparation == null || preparation.sourceExercise.id != start.routineExerciseId ||
+                (start.selection?.reps == 0 && !preparation.sourceExercise.isAmrapSet(start.sourceSetIndex) && preparation.sourceExercise.duration == null)) {
+                return deleteInvalidDiscoveredRuntime(handle, pending)
+            }
+            restTransitionMutex.withLock {
+                val current = activeWorkoutRuntimeRepository.load(start.profileId, start.routineSessionId)
+                currentCoroutineContext().ensureActive()
+                if (current != loaded || !runtimeResumeAuthorityIsCurrent(handle, pending)) {
+                    return@withLock ActiveWorkoutRuntimeResumeResult.Superseded
+                }
+                val published = flow.publishRecoveredRunStart(preparation.copy(startSelection = start.selection)) { publish ->
+                    val claim = executionGuard.beginRecoveryPublication(null, handle.managerGeneration.recoveryPublicationEpoch, false)
+                        ?: return@publishRecoveredRunStart false
+                    executionGuard.commitRecoveryPublication(claim, {
+                        routineResumeHandleIsCurrent(handle) && coordinator.partnerPolicy == null &&
+                            captureExternalCommandInputStamp() == pending.externalCommandInputStamp
+                    }) {
+                        publish()
+                        coordinator.currentRoutineId = start.routineId
+                        coordinator.currentRoutineName = preparation.resolvedRoutine.name
+                        coordinator.currentRoutineSessionId = start.routineSessionId
+                        routineEffortRun.restore(start.profileId, start.routineSessionId, start.routineEffortMode)
+                        activeRunStart.value = RunStartCheckpoint(start, loaded.rowRevision)
+                        executionGuard.supersedeRecoveryPublication()
+                    }
+                }
+                if (published) ActiveWorkoutRuntimeResumeResult.RestoredSetReady else ActiveWorkoutRuntimeResumeResult.Superseded
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            ActiveWorkoutRuntimeResumeResult.RetryableFailure
+        }
+    }
+
     private fun routineResumeHandleProfileIsCurrent(handle: RoutineResumeHandle.Persisted): Boolean {
         val profile = userProfileRepository.activeProfileContext.value as? ActiveProfileContext.Ready
             ?: return false
@@ -1232,6 +1311,8 @@ class ActiveSessionEngine(
         if (!routineResumeHandleIsCurrent(handle)) return RoutineResumeDiscardResult.Superseded
         when (loaded) {
             ActiveWorkoutRuntimeLoadResult.Missing -> return RoutineResumeDiscardResult.Missing
+            is ActiveWorkoutRuntimeLoadResult.Started ->
+                if (loaded.rowRevision != handle.rowRevision) return RoutineResumeDiscardResult.Superseded
 
             is ActiveWorkoutRuntimeLoadResult.Loaded ->
                 if (loaded.rowRevision != handle.rowRevision) return RoutineResumeDiscardResult.Superseded
@@ -1306,6 +1387,7 @@ class ActiveSessionEngine(
                 return ActiveWorkoutRuntimeResumeResult.Superseded
             }
             val currentRevision = when (current) {
+                is ActiveWorkoutRuntimeLoadResult.Started -> current.rowRevision
                 ActiveWorkoutRuntimeLoadResult.Missing -> return ActiveWorkoutRuntimeResumeResult.Missing
                 is ActiveWorkoutRuntimeLoadResult.Loaded -> current.rowRevision
                 is ActiveWorkoutRuntimeLoadResult.Rejected -> current.rowRevision
@@ -1788,13 +1870,15 @@ class ActiveSessionEngine(
             ),
         )
         restoredTeardownRetryOwner = guardOwner
+        publishHeldDecision(document)
+        val upNext = preparation.resolvedRoutine.exercises.lastOrNull()?.takeIf { document.heldPhase() == FinalRestPhase.UP_NEXT }
         coordinator._workoutState.value = WorkoutState.Resting(
             restSecondsRemaining = remainingSeconds,
-            nextExerciseName = preparation.sourceExercise.exercise.displayName,
-            isLastExercise = false,
-            currentSet = document.sourceSetIndex + 1,
-            totalSets = preparation.sourceExercise.setReps.size,
-            nextExerciseIndex = document.sourceExerciseIndex,
+            nextExerciseName = (upNext ?: preparation.sourceExercise).exercise.displayName,
+            isLastExercise = document.heldPhase() == FinalRestPhase.HELD,
+            currentSet = if (upNext != null) 0 else document.sourceSetIndex + 1,
+            totalSets = (upNext ?: preparation.sourceExercise).setReps.size,
+            nextExerciseIndex = if (upNext != null) preparation.resolvedRoutine.exercises.lastIndex else document.sourceExerciseIndex,
         )
         beforeRestoredRoutineFlowPublicationForTest?.invoke()
         coordinator._routineFlowState.value = RoutineFlowState.SetReady(
@@ -1858,6 +1942,155 @@ class ActiveSessionEngine(
     // the routine owner's next attempt number on its step without writing an owner row there.
     private val nonOwnerAttemptSourceSessionIds = MutableStateFlow<Set<String>>(emptySet())
     private val restTransitionMutex = Mutex()
+    private val runCommits = MutableStateFlow<Map<Pair<String, String>, RoutineCommitBarrier>>(emptyMap())
+    private val postSaveDrain = MutableStateFlow<Map<Pair<String, String>, CompletableDeferred<Unit>>>(emptyMap())
+    private val finishRetries = MutableStateFlow<Map<String, () -> Unit>>(emptyMap())
+    private val legacySaveRetries = MutableStateFlow<Map<String, suspend () -> Unit>>(emptyMap())
+    // An unknown write is not a refusal: retain the original candidate, including its row ID,
+    // and fence timer/control rewrites until exact read-back resolves ownership.
+    private var uncertainDecision: Pair<FinalRestDecision, ActiveWorkoutRuntimeDocument>? = null
+
+    private fun commitBarrier(owner: String, run: String): RoutineCommitBarrier {
+        val key = owner to run
+        while (true) {
+            val current = runCommits.value
+            current[key]?.let { return it }
+            val barrier = RoutineCommitBarrier(owner, run)
+            if (runCommits.compareAndSet(current, current + (key to barrier))) return barrier
+        }
+    }
+
+    private fun ActiveWorkoutRuntimeDocument.heldPhase() = when (extension?.phase) {
+        WorkoutExtensionPhase.HELD -> FinalRestPhase.HELD
+        WorkoutExtensionPhase.UP_NEXT -> FinalRestPhase.UP_NEXT
+        else -> null
+    }
+
+    private fun publishHeldDecision(document: ActiveWorkoutRuntimeDocument) {
+        val phase = document.heldPhase() ?: return
+        coordinator._finalRestDecision.value = FinalRestDecision(document.routineSessionId, requireNotNull(document.extension).generation, phase)
+    }
+
+    /** Called only under the transition mutex; presentation alone never grants authority. */
+    private fun decisionDocument(expected: FinalRestDecision): ActiveWorkoutRuntimeDocument? {
+        val document = activeRuntimeDocument ?: return null
+        val plan = coordinator._restTransitionPlan.value ?: return null
+        val routine = coordinator._loadedRoutine.value ?: return null
+        if (coordinator.finalRestDecision.value != expected || expected.runId != document.routineSessionId ||
+            coordinator._workoutState.value !is WorkoutState.Resting || coordinator._routineFlowState.value is RoutineFlowState.Complete ||
+            expected.runId in finishRetries.value || coordinator.stopWorkoutInProgress.value || document.heldPhase() == null) return null
+        val authorized = executionGuard.currentLease?.let { hasRestTransitionAuthority(document, plan, it) }
+            ?: restoredRuntimeOwner?.let { hasRestoredRestTransitionAuthority(it, document, plan) } ?: false
+        if (!authorized) return null
+        val delegate = flowDelegate ?: return null
+        val successor = delegate.getNextStepForRecovery(routine, document.sourceExerciseIndex, document.sourceSetIndex)
+        if (expected.phase == FinalRestPhase.UP_NEXT) {
+            if (document.heldPhase() != FinalRestPhase.UP_NEXT || successor != (routine.exercises.lastIndex to 0) ||
+                routine.exercises.last().id != document.extension?.rows?.lastOrNull()?.id) return null
+        } else if (document.heldPhase() != FinalRestPhase.HELD || successor != null || !isTerminalRoutineStep()) return null
+        return document
+    }
+
+    internal suspend fun beginFinalRestEdit(expected: FinalRestDecision): Boolean = restTransitionMutex.withLock {
+        if (uncertainDecision?.first == expected) return@withLock false
+        if (expected.phase != FinalRestPhase.HELD || decisionDocument(expected) == null) return@withLock false
+        coordinator._finalRestDecision.value = expected.copy(phase = FinalRestPhase.EDITING)
+        true
+    }
+
+    internal suspend fun cancelFinalRestEdit(expected: FinalRestDecision): Boolean = restTransitionMutex.withLock {
+        if (uncertainDecision?.first == expected) return@withLock false
+        if (expected.phase != FinalRestPhase.EDITING || decisionDocument(expected) == null) return@withLock false
+        coordinator._finalRestDecision.value = expected.copy(generation = expected.generation + 1, phase = FinalRestPhase.HELD)
+        true
+    }
+
+    /** Keep checkpoint and publication together even if the picker coroutine leaves composition. */
+    private suspend fun commitDecision(expected: FinalRestDecision, prior: ActiveWorkoutRuntimeDocument, updated: ActiveWorkoutRuntimeDocument): Boolean {
+        val plan = prior.restTransitionPlan ?: return false
+        val version = activeRuntimeDocumentVersion
+        val restored = restoredRuntimeOwner
+        val uncertain = uncertainDecision?.takeIf { it.first == expected }
+        if (uncertain != null && uncertain.second != updated) return false
+        if (uncertain != null || !replaceRuntimeDocument(updated)) {
+            when (runtimeDocumentCommitStatus(updated, prior)) {
+                RuntimeDocumentCommitStatus.COMMITTED -> uncertainDecision = null
+                RuntimeDocumentCommitStatus.UNCHANGED_PRIOR -> { uncertainDecision = null; return false }
+                else -> { uncertainDecision = expected to updated; return false }
+            }
+        }
+        if (decisionDocument(expected) != prior || activeRuntimeDocumentVersion != version) return false
+        if (restored != null) {
+            if (reconcileRestoredDocumentCommitLocked(restored, prior, version, plan, updated) == null) return false
+        } else {
+            setActiveRuntimeDocument(updated)
+            coordinator._restTransitionPlan.value = updated.restTransitionPlan
+        }
+        return true
+    }
+
+    internal suspend fun confirmFinalRestEdit(expected: FinalRestDecision, exercise: RoutineExercise): Boolean = restTransitionMutex.withLock {
+        val document = decisionDocument(expected) ?: return@withLock false
+        if (expected.phase != FinalRestPhase.EDITING) return@withLock false
+        val routine = coordinator._loadedRoutine.value ?: return@withLock false
+        val pending = uncertainDecision?.takeIf { it.first == expected }?.second
+        if (pending != null && pending.heldPhase() != FinalRestPhase.UP_NEXT) return@withLock false
+        val row = pending?.extension?.rows?.lastOrNull() ?: routine.standaloneExtensionRow(exercise)
+        val updated = try {
+            pending ?: document.copy(extension = WorkoutExtensionSnapshot(expected.generation + 1, WorkoutExtensionPhase.UP_NEXT, document.extension!!.rows + row))
+        } catch (_: IllegalArgumentException) { return@withLock false }
+        val index = routine.exercises.size
+        val extended = routine.copy(exercises = routine.exercises + row)
+        if (flowDelegate?.getNextStepForRecovery(extended, document.sourceExerciseIndex, document.sourceSetIndex) != (index to 0)) return@withLock false
+        withContext(NonCancellable) {
+            if (!commitDecision(expected, document, updated)) return@withContext false
+            val plan = requireNotNull(document.restTransitionPlan)
+            cachedTransitionNavigation = CachedTransitionNavigation(plan.transitionId, plan.sourceExecutionId, index to 0, document.cycleId, document.cycleDayNumber)
+            coordinator._loadedRoutine.value = extended
+            coordinator._userAdjustedWeightDuringRest = false
+            persistedRestTimerOwner?.navigationParametersPublished = false
+            val rest = coordinator._workoutState.value as WorkoutState.Resting
+            coordinator._workoutState.value = rest.copy(nextExerciseIndex = index, nextExerciseName = row.exercise.displayName,
+                isLastExercise = false, currentSet = 0, totalSets = row.setReps.size, isSupersetTransition = false, supersetLabel = null)
+            publishHeldDecision(updated)
+            refreshActivePlanOwnedRestPresentationLocked()
+            true
+        }
+    }
+
+    internal suspend fun consumeFinalRest(expected: FinalRestDecision, end: Boolean): Boolean = restTransitionMutex.withLock {
+        val document = decisionDocument(expected) ?: return@withLock false
+        if (!end && expected.phase == FinalRestPhase.EDITING) return@withLock false
+        val plan = requireNotNull(document.restTransitionPlan)
+        val lease = executionGuard.currentLease
+        val next = !end && expected.phase == FinalRestPhase.UP_NEXT
+        // Continue bypasses the durable write, so it must explicitly respect an
+        // ambiguous End. Only retrying that End can reconcile its checkpoint.
+        if (next && uncertainDecision?.first == expected) return@withLock false
+        val routine = coordinator._loadedRoutine.value ?: return@withLock false
+        val cleared = document.copy(restTransitionPlan = null, extension = document.extension?.takeIf { it.rows.isNotEmpty() }?.copy(phase = WorkoutExtensionPhase.IN_PROGRESS))
+        withContext(NonCancellable) {
+            if (next) {
+                // Keep UP_NEXT on disk until the next completed source is checkpointed. A
+                // crash before its first set commits must return to manual readiness.
+                setActiveRuntimeDocument(cleared)
+                coordinator._restTransitionPlan.value = null
+            } else if (!commitDecision(expected, document, cleared)) return@withContext false
+            coordinator._finalRestDecision.value = null
+            coordinator.restTimerJob?.cancel()
+            coordinator.restTimerJob = null
+            restoredRuntimeOwner?.let { revokeRestoredActionAuthorityLocked(it.guardOwner) }
+            if (!next) {
+                completeRoutineRun(expectedProfileId = document.profileId, backupTag = "routine-complete-final-rest")
+            } else if (lease != null) {
+                startNextSetOrExerciseFor(lease, CachedTransitionNavigation(plan.transitionId, plan.sourceExecutionId, routine.exercises.lastIndex to 0, document.cycleId, document.cycleDayNumber), explicitStart = true)
+            } else {
+                coordinator._workoutState.value = WorkoutState.Idle
+                flowDelegate?.enterSetReady(routine.exercises.lastIndex, 0)
+            }
+            true
+        }
+    }
     private val runtimeResumeMutex = Mutex()
     private var pendingRuntimeResume: PendingRuntimeResume? = null
     private val pendingRuntimeCleanupRef = atomic<List<RuntimeCleanupTarget>>(emptyList())
@@ -1878,6 +2111,12 @@ class ActiveSessionEngine(
         set(value) {
             restoredTeardownRetryOwnerRef.value = value
         }
+    internal val routineEffortRun = RoutineEffortRunSnapshot()
+    internal fun isRoutineEffortRunCurrent(run: RoutineEffortRun): Boolean =
+        coordinator.currentRoutineSessionId == run.run && coordinator._loadedRoutine.value?.profileId == run.owner
+    private data class RunStartCheckpoint(val document: RoutineRunStartDocument, val revision: ActiveWorkoutRuntimeRowRevision? = null)
+    private val activeRunStart = atomic<RunStartCheckpoint?>(null)
+    private val runStartWriteMutex = Mutex()
     private var activeRuntimeDocument: ActiveWorkoutRuntimeDocument? = null
     private var activeRuntimeDocumentVersion: Long = 0L
     private var pendingInitialRestRuntimeDocument: ActiveWorkoutRuntimeDocument? = null
@@ -1938,6 +2177,7 @@ class ActiveSessionEngine(
         var restoredNormalDispatch: RestoredNormalDispatch? = null
         var restoredAcceptedOwner: RestoredRuntimeOwner? = null
         val reduction = restTransitionMutex.withLock {
+            if (activeRuntimeDocument?.heldPhase() != null) return@withLock RestTransitionReduction.NoOp(RestTransitionNoOpReason.AUTHORITY_CHANGED)
             val lease = executionGuard.currentLease
             if (lease == null) {
                 if (timerAuthority != null) {
@@ -2715,6 +2955,7 @@ class ActiveSessionEngine(
         val clearedDocumentVersion = restTransitionMutex.withLock {
             val lease = executionGuard.currentLease ?: return@withLock null
             val document = activeRuntimeDocument ?: return@withLock null
+            if (document.heldPhase() != null) return@withLock null
             val currentPlan = coordinator._restTransitionPlan.value
             if (currentPlan !is RestTransitionPlan.NormalAdvance && currentPlan !is RestTransitionPlan.Declined) {
                 return@withLock null
@@ -4404,6 +4645,7 @@ class ActiveSessionEngine(
     }
 
     private suspend fun replaceRuntimeDocument(document: ActiveWorkoutRuntimeDocument): Boolean {
+        if (uncertainDecision?.first?.runId == document.routineSessionId) return false
         val pendingReplace = runtimeCleanupCandidateRef.value
             ?.takeIf { origin -> origin.document != document }
             ?.let { origin ->
@@ -4473,7 +4715,13 @@ class ActiveSessionEngine(
     }
 
     private fun setActiveRuntimeDocument(document: ActiveWorkoutRuntimeDocument) {
+        activeRunStart.value?.let { start ->
+            if (start.document.routineSessionId == document.routineSessionId && start.document.profileId == document.profileId) {
+                activeRunStart.compareAndSet(start, null)
+            }
+        }
         activeRuntimeDocument = document
+        routineEffortRun.restore(document.profileId, document.routineSessionId, document.routineEffortMode)
         activeRuntimeDocumentVersion++
         runtimeCleanupCandidateRef.value = RuntimeCleanupCandidate(
             document = document,
@@ -4654,6 +4902,9 @@ class ActiveSessionEngine(
      */
     internal fun isTerminalRoutineStep(): Boolean {
         val routine = coordinator._loadedRoutine.value ?: return false
+        // A missing successor is not evidence of a terminal set when the cursor is invalid.
+        val currentExercise = routine.exercises.getOrNull(coordinator._currentExerciseIndex.value) ?: return false
+        if (coordinator._currentSetIndex.value !in currentExercise.setReps.indices) return false
         if (routine.id.startsWith(DefaultWorkoutSessionManager.TEMP_SINGLE_EXERCISE_PREFIX)) return false
         if (coordinator._workoutParameters.value.isJustLift) return false
         if (coordinator._routineFlowState.value is RoutineFlowState.Complete) return false
@@ -4672,59 +4923,6 @@ class ActiveSessionEngine(
                 coordinator._currentExerciseIndex.value,
                 coordinator._currentSetIndex.value,
             ) == null
-        }
-    }
-
-    /**
-     * Issue #1018: rebind the already-cached terminal successor to a session-appended
-     * exercise, in the same guarded mutation as the append. The identity completion path
-     * caches `nextStep = null` before the summary is published, and later advance prefers
-     * that cache — without this rebind, Complete Routine still finishes the workout and
-     * ignores the new exercise.
-     *
-     * Contract (integration-model §3.1):
-     * - Runs under [restTransitionMutex], the lock [resolveNavigationOnce] uses. The
-     *   entry point is synchronous (UI save callback), so the lock is taken with
-     *   `tryLock`; contention refuses the append (returns false) rather than racing.
-     * - No-op success when no cache exists: live `getNextStep` will see the append.
-     * - Refuses when the cached `nextStep` is already non-null, or the cache identity does
-     *   not match the current plan — a non-null successor is never overwritten.
-     * - Replaces ONLY `nextStep` with `(newExerciseIndex, 0)` on the existing cache.
-     *   `transitionId`, `sourceExecutionId`, cycle ids and the durable
-     *   [RestTransitionPlan] are untouched, and no new rest plan is installed.
-     * - Deliberately does NOT call [resolveNavigationOnce] to "refresh": the transition-id
-     *   hit there returns the old cached null and the feature silently breaks.
-     */
-    internal fun rebindTerminalSuccessor(newExerciseIndex: Int): Boolean {
-        if (newExerciseIndex < 0) return false
-        if (!restTransitionMutex.tryLock()) {
-            Logger.d { "SESSION_APPEND: rebindTerminalSuccessor refused - rest transition mutex busy" }
-            return false
-        }
-        try {
-            val cached = cachedTransitionNavigation
-            if (cached == null) {
-                // No cached successor: the live getNextStep lookup sees the appended
-                // exercise, so there is nothing to rebind.
-                return true
-            }
-            if (cached.nextStep != null) {
-                Logger.d { "SESSION_APPEND: rebindTerminalSuccessor refused - cached successor already resolved" }
-                return false
-            }
-            val currentPlan = coordinator._restTransitionPlan.value
-            if (currentPlan == null ||
-                cached.transitionId != currentPlan.transitionId ||
-                cached.sourceExecutionId != currentPlan.sourceExecutionId
-            ) {
-                Logger.d { "SESSION_APPEND: rebindTerminalSuccessor refused - cache does not match the current plan" }
-                return false
-            }
-            cachedTransitionNavigation = cached.copy(nextStep = newExerciseIndex to 0)
-            Logger.d { "SESSION_APPEND: rebound cached terminal successor to exercise index $newExerciseIndex (transition ${cached.transitionId})" }
-            return true
-        } finally {
-            restTransitionMutex.unlock()
         }
     }
 
@@ -4953,10 +5151,11 @@ class ActiveSessionEngine(
 
     private fun launchPresentationContinuation(
         lease: ExecutionLease?,
+        onNoLeaseFailure: ((Throwable) -> Unit)? = null,
         block: suspend CoroutineScope.() -> Unit,
     ) {
         if (lease == null) {
-            scope.launch(block = block)
+            scope.launch(block = block).invokeOnCompletion { cause -> if (cause != null) onNoLeaseFailure?.invoke(cause) }
         } else {
             launchCompletionJob(lease, block)
         }
@@ -5316,6 +5515,7 @@ class ActiveSessionEngine(
             publicationStillCurrent: () -> Boolean,
         ): Boolean
 
+        fun publishRecoveredRunStart(preparation: RoutineRecoveryPreparation, commit: (() -> Unit) -> Boolean): Boolean = false
         /** Resolve cold-recovery inputs without publishing coordinator state. */
         suspend fun prepareRoutineForRecovery(
             routine: Routine,
@@ -5326,6 +5526,7 @@ class ActiveSessionEngine(
             cycleDayNumber: Int?,
             publicationStillCurrent: suspend () -> Boolean,
             publishWeightFailure: suspend (RoutineWeightFailure?) -> Boolean,
+            runtime: ActiveWorkoutRuntimeDocument? = null,
         ): RoutineRecoveryPreparation?
 
         /** Enter SetReady screen for a specific exercise/set */
@@ -8130,6 +8331,7 @@ class ActiveSessionEngine(
                 return true
             }
             executionGuard.commitResetCleanupIfNoSuccessor(resetToken, invalidatedLease) {
+                clearRunStart()
                 clearSharedStateForNewWorkout()
             }
             afterExpectedLeaseReset?.invoke()
@@ -8142,6 +8344,7 @@ class ActiveSessionEngine(
     /** Final presentation state of the no-snapshot manual stop, saved or not. */
     private fun applyManualStopEndState(shouldExitToIdle: Boolean, nonExitState: WorkoutState) {
         if (shouldExitToIdle) {
+            clearRunStart()
             coordinator._workoutState.value = WorkoutState.Idle
             coordinator._routineFlowState.value = RoutineFlowState.NotInRoutine
             coordinator._loadedRoutine.value = null
@@ -8511,6 +8714,7 @@ class ActiveSessionEngine(
         isJustLiftMode: Boolean = false,
         autoStartReadyCue: Boolean = false,
     ) {
+        if (coordinator.finalRestDecision.value != null || coordinator.currentRoutineSessionId in finishRetries.value) return
         // Issue #1391: while a remote set-control operation owns the no-autostart
         // authority, no path may start a set — not handle auto-start, not a warm-up
         // fast-path successor, not a queued successor start. The phone/watch START
@@ -8570,8 +8774,9 @@ class ActiveSessionEngine(
         val teardownLease = executionGuard.captureMachineTeardownLease()
             ?.takeIf { it.sameExecutionAs(resetOwner.lease) }
             ?: return false
+        var persistStart: (() -> Unit)? = null
         val preparedSuccessor = executionGuard.prepareNoCurrentSuccessor {
-            syncRoutineSessionContext()
+            persistStart = syncRoutineSessionContext()
             captureQueuedStartCandidate()
         }
         if (preparedSuccessor == null) {
@@ -8579,6 +8784,7 @@ class ActiveSessionEngine(
             return true
         }
         val (successorToken, candidate) = preparedSuccessor
+        persistStart?.invoke()
         val pending = PendingResetStart(
             owner = resetOwner,
             successorToken = successorToken,
@@ -8897,7 +9103,7 @@ class ActiveSessionEngine(
         coordinator.workoutJob?.cancel()
 
         coordinator._workoutState.value = WorkoutState.Initializing
-        if (retryRequest == null && queuedStartCandidate == null) syncRoutineSessionContext()
+        if (retryRequest == null && queuedStartCandidate == null) syncRoutineSessionContext()?.invoke()
         val routineSessionIdAtStart = retryRequest?.routineSessionId
             ?: queuedStartCandidate?.routineSessionId
             ?: coordinator.currentRoutineSessionId
@@ -9853,18 +10059,21 @@ class ActiveSessionEngine(
      * sessions (and backups) can be grouped back to the originating routine run.
      * Single-exercise temp routines and Just Lift sessions intentionally stay null.
      */
-    private fun syncRoutineSessionContext() {
+    internal fun beginRoutineRun() = syncRoutineSessionContext()
+
+    private fun syncRoutineSessionContext(): (() -> Unit)? {
         val loadedRoutine = coordinator._loadedRoutine.value
         val isTrackedRoutine = loadedRoutine != null &&
             !loadedRoutine.id.startsWith(DefaultWorkoutSessionManager.TEMP_SINGLE_EXERCISE_PREFIX)
 
         if (!isTrackedRoutine) {
+            clearRunStart()
             coordinator.currentRoutineSessionId = null
             coordinator.currentRoutineName = null
             coordinator.currentRoutineId = null
             coordinator.routineAccumulatedCalories = 0f
             coordinator._completedRoutineSetKeys.value = emptySet()
-            return
+            return null
         }
 
         // Issue #392: Generate new session ID when routine changes OR when no ID exists.
@@ -9874,10 +10083,78 @@ class ActiveSessionEngine(
         if (coordinator.currentRoutineSessionId.isNullOrBlank() ||
             coordinator.currentRoutineId != loadedRoutine.id
         ) {
+            clearRunStart()
             coordinator.currentRoutineSessionId = KmpUtils.randomUUID()
+            val owner = (userProfileRepository.activeProfileContext.value as? ActiveProfileContext.Ready)?.profile?.id
+            if (owner != null && owner == loadedRoutine.profileId) {
+                val mode = if (coordinator.partnerPolicy != null || coordinator._workoutParameters.value.isJustLift) {
+                    com.devil.phoenixproject.data.preferences.RoutineEffortMode.AFTER_EACH_SET
+                } else settingsManager.routineEffortModeFor(owner)
+                routineEffortRun.start(owner, requireNotNull(coordinator.currentRoutineSessionId), mode)
+                val index = coordinator._currentExerciseIndex.value
+                val exercise = loadedRoutine.exercises.getOrNull(index)
+                val setIndex = coordinator._currentSetIndex.value
+                if (coordinator.partnerPolicy == null && !coordinator._workoutParameters.value.isJustLift &&
+                    exercise != null && setIndex in exercise.setReps.indices) {
+                    try {
+                        val params = coordinator._workoutParameters.value
+                        val start = RoutineRunStartDocument(
+                            profileId = owner, routineId = loadedRoutine.id,
+                            routineSessionId = requireNotNull(coordinator.currentRoutineSessionId), routineExerciseId = exercise.id,
+                            sourceExerciseIndex = index, sourceSetIndex = setIndex, routineEffortMode = mode.name,
+                            cycleId = coordinator.activeCycleId, cycleDayNumber = coordinator.activeCycleDayNumber,
+                            selection = RunStartSelection(params.weightPerCableKg, params.reps, params.progressionRegressionKg, params.echoLevel, params.eccentricLoad),
+                        )
+                        activeRunStart.value = RunStartCheckpoint(start)
+                    } catch (error: IllegalArgumentException) {
+                        Logger.e(error) { "Invalid routine start checkpoint" }
+                    }
+                }
+            }
         }
         coordinator.currentRoutineName = loadedRoutine.name
         coordinator.currentRoutineId = loadedRoutine.id
+        val pending = activeRunStart.value?.takeIf { it.revision == null } ?: return null
+        return { persistRunStart(pending) }
+    }
+
+    private fun persistRunStart(pending: RunStartCheckpoint, allowDelayedRetry: Boolean = true) {
+        val doc = pending.document
+        fun isCurrent() = activeRunStart.value === pending &&
+            coordinator.currentRoutineSessionId == doc.routineSessionId && coordinator.currentRoutineId == doc.routineId &&
+            (userProfileRepository.activeProfileContext.value as? ActiveProfileContext.Ready)?.profile?.id == doc.profileId &&
+            coordinator.partnerPolicy == null && !coordinator._workoutParameters.value.isJustLift
+        scope.launch {
+            runStartWriteMutex.withLock {
+                if (!isCurrent()) return@withLock
+                try {
+                    // A committed insert must either be acknowledged or conditionally retired, even on cancellation.
+                    withContext(NonCancellable) {
+                        val revision = activeWorkoutRuntimeRepository.insertRunStart(doc) ?: return@withContext
+                        if (!isCurrent() || !activeRunStart.compareAndSet(pending, pending.copy(revision = revision))) {
+                            // The owner exited/replaced/promoted while SQL was in flight. Never delete by key alone.
+                            try {
+                                activeWorkoutRuntimeRepository.deleteIfRevisionMatches(doc.profileId, doc.routineSessionId, revision)
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                Logger.e(error) { "Could not retire superseded routine start; scheduling cleanup" }
+                                retireRunStartRevision(doc, revision)
+                            }
+                        }
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Logger.e(error) { "Could not persist routine start" }
+                    // Retry once even if the user stays at Set Ready. A later start boundary can retry again.
+                    if (allowDelayedRetry) scope.launch {
+                        delay(1_000)
+                        if (isCurrent()) persistRunStart(pending, allowDelayedRetry = false)
+                    }
+                }
+            }
+        }
     }
 
     fun skipCountdown() {
@@ -10335,7 +10612,10 @@ class ActiveSessionEngine(
                 !partnerPolicy.routineOwnerTurnPendingAt(exerciseIndex, setIndex) &&
                 isTerminalRoutineStepAt(exerciseIndex, setIndex, ignorePartnerTurns = true)
             )
-        val shouldUpdateCycleProgress = creditsRoutineOwner && shouldUpdateCycleProgressAfterSavedSet(
+        val alreadyCredited = terminalRoutineCycleCredit?.let {
+            it.routineSessionId == context.routineSessionId && it.cycleId == context.cycleId && it.dayNumber == context.cycleDayNumber
+        } == true
+        val shouldUpdateCycleProgress = !alreadyCredited && creditsRoutineOwner && shouldUpdateCycleProgressAfterSavedSet(
             cycleId = context.cycleId,
             dayNumber = context.cycleDayNumber,
             endsRoutineRun = endsOwnersRoutineRun,
@@ -10454,9 +10734,20 @@ class ActiveSessionEngine(
             val current = setCommitSignals.value
             if (setCommitSignals.compareAndSet(current, current + (sessionId to commitSettled))) break
         }
-        val job = scope.launch { persistSnapshot(snapshot, commitSettled) }
+        val ownerRun = snapshot.completion.routineIdentity?.routineSessionId ?: snapshot.session.routineSessionId
+        val attempt = ownerRun?.takeUnless { snapshot.lease.discardsSet }?.let { run ->
+            commitBarrier(snapshot.lease.profileId, run).register(sessionId, snapshot.completedSet?.id)
+        }
+        val drainKey = ownerRun?.let { it to sessionId }
+        val drained = drainKey?.let { key -> CompletableDeferred<Unit>().also { signal -> postSaveDrain.update { it + (key to signal) } } }
+        val job = scope.launch { persistSnapshot(snapshot, commitSettled, attempt, drained) }
         // A launch on a cancelled scope never runs its body; the signal must still settle.
-        job.invokeOnCompletion { settleSetCommitSignal(sessionId, commitSettled) }
+        job.invokeOnCompletion { cause ->
+            if (cause != null) attempt?.failed(cause)
+            drained?.complete(Unit)
+            drainKey?.let { key -> postSaveDrain.update { if (it[key] === drained) it - key else it } }
+            settleSetCommitSignal(sessionId, commitSettled)
+        }
         return commitSettled
     }
 
@@ -10540,6 +10831,8 @@ class ActiveSessionEngine(
     }
 
     internal fun retryWorkoutExitPersistence(sessionId: String): Boolean {
+        legacySaveRetries.value[sessionId]?.let { retry -> scope.launch { retry() }; return true }
+        finishRetries.value[sessionId]?.let { finish -> finish(); return true }
         val snapshot = exitSnapshotStore.findBySessionId(sessionId) ?: return false
         val stableSessionId = snapshot.completion.lease.sessionId
         return when (executionGuard.claimPersistence(stableSessionId, snapshot.terminalPath)) {
@@ -10557,6 +10850,8 @@ class ActiveSessionEngine(
     private suspend fun persistSnapshot(
         snapshot: WorkoutExitSnapshot,
         commitSettled: CompletableDeferred<Unit>? = null,
+        attempt: RoutineCommitBarrier.Attempt? = null,
+        drained: CompletableDeferred<Unit>? = null,
     ) {
         val sessionId = snapshot.completion.lease.sessionId
         require(snapshot.session.id == sessionId) {
@@ -10583,7 +10878,7 @@ class ActiveSessionEngine(
             // tables land in ONE transaction. Nothing below this line can leave
             // a half-written set behind, and a sync that runs during the
             // completion can no longer push a session without its sets.
-            workoutRepository.commitCompletedSet(
+            suspend fun commit() = workoutRepository.commitCompletedSet(
                 session = snapshot.session,
                 metrics = snapshot.metrics,
                 completedSet = snapshot.completedSet,
@@ -10591,6 +10886,7 @@ class ActiveSessionEngine(
                 repBiomechanics = snapshot.biomechanicsRepResults,
                 powerLossEvidence = snapshot.powerLossEvidence,
             )
+            if (attempt != null) attempt.record { commit() } else commit()
             if (snapshot.lease.recordsHeartRate) hrmBleManager?.flushSessionTelemetry(sessionId)?.join()
             // Issue #869: the set is durable; Set Summary may now appear.
             commitSettled?.complete(Unit)
@@ -10648,6 +10944,7 @@ class ActiveSessionEngine(
             // Issue #869: release Set Summary together with the failure offer.
             commitSettled?.complete(Unit)
         }
+        drained?.complete(Unit)
         if (!persistenceSucceeded) return
         try {
             tryStartCurrentAcceptedRetryLive()
@@ -10813,6 +11110,7 @@ class ActiveSessionEngine(
     }
 
     private fun detachEndedRoutineFromCoordinator() {
+        clearRunStart()
         coordinator._loadedRoutine.value = null
         coordinator.routineStartTime = 0
         coordinator.currentRoutineSessionId = null
@@ -10918,7 +11216,26 @@ class ActiveSessionEngine(
         beginTrackedRuntimeCleanup(RuntimeCleanupReason.EXPLICIT_RESTART)
     }
 
+    private fun clearRunStart() {
+        val start = activeRunStart.getAndSet(null) ?: return
+        start.revision?.let { retireRunStartRevision(start.document, it) }
+    }
+
+    private fun retireRunStartRevision(document: RoutineRunStartDocument, revision: ActiveWorkoutRuntimeRowRevision) {
+        val target = RuntimeCleanupTarget(
+            reason = RuntimeCleanupReason.DISCARD_RECOVERY,
+            lookupKey = ActiveWorkoutRuntimeLookupKey(document.profileId, document.routineSessionId),
+            initialRowRevision = revision,
+            expectedDocument = null,
+            source = RuntimeCleanupSource.ColdHandle(revision),
+            planVariant = RuntimeCleanupPlanVariant.NONE,
+            exitPresentation = false,
+        )
+        installRuntimeCleanupIntent(target)?.let(::launchRuntimeCleanup)
+    }
+
     private fun beginTrackedRuntimeCleanup(reason: RuntimeCleanupReason) {
+        clearRunStart()
         beginTrackedRuntimeCleanup(
             reason = reason,
             candidate = runtimeCleanupCandidateRef.value ?: return,
@@ -11293,6 +11610,14 @@ class ActiveSessionEngine(
                     )
                     currentCoroutineContext().ensureActive()
                     val revision = when (loaded) {
+                        is ActiveWorkoutRuntimeLoadResult.Started -> {
+                            if (currentTarget.source !is RuntimeCleanupSource.ColdHandle || loaded.rowRevision != currentTarget.initialRowRevision) {
+                                removeRuntimeCleanupTarget(currentTarget)
+                                releaseStopWorkoutGuardIfOwned(currentTarget)
+                                return@withLock RuntimeCleanupResult.SUPERSEDED
+                            }
+                            loaded.rowRevision
+                        }
                         ActiveWorkoutRuntimeLoadResult.Missing -> {
                             finishRuntimeCleanupLocked(currentTarget)
                             return@withLock RuntimeCleanupResult.CLEARED
@@ -11351,6 +11676,8 @@ class ActiveSessionEngine(
                         )
                         currentCoroutineContext().ensureActive()
                         val exactTargetStillPresent = when (current) {
+                            is ActiveWorkoutRuntimeLoadResult.Started -> currentTarget.source is RuntimeCleanupSource.ColdHandle &&
+                                current.rowRevision == revision && current.rowRevision == currentTarget.initialRowRevision
                             ActiveWorkoutRuntimeLoadResult.Missing -> {
                                 finishRuntimeCleanupLocked(currentTarget)
                                 return@withLock RuntimeCleanupResult.CLEARED
@@ -11529,7 +11856,36 @@ class ActiveSessionEngine(
         coordinator._routineFlowState.value = RoutineFlowState.NotInRoutine
     }
 
+    /**
+     * Stop Set / Skip Exercise leave a held final rest without completing the run. Drop the hold
+     * the way Continue does (durable clear, appended rows kept) so START is not gated by it.
+     */
+    private fun releaseHeldFinalRestForStop() {
+        val held = coordinator._finalRestDecision.value ?: return
+        val document = activeRuntimeDocument ?: return
+        if (document.heldPhase() == null || document.routineSessionId != held.runId ||
+            coordinator._workoutState.value !is WorkoutState.Resting
+        ) return
+        setActiveRuntimeDocument(
+            document.copy(
+                restTransitionPlan = null,
+                extension = document.extension?.takeIf { it.rows.isNotEmpty() }?.copy(phase = WorkoutExtensionPhase.IN_PROGRESS),
+            ),
+        )
+        coordinator._restTransitionPlan.value = null
+        coordinator._finalRestDecision.value = null
+        coordinator.restTimerJob?.cancel()
+        coordinator.restTimerJob = null
+    }
+
     fun stopWorkout(exitingWorkout: Boolean = false) {
+        // A decision-owned rest has already stopped the machine. Back > End Workout takes the
+        // rest card's End path (identity-checked consumeFinalRest); other callers must not
+        // end it anonymously.
+        coordinator.finalRestDecision.value?.let { held ->
+            if (exitingWorkout) scope.launch { consumeFinalRest(held, end = true) }
+            return
+        }
         pendingRestRackSelections.clear()
         val cleanupCandidateAtInvocation = if (exitingWorkout) runtimeCleanupCandidateRef.value else null
         val restoredOwnerAtInvocation = restoredRuntimeOwnerRef.value
@@ -11592,6 +11948,7 @@ class ActiveSessionEngine(
         supersedePendingResetStart()
         // C1: Atomic compareAndSet prevents TOCTOU race — only the first caller proceeds
         if (!coordinator.stopWorkoutInProgress.compareAndSet(expect = false, update = true)) return
+        if (exitingWorkout) clearRunStart()
         val cleanupTarget = cleanupCandidateAtInvocation?.let { cleanupCandidate ->
             val candidate = captureRuntimeCleanupTarget(
                 cleanupCandidate,
@@ -11646,6 +12003,8 @@ class ActiveSessionEngine(
         lease?.let(::clearDangerZoneCountdownOverride)
         if (exitingWorkout && completion != null) {
             val snapshot = captureExitSnapshot(completion, TerminalPath.END_WORKOUT)
+            val endingRun = coordinator.currentRoutineSessionId
+            val endingProfile = coordinator._loadedRoutine.value?.profileId
             executionGuard.invalidateCurrent(ExecutionInvalidationReason.END_WORKOUT)
             cancelSetOwnedPresentationJobs(completion.lease)
             detachEndedRoutineFromCoordinator()
@@ -11653,6 +12012,9 @@ class ActiveSessionEngine(
             coordinator._routineFlowState.value = RoutineFlowState.NotInRoutine
             launchSnapshotPersistence(snapshot)
             cleanupTarget?.let(::launchRuntimeCleanup)
+            if (endingRun != null && endingProfile != null) {
+                finishAfterCommits(endingProfile, endingRun, "routine-end-early") {}
+            }
             beginMachineTeardown(completion.lease, TeardownReason.END_WORKOUT)
             return
         }
@@ -11688,6 +12050,19 @@ class ActiveSessionEngine(
         val warmupCompleteAtStopMs = coordinator.warmupCompleteTimeMs
         val firstSampleAtStopMs = coordinator.collectedMetrics.snapshot().firstOrNull()?.timestamp
         val manualBackupEligibleAtStop = completion == null && standaloneBackupEnabled(coordinator.currentRoutineSessionId)
+        val repCountAtStop = coordinator._repCount.value
+        val paramsAtStop = coordinator._workoutParameters.value
+        val ownerRunAtStop = coordinator.currentRoutineSessionId
+        val capturedAttribution = executionContext?.lease
+        val legacySessionId = generateUUID()
+        val legacySetId = if (paramsAtStop.selectedExerciseId != null && repCountAtStop.workingReps > 0) generateUUID() else null
+        val hasLegacyWork = firstSampleAtStopMs != null || repCountAtStop.totalReps != 0 || SessionTiming.resolve(
+            startAtStopMs, warmupCompleteAtStopMs, wallClockMillisProvider(), firstSampleAtStopMs,
+        ).startKnown
+        val legacyBarrier = if (completion == null && ownerRunAtStop != null && hasLegacyWork && capturedAttribution?.discardsSet != true) {
+            coordinator._loadedRoutine.value?.profileId?.let { commitBarrier(it, ownerRunAtStop) }
+        } else null
+        val legacyAttempt = legacyBarrier?.register(legacySessionId, legacySetId)
         // Issue #1428: a partner's set never takes the strap owner's heart-rate recording.
         val stopRecordsHeartRate = executionContext?.lease?.recordsHeartRate != false
         val polarSessionIdAtStop = hrmBleManager?.currentRecordingSessionId
@@ -11700,7 +12075,7 @@ class ActiveSessionEngine(
         }
 
         val completeStop: () -> Unit = {
-            launchPresentationContinuation(lease) {
+            launchPresentationContinuation(lease, onNoLeaseFailure = { legacyAttempt?.failed(it) }) {
                 if (completion != null) {
                     var resolvedManualSnapshot = manualSnapshot
                     var resolvedManualCommit = manualCommit
@@ -11768,8 +12143,8 @@ class ActiveSessionEngine(
                 Logger.d(tag = "ActiveSessionEngine") { "Manual stop continuation: exitingWorkout=$shouldExitToIdle" }
                 coordinator._hapticEvents.emit(HapticEvent.WORKOUT_END)
 
-                val repCount = coordinator._repCount.value
-                val isJustLift = coordinator._workoutParameters.value.isJustLift
+                val repCount = repCountAtStop
+                val isJustLift = paramsAtStop.isJustLift
 
                 if (isJustLift) {
                     Logger.d("Just Lift: Restarting monitor polling to clear machine fault state")
@@ -11787,7 +12162,7 @@ class ActiveSessionEngine(
                 // active runtime document (routine rest transitions publish one); and only
                 // as a last resort from the live active profile, which is all this path
                 // used before.
-                val attributionLease = executionContext?.lease
+                val attributionLease = capturedAttribution
                 // Issue #1428: a partner's set is saved under the partner's profile and a
                 // guest's set is not saved at all.
                 val discardLegacySet = attributionLease?.discardsSet == true
@@ -11800,14 +12175,13 @@ class ActiveSessionEngine(
                 // lease whenever it exists, so a profile guard here can never be false.
                 val attributionExecutionId = attributionLease?.executionId
 
-                // Re-read params after stop-time state updates.
-                val params = coordinator._workoutParameters.value
+                val params = paramsAtStop
                 val recordedWeightPerCableKg = recordedWeightPerCableKg(
                     params,
                     legacyContext?.completionFacts?.executedWeightPerCableKg,
                 )
                 val legacyLogicalSetKey = legacyContext?.completionFacts?.routineIdentity?.logicalSetKey
-                    ?: coordinator.currentRoutineSessionId?.let { routineSessionId ->
+                    ?: ownerRunAtStop?.let { routineSessionId ->
                         currentExercise?.let { exercise ->
                             LogicalSetKey(
                                 routineSessionId = routineSessionId,
@@ -11875,6 +12249,7 @@ class ActiveSessionEngine(
                 // Shared rule with the exit-snapshot path: [recordedHeaviestKg].
                 val recordedHeaviestKgPerCable = summary.recordedHeaviestKg(params.isEchoMode)
                 val session = WorkoutSession(
+                    id = legacySessionId,
                     timestamp = timing.startMs,
                     mode = params.programMode.displayName,
                     reps = params.reps,
@@ -11886,7 +12261,7 @@ class ActiveSessionEngine(
                     isJustLift = isJustLift,
                     exerciseId = params.selectedExerciseId,
                     exerciseName = exerciseName,
-                    routineSessionId = (legacyLogicalSetKey?.routineSessionId ?: coordinator.currentRoutineSessionId)
+                    routineSessionId = (legacyLogicalSetKey?.routineSessionId ?: ownerRunAtStop)
                         .let { ownerSessionId -> attributionLease?.attributedRoutineSessionId(ownerSessionId) ?: ownerSessionId },
                     routineName = coordinator.currentRoutineName,
                     routineId = coordinator.currentRoutineId,
@@ -11938,7 +12313,7 @@ class ActiveSessionEngine(
                 val completedSet = if (params.selectedExerciseId != null && repCount.workingReps > 0) {
                     val setIndex = legacyLogicalSetKey?.setIndex ?: coordinator._currentSetIndex.value
                     CompletedSet(
-                        id = generateUUID(),
+                        id = requireNotNull(legacySetId),
                         sessionId = session.id,
                         plannedSetId = findPlannedSetId(setIndex),
                         setNumber = setIndex,
@@ -11979,13 +12354,43 @@ class ActiveSessionEngine(
                 // session without its set. This path never collected samples or rep
                 // metrics, so those lists stay empty; the session id is freshly generated,
                 // which makes commitCompletedSet's rep-table clears no-ops.
-                workoutRepository.commitCompletedSet(
+                suspend fun commitLegacy() = workoutRepository.commitCompletedSet(
                     session = session,
                     metrics = emptyList(),
                     completedSet = completedSet,
                     repMetrics = emptyList(),
                     repBiomechanics = emptyList(),
                 )
+                var retriedLegacyCommit = false
+                if (legacyAttempt == null) commitLegacy() else {
+                    try {
+                        legacyAttempt.record { commitLegacy() }
+                    } catch (e: Exception) {
+                        e.rethrowIfCancellation()
+                        val committedOnRetry = CompletableDeferred<Unit>()
+                        val retry: suspend () -> Unit = {
+                            try {
+                                requireNotNull(legacyBarrier).register(session.id, completedSet?.id).record { commitLegacy() }
+                                legacySaveRetries.update { it - session.id }
+                                coordinator.withdrawWorkoutSaveFailure(session.id)
+                                committedOnRetry.complete(Unit)
+                            } catch (failure: Exception) {
+                                failure.rethrowIfCancellation()
+                                coordinator.offerWorkoutSaveFailure(session.id)
+                            }
+                        }
+                        legacySaveRetries.update { it + (session.id to retry) }
+                        coordinator.offerWorkoutSaveFailure(session.id)
+                        // Resume the original post-save path exactly once, not just the
+                        // transaction. Never publish its summary into a replacement run.
+                        committedOnRetry.await()
+                        if (coordinator.currentRoutineSessionId != ownerRunAtStop) {
+                            ownerRunAtStop?.let { finishRetries.value[it]?.invoke() }
+                            return@launchPresentationContinuation
+                        }
+                        retriedLegacyCommit = true
+                    }
+                }
                 exportCommittedStandaloneSession(session, manualBackupEligibleAtStop && creditsLegacyRoutineOwner)
                 if (stopRecordsHeartRate) {
                     polarSessionIdAtStop?.let { recordedSourceId ->
@@ -12071,6 +12476,11 @@ class ActiveSessionEngine(
                 }
 
                 applyManualStopEndState(shouldExitToIdle, nonExitState = persistedSummary)
+                if (shouldExitToIdle && legacyBarrier != null) {
+                    finishAfterCommits(legacyBarrier.ownerProfileId, legacyBarrier.routineSessionId, "routine-end-manual") {}
+                } else if (retriedLegacyCommit) {
+                    ownerRunAtStop?.let { finishRetries.value[it]?.invoke() }
+                }
             }
         }
 
@@ -12087,8 +12497,11 @@ class ActiveSessionEngine(
     }
 
     fun stopAndReturnToSetReady() {
+        // A held terminal final rest has no set left to stop or skip; End Workout is its exit.
+        if (coordinator.finalRestDecision.value?.phase == FinalRestPhase.HELD) return
         // C1: Atomic compareAndSet prevents TOCTOU race
         if (!coordinator.stopWorkoutInProgress.compareAndSet(expect = false, update = true)) return
+        releaseHeldFinalRestForStop()
 
         // Issue #320: When user has completed working reps in a real routine AND the set is still
         // Active, save partial reps and advance to next set instead of discarding.
@@ -12186,8 +12599,11 @@ class ActiveSessionEngine(
     }
 
     fun stopAndSkipCurrentExercise() {
+        // A held terminal final rest has no set left to stop or skip; End Workout is its exit.
+        if (coordinator.finalRestDecision.value?.phase == FinalRestPhase.HELD) return
         // C1: Atomic compareAndSet prevents TOCTOU race
         if (!coordinator.stopWorkoutInProgress.compareAndSet(expect = false, update = true)) return
+        releaseHeldFinalRestForStop()
         val lease = executionGuard.currentLease
         lease?.let(bodyweightCompletionGate::invalidate)
         lease?.let(::clearDangerZoneCountdownOverride)
@@ -13131,7 +13547,9 @@ class ActiveSessionEngine(
                     Logger.d("Routine mode: Parent-aligned - no polling restart/auto-start during rest")
 
                     if (!isRemoteSetControlHoldActive()) startRestTimer(completion)
-                } else if (summaryDelayMs > 0 && !isSingleExerciseMode(coordinator) && !holdTerminalRoutineSummary) {
+                } else if (summaryDelayMs > 0 && !isSingleExerciseMode(coordinator) &&
+                    (finalRestAddExerciseEnabled || !holdTerminalRoutineSummary)
+                ) {
                     // Issue #320: Auto-advance from summary via proceedFromSummary() which handles
                     // full bookkeeping: clearing RPE, marking exercises completed, checking routine
                     // completion, and starting rest timer. Direct startRestTimer() would bypass this.
@@ -13366,7 +13784,8 @@ class ActiveSessionEngine(
 
             Logger.d("startRestTimer: restDuration=$restDuration, autoplay=$autoplay, isSingleExercise=$isSingleExercise, summaryCountdownSeconds=${settingsManager.userPreferences.value.summaryCountdownSeconds}")
 
-            if (restDuration == 0 && !deferredTransition) {
+            val heldFinal = activeRuntimeDocument?.let { it.restTransitionPlan == installedPlan && it.heldPhase() != null } == true
+            if (restDuration == 0 && !deferredTransition && !heldFinal) {
                 val canAutomaticallyDispatchPersistedPlan =
                     installedPlan is RestTransitionPlan.NormalAdvance || autoplay
                 if (installedPlan != null && canAutomaticallyDispatchPersistedPlan) {
@@ -13395,7 +13814,7 @@ class ActiveSessionEngine(
             // A manual routine progression still installs the immutable transition,
             // but a resolved normal plan must be durably consumed before publishing a
             // rest screen. Declined and deferred offers deliberately remain in rest.
-            if (restDuration != 0 && !autoplay && installedPlan is RestTransitionPlan.NormalAdvance) {
+            if (restDuration != 0 && !autoplay && installedPlan is RestTransitionPlan.NormalAdvance && !heldFinal) {
                 beforePersistedRestTimerActionForTest?.invoke()
                 if (dispatchPersistedRestTimerAction(
                         timerJob = timerJob,
@@ -13624,7 +14043,11 @@ class ActiveSessionEngine(
                     }
 
                     val currentPlan = coordinator._restTransitionPlan.value
-                    val blocksAutomaticAdvance = currentPlan is RestTransitionPlan.UnresolvedDropOffer
+                    if (heldFinal && remainingSeconds <= 0) {
+                        coordinator._restSecondsRemaining.first { it > 0 }
+                        continue
+                    }
+                    val blocksAutomaticAdvance = heldFinal || currentPlan is RestTransitionPlan.UnresolvedDropOffer
                     if (remainingSeconds <= 0 && autoplay && !coordinator._isRestPaused.value && !blocksAutomaticAdvance) {
                         if (installedPlan != null) {
                             beforePersistedRestTimerActionForTest?.invoke()
@@ -13758,13 +14181,24 @@ class ActiveSessionEngine(
         }
         if (document.isRestPaused) return@withLock null
 
-        val persistedDocument = if (document.restDeadlineEpochMs == null) {
+        val terminal = finalRestAddExerciseEnabled &&
+            (plan is RestTransitionPlan.NormalAdvance || plan is RestTransitionPlan.Declined) &&
+            isTerminalRoutineStep()
+        val persistedDocument = if (document.restDeadlineEpochMs == null || (terminal && document.heldPhase() == null)) {
             val timerDocument = document.copy(
+                extension = if (terminal && document.heldPhase() == null) WorkoutExtensionSnapshot(
+                    generation = (document.extension?.generation ?: 0L) + 1,
+                    phase = WorkoutExtensionPhase.HELD,
+                    rows = document.extension?.rows.orEmpty(),
+                ) else document.extension,
                 restDeadlineEpochMs = deadlineEpochMs(wallClockMillisProvider(), restDurationSeconds),
                 pausedRestRemainingSeconds = null,
                 isRestPaused = false,
             )
-            if (!replaceRuntimeDocument(timerDocument)) return@withLock null
+            if (!replaceRuntimeDocument(timerDocument) && runtimeDocumentCommitStatus(timerDocument, document) != RuntimeDocumentCommitStatus.COMMITTED) {
+                coordinator._userFeedbackEvents.tryEmit("Unable to save rest. Please try again.")
+                return@withLock null
+            }
             if (!hasCompletionRestAuthority(completion) ||
                 coordinator._restTransitionPlan.value != plan
             ) {
@@ -13945,6 +14379,7 @@ class ActiveSessionEngine(
             coordinator._workoutParameters.value = parameters
             owner.navigationParametersPublished = true
         }
+        if (document.heldPhase() != null && coordinator._finalRestDecision.value == null) publishHeldDecision(document)
         coordinator._workoutState.value = presentation.restingState
         return true
     }
@@ -14091,6 +14526,7 @@ class ActiveSessionEngine(
             profileId = identity.profileId,
             routineId = identity.routineId,
             routineSessionId = identity.routineSessionId,
+            routineEffortMode = prior?.routineEffortMode ?: routineEffortRun.modeFor(identity.profileId, identity.routineSessionId),
             routineExerciseId = identity.routineExerciseId,
             sourceExecutionId = completion.lease.executionId.toString(),
             sourceStableSessionId = completion.lease.sessionId,
@@ -14110,6 +14546,7 @@ class ActiveSessionEngine(
             attemptStates = prior?.attemptStates.orEmpty()
                 .filterNot { it.logicalSetKey == identity.logicalSetKey } + attemptState,
             restTransitionPlan = buildRestTransitionPlan(normalAdvance, eligibility),
+            extension = prior?.extension?.takeIf { it.rows.isNotEmpty() }?.copy(phase = WorkoutExtensionPhase.IN_PROGRESS),
             restDeadlineEpochMs = null,
             originalRestDurationSeconds = restDurationSeconds.coerceAtLeast(0),
             cycleId = cycleIdentity?.first,
@@ -14408,6 +14845,48 @@ class ActiveSessionEngine(
         expectedProfileId: String? = coordinator._loadedRoutine.value?.profileId,
         backupTag: String,
     ) {
+        val run = coordinator.currentRoutineSessionId
+        if (run == null || expectedProfileId == null) {
+            if (coordinator._routineFlowState.value !is RoutineFlowState.Complete) finishCommittedRoutine(cachedCycleId, cachedCycleDayNumber, expectedProfileId)
+            return
+        }
+        finishAfterCommits(expectedProfileId, run, backupTag) {
+            check(coordinator.currentRoutineSessionId == run) { "Finishing run no longer owns the workout" }
+            finishCommittedRoutine(cachedCycleId, cachedCycleDayNumber, expectedProfileId)
+        }
+    }
+
+    private fun finishAfterCommits(expectedProfileId: String, run: String, backupTag: String, onCommitted: () -> Unit) {
+        val barrier = commitBarrier(expectedProfileId, run)
+        barrier.seal()
+        val finish = {
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                postSaveDrain.value.filterKeys { it.first == run }.values.forEach { it.await() }
+                barrier.finish(
+                    onCommitted = onCommitted,
+                    backupEnabled = { dataBackupManager != null && preferencesManager.preferencesFlow.value.autoBackupEnabled },
+                    export = { owner, id ->
+                        requireNotNull(dataBackupManager).exportRoutine(id, owner).onFailure { error ->
+                            // A run that saved no sets has nothing to back up: a normal finish, not a lost save.
+                            if (!isNoSessionsForRoutineFailure(error)) throw error
+                        }
+                    },
+                ).onSuccess {
+                    finishRetries.update { it - run }
+                    coordinator.withdrawWorkoutSaveFailure(run)
+                    runCommits.update { it - (expectedProfileId to run) }
+                }.onFailure { error ->
+                    Logger.e(error) { "Routine finish failed: $backupTag, run=$run" }
+                    coordinator.offerWorkoutSaveFailure(run)
+                }
+            }
+            Unit
+        }
+        finishRetries.update { it + (run to finish) }
+        finish()
+    }
+
+    private fun finishCommittedRoutine(cachedCycleId: String?, cachedCycleDayNumber: Int?, expectedProfileId: String?) {
         pendingRestRackSelections.clear()
         coordinator._userAdjustedWeightDuringRest = false
         supersedeConfigurationInputIntent()
@@ -14436,7 +14915,7 @@ class ActiveSessionEngine(
         }
         // Issue #395: Write aggregate health workout BEFORE clearing routine state
         writeRoutineHealthData()
-        autoBackupRoutineIfEnabled(backupTag)
+
         // Issue #393: Set Idle BEFORE showRoutineComplete() to prevent race where
         // routineFlowState=Complete + workoutState=SetSummary causes navigation ping-pong
         // between EnhancedMainScreen and ActiveWorkoutScreen.
@@ -14475,6 +14954,7 @@ class ActiveSessionEngine(
     private fun startNextSetOrExerciseFor(
         lease: ExecutionLease?,
         cachedNavigation: CachedTransitionNavigation? = null,
+        explicitStart: Boolean = false,
     ) {
         if (!hasExpectedAuthority(lease, "next_set_or_exercise")) return
         val currentState = coordinator._workoutState.value
@@ -14504,7 +14984,7 @@ class ActiveSessionEngine(
             val (nextExIdx, nextSetIdx) = nextStep
             val nextExercise = routine.exercises[nextExIdx]
             val currentExercise = routine.exercises.getOrNull(coordinator._currentExerciseIndex.value)
-            val autoplay = effectiveAutoplay()
+            val autoplay = effectiveAutoplay() || (explicitStart && coordinator.partnerPolicy?.suppressesAutoplay != true)
 
             val isChangingExercise = nextExIdx != coordinator._currentExerciseIndex.value
             // Issue #572 / #1394: when getNextStep advances to the next entry but the new
@@ -14728,6 +15208,7 @@ class ActiveSessionEngine(
     }
 
     fun skipRest() {
+        if (coordinator.finalRestDecision.value != null) return
         if (coordinator._workoutState.value is WorkoutState.Resting) {
             val plan = coordinator._restTransitionPlan.value
             if (plan != null) {

@@ -109,32 +109,26 @@ actual fun shareCrashReport(report: String, onShown: () -> Unit) {
  */
 internal fun presentShareSheet(items: List<Any>, onShown: () -> Unit, onNotShown: () -> Unit = {}) {
     dispatch_async(dispatch_get_main_queue()) {
-        var presenter: UIViewController = keyWindow()?.rootViewController
-            ?: run {
-                onNotShown()
-                return@dispatch_async
-            }
-        while (true) {
-            presenter = presenter.presentedViewController ?: break
-        }
-
-        val activityVC = UIActivityViewController(
-            activityItems = items,
-            applicationActivities = null,
-        )
-
-        // iPad requires a popover anchor or presenting crashes.
-        // popoverPresentationController is not in the K/N UIKit bindings, so set the anchor via KVC.
-        if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
-            activityVC.valueForKey("popoverPresentationController")?.let { popover ->
-                (popover as? NSObject)?.setValue(presenter.view, forKey = "sourceView")
-            }
-        }
-
-        presenter.presentViewController(
-            activityVC,
-            animated = true,
-            completion = { onShown() },
-        )
+        if (!presentShareSheetNow(items, onShown) { true }) onNotShown()
     }
+}
+
+/** Already on main: never enqueue a second, potentially stale presentation. */
+internal fun presentShareSheetNow(items: List<Any>, onShown: () -> Unit, isCurrent: () -> Boolean): Boolean {
+    var presenter: UIViewController = keyWindow()?.rootViewController ?: return false
+    while (true) {
+        presenter = presenter.presentedViewController ?: break
+    }
+
+    val activityVC = UIActivityViewController(activityItems = items, applicationActivities = null)
+
+    // iPad requires a popover anchor; K/N does not expose popoverPresentationController.
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
+        activityVC.valueForKey("popoverPresentationController")?.let { popover ->
+            (popover as? NSObject)?.setValue(presenter.view, forKey = "sourceView")
+        }
+    }
+    if (!isCurrent()) return false
+    presenter.presentViewController(activityVC, animated = true, completion = { onShown() })
+    return true
 }

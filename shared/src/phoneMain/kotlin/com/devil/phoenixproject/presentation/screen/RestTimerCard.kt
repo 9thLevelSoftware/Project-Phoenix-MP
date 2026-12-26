@@ -87,6 +87,7 @@ import com.devil.phoenixproject.ui.theme.screenBackgroundBrush
 import com.devil.phoenixproject.util.Constants
 import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.Res
+import projectphoenix.shared.generated.resources.add_exercise
 import projectphoenix.shared.generated.resources.cd_add_30_seconds
 import projectphoenix.shared.generated.resources.cd_drop_set_candidate
 import projectphoenix.shared.generated.resources.cd_drop_set_candidate_unavailable
@@ -164,6 +165,8 @@ fun RestTimerCard(
     onToggleRestPause: () -> Unit = {},
     onResetRest: () -> Unit = {},
     onEndWorkout: () -> Unit,
+    onAddExercise: (() -> Unit)? = null,
+    waitingForContinue: Boolean = false,
     onUpdateReps: ((Int) -> Unit)? = null,
     onUpdateWeight: ((Float) -> Unit)? = null,
     onUpdateProgressionKg: ((Float) -> Unit)? = null,
@@ -711,7 +714,13 @@ fun RestTimerCard(
                     .padding(bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(Spacing.small),
             ) {
-                // Skip Rest button (primary action)
+                if (onAddExercise != null) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = onAddExercise,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) { Text(stringResource(Res.string.add_exercise)) }
+                }
+                // Skip Rest or Continue (primary action)
                 Button(
                     onClick = onSkipRest,
                     enabled = !skipRestBlocked,
@@ -736,12 +745,12 @@ fun RestTimerCard(
                 ) {
                     Icon(
                         Icons.Default.PlayArrow,
-                        contentDescription = stringResource(Res.string.cd_skip_rest),
+                        contentDescription = if (waitingForContinue || isLastExercise) null else stringResource(Res.string.cd_skip_rest),
                         modifier = Modifier.size(24.dp),
                     )
                     Spacer(modifier = Modifier.width(Spacing.small))
                     Text(
-                        text = if (isLastExercise) stringResource(Res.string.rest_continue) else stringResource(Res.string.rest_skip),
+                        text = if (isLastExercise || waitingForContinue) stringResource(Res.string.rest_continue) else stringResource(Res.string.rest_skip),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,

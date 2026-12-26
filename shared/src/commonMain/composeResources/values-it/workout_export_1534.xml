@@ -1,0 +1,20 @@
+<resources>
+    <string name="workout_export_1534_title">Scegli gli allenamenti da esportare in CSV</string>
+    <string name="workout_export_1534_one">Un allenamento</string>
+    <string name="workout_export_1534_dates">Date personalizzate</string>
+    <string name="workout_export_1534_from">Dal</string>
+    <string name="workout_export_1534_through">Al</string>
+    <string name="workout_export_1534_from_value">Dal: %1$s</string>
+    <string name="workout_export_1534_through_value">Al: %1$s</string>
+    <string name="workout_export_1534_not_set">Non impostato</string>
+    <string name="workout_export_1534_choose_one">Seleziona un allenamento da esportare.</string>
+    <string name="workout_export_1534_no_history">Nessun allenamento disponibile per l’esportazione.</string>
+    <string name="workout_export_1534_missing">Scegli entrambe le date.</string>
+    <string name="workout_export_1534_reversed">La data finale non può precedere quella iniziale.</string>
+    <string name="workout_export_1534_empty">Nessun allenamento in questo intervallo. Prova con altre date.</string>
+    <string name="workout_export_1534_count">Allenamenti selezionati: %1$d · Serie: %2$d</string>
+    <string name="workout_export_1534_context">Esercizi: %1$d · Serie: %2$d</string>
+    <string name="workout_export_1534_unknown">Allenamento</string>
+    <string name="workout_export_1534_export">Esporta CSV</string>
+    <string name="workout_export_1534_changed">Gli allenamenti sono cambiati. Controlla la selezione aggiornata e conferma di nuovo.</string>
+</resources>

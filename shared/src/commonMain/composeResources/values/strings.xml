@@ -221,6 +221,9 @@
     <string name="add_exercise">Add Exercise</string>
     <!-- Issue #1018: commit label for the session-only add flow on the terminal set summary (not the editor's template-writing "Add to Routine"). -->
     <string name="add_to_workout">Add to Workout</string>
+    <string name="workout_continue_to_rest">Continue to Rest</string>
+    <string name="for_this_workout_only">For this workout only</string>
+    <string name="final_rest_action_failed">The change could not be saved. Try again.</string>
     <string name="delete_routine">Delete Routine</string>
     <string name="delete_routine_message">Are you sure you want to delete '%1$s'?</string>
     <!-- #772: routine CSV import and export -->
@@ -2185,11 +2188,14 @@
     <string name="just_lift_auto_stop_ready">AUTO-STOP READY</string>
     <string name="routine_overview_est_prefix">Est. </string>
     <string name="routine_overview_est_suffix"> (est.)</string>
-    <string name="workout_complete_routine">Complete Routine</string>
     <string name="workout_next_set">Next Set</string>
     <string name="workout_start_next_exercise">Start Next Exercise</string>
     <string name="workout_start_new">Start New Workout</string>
     <string name="chart_period_week">Week</string>
+    <string name="dashboard_volume_to_date">Volume through now, in your local time zone. This card uses its own dates, not the dashboard filter.</string>
+    <string name="dashboard_volume_range">%1$s – %2$s</string>
+    <string name="dashboard_volume_bucket">%1$s: %2$s</string>
+    <string name="dashboard_volume_empty">No workouts in this period.</string>
     <string name="chart_period_month">Month</string>
     <string name="chart_period_year">Year</string>
     <string name="rpe_label_easy">Easy</string>
@@ -2377,6 +2383,19 @@
     <string name="power_loss_rom_percent_of_reference">%1$d% of reference</string>
     <string name="power_loss_trigger_only_row">Working attempt %1$d • trigger observation, no completed rep recorded</string>
     <string name="exercise_edit_pending_percent_weight">Wait for the baseline, choose an available baseline, or turn off percentage scaling and re-enter your weights manually. Turning it off restores previous manual weights.</string>
+    <string name="settings_routine_effort">Rate routine effort</string>
+    <string name="settings_routine_effort_description">Applies to future routines.</string>
+    <string name="settings_routine_effort_after_set">After each set</string>
+    <string name="settings_routine_effort_at_end">At the end</string>
+    <string name="routine_effort_prompt">How hard was the whole routine?</string>
+    <string name="routine_effort_optional">Optional. Choose a score from 6 to 10.</string>
+    <string name="routine_effort_choice">%1$d / 10</string>
+    <string name="routine_effort_history">Routine effort: %1$d / 10</string>
+    <string name="routine_effort_saving">Saving…</string>
+    <string name="routine_effort_saved">Routine effort saved.</string>
+    <string name="routine_effort_error">Could not save routine effort.</string>
+    <string name="routine_effort_unavailable">Routine effort is unavailable. Retry or finish without a rating.</string>
+    <string name="routine_effort_retry">Retry</string>
     <string name="exercise_filter_body_part">Body part</string>
     <string name="exercise_filter_gear">Gear</string>
     <string name="exercise_filter_count">%1$s (%2$d)</string>

@@ -6,6 +6,7 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.devil.phoenixproject.database.PhoenixDatabase
 import com.devil.phoenixproject.testutil.readProjectFile
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import org.junit.Test
@@ -26,6 +27,43 @@ import org.junit.Test
 // runs migrations/reconciliation before it turns FKs on (Android onUpgrade before onOpen, iOS
 // after reconcileFullSchema), so schema tests must model that FK-off window.
 class SchemaParityTest {
+
+    @Test
+    fun `routine effort rating constraints match fresh migrated fallback and healed schemas`() {
+        val fresh = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        PhoenixDatabase.Schema.create(fresh)
+        val migrated = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        buildSchemaAtVersion(migrated, 73)
+        PhoenixDatabase.Schema.migrate(migrated, 73, 74)
+        val fallback = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        getMigrationStatements(73).forEach { fallback.execute(null, it, 0) }
+        val healed = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        reconcileFullSchema(healed)
+
+        for (driver in listOf(fresh, migrated, fallback, healed)) {
+            try {
+                assertEquals(mapOf("profile_id" to "TEXT", "routine_session_id" to "TEXT", "score" to "INTEGER"), getColumns(driver, "RoutineEffortRating"))
+                assertEquals(listOf("profile_id", "routine_session_id", "score"), getNotNullColumns(driver, "RoutineEffortRating"))
+                assertEquals(listOf("profile_id", "routine_session_id"), getPrimaryKeyColumns(driver, "RoutineEffortRating"))
+                assertEquals(0, getForeignKeyCount(driver, "RoutineEffortRating"))
+                fun insert(profile: String, run: String, score: String) = driver.execute(
+                    null, "INSERT INTO RoutineEffortRating VALUES ($profile, $run, $score)", 0,
+                )
+                insert("'p1'", "'run1'", "6")
+                insert("'p1'", "'run2'", "10")
+                insert("'p2'", "'run1'", "7")
+                assertFailsWith<Exception> { insert("'p1'", "'run1'", "8") }
+                for (score in listOf("5", "11", "6.5", "NULL")) {
+                    assertFailsWith<Exception> { insert("'p3'", "'run'", score) }
+                }
+                assertFailsWith<Exception> { insert("NULL", "'run'", "6") }
+                assertFailsWith<Exception> { insert("'p3'", "NULL", "6") }
+                assertEquals("3", queryScalar(driver, "SELECT COUNT(*) FROM RoutineEffortRating"))
+            } finally {
+                driver.close()
+            }
+        }
+    }
 
     // ==================== TEST 1 ====================
 
@@ -1456,7 +1494,7 @@ class SchemaParityTest {
     // ==================== HELPERS ====================
 
     companion object {
-        private const val EXPECTED_SCHEMA_VERSION = 73L
+        private const val EXPECTED_SCHEMA_VERSION = 74L
 
         /**
          * A database built the way every existing user gets it: minimal v1 schema, each

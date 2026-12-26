@@ -12,16 +12,21 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -66,7 +71,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -92,6 +102,8 @@ import com.devil.phoenixproject.domain.model.echoLevelLabel
 import com.devil.phoenixproject.domain.usecase.RoutineScalingBaselineSource
 
 import com.devil.phoenixproject.presentation.components.CompactNumberPicker
+import com.devil.phoenixproject.presentation.components.ExercisePickerLayout
+import com.devil.phoenixproject.presentation.components.rememberExercisePickerMetrics
 import com.devil.phoenixproject.presentation.components.EquipmentRackSelectionCard
 import com.devil.phoenixproject.presentation.components.ExerciseDemoImage
 import com.devil.phoenixproject.presentation.components.ExpressiveSlider
@@ -116,6 +128,9 @@ import com.devil.phoenixproject.presentation.util.LocalWeightTextScale
 import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
 import com.devil.phoenixproject.presentation.util.WindowWidthSizeClass
 import com.devil.phoenixproject.presentation.util.effectiveWeightTextScale
+import com.devil.phoenixproject.presentation.util.exercisePickerFieldFit
+import com.devil.phoenixproject.presentation.util.exercisePickerNeedsFullWidth
+import com.devil.phoenixproject.presentation.util.exercisePickersNeedStack
 import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.presentation.util.scaledForWeightValue
 import com.devil.phoenixproject.presentation.util.shouldStackExerciseSetPickers
@@ -139,6 +154,7 @@ import projectphoenix.shared.generated.resources.*
 import projectphoenix.shared.generated.resources.Res
 
 private val SHEET_PADDING = 10.dp
+private val SET_CARD_PADDING = 14.dp
 private val SECTION_GAP = 14.dp
 private val SWITCH_CARD_PADDING = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
 
@@ -165,6 +181,7 @@ fun ExerciseEditBottomSheet(
     // caller supplies the LAST connected trainer's ceiling (widest hardware when unknown).
     planningMaxWeightPerCableKg: Float = Constants.MAX_WEIGHT_PER_CABLE_KG,
     primaryActionEnabled: Boolean = true,
+    scopeLabel: String? = null,
     primaryActionSupportingContent: (@Composable () -> Unit)? = null,
 ) {
     // Use the same DI-configured resolver as workout-start weight resolution.
@@ -368,25 +385,24 @@ fun ExerciseEditBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .navigationBarsPadding()
-                .padding(horizontal = SHEET_PADDING, vertical = Spacing.extraSmall),
+                .padding(vertical = Spacing.extraSmall),
         ) {
-            PhoenixSheetHeader(
-                title = stringResource(Res.string.exercise_edit_title),
-                subtitle = exercise.exercise.displayName,
-                onClose = dismissSheet,
-            )
+            Column(Modifier.padding(horizontal = SHEET_PADDING)) {
+                PhoenixSheetHeader(
+                    title = stringResource(Res.string.exercise_edit_title),
+                    subtitle = exercise.exercise.displayName,
+                    onClose = dismissSheet,
+                )
+                if (scopeLabel != null) {
+                    Text(scopeLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
+            }
 
             Spacer(modifier = Modifier.height(Spacing.small))
 
-            // Scrollable content
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(SECTION_GAP),
-            ) {
+            val beforeSets: @Composable ColumnScope.() -> Unit = {
                 if (enableVideoPlayback && images.isNotEmpty()) {
                     Surface(
                         modifier = Modifier
@@ -481,6 +497,8 @@ fun ExerciseEditBottomSheet(
                     )
                 }
 
+            }
+            val setRows: @Composable () -> Unit = {
                 // Sets Configuration — the set mode leads the section because it gates the
                 // per-set controls below it (routines-1).
                 SetsConfiguration(
@@ -506,6 +524,8 @@ fun ExerciseEditBottomSheet(
                     onRepeatCountChange = viewModel::onRepeatCountChange, // Issue #667
                 )
 
+            }
+            val afterSets: @Composable ColumnScope.() -> Unit = {
                 // Issue #1392: the set target (Rep target | Power-loss target) sits beside the rep
                 // settings. Edits run through the pure draft state machine and commit
                 // atomically on Save; the active set never edits its target.
@@ -661,23 +681,37 @@ fun ExerciseEditBottomSheet(
                 )
             }
 
+            // The scroll viewport itself owns the safe width, including hit testing at its edges.
+            val sectionSpacing = Arrangement.spacedBy(SECTION_GAP)
+            val insetSections = Modifier.fillMaxWidth().padding(horizontal = SHEET_PADDING)
+            Column(
+                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = sectionSpacing,
+            ) {
+                if ((enableVideoPlayback && images.isNotEmpty()) || currentExercisePR != null || showCableOnlyExerciseControls) {
+                    Column(insetSections, verticalArrangement = sectionSpacing, content = beforeSets)
+                }
+                setRows()
+                Column(insetSections, verticalArrangement = sectionSpacing, content = afterSets)
+            }
+
             Spacer(modifier = Modifier.height(Spacing.small))
 
-            primaryActionSupportingContent?.invoke()
-
-            // Bottom actions
-            if (!manualWeightsValid) {
-                Text("Select a weight for each set before saving.", color = MaterialTheme.colorScheme.error)
+            Column(Modifier.fillMaxWidth().padding(horizontal = SHEET_PADDING)) {
+                primaryActionSupportingContent?.invoke()
+                if (!manualWeightsValid) {
+                    Text("Select a weight for each set before saving.", color = MaterialTheme.colorScheme.error)
+                }
+                if (hasPendingPercentWeightEdits) {
+                    Text(stringResource(Res.string.exercise_edit_pending_percent_weight), color = MaterialTheme.colorScheme.error)
+                }
+                ExerciseEditBottomActions(
+                    buttonText = buttonText,
+                    enabled = sets.isNotEmpty() && primaryActionEnabled && isDropSetMinWeightValid && manualWeightsValid && !hasPendingPercentWeightEdits,
+                    onCancel = dismissSheet,
+                    onSave = { viewModel.onSave(onSave) },
+                )
             }
-            if (hasPendingPercentWeightEdits) {
-                Text(stringResource(Res.string.exercise_edit_pending_percent_weight), color = MaterialTheme.colorScheme.error)
-            }
-            ExerciseEditBottomActions(
-                buttonText = buttonText,
-                enabled = sets.isNotEmpty() && primaryActionEnabled && isDropSetMinWeightValid && manualWeightsValid && !hasPendingPercentWeightEdits,
-                onCancel = dismissSheet,
-                onSave = { viewModel.onSave(onSave) },
-            )
         }
     }
 }
@@ -743,9 +777,9 @@ internal fun shouldShowStopAtTopToggle(exerciseType: ExerciseType, sets: List<Se
 
 /** A titled block of the configuration sheet. */
 @Composable
-private fun ConfigSection(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun ConfigSection(title: String, titleModifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        PhoenixSectionTitle(title)
+        PhoenixSectionTitle(title, titleModifier)
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.RowSpacing),
@@ -872,18 +906,21 @@ private fun SetsConfiguration(
     onDeleteSet: (Int) -> Unit,
     onRepeatCountChange: (String, Int) -> Unit = { _, _ -> }, // Issue #667
 ) {
+    val inset = Modifier.padding(horizontal = SHEET_PADDING)
     ConfigSection(
         stringResource(
             Res.string.exercise_edit_sets_and_target,
             stringResource(if (setMode == SetMode.REPS) Res.string.label_reps else Res.string.label_duration),
         ),
+        titleModifier = inset,
     ) {
-        onSetModeChange?.let { SetModeToggle(setMode = setMode, onModeChange = it) }
+        onSetModeChange?.let { Box(inset) { SetModeToggle(setMode = setMode, onModeChange = it) } }
 
         sets.forEachIndexed { index, setConfig ->
             key(setConfig.id) {
                 SetRow(
                     setConfig = setConfig,
+                    sheetInset = SHEET_PADDING,
                     differsFromDefault = differsFromExerciseDefault(rowPercentages[setConfig.id], defaultPercent),
                     setMode = setMode,
                     exerciseType = exerciseType,
@@ -907,13 +944,13 @@ private fun SetsConfiguration(
         // Issue #667: Total expanded sets preview
         if (sets.any { it.repeatCount > 1 }) {
             val total = sets.sumOf { it.repeatCount.coerceIn(1, 20) }
-            PhoenixMutedText(stringResource(Res.string.exercise_edit_total_sets_expanded, total))
+            PhoenixMutedText(stringResource(Res.string.exercise_edit_total_sets_expanded, total), modifier = inset)
         }
 
         PhoenixButton(
             label = stringResource(Res.string.exercise_edit_add_set),
             onClick = onAddSet,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = inset.fillMaxWidth(),
             icon = Icons.Default.Add,
         )
     }
@@ -938,14 +975,73 @@ internal fun SetRow(
     perSetRestTime: Boolean = false,
     repeatCount: Int = 1, // Issue #667
     onRepeatCountChange: (Int) -> Unit = {}, // Issue #667
+    sheetInset: Dp = 0.dp,
 ) {
     val weightTextScale = LocalWeightTextScale.current
-    val fontScale = LocalDensity.current.fontScale
+    val density = LocalDensity.current
+    val fontScale = density.fontScale
     val isCompactWidth = LocalWindowSizeClass.current.widthSizeClass == WindowWidthSizeClass.Compact
-    val stackPickers = shouldStackExerciseSetPickers(weightTextScale, fontScale, isCompactWidth)
-    val showPickerLabels = stackPickers || setConfig.setNumber == 1
+    val forcedStack = shouldStackExerciseSetPickers(weightTextScale, fontScale, isCompactWidth)
+    val targetSuffix = stringResource(if (setMode == SetMode.REPS) Res.string.label_reps_suffix else Res.string.label_sec_suffix)
+    val targetRange = if (setMode == SetMode.REPS) 1f..50f else
+        RoutineExercise.MIN_TIMED_DURATION_SECONDS.toFloat()..RoutineExercise.MAX_TIMED_DURATION_SECONDS.toFloat()
+    val measuredPickerEnabled = exerciseType == ExerciseType.STANDARD && !isEchoMode
+    val targetActive = measuredPickerEnabled && (setMode != SetMode.REPS || setConfig.reps != null)
+    // Echo and bodyweight sets never read these grids (every use is guarded by measuredPickerEnabled),
+    // so they are not measured. Issue #1529 spec 4.5.
+    val targetMetrics = if (measuredPickerEnabled) rememberExercisePickerMetrics(targetRange, 1f, targetSuffix) else null
+    val weightMetrics = if (measuredPickerEnabled) rememberExercisePickerMetrics(1f..maxWeight, weightStep, weightSuffix) else null
+    val repeatMetrics = rememberExercisePickerMetrics(1f..20f, 1f, "x")
+    val repeatName = stringResource(Res.string.exercise_edit_repeat)
+    val repeatPrefix = stringResource(Res.string.exercise_edit_repeat_colon)
+    val repeatPrefixWidth = androidx.compose.ui.text.rememberTextMeasurer().measure(
+        repeatPrefix, MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium), maxLines = 1,
+    ).size.width
+    val setName = stringResource(Res.string.set_ready_set_numbered, setConfig.setNumber)
+    val targetName = stringResource(if (setMode == SetMode.REPS) Res.string.label_reps else Res.string.label_duration)
+    val weightName = stringResource(Res.string.exercise_edit_weight_per_cable)
 
-    PhoenixGroupCard(verticalArrangement = Arrangement.Top) {
+    AdaptiveSetCard(sheetInset, needsFullWidth = { innerWidth ->
+        measuredPickerEnabled && (
+            (targetActive && targetMetrics != null && exercisePickerNeedsFullWidth(innerWidth, targetMetrics)) ||
+                (weightMetrics != null && exercisePickerNeedsFullWidth(innerWidth, weightMetrics))
+            )
+    }) {
+        // Constraints here are the actual card content bounds, after its padding.
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val contentWidth = constraints.maxWidth
+            val gap = with(density) { Spacing.small.roundToPx() }.coerceAtMost(contentWidth)
+            val available = (contentWidth - gap).coerceAtLeast(0)
+            val targetWidth = available / 2
+            val weightWidth = available - targetWidth
+            val stackPickers = if (!measuredPickerEnabled || !constraints.hasBoundedWidth) {
+                forcedStack
+            } else if (targetActive && targetMetrics != null && weightMetrics != null) {
+                exercisePickersNeedStack(forcedStack, targetWidth, weightWidth, targetMetrics, weightMetrics)
+            } else {
+                forcedStack || (targetActive && (targetMetrics == null || targetWidth < targetMetrics.inlineWidth)) ||
+                    weightMetrics == null || weightWidth < weightMetrics.inlineWidth
+            }
+            val showPickerLabels = stackPickers || setConfig.setNumber == 1
+            val targetFit = if (targetActive && constraints.hasBoundedWidth) targetMetrics?.let {
+                exercisePickerFieldFit(if (stackPickers) contentWidth else targetWidth, it)
+            } else null
+            val weightFit = if (measuredPickerEnabled && constraints.hasBoundedWidth) weightMetrics?.let {
+                exercisePickerFieldFit(if (stackPickers) contentWidth else weightWidth, it)
+            } else null
+            val targetLayout = targetFit?.let { ExercisePickerLayout(it.detachActions, it.splitUnit, "$setName, $targetName") }
+            val weightLayout = weightFit?.let { ExercisePickerLayout(it.detachActions, it.splitUnit, "$setName, $weightName") }
+            val repeatStack = forcedStack ||
+                (repeatMetrics != null && contentWidth < repeatPrefixWidth + gap + repeatMetrics.inlineWidth)
+            // Correction A: Repeat always gets a layout when its metrics exist, sized to the width it
+            // is actually given (beside "Repeat:" it loses that text and the gap). Switching between
+            // this and the null branch would rebuild the native wheel or swap the iOS editor mid-edit.
+            val repeatLayout = repeatMetrics?.takeIf { constraints.hasBoundedWidth }?.let {
+                val repeatWidth = if (repeatStack) contentWidth else (contentWidth - repeatPrefixWidth - gap).coerceAtLeast(0)
+                val fit = exercisePickerFieldFit(repeatWidth, it)
+                ExercisePickerLayout(fit.detachActions, fit.splitUnit, "$setName, $repeatName")
+            }
+            Column(modifier = Modifier.fillMaxWidth()) {
         // Set label and Delete button row
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -993,9 +1089,9 @@ internal fun SetRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.small),
         ) {
-            if (!stackPickers) {
+            if (!repeatStack) {
                 Text(
-                    stringResource(Res.string.exercise_edit_repeat_colon),
+                    repeatPrefix,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                 )
@@ -1004,10 +1100,11 @@ internal fun SetRow(
                 value = repeatCount,
                 onValueChange = onRepeatCountChange,
                 range = 1..20,
-                label = if (stackPickers) stringResource(Res.string.exercise_edit_repeat) else "",
+                label = if (repeatStack) repeatName else "",
                 suffix = "x",
-                modifier = if (stackPickers) Modifier.fillMaxWidth() else Modifier,
+                modifier = if (repeatStack) Modifier.fillMaxWidth() else Modifier,
                 applySelectorScale = true,
+                exerciseLayout = repeatLayout,
             )
         }
 
@@ -1030,6 +1127,7 @@ internal fun SetRow(
                             suffix = stringResource(Res.string.label_reps_suffix),
                             modifier = Modifier.fillMaxWidth(),
                             applySelectorScale = true,
+                            exerciseLayout = targetLayout,
                         )
                     } else {
                         // AMRAP label
@@ -1064,6 +1162,7 @@ internal fun SetRow(
                         suffix = stringResource(Res.string.label_sec_suffix),
                         modifier = Modifier.fillMaxWidth(),
                         applySelectorScale = true,
+                        exerciseLayout = targetLayout,
                     )
                 }
             }
@@ -1105,6 +1204,7 @@ internal fun SetRow(
                             suffix = weightSuffix,
                             modifier = Modifier.fillMaxWidth(),
                             applySelectorScale = true,
+                            exerciseLayout = weightLayout,
                         )
                     }
 
@@ -1134,24 +1234,11 @@ internal fun SetRow(
             }
         }
 
-        if (stackPickers) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(Spacing.medium),
-            ) {
-                repsOrDurationSlot(Modifier.fillMaxWidth())
-                weightSlot(Modifier.fillMaxWidth())
-            }
-        } else {
-            // Reps/Duration and Weight side-by-side
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-            ) {
-                repsOrDurationSlot(Modifier.weight(1f))
-                weightSlot(Modifier.weight(1f))
-            }
-        }
+        SetPickerLayout(
+            stacked = stackPickers,
+            target = { repsOrDurationSlot(Modifier.fillMaxWidth()) },
+            weight = { weightSlot(Modifier.fillMaxWidth()) },
+        )
 
         // AMRAP toggle
         if (setMode == SetMode.REPS) {
@@ -1189,6 +1276,85 @@ internal fun SetRow(
                 steps = 59,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdaptiveSetCard(
+    sheetInset: Dp,
+    needsFullWidth: (Int) -> Boolean,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val insetsPx = with(LocalDensity.current) { 2 * (sheetInset.roundToPx() + SET_CARD_PADDING.roundToPx()) }
+        val fullWidth = constraints.hasBoundedWidth && needsFullWidth((constraints.maxWidth - insetsPx).coerceAtLeast(0))
+        // Change only padding, never the composition location of the native wheels or editor.
+        PhoenixGroupCard(
+            modifier = Modifier.padding(horizontal = if (fullWidth) 0.dp else sheetInset),
+            contentPadding = PaddingValues(horizontal = if (fullWidth) 0.dp else SET_CARD_PADDING, vertical = SET_CARD_PADDING),
+            verticalArrangement = Arrangement.Top,
+            content = content,
+        )
+    }
+}
+
+// Keep both slots at the same composition positions when the orientation changes.
+@Composable
+private fun SetPickerLayout(
+    stacked: Boolean,
+    target: @Composable () -> Unit,
+    weight: @Composable () -> Unit,
+) {
+    Layout(
+        modifier = Modifier.fillMaxWidth(),
+        content = {
+            target()
+            weight()
+        },
+    ) { measurables, constraints ->
+        val requestedGap = (if (stacked) Spacing.medium else Spacing.small).roundToPx()
+        val width = constraints.maxWidth
+        val boundedWidth = constraints.hasBoundedWidth
+        val horizontalGap = if (boundedWidth) requestedGap.coerceAtMost(width) else requestedGap
+        val availableWidth = if (boundedWidth) width - horizontalGap else 0
+        // Row's equal weights distribute an odd remaining pixel to the second slot.
+        val targetWidth = if (stacked) width else availableWidth / 2
+        val weightWidth = if (stacked) width else availableWidth - targetWidth
+        fun slotConstraints(slotWidth: Int, maxHeight: Int): Constraints =
+            if (boundedWidth) {
+                Constraints(minWidth = slotWidth, maxWidth = slotWidth, maxHeight = maxHeight)
+            } else {
+                Constraints(maxHeight = maxHeight)
+            }
+
+        val first = measurables[0].measure(slotConstraints(targetWidth, constraints.maxHeight))
+        val verticalGap = if (constraints.hasBoundedHeight) {
+            requestedGap.coerceAtMost((constraints.maxHeight - first.height).coerceAtLeast(0))
+        } else {
+            requestedGap
+        }
+        val secondMaxHeight = if (stacked && constraints.hasBoundedHeight) {
+            (constraints.maxHeight - first.height - verticalGap).coerceAtLeast(0)
+        } else {
+            constraints.maxHeight
+        }
+        val second = measurables[1].measure(slotConstraints(weightWidth, secondMaxHeight))
+        val layoutWidth = if (boundedWidth) width else constraints.constrainWidth(
+            if (stacked) maxOf(first.width, second.width) else first.width + horizontalGap + second.width,
+        )
+        val layoutHeight = constraints.constrainHeight(
+            if (stacked) first.height + verticalGap + second.height else maxOf(first.height, second.height),
+        )
+        layout(layoutWidth, layoutHeight) {
+            first.placeRelative(0, 0)
+            if (stacked) {
+                second.placeRelative(0, first.height + verticalGap)
+            } else {
+                second.placeRelative(first.width + horizontalGap, 0)
+            }
         }
     }
 }

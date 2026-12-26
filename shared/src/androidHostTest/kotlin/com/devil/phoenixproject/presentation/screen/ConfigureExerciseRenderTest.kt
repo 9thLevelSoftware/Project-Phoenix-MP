@@ -31,6 +31,7 @@ import com.devil.phoenixproject.testutil.setScreen
 import com.devil.phoenixproject.ui.theme.ThemeMode
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -110,6 +111,7 @@ class ConfigureExerciseRenderTest {
         exercise: RoutineExercise,
         theme: ThemeMode = ThemeMode.DARK,
         fontScale: Float = 1f,
+        scopeLabel: String? = null,
     ) {
         rule.setScreen(theme, fontScale) {
             ExerciseEditBottomSheet(
@@ -123,6 +125,7 @@ class ConfigureExerciseRenderTest {
                 formatWeight = { kg, _ -> "${kg.toInt()} kg" },
                 onSave = { saved = it },
                 onDismiss = {},
+                scopeLabel = scopeLabel,
             )
         }
         rule.waitForIdle()
@@ -165,6 +168,15 @@ class ConfigureExerciseRenderTest {
     fun germanNarrowLargeText() {
         show(cable, fontScale = 1.3f)
         rule.saveDialog("configure_german_narrow.png")
+    }
+
+    // Issue #1522: Add Exercise in the final rest labels the sheet; the label must not cover the title.
+    @Test
+    fun scopeLabelSitsBelowTheHeader() {
+        show(exercise(), ThemeMode.LIGHT, scopeLabel = "For this workout only")
+        val subtitle = rule.onNodeWithText("Bench Press").fetchSemanticsNode().boundsInRoot
+        val label = rule.onNodeWithText("For this workout only").fetchSemanticsNode().boundsInRoot
+        assertTrue(label.top >= subtitle.bottom, "scope label $label overlaps the sheet header $subtitle")
     }
 
     @Test

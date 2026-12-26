@@ -61,6 +61,7 @@ object ProfileDeletionMergePolicy {
         "ProfileExerciseBaseline",
         "ProgressionEvent",
         "Routine",
+        "RoutineEffortRating",
         "RoutineGroup",
         "RoutineRecovery",
         "RpgAttributes",

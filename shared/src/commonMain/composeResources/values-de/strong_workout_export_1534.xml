@@ -1,0 +1,8 @@
+<resources>
+    <string name="strong_export_format">Strong-kompatible CSV-Datei</string>
+    <string name="strong_export_power_title">Leistungsdaten des gesamten Profils exportieren?</string>
+    <string name="strong_export_power_detail">Dieser separate JSON-Export enthält die Leistungsdaten des gesamten Profils, nicht nur die der ausgewählten Trainings.</string>
+    <string name="strong_export_confirm_json">JSON exportieren</string>
+    <string name="strong_export_retry">Der Export wurde nicht abgeschlossen. Prüfe deine Auswahl und versuche es erneut.</string>
+    <string name="strong_export_load_failed">Die Trainings konnten nicht geladen werden. Versuche es erneut.</string>
+</resources>

@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -80,6 +81,16 @@ class ExerciseConfigWeightTextScaleRuntimeTest {
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
         return results.single()
     }
+
+    /**
+     * Stepper button by action and field. The measured fit layout names buttons
+     * "<action> <set>, <field>"; the fallback names them "<action> <field>". Match either.
+     */
+    private fun stepperButton(action: String, field: String) =
+        rule.onNode(
+            hasContentDescription(action, substring = true) and
+                hasContentDescription(field, substring = true),
+        )
 
     @Test
     fun `weight CompactNumberPicker scales textSize monotonically and caps at 2x`() {
@@ -191,7 +202,7 @@ class ExerciseConfigWeightTextScaleRuntimeTest {
     }
 
     @Test
-    fun `SetRow places Reps and Weight side-by-side at Standard and stacks when enlarged`() {
+    fun `SetRow stacks Reps and Weight at 320dp Standard under the measured fit contract and stacks when enlarged`() {
         val scaleState = mutableStateOf(WeightTextScale.STANDARD)
         val compactWindow = WindowSizeClass(
             widthSizeClass = WindowWidthSizeClass.Compact,
@@ -229,9 +240,11 @@ class ExerciseConfigWeightTextScaleRuntimeTest {
         rule.waitForIdle()
         val repsStd = rule.onNodeWithText("Reps").fetchSemanticsNode().boundsInRoot
         val weightStd = rule.onNodeWithText("Weight per Cable").fetchSemanticsNode().boundsInRoot
+        // #1529 fit contract: side-by-side only when both measured inline fields (value, unit and
+        // nonoverlapping actions) fit each half. At this 320dp window they do not, so Weight stacks.
         assertTrue(
-            weightStd.left >= repsStd.right - 1f,
-            "At Standard, Weight per Cable ($weightStd) should sit to the right of Reps ($repsStd)",
+            weightStd.top >= repsStd.bottom - 1f,
+            "At Standard 320dp, Weight per Cable ($weightStd) should stack below Reps ($repsStd) under the measured fit contract",
         )
 
         scaleState.value = WeightTextScale.LARGE
@@ -297,8 +310,8 @@ class ExerciseConfigWeightTextScaleRuntimeTest {
         val stdPickerSizes = stdPickers.map { it.textSize }
         val stdRepsLabelFont = textLayoutResult("Reps").layoutInput.style.fontSize.value
         val stdWeightLabelFont = textLayoutResult("Weight per Cable").layoutInput.style.fontSize.value
-        val stdDecWeightSize = rule.onNodeWithContentDescription("Decrease Weight per Cable").fetchSemanticsNode().size
-        val stdIncRepsSize = rule.onNodeWithContentDescription("Increase Reps").fetchSemanticsNode().size
+        val stdDecWeightSize = stepperButton("Decrease", "Weight per Cable").fetchSemanticsNode().size
+        val stdIncRepsSize = stepperButton("Increase", "Reps").fetchSemanticsNode().size
 
         scaleState.value = WeightTextScale.LARGE
         rule.waitForIdle()
@@ -331,13 +344,13 @@ class ExerciseConfigWeightTextScaleRuntimeTest {
         assertTrue(xlRepsLabelFont > stdRepsLabelFont, "Reps label should scale at Extra large")
         assertTrue(xlWeightLabelFont > stdWeightLabelFont, "Weight per Cable label should scale at Extra large")
 
-        val decWeightInteraction = rule.onNodeWithContentDescription("Decrease Weight per Cable")
+        val decWeightInteraction = stepperButton("Decrease", "Weight per Cable")
         decWeightInteraction.performScrollTo()
         val decWeightNode = decWeightInteraction.fetchSemanticsNode()
         val xlDecWeightSize = decWeightNode.size
         val xlDecWeightBounds = decWeightNode.boundsInRoot
 
-        val incRepsInteraction = rule.onNodeWithContentDescription("Increase Reps")
+        val incRepsInteraction = stepperButton("Increase", "Reps")
         incRepsInteraction.performScrollTo()
         val incRepsNode = incRepsInteraction.fetchSemanticsNode()
         val xlIncRepsSize = incRepsNode.size

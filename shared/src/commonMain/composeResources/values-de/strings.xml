@@ -234,6 +234,9 @@ Er enthält keine Authentifizierungs-/Sitzungstokens, Supabase-Konfiguration ode
     <string name="add_exercise">Übung hinzufügen</string>
     <!-- Issue #1018: commit label for the session-only add flow on the terminal set summary (not the editor's template-writing "Add to Routine"). -->
     <string name="add_to_workout">Zum Training hinzufügen</string>
+    <string name="workout_continue_to_rest">Weiter zur Pause</string>
+    <string name="for_this_workout_only">Nur für dieses Training</string>
+    <string name="final_rest_action_failed">Die Änderung konnte nicht gespeichert werden. Versuche es erneut.</string>
     <string name="delete_routine">Routine löschen</string>
     <string name="delete_routine_message">Möchtest du „%1$s“ wirklich löschen?</string>
     <!-- #772: routine CSV import and export -->
@@ -2091,11 +2094,14 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="just_lift_auto_stop_ready">AUTO-STOPP BEREIT</string>
     <string name="routine_overview_est_prefix">Ca. </string>
     <string name="routine_overview_est_suffix"> (ca.)</string>
-    <string name="workout_complete_routine">Routine abschließen</string>
     <string name="workout_next_set">Nächster Satz</string>
     <string name="workout_start_next_exercise">Nächste Übung starten</string>
     <string name="workout_start_new">Neues Training starten</string>
     <string name="chart_period_week">Woche</string>
+    <string name="dashboard_volume_to_date">Volumen bis jetzt in deiner lokalen Zeitzone. Diese Karte verwendet ihre eigenen Daten, nicht den Dashboard-Filter.</string>
+    <string name="dashboard_volume_range">%1$s – %2$s</string>
+    <string name="dashboard_volume_bucket">%1$s: %2$s</string>
+    <string name="dashboard_volume_empty">Keine Trainings in diesem Zeitraum.</string>
     <string name="chart_period_month">Monat</string>
     <string name="chart_period_year">Jahr</string>
     <string name="rpe_label_easy">Leicht</string>
@@ -2380,6 +2386,19 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="power_loss_rom_percent_of_reference">%1$d % der Referenz</string>
     <string name="power_loss_trigger_only_row">Arbeitsversuch %1$d • Auslöser-Beobachtung, keine abgeschlossene Wiederholung erfasst</string>
     <string name="exercise_edit_pending_percent_weight">Warte auf den Basiswert, wähle einen verfügbaren Basiswert oder deaktiviere die prozentuale Skalierung und gib deine Gewichte erneut manuell ein. Beim Deaktivieren werden die vorherigen manuellen Gewichte wiederhergestellt.</string>
+    <string name="settings_routine_effort">Anstrengung der Routine bewerten</string>
+    <string name="settings_routine_effort_description">Gilt für zukünftige Routinen.</string>
+    <string name="settings_routine_effort_after_set">Nach jedem Satz</string>
+    <string name="settings_routine_effort_at_end">Am Ende</string>
+    <string name="routine_effort_prompt">Wie anstrengend war die gesamte Routine?</string>
+    <string name="routine_effort_optional">Optional. Wähle einen Wert von 6 bis 10.</string>
+    <string name="routine_effort_choice">%1$d / 10</string>
+    <string name="routine_effort_history">Anstrengung der Routine: %1$d / 10</string>
+    <string name="routine_effort_saving">Wird gespeichert…</string>
+    <string name="routine_effort_saved">Anstrengung der Routine gespeichert.</string>
+    <string name="routine_effort_error">Anstrengung konnte nicht gespeichert werden.</string>
+    <string name="routine_effort_unavailable">Die Bewertung ist nicht verfügbar. Versuche es erneut oder beende die Routine ohne Bewertung.</string>
+    <string name="routine_effort_retry">Erneut versuchen</string>
     <string name="just_lift_fast_load">Schnellere Belastung</string>
     <string name="just_lift_fast_load_intent">Soll den Widerstand in der Nähe des oberen Umkehrpunkts jeder Wiederholung schneller aufbauen</string>
     <string name="just_lift_fast_load_review">Old School · Schnellere Belastung · Nur dieser Satz</string>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="analytics_targeted_history_action">Elegir entrenamientos para exportar el historial de Phoenix a CSV</string>
+    <string name="analytics_targeted_history_format">Historial de Phoenix (CSV)</string>
+</resources>

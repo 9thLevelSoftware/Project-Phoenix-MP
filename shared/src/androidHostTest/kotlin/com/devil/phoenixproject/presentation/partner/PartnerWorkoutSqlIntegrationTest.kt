@@ -1,5 +1,7 @@
 package com.devil.phoenixproject.presentation.partner
 
+import com.devil.phoenixproject.presentation.manager.finishHeldRoutine
+
 import com.devil.phoenixproject.data.repository.SqlDelightCompletedSetRepository
 import com.devil.phoenixproject.data.repository.SqlDelightWorkoutRepository
 import com.devil.phoenixproject.database.PhoenixDatabase
@@ -72,6 +74,7 @@ class PartnerWorkoutSqlIntegrationTest {
         val workouts = SqlDelightWorkoutRepository(database, FakeExerciseRepository())
         val completedSets = SqlDelightCompletedSetRepository(database)
         val h = DWSMTestHarness(
+            finalRestAddExerciseEnabled = true,
             testScope = this,
             workoutRepositoryOverride = workouts,
             completedSetRepositoryOverride = completedSets,
@@ -139,6 +142,9 @@ class PartnerWorkoutSqlIntegrationTest {
             h.dwsm.updateSetReadyWeight(12f)
             val partnerSet = liftSavedSet(rig)
             h.dwsm.proceedFromSummary()
+            runCurrent()
+            h.finishHeldRoutine()
+            awaitIo { h.coordinator.routineFlowState.first { it is RoutineFlowState.Complete } }
             advanceUntilIdle()
             assertIs<RoutineFlowState.Complete>(h.coordinator.routineFlowState.value)
 
@@ -186,6 +192,9 @@ class PartnerWorkoutSqlIntegrationTest {
             assertEquals(PRIMARY_ID, assertNotNull(rig.controller.state.value).currentLifter?.id)
             val ownerSet = liftSavedSet(rig)
             h.dwsm.proceedFromSummary()
+            runCurrent()
+            h.finishHeldRoutine()
+            awaitIo { h.coordinator.routineFlowState.first { it is RoutineFlowState.Complete } }
             advanceUntilIdle()
             assertIs<RoutineFlowState.Complete>(h.coordinator.routineFlowState.value)
 

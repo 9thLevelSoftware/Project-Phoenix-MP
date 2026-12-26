@@ -2,6 +2,9 @@ package com.devil.phoenixproject.presentation.manager
 
 import co.touchlab.kermit.Logger
 import com.devil.phoenixproject.data.preferences.PreferencesManager
+import com.devil.phoenixproject.data.preferences.RoutineEffortMode
+import com.devil.phoenixproject.data.preferences.SettingsRoutineEffortPreferenceStore
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.devil.phoenixproject.data.repository.ActiveProfileContext
 import com.devil.phoenixproject.data.repository.ProfileContextUnavailableException
 import com.devil.phoenixproject.data.repository.StaleProfileContextException
@@ -38,7 +41,35 @@ class SettingsManager(
     private val globalPreferences: PreferencesManager,
     private val userProfileRepository: UserProfileRepository,
     private val scope: CoroutineScope,
+    private val routineEffortStore: SettingsRoutineEffortPreferenceStore? = null,
 ) {
+    private val routineEffortRevision = MutableStateFlow(0)
+
+    /** Read directly for the captured owner when starting a run. */
+    fun routineEffortModeFor(profileId: String): RoutineEffortMode =
+        routineEffortStore?.read(profileId) ?: RoutineEffortMode.AFTER_EACH_SET
+
+    val routineEffortSelection: StateFlow<Pair<String, RoutineEffortMode>?> = combine(
+        userProfileRepository.activeProfileContext,
+        routineEffortRevision,
+    ) { context, _ ->
+        (context as? ActiveProfileContext.Ready)?.profile?.id?.let { it to routineEffortModeFor(it) }
+    }.stateIn(scope, SharingStarted.Eagerly,
+        (userProfileRepository.activeProfileContext.value as? ActiveProfileContext.Ready)
+            ?.profile?.id?.let { it to routineEffortModeFor(it) })
+
+    val routineEffortMode: StateFlow<RoutineEffortMode> = routineEffortSelection
+        .map { it?.second ?: RoutineEffortMode.AFTER_EACH_SET }
+        .stateIn(scope, SharingStarted.Eagerly, routineEffortSelection.value?.second ?: RoutineEffortMode.AFTER_EACH_SET)
+
+    fun setRoutineEffortMode(mode: RoutineEffortMode, expectedProfileId: String? =
+        (userProfileRepository.activeProfileContext.value as? ActiveProfileContext.Ready)?.profile?.id) {
+        val current = userProfileRepository.activeProfileContext.value as? ActiveProfileContext.Ready ?: return
+        if (current.profile.id != expectedProfileId) return
+        routineEffortStore?.write(current.profile.id, mode) ?: return
+        routineEffortRevision.value += 1
+    }
+
     private val coreUpdates = Mutex()
     private val workoutUpdates = Mutex()
 
