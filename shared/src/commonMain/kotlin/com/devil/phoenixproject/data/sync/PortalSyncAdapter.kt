@@ -21,6 +21,8 @@ import com.devil.phoenixproject.domain.usecase.EchoAchievedLoadResolver
 import com.devil.phoenixproject.util.KmpUtils.currentTimeMillis
 import com.devil.phoenixproject.util.METRIC_UNIT_VERSION_MM
 import com.devil.phoenixproject.util.OneRepMaxCalculator
+import com.devil.phoenixproject.util.metricUnitVersionWire
+import com.devil.phoenixproject.util.telemetryMetricUnitVersionWire
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.nullable
@@ -96,6 +98,12 @@ object PortalSyncAdapter {
          * routine group complete are false.
          */
         val isPendingUpload: Boolean = false,
+        /**
+         * The session row's own stored `metric_unit_version` (RCA #552), already gated for
+         * origin by the caller: null when the origin cannot be proven (e.g. a portal-pulled
+         * row). Null is omitted on the wire.
+         */
+        val sessionMetricUnitVersion: Int? = null,
     )
 
     /**
@@ -420,6 +428,11 @@ object PortalSyncAdapter {
             workoutMode = primaryMode?.let { PortalMappings.workoutModeToSync(it) },
             routineSessionId = routineSessionId,
             exercises = exercises,
+            // RCA #552: one marker for the whole portal session only when every row in it
+            // carries the same proven value. A mixed or partly unknown group is unmarked.
+            metricUnitVersion = sorted.map { metricUnitVersionWire(it.sessionMetricUnitVersion) }
+                .distinct()
+                .singleOrNull(),
             // Session enrichment
             avgVelocityMps = avgVelocity,
             avgAsymmetryPct = avgAsymmetry,
@@ -616,6 +629,8 @@ object PortalSyncAdapter {
                 asymmetryPct = bio?.asymmetryPercent,
                 // VBT zone from biomechanics
                 vbtZone = bio?.velocityZone,
+                // RCA #552: the scalar row's own marker. It never certifies the curve samples.
+                metricUnitVersion = metricUnitVersionWire(rep.metricUnitVersion),
             )
         }
     }
@@ -734,7 +749,11 @@ object PortalSyncAdapter {
             }
         }
 
-        return points
+        // RCA #552: every sample of this rep carries the rep row's curve-origin marker. Only
+        // a proven legacy row is marked; a stored 2 leaves the curves unmarked (see
+        // telemetryMetricUnitVersionWire).
+        val sampleVersion = telemetryMetricUnitVersionWire(rep.metricUnitVersion)
+        return points.map { it.copy(metricUnitVersion = sampleVersion) }
     }
 
     // ─── Routine Mapping ────────────────────────────────────────────

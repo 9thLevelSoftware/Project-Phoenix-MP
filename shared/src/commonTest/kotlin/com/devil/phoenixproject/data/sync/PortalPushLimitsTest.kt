@@ -1278,6 +1278,48 @@ class PortalPushLimitsTest {
         )
     }
 
+    @Test
+    fun sessionFingerprintChangesWhenOnlyAUnitMarkerChanges() {
+        // RCA #552: the marker is wire content on all three levels. If one is not hashed, a
+        // rejected session that only gained that marker is stamped as synced and never sent.
+        val manager = createManager()
+        val rep = PortalRepSummaryDto(id = "r-1", setId = "set-1", repNumber = 1, meanVelocityMps = 0.5f)
+        val point = PortalRepTelemetryDto(id = "t-1", setId = "set-1", timestampMs = 0L, positionMm = 10f, cable = "A")
+        val base = stubPortalSession("sess-units")
+
+        fun fingerprint(session: Int?, repMarker: Int?, sample: Int?) = manager.sessionContentFingerprint(
+            base.copy(
+                metricUnitVersion = session,
+                exercises = listOf(
+                    PortalExerciseDto(
+                        id = "ex-1",
+                        sessionId = base.id,
+                        name = "Bench Press",
+                        sets = listOf(
+                            PortalSetDto(
+                                id = "set-1",
+                                exerciseId = "ex-1",
+                                setNumber = 1,
+                                repSummaries = listOf(rep.copy(metricUnitVersion = repMarker)),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            listOf(point.copy(metricUnitVersion = sample)),
+        )
+
+        val fingerprints = listOf(
+            fingerprint(null, null, null),
+            fingerprint(1, null, null),
+            fingerprint(2, null, null),
+            fingerprint(null, 1, null),
+            fingerprint(null, 2, null),
+            fingerprint(null, null, 1),
+        )
+        assertEquals(fingerprints.size, fingerprints.toSet().size, "each marker must change the fingerprint: $fingerprints")
+    }
+
     // ==================== codex #856 P1: the repair / delta is batched under the caps ====================
 
     private fun routineWithId(i: Int, name: String = "Routine $i") = com.devil.phoenixproject.domain.model.Routine(

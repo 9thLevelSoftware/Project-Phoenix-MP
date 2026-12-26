@@ -122,6 +122,7 @@ class PowerLossNoNewWireKeysTest {
             ),
             muscleGroup = "Chest",
             isPr = false,
+            sessionMetricUnitVersion = METRIC_UNIT_VERSION_MM,
         )
     }
 
@@ -221,6 +222,7 @@ class PowerLossNoNewWireKeysTest {
             "[].exercises[].sets[].repSummaries[].leftForceAvg",
             "[].exercises[].sets[].repSummaries[].meanForceN",
             "[].exercises[].sets[].repSummaries[].meanVelocityMps",
+            "[].exercises[].sets[].repSummaries[].metric_unit_version",
             "[].exercises[].sets[].repSummaries[].peakForceN",
             "[].exercises[].sets[].repSummaries[].peakPowerWatts",
             "[].exercises[].sets[].repSummaries[].peakVelocityMps",
@@ -239,6 +241,7 @@ class PowerLossNoNewWireKeysTest {
             "[].exercises[].sets[].workoutMode",
             "[].forceN",
             "[].id",
+            "[].metric_unit_version",
             "[].name",
             "[].positionMm",
             "[].prCount",
