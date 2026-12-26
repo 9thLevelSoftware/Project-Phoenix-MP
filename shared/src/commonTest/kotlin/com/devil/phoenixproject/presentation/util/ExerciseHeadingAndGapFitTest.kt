@@ -62,6 +62,27 @@ class ExerciseHeadingAndGapFitTest {
         assertEquals(14f, fitted)
     }
 
+    // Merge-gate fix: width is not proportional to sp (fixed letter spacing), so the fit must re-measure.
+    @Test
+    fun heading_fit_re_measures_until_the_word_fits() {
+        // 10 px per sp plus 4 px of fixed spacing: one proportional step undershoots the fit.
+        val width = { sp: Float -> 10f * sp + 4f }
+        val fitted = fitExerciseHeadingSp(scaledSp = 24f, floorSp = 12f, contentPx = 172f, longestWordPxAt = width)
+        assertTrue(width(fitted) <= 172.5f, "fitted $fitted still wider than content: ${width(fitted)}")
+        assertTrue(fitted >= 12f && fitted < 24f, "fitted $fitted")
+    }
+
+    @Test
+    fun heading_fit_stops_at_the_floor_when_no_size_fits() {
+        val fitted = fitExerciseHeadingSp(scaledSp = 24f, floorSp = 12f, contentPx = 40f, longestWordPxAt = { sp -> 10f * sp })
+        assertEquals(12f, fitted)
+    }
+
+    @Test
+    fun heading_fit_keeps_the_scaled_size_when_the_word_already_fits() {
+        assertEquals(20f, fitExerciseHeadingSp(20f, 12f, 172f) { 100f })
+    }
+
     @Test
     fun invalid_inputs_do_not_change_the_heading() {
         assertEquals(20f, exerciseHeadingFontSizeSp(20f, 14f, 0f, 172f))

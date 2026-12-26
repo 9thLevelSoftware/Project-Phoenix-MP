@@ -983,8 +983,10 @@ internal fun SetRow(
         RoutineExercise.MIN_TIMED_DURATION_SECONDS.toFloat()..RoutineExercise.MAX_TIMED_DURATION_SECONDS.toFloat()
     val measuredPickerEnabled = exerciseType == ExerciseType.STANDARD && !isEchoMode
     val targetActive = measuredPickerEnabled && (setMode != SetMode.REPS || setConfig.reps != null)
-    val targetMetrics = rememberExercisePickerMetrics(targetRange, 1f, targetSuffix)
-    val weightMetrics = rememberExercisePickerMetrics(1f..maxWeight, weightStep, weightSuffix)
+    // Echo and bodyweight sets never read these grids (every use is guarded by measuredPickerEnabled),
+    // so they are not measured. Issue #1529 spec 4.5.
+    val targetMetrics = if (measuredPickerEnabled) rememberExercisePickerMetrics(targetRange, 1f, targetSuffix) else null
+    val weightMetrics = if (measuredPickerEnabled) rememberExercisePickerMetrics(1f..maxWeight, weightStep, weightSuffix) else null
     val repeatMetrics = rememberExercisePickerMetrics(1f..20f, 1f, "x")
     val repeatName = stringResource(Res.string.exercise_edit_repeat)
     val repeatPrefix = stringResource(Res.string.exercise_edit_repeat_colon)

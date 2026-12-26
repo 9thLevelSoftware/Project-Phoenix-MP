@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -66,6 +67,7 @@ import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -191,6 +193,82 @@ private fun rememberPickerSizing(
 }
 
 /**
+ * Key for one measured picker grid. Equal keys produce equal measurements, so every set row and its
+ * picker share one measurement per range, step, suffix, text style, density and locale.
+ */
+private data class ExercisePickerMetricsKey(
+    val rangeStart: Float,
+    val rangeEnd: Float,
+    val step: Float,
+    val suffix: String,
+    val densityValue: Float,
+    val fontScale: Float,
+    val sizing: PickerSizing,
+    val selectedStyle: TextStyle,
+    val unselectedStyle: TextStyle,
+    val localeTag: String,
+)
+
+private const val EXERCISE_PICKER_METRICS_CACHE_LIMIT = 64
+
+/** Bounded; composition runs on the main thread. A full cache is cleared rather than evicted entry by entry. */
+private val exercisePickerMetricsCache = HashMap<ExercisePickerMetricsKey, ExercisePickerFieldMetrics?>()
+
+/** Measures every value of one picker grid. Callers go through [rememberExercisePickerMetrics]'s cache. */
+private fun computeExercisePickerMetrics(
+    range: ClosedFloatingPointRange<Float>,
+    step: Float,
+    suffix: String,
+    sizing: PickerSizing,
+    density: Density,
+    measurer: TextMeasurer,
+    selectedStyle: TextStyle,
+    unselectedStyle: TextStyle,
+): ExercisePickerFieldMetrics? {
+    // Avoid an unbounded allocation in the shared grid builder on invalid or pathological input.
+    val count = (range.endInclusive.toDouble() - range.start.toDouble()) / step.toDouble()
+    if (!range.start.isFinite() || !range.endInclusive.isFinite() || !step.isFinite() ||
+        step <= 0f || range.start > range.endInclusive || !(range.endInclusive - range.start).isFinite() ||
+        !count.isFinite() || count > 100_000 ||
+        suffix.contains('\n') || suffix.contains('\r')
+    ) return null
+
+    val values = compactNumberPickerValues(range, step)
+    if (values.isEmpty()) return null
+    val itemHeightPx = with(density) { sizing.itemHeight.roundToPx() }
+    var fullWidth = 0
+    var numericWidth = 0
+    var maxTextHeight = 0
+    fun measure(text: String, style: TextStyle): Int {
+        val result = measurer.measure(text = text, style = style, maxLines = 1, softWrap = false)
+        maxTextHeight = maxOf(maxTextHeight, result.size.height)
+        return result.size.width
+    }
+    for (value in values) {
+        val numeric = formatCompactNumberPickerValue(value, step)
+        val full = if (suffix.isNotEmpty()) "$numeric $suffix" else numeric
+        numericWidth = maxOf(numericWidth, measure(numeric, selectedStyle), measure(numeric, unselectedStyle))
+        fullWidth = maxOf(fullWidth, measure(full, selectedStyle))
+    }
+    val unitWidth = if (suffix.isNotEmpty()) measure(suffix, selectedStyle) else 0
+    val rowHeightPx = maxOf(itemHeightPx, maxTextHeight)
+
+    val actionSize = with(density) { sizing.buttonSize.roundToPx() }
+    val editSize = with(density) { 48.dp.roundToPx() }
+    return ExercisePickerFieldMetrics(
+        fullLabelWidth = maxOf(fullWidth, numericWidth),
+        numericWidth = numericWidth,
+        unitWidth = unitWidth,
+        // Done and Cancel wrap below the editor; neither consumes wheel width.
+        nativeWheelMinWidth = numericWidth,
+        nativeWheelMinHeight = rowHeightPx * 3,
+        actionWidths = listOf(actionSize, editSize, actionSize),
+        // Detached FlowRow uses this gap; conservative for the gapless inline Row.
+        actionGap = with(density) { 8.dp.roundToPx() },
+    )
+}
+
+/**
  * Measures the Compose wheel used by exercise selectors (not a UIPickerView).
  * A null result means the grid cannot be certified. Tall text expands the
  * adaptive wheel's row rather than sending a valid grid to the legacy picker.
@@ -209,48 +287,29 @@ internal actual fun rememberExercisePickerMetrics(
     val selectedStyle = inheritedStyle.merge(sizing.selectedTextStyle.copy(fontWeight = FontWeight.Bold))
     val unselectedStyle = inheritedStyle.merge(sizing.unselectedTextStyle.copy(fontWeight = FontWeight.Normal))
 
-    return remember(range.start, range.endInclusive, step, suffix, sizing, density, selectedStyle, unselectedStyle, measurer, locale) {
-        // Avoid an unbounded allocation in the shared grid builder on invalid or pathological input.
-        val count = (range.endInclusive.toDouble() - range.start.toDouble()) / step.toDouble()
-        if (!range.start.isFinite() || !range.endInclusive.isFinite() || !step.isFinite() ||
-            step <= 0f || range.start > range.endInclusive || !(range.endInclusive - range.start).isFinite() ||
-            !count.isFinite() || count > 100_000 ||
-            suffix.contains('\n') || suffix.contains('\r')
-        ) return@remember null
-
-        val values = compactNumberPickerValues(range, step)
-        if (values.isEmpty()) return@remember null
-        val itemHeightPx = with(density) { sizing.itemHeight.roundToPx() }
-        var fullWidth = 0
-        var numericWidth = 0
-        var maxTextHeight = 0
-        fun measure(text: String, style: TextStyle): Int {
-            val result = measurer.measure(text = text, style = style, maxLines = 1, softWrap = false)
-            maxTextHeight = maxOf(maxTextHeight, result.size.height)
-            return result.size.width
+    val key = ExercisePickerMetricsKey(
+        rangeStart = range.start,
+        rangeEnd = range.endInclusive,
+        step = step,
+        suffix = suffix,
+        densityValue = density.density,
+        fontScale = density.fontScale,
+        sizing = sizing,
+        selectedStyle = selectedStyle,
+        unselectedStyle = unselectedStyle,
+        localeTag = locale.toLanguageTag(),
+    )
+    return remember(key, measurer) {
+        if (exercisePickerMetricsCache.containsKey(key)) {
+            return@remember exercisePickerMetricsCache.getValue(key)
         }
-        for (value in values) {
-            val numeric = formatCompactNumberPickerValue(value, step)
-            val full = if (suffix.isNotEmpty()) "$numeric $suffix" else numeric
-            numericWidth = maxOf(numericWidth, measure(numeric, selectedStyle), measure(numeric, unselectedStyle))
-            fullWidth = maxOf(fullWidth, measure(full, selectedStyle))
-        }
-        val unitWidth = if (suffix.isNotEmpty()) measure(suffix, selectedStyle) else 0
-        val rowHeightPx = maxOf(itemHeightPx, maxTextHeight)
-
-        val actionSize = with(density) { sizing.buttonSize.roundToPx() }
-        val editSize = with(density) { 48.dp.roundToPx() }
-        ExercisePickerFieldMetrics(
-            fullLabelWidth = maxOf(fullWidth, numericWidth),
-            numericWidth = numericWidth,
-            unitWidth = unitWidth,
-            // Done and Cancel wrap below the editor; neither consumes wheel width.
-            nativeWheelMinWidth = numericWidth,
-            nativeWheelMinHeight = rowHeightPx * 3,
-            actionWidths = listOf(actionSize, editSize, actionSize),
-            // Detached FlowRow uses this gap; conservative for the gapless inline Row.
-            actionGap = with(density) { 8.dp.roundToPx() },
-        )
+        computeExercisePickerMetrics(range, step, suffix, sizing, density, measurer, selectedStyle, unselectedStyle)
+            .also { metrics ->
+                if (exercisePickerMetricsCache.size >= EXERCISE_PICKER_METRICS_CACHE_LIMIT) {
+                    exercisePickerMetricsCache.clear()
+                }
+                exercisePickerMetricsCache[key] = metrics
+            }
     }
 }
 

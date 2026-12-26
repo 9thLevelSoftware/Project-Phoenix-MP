@@ -181,9 +181,37 @@ fun exerciseHeadingFontSizeSp(
     return fitted.coerceIn(floor, scaledSp)
 }
 
+/** Passes after which the heading fit stops; letter spacing is fixed in sp, so one proportional step can undershoot. */
+private const val EXERCISE_HEADING_FIT_PASSES = 4
+
+/**
+ * Issue #1529 rev 2, correction C (merge-gate fix): finds the largest heading size whose longest word
+ * fits [contentPx]. [longestWordPxAt] must measure with the exact style that is drawn, so each pass
+ * re-measures at the size it just chose. Width is not exactly proportional to sp (fixed letter
+ * spacing), so a single proportional step can still break a word.
+ */
+internal fun fitExerciseHeadingSp(
+    scaledSp: Float,
+    floorSp: Float,
+    contentPx: Float,
+    longestWordPxAt: (Float) -> Float,
+): Float {
+    var sp = scaledSp
+    repeat(EXERCISE_HEADING_FIT_PASSES) {
+        val next = exerciseHeadingFontSizeSp(sp, floorSp, longestWordPxAt(sp), contentPx)
+        if (next == sp) return sp
+        sp = next
+    }
+    return sp
+}
+
 /**
  * Heading for an exercise set selector (label above a picker). Centres when it wraps, breaks only
- * between words, and applies [exerciseHeadingFontSizeSp] so only this heading can shrink.
+ * between words, and only this heading shrinks (see [fitExerciseHeadingSp]).
+ *
+ * The drawn style is the same weight the text is drawn with, so the measured width matches the
+ * rendered width. The shrink floor is the unscaled size with app and system scaling removed:
+ * Compose multiplies sp by the system font scale when drawing, so the floor in sp is `unscaled / fontScale`.
  */
 @Composable
 fun ExerciseHeadingText(
@@ -195,26 +223,30 @@ fun ExerciseHeadingText(
     color: Color = Color.Unspecified,
 ) {
     val measurer = rememberTextMeasurer()
+    val systemFontScale = LocalDensity.current.fontScale
+    val drawStyle = style.copy(fontWeight = fontWeight ?: style.fontWeight)
     BoxWithConstraints(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val contentPx = constraints.maxWidth.toFloat()
-        val fontSize = if (style.fontSize.isSp && unscaledFontSize.isSp) {
-            val longestWordPx = text.split(' ', '\n').filter { it.isNotEmpty() }
-                .maxOfOrNull { word ->
-                    measurer.measure(text = word, style = style, maxLines = 1, softWrap = false).size.width.toFloat()
-                } ?: 0f
-            exerciseHeadingFontSizeSp(
-                scaledSp = style.fontSize.value,
-                unscaledSp = unscaledFontSize.value,
-                longestWordPx = longestWordPx,
+        val fontSize = if (drawStyle.fontSize.isSp && unscaledFontSize.isSp) {
+            val scale = if (systemFontScale.isFinite() && systemFontScale > 0f) systemFontScale else 1f
+            val floorSp = unscaledFontSize.value / scale
+            fitExerciseHeadingSp(
+                scaledSp = drawStyle.fontSize.value,
+                floorSp = floorSp,
                 contentPx = contentPx,
-            ).sp
+            ) { sp ->
+                val candidate = drawStyle.copy(fontSize = sp.sp)
+                text.split(' ', '\n').filter { it.isNotEmpty() }
+                    .maxOfOrNull { word ->
+                        measurer.measure(text = word, style = candidate, maxLines = 1, softWrap = false).size.width.toFloat()
+                    } ?: 0f
+            }.sp
         } else {
-            style.fontSize
+            drawStyle.fontSize
         }
         Text(
             text = text,
-            style = style.copy(fontSize = fontSize),
-            fontWeight = fontWeight,
+            style = drawStyle.copy(fontSize = fontSize),
             color = color,
             textAlign = TextAlign.Center,
         )
