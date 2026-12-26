@@ -2190,8 +2190,9 @@ class SqlDelightSyncRepository(
                     if (claimedTargetProfileId != null) {
                         // Every claimed session moves as it does on main, rated or not.
                         queries.adoptSessionProfile(profileId = targetProfileId, id = session.id)
-                        if (!session.routineSessionId.isNullOrBlank()) {
-                            claimedRunTargets.putIfAbsent(portalSessionId, targetProfileId)
+                        if (!session.routineSessionId.isNullOrBlank() && !claimedRunTargets.containsKey(portalSessionId)) {
+                            // Keep the first-seen target (commonMain has no Map.putIfAbsent on Kotlin/Native).
+                            claimedRunTargets[portalSessionId] = targetProfileId
                         }
                     }
                     session.copy(profileId = targetProfileId)
