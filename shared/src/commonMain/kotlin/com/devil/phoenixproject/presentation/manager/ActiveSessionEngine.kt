@@ -3831,13 +3831,13 @@ class ActiveSessionEngine(
 
     private fun validateWorkoutCommand(params: WorkoutParameters): Result<Unit> {
         // Feasibility gate for a drop-set retry candidate, not the send itself. It uses the
-        // ABSOLUTE hardware maximum so an over-ceiling stored routine is not fail-closed out
+        // highest STORABLE weight so an over-ceiling stored routine is not fail-closed out
         // of a retry it is otherwise allowed to start; the send site applies the connected
         // model's ceiling after CommandLimits.resolve has clamped.
         return validateResolvedWorkoutCommand(
             params = params,
             isJustLiftMode = false,
-            maxWeightPerCableKg = Constants.MAX_WEIGHT_PER_CABLE_KG,
+            maxWeightPerCableKg = Constants.LEGACY_MAX_STORED_WEIGHT_PER_CABLE_KG,
         )
     }
 
@@ -9200,7 +9200,7 @@ class ActiveSessionEngine(
                             coordinator.preWarmupWorkingParameters = effectiveParams
                         }
                         val warmupWeight = (effectiveParams.weightPerCableKg * warmupSet.percentOfWorking / 100f)
-                            .coerceIn(0f, 110f)
+                            .coerceIn(Constants.MIN_WEIGHT_KG, Constants.MAX_WEIGHT_PER_CABLE_KG)
                         Logger.d {
                             "WarmupSet ${warmupSetIndex + 1}/${currentExercise.warmupSets.size}: " +
                                 "${warmupSet.reps} reps @ ${warmupSet.percentOfWorking}% = ${warmupWeight}kg (working=${effectiveParams.weightPerCableKg}kg)"
@@ -9556,7 +9556,7 @@ class ActiveSessionEngine(
                                 // counterweight, so the programmed figure that actually ran is
                                 // the command plus that counterweight, capped at the request.
                                 // (`programmed + (command - ble)` leaked an out-of-range request
-                                // whenever the rack step had already clamped `ble` to 110 kg:
+                                // whenever the rack step had already clamped `ble` to the app-wide maximum:
                                 // a 500 kg request on a 100 kg V-Form recorded 490 kg.)
                                 val counterweightPerCableKg =
                                     bleParams.counterweightKg / rackPhysicalCableCount.coerceIn(1, 2)
@@ -9975,7 +9975,7 @@ class ActiveSessionEngine(
      * ceiling by `CommandLimits`. That value is recorded verbatim. Re-clamping it
      * here would corrupt two legitimate cases:
      * - a counterweight rack, where the programmed figure (machine command plus
-     *   counterweight) can exceed 110 kg while the machine holds far less, and
+     *   counterweight) can exceed 100 kg while the machine holds far less, and
      * - Echo, whose packets carry a level rather than a weight, so the frozen
      *   start metadata is the only honest figure.
      *

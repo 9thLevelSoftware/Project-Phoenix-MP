@@ -19,7 +19,6 @@ class IosSoundRecoveryPolicyTest {
         var activationResults = ArrayDeque<Boolean>()
         var activations = 0
         var rebuilds = 0
-        var reprepares = 0
         val rebuildReasons = mutableListOf<String>()
         val recoveries = mutableListOf<Pair<String, IosSoundRecoveryOutcome>>()
         var generation = 0
@@ -33,10 +32,6 @@ class IosSoundRecoveryPolicyTest {
             rebuilds++
             generation++
             rebuildReasons += reason
-        }
-
-        override fun reprepareCachedPlayers() {
-            reprepares++
         }
 
         override fun recordRecovery(trigger: String, outcome: IosSoundRecoveryOutcome) {
@@ -175,9 +170,10 @@ class IosSoundRecoveryPolicyTest {
     }
 
     @Test
-    fun unflaggedRecovery_reprimesCachedPoolWithoutRebuilding() {
-        assertEquals(IosSoundRecoveryOutcome.REPREPARED, policy.recover(appActive = true, trigger = "app_active"))
-        assertEquals(1, host.reprepares)
+    fun unflaggedRecovery_onlyReactivatesTheSession() {
+        // #1490: nothing is re-prepared on foreground; each cue prepares its own player.
+        assertEquals(IosSoundRecoveryOutcome.REACTIVATED, policy.recover(appActive = true, trigger = "app_active"))
+        assertEquals(1, host.activations)
         assertEquals(0, host.rebuilds)
     }
 
@@ -207,7 +203,7 @@ class IosSoundRecoveryPolicyTest {
         assertEquals(IosSoundRecoveryOutcome.REBUILT, policy.onMediaServicesReset(true))
 
         assertFalse(policy.needsRecovery())
-        assertEquals(IosSoundRecoveryOutcome.REPREPARED, policy.recover(appActive = true, trigger = "app_active"))
+        assertEquals(IosSoundRecoveryOutcome.REACTIVATED, policy.recover(appActive = true, trigger = "app_active"))
         assertEquals(1, host.rebuilds)
     }
 

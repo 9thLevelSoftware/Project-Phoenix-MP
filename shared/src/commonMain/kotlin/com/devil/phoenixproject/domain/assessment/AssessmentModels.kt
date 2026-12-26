@@ -10,10 +10,10 @@ import com.devil.phoenixproject.util.Constants
  * Velocity OLS records one cable, so its ceiling is [Constants.MAX_WEIGHT_PER_CABLE_KG].
  */
 enum class LoadCeiling {
-    /** Per-cable kilograms. Ceiling is [Constants.MAX_WEIGHT_PER_CABLE_KG] (110 kg). */
+    /** Per-cable kilograms. Ceiling is [Constants.MAX_WEIGHT_PER_CABLE_KG] (100 kg). */
     PER_CABLE,
 
-    /** Total kilograms across both cables. Ceiling is twice the per-cable maximum (220 kg). */
+    /** Total kilograms across both cables. Ceiling is twice the per-cable maximum (200 kg). */
     TOTAL,
     ;
 

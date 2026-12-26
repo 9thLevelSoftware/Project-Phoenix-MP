@@ -87,6 +87,12 @@ class MetricPollingEngine(
     private var heuristicPollingJob: Job? = null
     private var heartbeatJob: Job? = null
 
+    // Serialize auxiliary admission before the shared read gate so diagnostic and heuristic
+    // polls cannot both queue ahead of a waiting monitor. Both gates are held only for a read,
+    // never during the interval delay; the monitor can take its turn between auxiliary reads.
+    private val pollingReadGate = Mutex()
+    private val auxiliaryReadMutex = Mutex()
+
     // Monitor polling mutex — prevents concurrent monitor loops
     private val monitorPollingMutex = Mutex()
 
@@ -228,7 +234,9 @@ class MetricPollingEngine(
                         val revision = attempt?.readRevision(generation)
                         try {
                             val data = withTimeoutOrNull(BleConstants.Timing.HEARTBEAT_READ_TIMEOUT_MS) {
-                                bleQueue.monitorRead(attempt, generation, read, revision) { peripheral.read(monitorCharacteristic) }
+                                pollingReadGate.withLock {
+                                    bleQueue.monitorRead(attempt, generation, read, revision) { peripheral.read(monitorCharacteristic) }
+                                }
                             }
 
                             if (data != null) {
@@ -328,7 +336,9 @@ class MetricPollingEngine(
             while (isActive) {
                 try {
                     val data = withTimeoutOrNull(BleConstants.Timing.HEARTBEAT_READ_TIMEOUT_MS) {
-                        bleQueue.tracked(QueueHolder.DIAGNOSTIC) { peripheral.read(diagnosticCharacteristic) }
+                        withAuxiliaryRead {
+                            bleQueue.tracked(QueueHolder.DIAGNOSTIC) { peripheral.read(diagnosticCharacteristic) }
+                        }
                     }
 
                     if (data != null) {
@@ -369,7 +379,9 @@ class MetricPollingEngine(
             while (isActive) {
                 try {
                     val data = withTimeoutOrNull(BleConstants.Timing.HEARTBEAT_READ_TIMEOUT_MS) {
-                        bleQueue.tracked(QueueHolder.HEURISTIC) { peripheral.read(heuristicCharacteristic) }
+                        withAuxiliaryRead {
+                            bleQueue.tracked(QueueHolder.HEURISTIC) { peripheral.read(heuristicCharacteristic) }
+                        }
                     }
 
                     if (data != null && data.isNotEmpty()) {
@@ -522,6 +534,11 @@ class MetricPollingEngine(
     }
 
     // ===== Private helpers =====
+
+    private suspend fun <T> withAuxiliaryRead(block: suspend () -> T): T =
+        auxiliaryReadMutex.withLock {
+            pollingReadGate.withLock { block() }
+        }
 
     /**
      * Parse monitor data by delegating to MonitorDataProcessor and HandleStateDetector.
