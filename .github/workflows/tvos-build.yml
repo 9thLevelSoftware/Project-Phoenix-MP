@@ -74,7 +74,7 @@ jobs:
         with:
           distribution: zulu
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: true
       - name: Verify the established TV toolchain (no global Xcode selection)
@@ -182,7 +182,7 @@ jobs:
           set -euo pipefail
           python3 .github/scripts/tvos-simulator.py delete 2>&1 | tee "$RUNNER_TEMP/tvos-evidence/simulator-delete.log"
       - name: Preserve native results and logs even on failure
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: tvos-unsigned-${{ github.run_id }}-${{ github.run_attempt }}
@@ -228,7 +228,7 @@ jobs:
         with:
           distribution: zulu
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: true
       # gradlew splits GRADLE_OPTS on spaces, so a multi-flag org.gradle.jvmargs
@@ -270,7 +270,7 @@ jobs:
             --derived-data "$RUNNER_TEMP/tvos-device-derived" \
             2>&1 | tee "$RUNNER_TEMP/tvos-evidence/device-build.log"
       - name: Preserve device build diagnostics and logs even on failure
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: tvos-device-${{ github.run_id }}-${{ github.run_attempt }}

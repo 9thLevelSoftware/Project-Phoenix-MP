@@ -2353,4 +2353,7 @@
     <string name="just_lift_fast_load_this_set_only">Solo questa serie</string>
     <string name="just_lift_manual_start_title">AVVIO MANUALE</string>
     <string name="just_lift_manual_start_hint">Tocca Avvia per iniziare</string>
+    <string name="exercise_filter_body_part">Parte del corpo</string>
+    <string name="exercise_filter_gear">Attrezzatura</string>
+    <string name="exercise_filter_count">%1$s (%2$d)</string>
 </resources>
