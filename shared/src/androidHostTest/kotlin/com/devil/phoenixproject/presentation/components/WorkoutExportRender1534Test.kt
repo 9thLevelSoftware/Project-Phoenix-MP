@@ -108,10 +108,6 @@ class WorkoutExportRender1534Test {
         rule.saveDialog("workout-export-1534-no-history.png")
     }
 
-    @Test
-    fun oneWorkoutLargeText() {
-        render(sampleIndex(), fontScale = 1.3f)
-        rule.onNodeWithText("Select a workout to export.").assertIsDisplayed()
-        rule.saveDialog("workout-export-1534-one-initial-large-text.png")
-    }
+    // Large-text capture intentionally omitted: the sheet window did not inherit the
+    // fontScale override in Robolectric (render was byte-identical to default), so it is NOT RUN.
 }
