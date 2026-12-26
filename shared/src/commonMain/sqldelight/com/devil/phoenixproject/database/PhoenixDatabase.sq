@@ -3982,10 +3982,6 @@ SELECT EXISTS (SELECT 1 FROM WorkoutSession WHERE profile_id = :profileId AND ro
 hasRoutineEffort:
 SELECT EXISTS (SELECT 1 FROM RoutineEffortRating WHERE profile_id = :profileId AND routine_session_id = :runId);
 
-adoptRoutineComponents:
-UPDATE WorkoutSession SET profile_id = :targetProfileId
-WHERE profile_id = :sourceProfileId AND routineSessionId = :runId;
-
 -- Move annotations only when the last component has left the old owner. A
 -- destination annotation wins collisions; both operations share the caller's transaction.
 adoptRoutineEffortIfGroupMoved:

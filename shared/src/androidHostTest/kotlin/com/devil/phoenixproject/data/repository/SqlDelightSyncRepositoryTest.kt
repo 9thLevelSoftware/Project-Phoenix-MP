@@ -350,12 +350,11 @@ class SqlDelightSyncRepositoryTest {
         val incoming = WorkoutSession(id = "source", timestamp = 100L, mode = "OldSchool", reps = 5,
             weightPerCableKg = 20f, totalReps = 5, workingReps = 5, exerciseId = "bench", exerciseName = "Bench",
             routineSessionId = "parent", profileId = "source-profile")
-        assertFailsWith<IllegalStateException> {
-            repository.mergeAllPullData(ownerUserId = "owner-a", workoutDeletions = emptyList(), sessions = listOf(incoming),
-                routines = emptyList(), cycles = emptyList(), badges = emptyList(), gamificationStats = null,
-                personalRecords = emptyList(), lastSync = 0L, profileId = "source-profile")
-        }
-        assertEquals("source-profile", q.selectSessionById("source").executeAsOne().profile_id)
+        // The pull succeeds: the session moves as on main, and a rating collision keeps both scores.
+        repository.mergeAllPullData(ownerUserId = "owner-a", workoutDeletions = emptyList(), sessions = listOf(incoming),
+            routines = emptyList(), cycles = emptyList(), badges = emptyList(), gamificationStats = null,
+            personalRecords = emptyList(), lastSync = 0L, profileId = "source-profile")
+        assertEquals("target-profile", q.selectSessionById("source").executeAsOne().profile_id)
         assertEquals(setOf("source-profile" to 8L, "target-profile" to 9L), q.selectAllRoutineEffortRatings().executeAsList().map { it.profile_id to it.score }.toSet())
     }
 
@@ -3057,6 +3056,47 @@ class SqlDelightSyncRepositoryTest {
         createdAt = 100L,
         updatedAt = updatedAt,
     )
+
+    private fun gateSetup(sourceProfileId: String?) {
+        val q = database.phoenixDatabaseQueries
+        q.insertProfile("source-profile", "Source", 1L, 1L, 0L)
+        q.insertProfile("local-profile", "Local", 3L, 1L, 1L)
+        q.insertProfile("target-profile", "Target", 2L, 1L, 0L)
+        q.linkProfileToSupabase("owner-a", 1L, "target-profile")
+        q.linkProfileToSupabase("owner-a", 1L, "local-profile")
+        q.insertLocalOwnershipClaimIfAbsent("owner-a", OwnershipEntityType.WORKOUT.name, "run", "event", sourceProfileId, "target-profile", 10L)
+    }
+
+    private suspend fun gatePull(vararg ids: String) = repository.mergeAllPullData(
+        ownerUserId = "owner-a", workoutDeletions = emptyList(),
+        sessions = ids.map { WorkoutSession(id = it, timestamp = 100L, mode = "OldSchool", reps = 5, weightPerCableKg = 20f,
+            totalReps = 5, workingReps = 5, exerciseId = "bench", exerciseName = "Bench", routineSessionId = "run", profileId = "local-profile") },
+        routines = emptyList(), cycles = emptyList(), badges = emptyList(), gamificationStats = null,
+        personalRecords = emptyList(), lastSync = 0L, profileId = "local-profile")
+
+    private fun gateRow(id: String, owner: String) =
+        insertHistoricalSession(id, 100L, "bench", "Bench", 5L, null, null, null, null, owner, routineSessionId = "run")
+
+    @Test
+    fun `GATE A null source claim adopts row held by another local profile`() = runTest {
+        gateSetup(null); gateRow("a", "local-profile")
+        gatePull("a")
+        assertEquals("target-profile", database.phoenixDatabaseQueries.selectSessionById("a").executeAsOne().profile_id)
+    }
+
+    @Test
+    fun `GATE B claim source differs from the profile holding the row`() = runTest {
+        gateSetup("source-profile"); gateRow("a", "local-profile")
+        gatePull("a")
+        assertEquals("target-profile", database.phoenixDatabaseQueries.selectSessionById("a").executeAsOne().profile_id)
+    }
+
+    @Test
+    fun `GATE C unrated run split across source and target still pulls`() = runTest {
+        gateSetup("source-profile"); gateRow("a", "target-profile"); gateRow("b", "source-profile")
+        gatePull("a", "b")
+        assertEquals("target-profile", database.phoenixDatabaseQueries.selectSessionById("b").executeAsOne().profile_id)
+    }
 
     private fun insertHistoricalSession(
         id: String,
