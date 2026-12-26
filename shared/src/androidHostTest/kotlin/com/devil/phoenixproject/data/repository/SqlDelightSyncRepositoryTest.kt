@@ -701,9 +701,12 @@ class SqlDelightSyncRepositoryTest {
             repository.mergeAllPullData(ownerUserId = "owner-a", workoutDeletions = emptyList(), sessions = listOf(incoming.copy(id = id)),
                 routines = emptyList(), cycles = emptyList(), badges = emptyList(), gamificationStats = null,
                 personalRecords = emptyList(), lastSync = 0L, profileId = "source-profile")
-            assertEquals(setOf("component-later", "second", "new-component"),
-                q.selectAllSessionsForRoutineOwner("target-profile", "portal-parent").executeAsList().map { it.id }.toSet())
+            // Each claimed session moves with its own pull, as on main.
+            assertEquals("target-profile", q.selectSessionById(id).executeAsOne().profile_id)
         }
+        assertEquals(setOf("component-later", "second", "new-component"),
+            q.selectAllSessionsForRoutineOwner("target-profile", "portal-parent").executeAsList().map { it.id }.toSet())
+        // The rating follows only once the run has left the source profile (after "second").
         val ratings = q.selectAllRoutineEffortRatings().executeAsList()
         assertEquals(listOf("target-profile" to 8L), ratings.map { it.profile_id to it.score })
     }
