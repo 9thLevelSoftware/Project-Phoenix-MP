@@ -151,6 +151,9 @@ fun JustLiftScreen(navController: NavController, viewModel: MainViewModel) {
     val userPreferences by viewModel.userPreferences.collectAsState()
 
     var selectedMode by remember { mutableStateOf(workoutParameters.programMode.toWorkoutMode(workoutParameters.echoLevel)) }
+    // Fast load is offered only after an explicit Old School tap in this session, even when the
+    // mode was already highlighted (saved defaults, navigation back). Not persisted.
+    var oldSchoolExplicitlyTapped by rememberSaveable { mutableStateOf(false) }
     // Initialize to match the picker's default: 1 lb = 0.453592 kg
     // Float, Int, and Boolean types are natively saveable — use rememberSaveable
     // so values survive configuration changes and iOS composition recreation (#344).
@@ -207,6 +210,7 @@ fun JustLiftScreen(navController: NavController, viewModel: MainViewModel) {
         // Set mode from saved defaults
         val savedProgramMode = defaults.toProgramMode()
         selectedMode = savedProgramMode.toWorkoutMode(defaults.getEchoLevel())
+        oldSchoolExplicitlyTapped = false
 
         // Restore eccentric load and echo level for Echo mode
         eccentricLoad = defaults.getEccentricLoad()
@@ -236,6 +240,7 @@ fun JustLiftScreen(navController: NavController, viewModel: MainViewModel) {
 
     // Issue #1392: mode switches move the capability gate (ui-spec §3).
     LaunchedEffect(selectedMode) {
+        if (selectedMode !is WorkoutMode.OldSchool) oldSchoolExplicitlyTapped = false
         val family = PowerLossProtocolFamily.of(selectedMode.toProgramMode(), isJustLiftExecutionStyle = true)
         if (powerDraft.protocolFamily != family) {
             powerDraft = powerDraft.copy(protocolFamily = family)
@@ -254,6 +259,7 @@ fun JustLiftScreen(navController: NavController, viewModel: MainViewModel) {
     val fastLoadReview by viewModel.oldSchoolFastLoadReview.collectAsState()
     val canOfferFastLoad = viewModel.oldSchoolFastLoadAvailable &&
         selectedMode is WorkoutMode.OldSchool &&
+        oldSchoolExplicitlyTapped &&
         connectionState is ConnectionState.Connected &&
         workoutState is WorkoutState.Idle
 
@@ -409,6 +415,8 @@ fun JustLiftScreen(navController: NavController, viewModel: MainViewModel) {
                             isConnected = connectionState is ConnectionState.Connected,
                             compact = true,
                             embedded = true,
+                            // While a fast-load review is open the set is manual-start, not handle auto-start.
+                            manualStartGuidance = fastLoadReview != null,
                         )
 
                         val justLiftRestCountdown by viewModel.justLiftRestCountdown.collectAsState()
@@ -445,6 +453,7 @@ fun JustLiftScreen(navController: NavController, viewModel: MainViewModel) {
                         }
                     }
                     val onModeSelected: (WorkoutMode) -> Unit = { mode ->
+                        oldSchoolExplicitlyTapped = mode is WorkoutMode.OldSchool
                         selectedMode = when (mode) {
                             is WorkoutMode.TUT -> {
                                 if (selectedMode is WorkoutMode.TUTBeast) {
@@ -554,25 +563,31 @@ fun JustLiftScreen(navController: NavController, viewModel: MainViewModel) {
                                 )
                             }
                             val fastLoadLabel = stringResource(Res.string.just_lift_fast_load)
-                            Switch(
-                                checked = fastLoadReview != null,
-                                modifier = Modifier.semantics {
-                                    contentDescription = fastLoadLabel
-                                },
-                                onCheckedChange = { checked ->
-                                    if (checked) viewModel.armOldSchoolFastLoad()
-                                    else viewModel.cancelOldSchoolFastLoad(fastLoadReview?.token)
-                                },
-                            )
+                            Column(horizontalAlignment = Alignment.End) {
+                                Switch(
+                                    checked = fastLoadReview != null,
+                                    modifier = Modifier.semantics {
+                                        contentDescription = fastLoadLabel
+                                    },
+                                    onCheckedChange = { checked ->
+                                        if (checked) viewModel.armOldSchoolFastLoad()
+                                        else viewModel.cancelOldSchoolFastLoad(fastLoadReview?.token)
+                                    },
+                                )
+                                Text(
+                                    stringResource(Res.string.just_lift_fast_load_this_set_only),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         fastLoadReview?.let { review ->
                             Text(stringResource(Res.string.just_lift_fast_load_review), fontWeight = FontWeight.Bold)
+                            // Preformatted per-cable weight; no rep count (the Just Lift frame is unlimited).
                             Text(
                                 stringResource(
                                     Res.string.just_lift_fast_load_target,
-                                    viewModel.kgToDisplay(review.parameters.weightPerCableKg, weightUnit),
-                                    weightUnit.name.lowercase(),
-                                    review.parameters.reps,
+                                    viewModel.formatWeight(review.parameters.weightPerCableKg, weightUnit),
                                 ),
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
@@ -1127,6 +1142,7 @@ private fun AutoStartStopCard(
     isConnected: Boolean,
     compact: Boolean = false,
     embedded: Boolean = false,
+    manualStartGuidance: Boolean = false,
 ) {
     val isIdle = workoutState is WorkoutState.Idle
     val isActive = workoutState is WorkoutState.Active
@@ -1378,6 +1394,7 @@ private fun AutoStartStopCard(
                         isStopping -> stringResource(Res.string.autostop_title)
                         isCountingDown -> stringResource(Res.string.just_lift_starting_ellipsis)
                         isActive -> stringResource(Res.string.just_lift_auto_stop_ready)
+                        isConnected && manualStartGuidance -> stringResource(Res.string.just_lift_manual_start_title)
                         isConnected -> stringResource(Res.string.autostart_ready)
                         else -> stringResource(Res.string.autostart_connect_prompt)
                     },
@@ -1393,6 +1410,7 @@ private fun AutoStartStopCard(
                         isStopping -> stringResource(Res.string.just_lift_release_handles_stop)
                         isCountingDown -> stringResource(Res.string.just_lift_hold_steady)
                         isActive -> stringResource(Res.string.just_lift_release_handles_5s)
+                        isConnected && manualStartGuidance -> stringResource(Res.string.just_lift_manual_start_hint)
                         isConnected -> stringResource(Res.string.autostart_grab_handles)
                         else -> ""
                     },

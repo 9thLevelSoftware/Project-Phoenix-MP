@@ -2103,8 +2103,11 @@
     <string name="just_lift_fast_load">Fast load</string>
     <string name="just_lift_fast_load_intent">Intended to build resistance faster near the top of each rep</string>
     <string name="just_lift_fast_load_review">Old School · Fast load · This set only</string>
-    <string name="just_lift_fast_load_target">Target: %1$.1f %2$s · %3$d reps</string>
+    <string name="just_lift_fast_load_target">Target: %1$s</string>
     <string name="just_lift_fast_load_start">Start set</string>
+    <string name="just_lift_fast_load_this_set_only">This set only</string>
+    <string name="just_lift_manual_start_title">MANUAL START</string>
+    <string name="just_lift_manual_start_hint">Tap Start set to begin</string>
     <string name="just_lift_mode_pump_desc">Resistance increases the faster you go</string>
     <string name="just_lift_mode_echo_desc">Adaptive resistance with echo feedback</string>
     <string name="just_lift_total_weight">Total: %1$s %2$s</string>

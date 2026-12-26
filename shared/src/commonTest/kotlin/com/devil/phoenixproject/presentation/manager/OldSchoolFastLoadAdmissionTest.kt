@@ -60,6 +60,33 @@ class OldSchoolFastLoadAdmissionTest {
     }
 
     @Test
+    fun admittedFastStartIsFencedWhenConnectionChangesBeforeWrite() {
+        val admission = OldSchoolFastLoadAdmission()
+        admission.updateConnectionGeneration(10)
+        val review = assertNotNull(admission.arm(parameters()))
+        val token = assertNotNull(admission.confirm(review.token, review.parameters, 10))
+        assertTrue(admission.isFastLoad(token, review.parameters))
+        // Disconnect/reconnect to another trainer between confirmation and the frame write.
+        admission.updateConnectionGeneration(11)
+        assertFalse(admission.isFastLoad(token, review.parameters))
+        // The reservation is still released so a later set can be reviewed again.
+        admission.finish(token)
+        assertNotNull(admission.arm(parameters()))
+    }
+
+    @Test
+    fun admittedFastStartStaysFencedAfterGenerationReturnsToOriginal() {
+        val admission = OldSchoolFastLoadAdmission()
+        admission.updateConnectionGeneration(10)
+        val review = assertNotNull(admission.arm(parameters()))
+        val token = assertNotNull(admission.confirm(review.token, review.parameters, 10))
+        admission.updateConnectionGeneration(11)
+        admission.updateConnectionGeneration(10)
+        assertFalse(admission.isFastLoad(token, review.parameters))
+        admission.finish(token)
+    }
+
+    @Test
     fun lateCleanupCannotReleaseASuccessorReservation() {
         val admission = OldSchoolFastLoadAdmission()
         val first = assertNotNull(admission.claimHandleStart(parameters()))

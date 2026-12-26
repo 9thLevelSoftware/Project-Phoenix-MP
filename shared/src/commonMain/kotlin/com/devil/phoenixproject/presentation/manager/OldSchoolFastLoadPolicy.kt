@@ -21,7 +21,12 @@ internal class OldSchoolFastLoadAdmission {
     private sealed interface State {
         data object Idle : State
         data class Review(val value: OldSchoolFastLoadReview) : State
-        data class Starting(val id: Long, val fastLoad: Boolean, val parameters: WorkoutParameters) : State
+        data class Starting(
+            val id: Long,
+            val fastLoad: Boolean,
+            val parameters: WorkoutParameters,
+            val connectionGeneration: Long,
+        ) : State
     }
 
     private val lock = reentrantLock()
@@ -35,9 +40,18 @@ internal class OldSchoolFastLoadAdmission {
 
     fun updateConnectionGeneration(generation: Long) {
         lock.withLock {
-            if (connectionEverObserved && generation != connectionGeneration && state is State.Review) {
-                state = State.Idle
-                _review.value = null
+            if (connectionEverObserved && generation != connectionGeneration) {
+                // A review is discarded outright. An admitted fast start keeps its id so finish()
+                // still releases the reservation, but its fast flag is dropped: the write boundary
+                // (isFastLoad) must never send the fast frame to a different trainer connection.
+                when (val current = state) {
+                    is State.Review -> {
+                        state = State.Idle
+                        _review.value = null
+                    }
+                    is State.Starting -> if (current.fastLoad) state = current.copy(fastLoad = false)
+                    State.Idle -> Unit
+                }
             }
             connectionGeneration = generation
             connectionEverObserved = true
@@ -55,21 +69,22 @@ internal class OldSchoolFastLoadAdmission {
     fun claimHandleStart(parameters: WorkoutParameters): Long? = lock.withLock {
         if (state != State.Idle) return null
         val id = ++nextId
-        state = State.Starting(id, fastLoad = false, parameters = parameters)
+        state = State.Starting(id, fastLoad = false, parameters = parameters, connectionGeneration = connectionGeneration)
         id
     }
 
     fun confirm(token: Long, current: WorkoutParameters, connectionGeneration: Long): Long? = lock.withLock {
         val pending = (state as? State.Review)?.value ?: return null
         if (pending.token != token || pending.parameters != current || pending.connectionGeneration != connectionGeneration) return null
-        state = State.Starting(token, fastLoad = true, parameters = pending.parameters)
+        state = State.Starting(token, fastLoad = true, parameters = pending.parameters, connectionGeneration = connectionGeneration)
         _review.value = null
         token
     }
 
     fun isFastLoad(id: Long, current: WorkoutParameters): Boolean = lock.withLock {
         val starting = state as? State.Starting ?: return false
-        starting.id == id && starting.fastLoad && starting.parameters == current
+        starting.id == id && starting.fastLoad && starting.parameters == current &&
+            starting.connectionGeneration == connectionGeneration
     }
 
     fun cancelReview(token: Long? = null) {
