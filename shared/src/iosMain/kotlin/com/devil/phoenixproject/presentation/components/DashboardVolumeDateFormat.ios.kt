@@ -8,7 +8,19 @@ import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSDateFormatterMediumStyle
 import platform.Foundation.NSDateFormatterNoStyle
 import platform.Foundation.NSLocale
+import platform.Foundation.NSNumber
+import platform.Foundation.NSNumberFormatter
+import platform.Foundation.NSNumberFormatterDecimalStyle
 import platform.Foundation.currentLocale
+
+internal actual fun formatDashboardVolumeNumber(value: Double): String {
+    val formatter = NSNumberFormatter().apply {
+        numberStyle = NSNumberFormatterDecimalStyle
+        minimumFractionDigits = 0uL
+        maximumFractionDigits = 1uL
+    }
+    return formatter.stringFromNumber(NSNumber(double = value)) ?: value.toString()
+}
 
 internal actual fun formatDashboardDate(isoDate: String): String {
     val date = LocalDate.parse(isoDate).atStartOfDayIn(TimeZone.currentSystemDefault())

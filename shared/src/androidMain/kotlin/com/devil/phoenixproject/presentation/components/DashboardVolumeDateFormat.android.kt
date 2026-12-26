@@ -1,9 +1,16 @@
 package com.devil.phoenixproject.presentation.components
 
+import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+
+internal actual fun formatDashboardVolumeNumber(value: Double): String =
+    NumberFormat.getNumberInstance(Locale.getDefault()).apply {
+        minimumFractionDigits = 0
+        maximumFractionDigits = 1
+    }.format(value)
 
 internal actual fun formatDashboardDate(isoDate: String): String =
     LocalDate.parse(isoDate).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.getDefault()))

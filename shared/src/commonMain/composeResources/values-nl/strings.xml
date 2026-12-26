@@ -2089,7 +2089,7 @@
     <string name="workout_start_next_exercise">Volgende oefening starten</string>
     <string name="workout_start_new">Nieuwe training starten</string>
     <string name="chart_period_week">Week</string>
-    <string name="dashboard_volume_to_date">Volume tot nu in je lokale tijdzone.</string>
+    <string name="dashboard_volume_to_date">Volume tot nu in je lokale tijdzone. Deze kaart gebruikt eigen datums, niet het dashboardfilter.</string>
     <string name="dashboard_volume_range">%1$s – %2$s</string>
     <string name="dashboard_volume_bucket">%1$s: %2$s</string>
     <string name="dashboard_volume_empty">Geen trainingen in deze periode.</string>

@@ -16,6 +16,7 @@ import com.devil.phoenixproject.presentation.components.DashboardVolumeCard
 import com.devil.phoenixproject.presentation.components.DashboardVolumePeriod
 import com.devil.phoenixproject.presentation.components.DashboardVolumeSeries
 import com.devil.phoenixproject.presentation.components.DashboardVolumeState
+import com.devil.phoenixproject.presentation.components.dashboardVolumeText
 import com.devil.phoenixproject.presentation.components.formatDashboardBarLabel
 import com.devil.phoenixproject.presentation.components.formatDashboardDate
 import java.io.File
@@ -66,9 +67,13 @@ class DashboardVolume402dpRenderTest {
 
     @Test fun yearShowsEveryMonthBarAt402dp() = inUs {
         rule.setContent { DashboardVolumeCard(DashboardVolumeState.Ready(year), DashboardVolumePeriod.YEAR, {}, WeightUnit.KG, {}) }
+        // Every month bar is on screen. Labels may thin to every Nth month when they would collide; the first always shows.
         for (m in 1..12) {
-            rule.onNodeWithText(formatDashboardBarLabel("2026-%02d-01".format(m), DashboardVolumePeriod.YEAR)).assertIsDisplayed()
+            val monthRange = "${formatDashboardDate("2026-%02d-01".format(m))} – ${formatDashboardDate("2026-%02d-28".format(m))}"
+            rule.onNodeWithContentDescription("$monthRange: ${dashboardVolumeText(100.0 * m, WeightUnit.KG, "kg")}")
+                .assertIsDisplayed()
         }
+        rule.onNodeWithText(formatDashboardBarLabel("2026-01-01", DashboardVolumePeriod.YEAR)).assertIsDisplayed()
         // Grouped digits in the headline total, not "7800 kg".
         rule.onNodeWithText("7,800 kg").assertIsDisplayed()
         shot("issue-1527-402-year")
