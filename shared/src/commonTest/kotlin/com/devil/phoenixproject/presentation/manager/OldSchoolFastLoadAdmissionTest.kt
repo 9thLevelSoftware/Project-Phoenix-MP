@@ -69,6 +69,7 @@ class OldSchoolFastLoadAdmissionTest {
         // Disconnect/reconnect to another trainer between confirmation and the frame write.
         admission.updateConnectionGeneration(11)
         assertFalse(admission.isFastLoad(token, review.parameters))
+        assertTrue(admission.isRevoked(token))
         // The reservation is still released so a later set can be reviewed again.
         admission.finish(token)
         assertNotNull(admission.arm(parameters()))
@@ -83,6 +84,7 @@ class OldSchoolFastLoadAdmissionTest {
         admission.updateConnectionGeneration(11)
         admission.updateConnectionGeneration(10)
         assertFalse(admission.isFastLoad(token, review.parameters))
+        assertTrue(admission.isRevoked(token))
         admission.finish(token)
     }
 

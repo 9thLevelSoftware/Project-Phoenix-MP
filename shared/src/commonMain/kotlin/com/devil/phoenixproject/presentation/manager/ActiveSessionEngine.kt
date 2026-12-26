@@ -4589,7 +4589,7 @@ class ActiveSessionEngine(
     internal var pendingResetStartInterceptorForTest: ((resume: () -> Unit) -> Unit)? = null
     internal var beforeExecutionBeginForTest: (() -> Unit)? = null
     internal var beforeQueuedSuccessorMachineConfigurationForTest: (() -> Unit)? = null
-    internal var beforeMachineConfigurationClaimForTest: (() -> Unit)? = null
+    internal var beforeMachineConfigurationClaimForTest: (suspend () -> Unit)? = null
     internal var beforeRestTransitionNavigationClaimForTest: (suspend () -> Unit)? = null
     internal var beforeRestTransitionNavigationResolutionForTest: (suspend () -> Unit)? = null
     internal var afterRestTransitionNavigationResolutionForTest: (suspend () -> Unit)? = null
@@ -9612,6 +9612,11 @@ class ActiveSessionEngine(
                         )
                     }
                     Logger.d { "Built ${command.size}-byte workout command for ${commandParams.programMode}" }
+                    // Fast-load write fence: consent is one-set and bound to the connection that
+                    // confirmed it. If that connection changed before this write, send nothing.
+                    if (oldSchoolFastLoadAdmissionId?.let(oldSchoolFastLoadAdmission::isRevoked) == true) {
+                        throw IllegalStateException("Old School fast load consent revoked by a connection change")
+                    }
                     configMayHaveReachedMachine = true
                     bleRepository.sendWorkoutCommand(command).getOrThrow()
                     // Freeze what the trainer actually received on this execution. The stored

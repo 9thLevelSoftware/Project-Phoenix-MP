@@ -26,6 +26,8 @@ internal class OldSchoolFastLoadAdmission {
             val fastLoad: Boolean,
             val parameters: WorkoutParameters,
             val connectionGeneration: Long,
+            /** Consent was given on a connection that has since changed; the start must not write. */
+            val revoked: Boolean = false,
         ) : State
     }
 
@@ -41,15 +43,15 @@ internal class OldSchoolFastLoadAdmission {
     fun updateConnectionGeneration(generation: Long) {
         lock.withLock {
             if (connectionEverObserved && generation != connectionGeneration) {
-                // A review is discarded outright. An admitted fast start keeps its id so finish()
-                // still releases the reservation, but its fast flag is dropped: the write boundary
-                // (isFastLoad) must never send the fast frame to a different trainer connection.
+                // A review is discarded outright. An admitted fast start is revoked, not downgraded:
+                // the engine refuses the write (isRevoked) so no frame reaches a different trainer.
+                // The id stays so finish() still releases the reservation.
                 when (val current = state) {
                     is State.Review -> {
                         state = State.Idle
                         _review.value = null
                     }
-                    is State.Starting -> if (current.fastLoad) state = current.copy(fastLoad = false)
+                    is State.Starting -> if (current.fastLoad) state = current.copy(fastLoad = false, revoked = true)
                     State.Idle -> Unit
                 }
             }
@@ -79,6 +81,11 @@ internal class OldSchoolFastLoadAdmission {
         state = State.Starting(token, fastLoad = true, parameters = pending.parameters, connectionGeneration = connectionGeneration)
         _review.value = null
         token
+    }
+
+    /** True when a fast start for [id] lost its consent to a connection change before the write. */
+    fun isRevoked(id: Long): Boolean = lock.withLock {
+        (state as? State.Starting)?.let { it.id == id && it.revoked } == true
     }
 
     fun isFastLoad(id: Long, current: WorkoutParameters): Boolean = lock.withLock {
