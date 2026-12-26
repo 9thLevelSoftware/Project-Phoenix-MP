@@ -71,6 +71,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import co.touchlab.kermit.Logger
 import com.devil.phoenixproject.presentation.util.ContentAwareFit
+import com.devil.phoenixproject.presentation.util.ExerciseHeadingText
+import com.devil.phoenixproject.presentation.util.exerciseClosingGapPx
 import com.devil.phoenixproject.presentation.util.ExercisePickerFieldMetrics
 import com.devil.phoenixproject.presentation.util.LocalWeightTextScale
 import com.devil.phoenixproject.presentation.util.LocalWindowSizeClass
@@ -528,13 +530,25 @@ actual fun CompactNumberPicker(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (label.isNotEmpty()) {
-            Text(
-                text = label,
-                style = pickerSizing.labelTextStyle,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
+            if (exerciseLayout != null) {
+                // Correction C: only this heading may shrink (never below its unscaled size).
+                ExerciseHeadingText(
+                    text = label,
+                    style = pickerSizing.labelTextStyle,
+                    unscaledFontSize = MaterialTheme.typography.labelMedium.fontSize,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            } else {
+                Text(
+                    text = label,
+                    style = pickerSizing.labelTextStyle,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
         }
 
         // Blended index: use viewport-derived index during/just-after scroll so +/-
@@ -761,6 +775,8 @@ actual fun CompactNumberPicker(
                                 // Regular Text display (no suffix — overlay shows suffix for selected)
                                 Text(
                                     text = formatValueForEdit(floatVal),
+                                    // Line up with the selected value, which reserves the inline Edit target.
+                                    modifier = if (exerciseLayout != null && !exerciseLayout.detachActions) Modifier.padding(end = 48.dp) else Modifier,
                                     style = if (isSelected) {
                                         pickerSizing.selectedTextStyle
                                     } else {
@@ -949,10 +965,19 @@ actual fun CompactNumberPicker(
                 }
             }
         } else if (exerciseLayout?.detachActions == true) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // Correction B: the two closing gaps share the spare width. Round each gap DOWN to a
+            // whole pixel so two gaps can never exceed the row and wrap the trailing target.
+            // Gaps close to 0 before a target wraps; the targets themselves are never shrunk.
+            val targets = pickerSizing.buttonSize * 2 + 48.dp
+            val actionGap = with(density) {
+                exerciseClosingGapPx(maxWidth.roundToPx() - targets.roundToPx(), 8.dp.roundToPx()).toDp()
+            }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(actionGap, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(
                     onClick = {
@@ -969,14 +994,14 @@ actual fun CompactNumberPicker(
                     enabled = values.isNotEmpty() && actionIndex > 0,
                     modifier = Modifier.size(pickerSizing.buttonSize),
                 ) {
-                    Icon(Icons.Default.Remove, contentDescription = "Decrease ${exerciseLayout.fieldName}", modifier = Modifier.size(pickerSizing.iconSize))
+                    Icon(Icons.Default.Remove, contentDescription = "Decrease ${exerciseLayout.fieldName}", modifier = Modifier.size(pickerSizing.iconSize), tint = if (values.isNotEmpty() && actionIndex > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))
                 }
                 IconButton(
                     onClick = { isEditing = true },
                     enabled = values.isNotEmpty() && !isEditing,
                     modifier = Modifier.size(48.dp),
                 ) {
-                    Icon(Icons.Default.Edit, contentDescription = "Edit ${exerciseLayout.fieldName}", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Edit, contentDescription = "Edit ${exerciseLayout.fieldName}", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(
                     onClick = {
@@ -993,8 +1018,9 @@ actual fun CompactNumberPicker(
                     enabled = values.isNotEmpty() && actionIndex < values.lastIndex,
                     modifier = Modifier.size(pickerSizing.buttonSize),
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Increase ${exerciseLayout.fieldName}", modifier = Modifier.size(pickerSizing.iconSize))
+                    Icon(Icons.Default.Add, contentDescription = "Increase ${exerciseLayout.fieldName}", modifier = Modifier.size(pickerSizing.iconSize), tint = if (values.isNotEmpty() && actionIndex < values.lastIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))
                 }
+            }
             }
         }
     }

@@ -3,7 +3,10 @@ package com.devil.phoenixproject.presentation.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import com.devil.phoenixproject.domain.model.WeightTextScale
+import com.devil.phoenixproject.presentation.util.LocalWeightTextScale
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertIsDisplayed
@@ -55,24 +58,32 @@ class ExerciseSetPickerFinalRenderTest {
         suffix: String,
         maxWeight: Float,
         step: Float,
+        weightScale: WeightTextScale = WeightTextScale.STANDARD,
+        repeatCount: Int = 1,
+        isEchoMode: Boolean = false,
     ) {
         val callbacks = Callbacks()
         rule.setScreen(theme, fontScale) {
-            Column(Modifier.width(slotWidth)) {
-                SetRow(
-                    setConfig = config,
-                    setMode = mode,
-                    exerciseType = ExerciseType.STANDARD,
-                    weightSuffix = suffix,
-                    maxWeight = maxWeight,
-                    weightStep = step,
-                    canDelete = true,
-                    onRepsChange = { callbacks.repsChanges++ },
-                    onWeightChange = { callbacks.weightChanges++ },
-                    onDurationChange = { callbacks.durationChanges++ },
-                    onRestChange = {},
-                    onDelete = {},
-                )
+            CompositionLocalProvider(LocalWeightTextScale provides weightScale) {
+                Column(Modifier.width(slotWidth)) {
+                    SetRow(
+                        setConfig = config,
+                        setMode = mode,
+                        exerciseType = ExerciseType.STANDARD,
+                        weightSuffix = suffix,
+                        maxWeight = maxWeight,
+                        weightStep = step,
+                        isEchoMode = isEchoMode,
+                        canDelete = true,
+                        repeatCount = repeatCount,
+                        onRepeatCountChange = {},
+                        onRepsChange = { callbacks.repsChanges++ },
+                        onWeightChange = { callbacks.weightChanges++ },
+                        onDurationChange = { callbacks.durationChanges++ },
+                        onRestChange = {},
+                        onDelete = {},
+                    )
+                }
             }
         }
         rule.waitForIdle()
@@ -159,5 +170,130 @@ class ExerciseSetPickerFinalRenderTest {
         suffix = "lbs",
         maxWeight = 250f,
         step = 0.5f,
+    )
+
+    // Issue #1529 rev 2, spec section 5.2: the Android states that apply to this platform.
+
+    @Test
+    fun wideKgSideBySide_640() = render(
+        name = "reps-light-640-standard-kg-44p5",
+        theme = ThemeMode.LIGHT,
+        fontScale = 1f,
+        slotWidth = 640.dp,
+        config = SetConfiguration(setNumber = 2, reps = 10, weightPerCable = 220.5f),
+        mode = SetMode.REPS,
+        suffix = "kg",
+        maxWeight = 250f,
+        step = 0.5f,
+    )
+
+    @Test
+    fun sideBySideKg_412() = render(
+        name = "reps-light-412-standard-kg-44p5",
+        theme = ThemeMode.LIGHT,
+        fontScale = 1f,
+        slotWidth = 412.dp,
+        config = SetConfiguration(setNumber = 2, reps = 10, weightPerCable = 44.5f),
+        mode = SetMode.REPS,
+        suffix = "kg",
+        maxWeight = 250f,
+        step = 0.5f,
+    )
+
+    @Test
+    fun sideBySideLbs_412() = render(
+        name = "reps-light-412-standard-lbs-44",
+        theme = ThemeMode.LIGHT,
+        fontScale = 1f,
+        slotWidth = 412.dp,
+        config = SetConfiguration(setNumber = 2, reps = 10, weightPerCable = 44f),
+        mode = SetMode.REPS,
+        suffix = "lbs",
+        maxWeight = 250f,
+        step = 0.5f,
+    )
+
+    @Test
+    fun extraLargeLbsWeightActionsBelow_320() = render(
+        name = "reps-light-320-extra-large-lbs-44",
+        theme = ThemeMode.LIGHT,
+        fontScale = 1f,
+        slotWidth = 320.dp,
+        config = SetConfiguration(setNumber = 2, reps = 10, weightPerCable = 44f),
+        mode = SetMode.REPS,
+        suffix = "lbs",
+        maxWeight = 250f,
+        step = 0.5f,
+        weightScale = WeightTextScale.EXTRA_LARGE,
+    )
+
+    @Test
+    fun standardActionsBelow_220() = render(
+        name = "reps-light-220-standard-kg-44",
+        theme = ThemeMode.LIGHT,
+        fontScale = 1f,
+        slotWidth = 220.dp,
+        config = SetConfiguration(setNumber = 2, reps = 10, weightPerCable = 44f),
+        mode = SetMode.REPS,
+        suffix = "kg",
+        maxWeight = 250f,
+        step = 0.5f,
+    )
+
+    @Test
+    fun extraLargeLbsAtFloor_220() = render(
+        name = "reps-light-220-extra-large-lbs-220p5",
+        theme = ThemeMode.LIGHT,
+        fontScale = 1f,
+        slotWidth = 220.dp,
+        config = SetConfiguration(setNumber = 2, reps = 10, weightPerCable = 220.5f),
+        mode = SetMode.REPS,
+        suffix = "lbs",
+        maxWeight = 250f,
+        step = 0.5f,
+        weightScale = WeightTextScale.EXTRA_LARGE,
+    )
+
+    @Test
+    fun repeatPresent_220() = render(
+        name = "reps-light-220-standard-repeat-3",
+        theme = ThemeMode.LIGHT,
+        fontScale = 1f,
+        slotWidth = 220.dp,
+        config = SetConfiguration(setNumber = 2, reps = 10, weightPerCable = 44f),
+        mode = SetMode.REPS,
+        suffix = "kg",
+        maxWeight = 250f,
+        step = 0.5f,
+        repeatCount = 3,
+    )
+
+    @Test
+    fun echoRepeatPresent_220() = render(
+        name = "echo-light-220-standard-repeat-2",
+        theme = ThemeMode.LIGHT,
+        fontScale = 1f,
+        slotWidth = 220.dp,
+        config = SetConfiguration(setNumber = 2, reps = 10, weightPerCable = 44f),
+        mode = SetMode.REPS,
+        suffix = "kg",
+        maxWeight = 250f,
+        step = 0.5f,
+        repeatCount = 2,
+        isEchoMode = true,
+    )
+
+    @Test
+    fun unsupportedNarrow_180_extraLarge_recordOnly() = render(
+        name = "record-unsupported-180-extra-large-lbs",
+        theme = ThemeMode.LIGHT,
+        fontScale = 1f,
+        slotWidth = 180.dp,
+        config = SetConfiguration(setNumber = 2, reps = 10, weightPerCable = 220.5f),
+        mode = SetMode.REPS,
+        suffix = "lbs",
+        maxWeight = 250f,
+        step = 0.5f,
+        weightScale = WeightTextScale.EXTRA_LARGE,
     )
 }

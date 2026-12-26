@@ -8,6 +8,7 @@ import android.view.View
 import android.util.TypedValue
 import android.widget.EditText
 import android.widget.NumberPicker
+import com.devil.phoenixproject.presentation.util.ExerciseHeadingText
 import com.devil.phoenixproject.presentation.util.ExercisePickerFieldMetrics
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -77,12 +78,12 @@ internal actual fun rememberExercisePickerMetrics(
             val numeric = compactNumberPickerLabels(values, step, "")
             val full = compactNumberPickerLabels(values, step, suffix)
             if (full.any { it.length > 512 || it.any { c -> c == '\n' || c == '\r' } }) return@remember null
-            val fullSize = measureNativePicker(context, textSizePx, full) ?: return@remember null
-            val numericSize = measureNativePicker(context, textSizePx, numeric) ?: return@remember null
+            val fullSize = measureNativePicker(context, textSizePx, full, wheelHeight) ?: return@remember null
+            val numericSize = measureNativePicker(context, textSizePx, numeric, wheelHeight) ?: return@remember null
             // Detect platforms/themes that ignore displayed labels or clamp the native
             // requested width. This is a necessary check, not proof for every OEM.
-            val shortSize = measureNativePicker(context, textSizePx, arrayOf("0")) ?: return@remember null
-            val longSize = measureNativePicker(context, textSizePx, arrayOf("W".repeat(128))) ?: return@remember null
+            val shortSize = measureNativePicker(context, textSizePx, arrayOf("0"), wheelHeight) ?: return@remember null
+            val longSize = measureNativePicker(context, textSizePx, arrayOf("W".repeat(128)), wheelHeight) ?: return@remember null
             if (longSize.first <= shortSize.first || fullSize.first < shortSize.first ||
                 numericSize.first < shortSize.first || maxOf(fullSize.second, numericSize.second) > wheelHeight
             ) return@remember null
@@ -106,7 +107,7 @@ internal actual fun rememberExercisePickerMetrics(
 }
 
 /** Detached native onMeasure, with the same constructor/theme and size as AndroidView. */
-private fun measureNativePicker(context: Context, textSizePx: Float, labels: Array<String>): Pair<Int, Int>? {
+private fun measureNativePicker(context: Context, textSizePx: Float, labels: Array<String>, wheelHeightPx: Int): Pair<Int, Int>? {
     val picker = NumberPicker(context)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         picker.textSize = textSizePx
@@ -122,7 +123,11 @@ private fun measureNativePicker(context: Context, textSizePx: Float, labels: Arr
     picker.wrapSelectorWheel = false
     if (picker.displayedValues?.contentEquals(labels) != true) return null
     val unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-    picker.measure(unspecified, unspecified)
+    // Unconstrained, NumberPicker always reports its 180dp maximum height. Measure at the
+    // height the production wheel is actually given, then check that three rows of text fit.
+    picker.measure(unspecified, View.MeasureSpec.makeMeasureSpec(wheelHeightPx, View.MeasureSpec.EXACTLY))
+    val lineHeight = android.graphics.Paint().apply { textSize = textSizePx }.fontMetricsInt.let { it.descent - it.ascent }
+    if (lineHeight * 3 > wheelHeightPx) return null
     if (picker.measuredWidth <= 0 || picker.measuredHeight <= 0 ||
         picker.measuredWidthAndState and View.MEASURED_STATE_MASK != 0 ||
         picker.measuredHeightAndState and View.MEASURED_STATE_MASK != 0
@@ -226,13 +231,25 @@ actual fun CompactNumberPicker(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (label.isNotEmpty()) {
-            Text(
-                text = label,
-                style = labelStyle,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
+            if (exerciseLayout != null) {
+                // Correction C: only this heading may shrink (never below its unscaled size).
+                ExerciseHeadingText(
+                    text = label,
+                    style = labelStyle,
+                    unscaledFontSize = MaterialTheme.typography.labelMedium.fontSize,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            } else {
+                Text(
+                    text = label,
+                    style = labelStyle,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
         }
 
         if (exerciseLayout == null) {
@@ -420,12 +437,17 @@ actual fun CompactNumberPicker(
             val wheel = measurables[1].measure(Constraints.fixedWidth(wheelWidth))
             val unit = measurables[3].measure(loose)
             val unitHeight = if (splitUnit) unit.height else 0
-            val gap = 8.dp.roundToPx()
-            val actionsWrap = detached && decrease.width + gap + increase.width > width
-            val actionsHeight = if (actionsWrap) decrease.height + gap + increase.height else maxOf(decrease.height, increase.height)
+            // Vertical spacing between the wheel block and wrapped/detached actions.
+            val verticalGap = 8.dp.roundToPx()
+            // Detached targets wrap only when the bare targets exceed the width. Before
+            // wrapping, the horizontal gap closes from 8dp toward 0; targets never shrink.
+            val actionsWrap = detached && decrease.width + increase.width > width
+            val closeGap = if (actionsWrap) verticalGap
+                else (width - decrease.width - increase.width).coerceIn(0, verticalGap)
+            val actionsHeight = if (actionsWrap) decrease.height + verticalGap + increase.height else maxOf(decrease.height, increase.height)
             val wheelBlockHeight = wheel.height + unitHeight
             val height = if (detached) {
-                wheelBlockHeight + gap + actionsHeight
+                wheelBlockHeight + verticalGap + actionsHeight
             } else {
                 maxOf(wheelBlockHeight, actionsHeight)
             }
@@ -433,14 +455,14 @@ actual fun CompactNumberPicker(
                 if (detached) {
                     wheel.placeRelative(0, 0)
                     if (splitUnit) unit.placeRelative((width - unit.width) / 2, wheel.height)
-                    val actionTop = wheelBlockHeight + gap
+                    val actionTop = wheelBlockHeight + verticalGap
                     if (actionsWrap) {
                         decrease.placeRelative((width - decrease.width) / 2, actionTop)
-                        increase.placeRelative((width - increase.width) / 2, actionTop + decrease.height + gap)
+                        increase.placeRelative((width - increase.width) / 2, actionTop + decrease.height + verticalGap)
                     } else {
-                        val start = (width - decrease.width - gap - increase.width) / 2
+                        val start = (width - decrease.width - closeGap - increase.width) / 2
                         decrease.placeRelative(start, actionTop)
-                        increase.placeRelative(start + decrease.width + gap, actionTop)
+                        increase.placeRelative(start + decrease.width + closeGap, actionTop)
                     }
                 } else {
                     decrease.placeRelative(0, (height - decrease.height) / 2)

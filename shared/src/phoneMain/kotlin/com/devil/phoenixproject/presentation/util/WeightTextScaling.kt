@@ -1,8 +1,17 @@
 package com.devil.phoenixproject.presentation.util
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.devil.phoenixproject.domain.model.WeightTextScale
@@ -145,6 +154,73 @@ fun scaledSelectorIconSizeDp(baseIconSizeDp: Float = 24f, effectiveScale: Float)
     return baseIconSizeDp * (1f + (e - 1f) * 0.5f)
 }
 
+/**
+ * Issue #1529 rev 2, correction B: the closing gap for detached actions. Two gaps share the spare
+ * width, so each is rounded DOWN to a whole pixel and capped at [maxGapPx]. When the bare targets
+ * do not fit ([sparePx] < 0) the row wraps, and the normal [maxGapPx] spacing is kept.
+ */
+fun exerciseClosingGapPx(sparePx: Int, maxGapPx: Int): Int =
+    if (sparePx >= 0) minOf(sparePx / 2, maxGapPx) else maxGapPx
+
+/**
+ * Issue #1529 rev 2, correction C: the only element allowed to shrink in a set selector is a
+ * heading, and only when its longest word is wider than the content. It shrinks just enough to
+ * fit and never below [unscaledSp] (app and system scaling removed). Values, units and touch
+ * targets never shrink, and a fitting heading keeps its scaled size.
+ */
+fun exerciseHeadingFontSizeSp(
+    scaledSp: Float,
+    unscaledSp: Float,
+    longestWordPx: Float,
+    contentPx: Float,
+): Float {
+    if (!scaledSp.isFinite() || scaledSp <= 0f) return scaledSp
+    if (!longestWordPx.isFinite() || longestWordPx <= 0f || longestWordPx <= contentPx) return scaledSp
+    val floor = minOf(unscaledSp, scaledSp).coerceAtLeast(0f)
+    val fitted = scaledSp * (contentPx / longestWordPx)
+    return fitted.coerceIn(floor, scaledSp)
+}
+
+/**
+ * Heading for an exercise set selector (label above a picker). Centres when it wraps, breaks only
+ * between words, and applies [exerciseHeadingFontSizeSp] so only this heading can shrink.
+ */
+@Composable
+fun ExerciseHeadingText(
+    text: String,
+    style: TextStyle,
+    unscaledFontSize: TextUnit,
+    modifier: Modifier = Modifier,
+    fontWeight: FontWeight? = null,
+    color: Color = Color.Unspecified,
+) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val contentPx = constraints.maxWidth.toFloat()
+        val fontSize = if (style.fontSize.isSp && unscaledFontSize.isSp) {
+            val longestWordPx = text.split(' ', '\n').filter { it.isNotEmpty() }
+                .maxOfOrNull { word ->
+                    measurer.measure(text = word, style = style, maxLines = 1, softWrap = false).size.width.toFloat()
+                } ?: 0f
+            exerciseHeadingFontSizeSp(
+                scaledSp = style.fontSize.value,
+                unscaledSp = unscaledFontSize.value,
+                longestWordPx = longestWordPx,
+                contentPx = contentPx,
+            ).sp
+        } else {
+            style.fontSize
+        }
+        Text(
+            text = text,
+            style = style.copy(fontSize = fontSize),
+            fontWeight = fontWeight,
+            color = color,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
 /** Pixel measurements from the actual platform picker, including its native content insets. */
 internal data class ExercisePickerFieldMetrics(
     val fullLabelWidth: Int,
@@ -157,7 +233,7 @@ internal data class ExercisePickerFieldMetrics(
 ) {
     val splitFloor: Int get() = maxOf(numericWidth, unitWidth, nativeWheelMinWidth, actionWidths.maxOrNull() ?: 0)
     val inlineWidth: Int get() = maxOf(fullLabelWidth, nativeWheelMinWidth) +
-        actionWidths.sum() + actionGap * (actionWidths.size - 1).coerceAtLeast(0)
+        actionWidths.sum() // the inline row is gapless; each target already contains its own padding
 }
 
 internal data class ExercisePickerFieldFit(
@@ -185,7 +261,8 @@ internal fun exercisePickerFieldFit(width: Int, metrics: ExercisePickerFieldMetr
     var rowWidth = 0
     var count = 0
     for (actionWidth in metrics.actionWidths) {
-        val nextWidth = if (count == 0) actionWidth else rowWidth + metrics.actionGap + actionWidth
+        // Gaps close up before a target wraps; targets themselves never shrink.
+        val nextWidth = rowWidth + actionWidth
         if (count > 0 && nextWidth > width) {
             rows.add(count)
             count = 1

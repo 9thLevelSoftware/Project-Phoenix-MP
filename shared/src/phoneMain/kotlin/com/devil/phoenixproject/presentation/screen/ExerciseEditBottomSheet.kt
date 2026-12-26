@@ -985,6 +985,12 @@ internal fun SetRow(
     val targetActive = measuredPickerEnabled && (setMode != SetMode.REPS || setConfig.reps != null)
     val targetMetrics = rememberExercisePickerMetrics(targetRange, 1f, targetSuffix)
     val weightMetrics = rememberExercisePickerMetrics(1f..maxWeight, weightStep, weightSuffix)
+    val repeatMetrics = rememberExercisePickerMetrics(1f..20f, 1f, "x")
+    val repeatName = stringResource(Res.string.exercise_edit_repeat)
+    val repeatPrefix = stringResource(Res.string.exercise_edit_repeat_colon)
+    val repeatPrefixWidth = androidx.compose.ui.text.rememberTextMeasurer().measure(
+        repeatPrefix, MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium), maxLines = 1,
+    ).size.width
     val setName = stringResource(Res.string.set_ready_set_numbered, setConfig.setNumber)
     val targetName = stringResource(if (setMode == SetMode.REPS) Res.string.label_reps else Res.string.label_duration)
     val weightName = stringResource(Res.string.exercise_edit_weight_per_cable)
@@ -1019,6 +1025,16 @@ internal fun SetRow(
             } else null
             val targetLayout = targetFit?.let { ExercisePickerLayout(it.detachActions, it.splitUnit, "$setName, $targetName") }
             val weightLayout = weightFit?.let { ExercisePickerLayout(it.detachActions, it.splitUnit, "$setName, $weightName") }
+            val repeatStack = forcedStack ||
+                (repeatMetrics != null && contentWidth < repeatPrefixWidth + gap + repeatMetrics.inlineWidth)
+            // Correction A: Repeat always gets a layout when its metrics exist, sized to the width it
+            // is actually given (beside "Repeat:" it loses that text and the gap). Switching between
+            // this and the null branch would rebuild the native wheel or swap the iOS editor mid-edit.
+            val repeatLayout = repeatMetrics?.takeIf { constraints.hasBoundedWidth }?.let {
+                val repeatWidth = if (repeatStack) contentWidth else (contentWidth - repeatPrefixWidth - gap).coerceAtLeast(0)
+                val fit = exercisePickerFieldFit(repeatWidth, it)
+                ExercisePickerLayout(fit.detachActions, fit.splitUnit, "$setName, $repeatName")
+            }
             Column(modifier = Modifier.fillMaxWidth()) {
         // Set label and Delete button row
         Row(
@@ -1067,9 +1083,9 @@ internal fun SetRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.small),
         ) {
-            if (!forcedStack) {
+            if (!repeatStack) {
                 Text(
-                    stringResource(Res.string.exercise_edit_repeat_colon),
+                    repeatPrefix,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                 )
@@ -1078,10 +1094,11 @@ internal fun SetRow(
                 value = repeatCount,
                 onValueChange = onRepeatCountChange,
                 range = 1..20,
-                label = if (forcedStack) stringResource(Res.string.exercise_edit_repeat) else "",
+                label = if (repeatStack) repeatName else "",
                 suffix = "x",
-                modifier = if (forcedStack) Modifier.fillMaxWidth() else Modifier,
+                modifier = if (repeatStack) Modifier.fillMaxWidth() else Modifier,
                 applySelectorScale = true,
+                exerciseLayout = repeatLayout,
             )
         }
 

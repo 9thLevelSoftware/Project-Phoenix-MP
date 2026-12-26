@@ -11,16 +11,16 @@ class ExercisePickerFitTest {
 
     @Test
     fun `row requires both independently allocated slots and preserves forced stacking`() {
-        assertFalse(exercisePickersNeedStack(false, 334, 334, target, weight))
-        assertTrue(exercisePickersNeedStack(false, 333, 333, target, weight))
+        assertFalse(exercisePickersNeedStack(false, 318, 318, target, weight))
+        assertTrue(exercisePickersNeedStack(false, 317, 317, target, weight))
         assertTrue(exercisePickersNeedStack(true, 1000, 1000, target, weight))
-        assertTrue(exercisePickersNeedStack(false, 333, 334, weight, target))
+        assertTrue(exercisePickersNeedStack(false, 317, 318, weight, target))
     }
 
     @Test
     fun `inline controls detach one pixel below their measured budget`() {
-        assertFalse(exercisePickerFieldFit(334, weight).detachActions)
-        assertTrue(exercisePickerFieldFit(333, weight).detachActions)
+        assertFalse(exercisePickerFieldFit(318, weight).detachActions)
+        assertTrue(exercisePickerFieldFit(317, weight).detachActions)
     }
 
     @Test
@@ -31,9 +31,9 @@ class ExercisePickerFitTest {
 
     @Test
     fun `actions wrap in order at each measured boundary`() {
-        assertEquals(listOf(3), exercisePickerFieldFit(184, weight).actionRows)
-        assertEquals(listOf(2, 1), exercisePickerFieldFit(183, weight).actionRows)
-        assertEquals(listOf(1, 1, 1), exercisePickerFieldFit(115, weight).actionRows)
+        assertEquals(listOf(3), exercisePickerFieldFit(168, weight).actionRows)
+        assertEquals(listOf(2, 1), exercisePickerFieldFit(167, weight).actionRows)
+        assertEquals(listOf(1, 1, 1), exercisePickerFieldFit(107, weight).actionRows)
     }
 
     @Test
