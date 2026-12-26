@@ -103,7 +103,7 @@ class PortalSyncMetricUnitVersionTest {
     }
 
     @Test
-    fun `the session marker is the row's own, not its sibling or the parent's`() {
+    fun `the session marker is the row's own and not inherited from a sibling`() {
         val group = "routine-group-3"
         val result = build(
             swr(session(id = "a", routineSessionId = group), sessionMarker = null, repVersion = 2),
