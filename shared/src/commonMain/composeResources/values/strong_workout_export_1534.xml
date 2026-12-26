@@ -1,0 +1,8 @@
+<resources>
+    <string name="strong_export_format">Strong-compatible CSV</string>
+    <string name="strong_export_power_title">Export full-profile power data?</string>
+    <string name="strong_export_power_detail">This separate JSON export includes power data for the entire profile, not just the selected workouts.</string>
+    <string name="strong_export_confirm_json">Export JSON</string>
+    <string name="strong_export_retry">The export did not finish. Review your selection and try again.</string>
+    <string name="strong_export_load_failed">Could not load workouts. Try again.</string>
+</resources>

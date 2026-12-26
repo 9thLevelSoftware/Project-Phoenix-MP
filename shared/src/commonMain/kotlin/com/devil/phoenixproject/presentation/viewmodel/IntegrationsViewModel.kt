@@ -91,6 +91,7 @@ data class IntegrationsUiState(
     val legacyExportConfirmation: com.devil.phoenixproject.presentation.powerloss.LegacyExportConfirmationUi? = null,
     val powerExportResult: com.devil.phoenixproject.data.export.PowerHistoryExportResult? = null,
     val isPowerExporting: Boolean = false,
+    val powerExportConfirmationVisible: Boolean = false,
 )
 
 class IntegrationsViewModel(
@@ -108,7 +109,12 @@ class IntegrationsViewModel(
     private val portalTokenStorage: PortalTokenStorage,
     // Issue #1392 (P5): versioned power-history export behind the `Export power data` entry.
     private val powerHistoryExporter: com.devil.phoenixproject.data.export.PowerHistoryExporter,
+    strongWorker: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default,
 ) : ViewModel() {
+
+    internal val strongExport = StrongExportController(
+        viewModelScope, workoutRepository, userProfileRepository, powerHistoryExporter, strongWorker,
+    )
 
     /** Resolved active profile ID, reactive to profile switches. */
     val activeProfileId: StateFlow<String> = userProfileRepository.activeProfile
@@ -139,6 +145,15 @@ class IntegrationsViewModel(
     val uiEvents: SharedFlow<IntegrationUiEvent> = _uiEvents.asSharedFlow()
 
     init {
+        viewModelScope.launch {
+            userProfileRepository.activeProfile.collect { profile ->
+                val owner = legacyDisclosureProfileId
+                if (owner != null && owner != (profile?.id ?: "default")) {
+                    legacyDisclosureProfileId = null
+                    _uiState.update { it.copy(legacyExportConfirmation = null, powerExportConfirmationVisible = false) }
+                }
+            }
+        }
         viewModelScope.launch {
             // Observe external activities reactively, switching when profile changes
             activeProfileId.flatMapLatest { profileId ->
@@ -271,15 +286,20 @@ class IntegrationsViewModel(
      * the app says so before anything runs (ui-spec §6). Profiles without power data export
      * directly, exactly as before.
      */
+    private var legacyDisclosureProfileId: String? = null
+
     fun requestLegacyExport(weightUnit: WeightUnit) {
+        val profileId = userProfileRepository.activeProfile.value?.id ?: "default"
+        legacyDisclosureProfileId = profileId
         viewModelScope.launch {
             val hasPowerData = try {
-                powerHistoryExporter.hasPowerData(activeProfileId.value)
+                powerHistoryExporter.hasPowerData(profileId)
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
                 log.w(e) { "Power-data lookup failed; showing the CSV omission disclosure" }
                 true
             }
+            if (legacyDisclosureProfileId != profileId || (userProfileRepository.activeProfile.value?.id ?: "default") != profileId) return@launch
             if (!hasPowerData) {
                 exportCsv(weightUnit)
                 return@launch
@@ -300,17 +320,40 @@ class IntegrationsViewModel(
         }
     }
 
-    /** `Choose power-data export` — leave the legacy path for the versioned power export. */
+    /** Choosing JSON is not consent to export the entire profile. */
     fun choosePowerDataExport() {
+        if (_uiState.value.legacyExportConfirmation == null) return
+        _uiState.update { it.copy(legacyExportConfirmation = null, powerExportConfirmationVisible = true) }
+    }
+
+    fun backFromPowerExportConfirmation() {
+        if (!_uiState.value.powerExportConfirmationVisible) return
+        _uiState.update {
+            it.copy(
+                powerExportConfirmationVisible = false,
+                legacyExportConfirmation = com.devil.phoenixproject.presentation.powerloss.legacyExportConfirmation(),
+            )
+        }
+    }
+
+    fun confirmFullProfilePowerExport() {
+        if (!_uiState.value.powerExportConfirmationVisible) return
+        if (legacyDisclosureProfileId != (userProfileRepository.activeProfile.value?.id ?: "default")) {
+            dismissLegacyExportConfirmation()
+            return
+        }
+        _uiState.update { it.copy(powerExportConfirmationVisible = false) }
         _exportFlow.value = _exportFlow.value.reduce(
             com.devil.phoenixproject.presentation.powerloss.PowerLossExportIntent.ChoosePowerDataExport,
         )
-        _uiState.value = _uiState.value.copy(legacyExportConfirmation = null)
         exportPowerData()
     }
 
     /** `Export without power details` — the disclosed legacy export proceeds. */
     fun exportWithoutPowerDetails(weightUnit: WeightUnit) {
+        if (_uiState.value.legacyExportConfirmation == null ||
+            legacyDisclosureProfileId != (userProfileRepository.activeProfile.value?.id ?: "default")
+        ) return
         _exportFlow.value = _exportFlow.value.reduce(
             com.devil.phoenixproject.presentation.powerloss.PowerLossExportIntent.ExportWithoutPowerDetails,
         )
@@ -320,10 +363,11 @@ class IntegrationsViewModel(
 
     /** Disclosure dismissed (outside tap / system Back): no export runs. */
     fun dismissLegacyExportConfirmation() {
+        legacyDisclosureProfileId = null
         _exportFlow.value = _exportFlow.value.reduce(
             com.devil.phoenixproject.presentation.powerloss.PowerLossExportIntent.DismissLegacyConfirmation,
         )
-        _uiState.value = _uiState.value.copy(legacyExportConfirmation = null)
+        _uiState.value = _uiState.value.copy(legacyExportConfirmation = null, powerExportConfirmationVisible = false)
     }
 
     /**

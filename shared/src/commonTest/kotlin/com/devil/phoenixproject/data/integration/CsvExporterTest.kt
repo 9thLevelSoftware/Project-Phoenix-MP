@@ -2,6 +2,7 @@ package com.devil.phoenixproject.data.integration
 
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.domain.model.WorkoutSession
+import com.devil.phoenixproject.util.CsvParser
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -100,6 +101,50 @@ class CsvExporterTest {
         val fields = csv.lines()[1].split(",")
         // 10 * 2 * 2.20462 = 44.0924, formatted to 2dp trimmed = "44.09"
         assertEquals("44.09", fields[5])
+    }
+
+    @Test
+    fun targetedCollision_preservesBothGroupsInEitherOrder() {
+        val first = WorkoutSession(id = "a", timestamp = 1000L, routineSessionId = "same", routineName = "Routine", exerciseName = "Press", totalReps = 5)
+        val second = first.copy(id = "b", totalReps = 6)
+        val standalone = WorkoutSession(id = "same", timestamp = 2000L, exerciseName = "Press", totalReps = 7)
+        for (sessions in listOf(listOf(first, standalone, second), listOf(standalone, first, second))) {
+            val rows = CsvExporter.generateTargetedStrongCsv(sessions, WeightUnit.KG)
+                .lines().drop(1).map(CsvParser::parseCsvRow)
+            assertEquals(3, rows.size)
+            val routine = rows.filter { it[1] == "Routine" }
+            val single = rows.filter { it[1] == "Press" }
+            assertEquals(listOf("5", "6"), routine.map { it[6] })
+            assertEquals(listOf("1", "2"), routine.map { it[4] })
+            assertEquals(listOf("7"), single.map { it[6] })
+            assertEquals(listOf("1"), single.map { it[4] })
+            assertEquals(if (sessions.first() == standalone) "Press" else "Routine", rows.first()[1])
+            // The original full-profile API keeps its historical collision behavior.
+            assertEquals(if (sessions.first() == standalone) 2 else 1,
+                CsvExporter.generateStrongCsv(sessions, WeightUnit.KG).lines().size - 1)
+        }
+    }
+
+    @Test
+    fun targetedOrdinaryOutput_matchesLegacyBytes() {
+        val sessions = listOf(
+            WorkoutSession(id = "a", routineSessionId = "r", routineName = "=Routine, \"quoted\"", exerciseName = "+Press", weightPerCableKg = 10f),
+            WorkoutSession(id = "s", exerciseName = null, cableCount = 1),
+            WorkoutSession(id = "b", routineSessionId = "r", exerciseName = "+Press", weightPerCableKg = 12f),
+        )
+        val timestamp = CsvExporter.formatTimestamp(1_700_000_000_000L)
+        val sample = WorkoutSession(
+            id = "golden", timestamp = 1_700_000_000_000L, exerciseName = "=Press, \"wide\"",
+            weightPerCableKg = 10f, totalReps = 8,
+        )
+        for ((unit, weight) in listOf(WeightUnit.KG to "20", WeightUnit.LB to "44.09")) {
+            val row = "$timestamp,\"'=Press, \"\"wide\"\"\",0m,\"'=Press, \"\"wide\"\"\",1,$weight,8,,,,"
+            assertEquals("$HEADER\n$row", CsvExporter.generateTargetedStrongCsv(listOf(sample), unit))
+        }
+        for (unit in listOf(WeightUnit.KG, WeightUnit.LB)) {
+            assertEquals(CsvExporter.generateStrongCsv(sessions, unit), CsvExporter.generateTargetedStrongCsv(sessions, unit))
+            assertEquals(CsvExporter.generateStrongCsv(emptyList(), unit), CsvExporter.generateTargetedStrongCsv(emptyList(), unit))
+        }
     }
 
     // -------------------------------------------------------------------------
