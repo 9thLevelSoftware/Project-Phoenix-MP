@@ -2965,8 +2965,12 @@ WHERE ws.exerciseId = :exerciseId
       AND TRIM(ws.routineId) <> ''
       AND ws.routineSessionId IS NOT NULL
       AND TRIM(ws.routineSessionId) <> ''
-      AND rx.routineId = ws.routineId
-      AND rx.exerciseId = ws.exerciseId
+      AND cs.routine_exercise_id IS NOT NULL
+      AND TRIM(cs.routine_exercise_id) <> ''
+      AND (
+        rx.id IS NULL
+        OR (rx.routineId = ws.routineId AND rx.exerciseId = ws.exerciseId)
+      )
     )
   )
   AND ws.isJustLift = 0
