@@ -2380,6 +2380,14 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="power_loss_rom_percent_of_reference">%1$d % der Referenz</string>
     <string name="power_loss_trigger_only_row">Arbeitsversuch %1$d • Auslöser-Beobachtung, keine abgeschlossene Wiederholung erfasst</string>
     <string name="exercise_edit_pending_percent_weight">Warte auf den Basiswert, wähle einen verfügbaren Basiswert oder deaktiviere die prozentuale Skalierung und gib deine Gewichte erneut manuell ein. Beim Deaktivieren werden die vorherigen manuellen Gewichte wiederhergestellt.</string>
+    <string name="just_lift_fast_load">Schnellere Belastung</string>
+    <string name="just_lift_fast_load_intent">Soll den Widerstand in der Nähe des oberen Umkehrpunkts jeder Wiederholung schneller aufbauen</string>
+    <string name="just_lift_fast_load_review">Old School · Schnellere Belastung · Nur dieser Satz</string>
+    <string name="just_lift_fast_load_target">Ziel: %1$s</string>
+    <string name="just_lift_fast_load_start">Starten</string>
+    <string name="just_lift_fast_load_this_set_only">Nur dieser Satz</string>
+    <string name="just_lift_manual_start_title">MANUELLER START</string>
+    <string name="just_lift_manual_start_hint">Zum Beginn auf Starten tippen</string>
     <string name="exercise_filter_body_part">Körperteil</string>
     <string name="exercise_filter_gear">Ausrüstung</string>
     <string name="exercise_filter_count">%1$s (%2$d)</string>

@@ -269,6 +269,7 @@ class DefaultWorkoutSessionManager(
     private val recentJustLiftExerciseStore: RecentJustLiftExerciseStore? = null,
     private val biomechanicsDispatcher: CoroutineDispatcher = Dispatchers.Default,
     powerLossControlSource: PowerLossControlSource? = null,
+    private val oldSchoolFastLoadPolicy: OldSchoolFastLoadPolicy = OldSchoolFastLoadPolicy(false),
     private val biomechanicsRepProcessor: BiomechanicsRepProcessor = BiomechanicsRepProcessor.Default,
     private val beforeVbtCommit: (executionId: Long, sessionId: String, repNumber: Int) -> Unit = { _, _, _ -> },
     private val afterVbtDecisionCommit: (executionId: Long, sessionId: String, repNumber: Int) -> Unit = { _, _, _ -> },
@@ -429,6 +430,7 @@ class DefaultWorkoutSessionManager(
         biomechanicsDispatcher = biomechanicsDispatcher,
         biomechanicsRepProcessor = biomechanicsRepProcessor,
         powerLossControlSource = powerLossControlSource ?: RepositoryPowerLossControlSource(bleRepository),
+        oldSchoolFastLoadPolicy = oldSchoolFastLoadPolicy,
         beforeVbtCommit = beforeVbtCommit,
         afterVbtDecisionCommit = afterVbtDecisionCommit,
         afterCompletionClaim = afterCompletionClaim,
@@ -1179,6 +1181,21 @@ class DefaultWorkoutSessionManager(
     fun updateWorkoutParameters(params: WorkoutParameters) {
         publishPowerLossRuntimeSettingsFrom(params)
         activeSessionEngine.updateWorkoutParameters(params)
+    }
+    val oldSchoolFastLoadReview get() = activeSessionEngine.oldSchoolFastLoadReview
+    fun armOldSchoolFastLoad() = activeSessionEngine.armOldSchoolFastLoad()
+    fun cancelOldSchoolFastLoad(token: Long? = null) = activeSessionEngine.cancelOldSchoolFastLoad(token)
+    fun confirmOldSchoolFastLoad(token: Long): Boolean {
+        val tracker = profileRecoveryActivityTracker
+        if (tracker?.setWorkoutActive(true) == false) return false
+        val started = try {
+            activeSessionEngine.confirmOldSchoolFastLoad(token)
+        } catch (error: Throwable) {
+            tracker?.setWorkoutActive(isWorkoutRecoveryBlocking(coordinator._workoutState.value))
+            throw error
+        }
+        if (!isWorkoutRecoveryBlocking(coordinator._workoutState.value)) tracker?.setWorkoutActive(false)
+        return started
     }
     fun setWorkoutParametersInternal(params: WorkoutParameters) = activeSessionEngine.setWorkoutParametersInternal(params)
     fun updateActiveRackSelection(itemIds: List<String>) = activeSessionEngine.updateActiveRackSelection(itemIds)

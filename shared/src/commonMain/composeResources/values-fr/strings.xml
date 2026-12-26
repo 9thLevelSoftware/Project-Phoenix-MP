@@ -2354,6 +2354,14 @@
     <string name="power_loss_rom_percent_of_reference">%1$d % de la référence</string>
     <string name="power_loss_trigger_only_row">Tentative de travail %1$d • observation déclencheuse, aucune répétition terminée enregistrée</string>
     <string name="exercise_edit_pending_percent_weight">Attendez la valeur de référence, choisissez une valeur disponible ou désactivez la mise à l'échelle en pourcentage et saisissez à nouveau vos poids manuellement. La désactivation restaure les poids saisis manuellement auparavant.</string>
+    <string name="just_lift_fast_load">Charge rapide</string>
+    <string name="just_lift_fast_load_intent">Conçu pour augmenter la résistance plus rapidement près du haut de chaque répétition</string>
+    <string name="just_lift_fast_load_review">Old School · Charge rapide · Cette série uniquement</string>
+    <string name="just_lift_fast_load_target">Objectif : %1$s</string>
+    <string name="just_lift_fast_load_start">Démarrer</string>
+    <string name="just_lift_fast_load_this_set_only">Cette série uniquement</string>
+    <string name="just_lift_manual_start_title">DÉMARRAGE MANUEL</string>
+    <string name="just_lift_manual_start_hint">Appuyez sur Démarrer pour commencer</string>
     <string name="exercise_filter_body_part">Partie du corps</string>
     <string name="exercise_filter_gear">Équipement</string>
     <string name="exercise_filter_count">%1$s (%2$d)</string>
