@@ -17,3 +17,15 @@ internal actual fun formatDashboardDate(isoDate: String): String {
     }
     return formatter.stringFromDate(NSDate(timeIntervalSinceReferenceDate = date.toEpochMilliseconds() / 1000.0 - 978307200.0))
 }
+
+internal actual fun formatDashboardBarLabel(isoDate: String, period: DashboardVolumePeriod): String {
+    val date = LocalDate.parse(isoDate).atStartOfDayIn(TimeZone.currentSystemDefault())
+    val template = when (period) {
+        DashboardVolumePeriod.WEEK -> "d"
+        DashboardVolumePeriod.MONTH -> "MMMd"
+        DashboardVolumePeriod.YEAR -> "MMM"
+    }
+    val pattern = NSDateFormatter.dateFormatFromTemplate(template, 0uL, NSLocale.currentLocale) ?: template
+    val formatter = NSDateFormatter().apply { dateFormat = pattern }
+    return formatter.stringFromDate(NSDate(timeIntervalSinceReferenceDate = date.toEpochMilliseconds() / 1000.0 - 978307200.0))
+}

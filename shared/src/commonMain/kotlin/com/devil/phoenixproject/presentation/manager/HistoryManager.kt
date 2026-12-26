@@ -124,9 +124,15 @@ class HistoryManager(
     private val history = MutableStateFlow<FullHistoryState>(FullHistoryState.Loading(userProfileRepository.activeProfile.value?.id ?: "default"))
     val fullHistoryState: StateFlow<FullHistoryState> = history.asStateFlow()
 
+    /** Last loaded rows and the profile they belong to. Kept while nobody observes history, so a returning collector does not start empty. */
+    private val loadedSessions = MutableStateFlow<Pair<String, List<WorkoutSession>>?>(null)
+    private val _allWorkoutSessions = MutableStateFlow<List<WorkoutSession>>(emptyList())
+
     init {
         scope.launch {
-            val observed = history.subscriptionCount.map { it > 0 }.distinctUntilChanged()
+            // History is read while either the full-history state or the workout-session list has a collector.
+            val observed = combine(history.subscriptionCount, _allWorkoutSessions.subscriptionCount) { full, sessions -> full > 0 || sessions > 0 }
+                .distinctUntilChanged()
             combine(userProfileRepository.activeProfile.map { it?.id ?: "default" }.distinctUntilChanged(), observed, historyRetry) { id, active, _ -> id to active }
                 .flatMapLatest { (id, active) ->
                     kotlinx.coroutines.flow.flow<FullHistoryState> {
@@ -138,13 +144,24 @@ class HistoryManager(
                     }
                 }.collect { state ->
                     if (state.profileId == (userProfileRepository.activeProfile.value?.id ?: "default")) history.value = state
+                    when (state) {
+                        is FullHistoryState.Ready -> loadedSessions.value = state.profileId to state.sessions
+                        is FullHistoryState.Failed -> loadedSessions.value = state.profileId to emptyList<WorkoutSession>()
+                        // A reload for the same profile keeps the rows already shown; a different profile starts empty.
+                        is FullHistoryState.Loading ->
+                            if (loadedSessions.value?.first != state.profileId) loadedSessions.value = state.profileId to emptyList<WorkoutSession>()
+                    }
                 }
+        }
+        // Eagerly tracks the active profile, so rows from a previous profile are never handed out, even while unobserved.
+        scope.launch {
+            combine(userProfileRepository.activeProfile.map { it?.id ?: "default" }.distinctUntilChanged(), loadedSessions) { profileId, loaded ->
+                if (loaded?.first == profileId) loaded.second else emptyList()
+            }.collect { _allWorkoutSessions.value = it }
         }
     }
 
-    val allWorkoutSessions: StateFlow<List<WorkoutSession>> =
-        fullHistoryState.map { (it as? FullHistoryState.Ready)?.sessions ?: emptyList() }
-            .stateIn(scope, SharingStarted.WhileSubscribed(stopTimeoutMillis = 0, replayExpirationMillis = 0), emptyList())
+    val allWorkoutSessions: StateFlow<List<WorkoutSession>> = _allWorkoutSessions.asStateFlow()
 
     /**
      * Issue #591: Analytics / History-visible sessions.

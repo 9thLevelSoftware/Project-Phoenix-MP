@@ -35,6 +35,40 @@ class FullHistoryStateTest {
         assertEquals("b", seen.first().profileId)
         second.cancel()
     }
+    @Test fun leavingAndReturningToHistoryKeepsSameProfileRows() = runTest {
+        val profiles = FakeUserProfileRepository().apply { seedReadyProfileForTest("a") }
+        val repo = FakeWorkoutRepository().apply { addSession(WorkoutSession(id = "a", profileId = "a")) }
+        val manager = HistoryManager(repo, FakePersonalRecordRepository(), profiles, backgroundScope)
+        val first = backgroundScope.launch { manager.allWorkoutSessions.collect {} }
+        runCurrent()
+        assertEquals(1, manager.allWorkoutSessions.value.size)
+        first.cancel()
+        testScheduler.advanceTimeBy(30_000)
+        runCurrent()
+        val seen = mutableListOf<Int>()
+        val second = backgroundScope.launch { manager.allWorkoutSessions.collect { seen.add(it.size) } }
+        runCurrent()
+        assertEquals(listOf(1), seen)
+        second.cancel()
+    }
+
+    @Test fun switchingProfilesWhileLeftClearsRetainedRows() = runTest {
+        val profiles = FakeUserProfileRepository().apply { seedReadyProfileForTest("a") }
+        val repo = FakeWorkoutRepository().apply { addSession(WorkoutSession(id = "a", profileId = "a")) }
+        val manager = HistoryManager(repo, FakePersonalRecordRepository(), profiles, backgroundScope)
+        val first = backgroundScope.launch { manager.allWorkoutSessions.collect {} }
+        runCurrent()
+        assertEquals(1, manager.allWorkoutSessions.value.size)
+        first.cancel()
+        profiles.seedReadyProfileForTest("b")
+        runCurrent()
+        val seen = mutableListOf<Int>()
+        val second = backgroundScope.launch { manager.allWorkoutSessions.collect { seen.add(it.size) } }
+        runCurrent()
+        assertEquals(listOf(0), seen)
+        second.cancel()
+    }
+
     @Test fun fullHistoryIncludesAllRowsAndReflectsEditsAndDeletes() = runTest {
         val profiles = FakeUserProfileRepository().apply { seedReadyProfileForTest("a") }
         val repo = FakeWorkoutRepository()

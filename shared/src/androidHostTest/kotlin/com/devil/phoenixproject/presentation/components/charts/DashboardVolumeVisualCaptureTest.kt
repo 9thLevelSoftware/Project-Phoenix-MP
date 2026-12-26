@@ -108,8 +108,8 @@ class DashboardVolumeVisualCaptureTest {
         rule.onNodeWithContentDescription(formatDashboardDate("2026-12-21"), substring = true).assertExists()
         rule.onNodeWithContentDescription("41.9 lbs", substring = true).assertExists()
         shot("month-ready-lb")
-        // Offscreen bucket reachable by scrolling the horizontal bar row; value stays in its accessibility description.
-        rule.onNodeWithContentDescription(formatDashboardDate("2026-12-21"), substring = true).performScrollTo()
+        // All buckets fit the card width (no scrolling); the last bucket's value is read out by default.
+        rule.onNodeWithContentDescription(formatDashboardDate("2026-12-21"), substring = true).assertExists()
         rule.onNodeWithContentDescription("41.9 lbs", substring = true).assertExists()
         shot("month-ready-lb-scrolled-to-last-bucket")
     }

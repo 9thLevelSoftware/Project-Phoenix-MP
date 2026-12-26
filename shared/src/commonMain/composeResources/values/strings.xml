@@ -2182,7 +2182,7 @@
     <string name="workout_start_next_exercise">Start Next Exercise</string>
     <string name="workout_start_new">Start New Workout</string>
     <string name="chart_period_week">Week</string>
-    <string name="dashboard_volume_to_date">Volume through now, in your local time zone.</string>
+    <string name="dashboard_volume_to_date">Volume through now, in your local time zone. This card uses its own dates, not the dashboard filter.</string>
     <string name="dashboard_volume_range">%1$s – %2$s</string>
     <string name="dashboard_volume_bucket">%1$s: %2$s</string>
     <string name="dashboard_volume_empty">No workouts in this period.</string>
