@@ -8,6 +8,7 @@ import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSDateFormatterMediumStyle
 import platform.Foundation.NSDateFormatterNoStyle
 import platform.Foundation.NSLocale
+import platform.Foundation.currentLocale
 
 internal actual fun formatDashboardDate(isoDate: String): String {
     val date = LocalDate.parse(isoDate).atStartOfDayIn(TimeZone.currentSystemDefault())
