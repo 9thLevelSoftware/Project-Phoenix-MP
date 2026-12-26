@@ -140,7 +140,7 @@ jobs:
 
       - name: Retain the simulator error dialog if observed (diagnosis only)
         if: failure() && matrix.device == 'fenix7' && steps.phoenix.outcome == 'failure'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fenix7-simulator-error
           path: ${{ runner.temp }}/phoenix-simulator-error.png
@@ -211,14 +211,14 @@ jobs:
 
       - name: Retain fenix7 entry comparison compiler outputs
         if: failure() && matrix.device == 'fenix7' && steps.phoenix.outcome == 'failure'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fenix7-entry-compiler-outputs
           path: ${{ runner.temp }}/maps/
           if-no-files-found: error
 
       - name: Upload CI artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: phoenix-garmin-${{ matrix.device }}
           path: build/*.prg
