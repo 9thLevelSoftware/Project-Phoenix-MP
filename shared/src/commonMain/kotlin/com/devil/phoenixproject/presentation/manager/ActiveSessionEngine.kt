@@ -653,7 +653,32 @@ class ActiveSessionEngine(
 ) {
     private val oldSchoolFastLoadAdmission = OldSchoolFastLoadAdmission()
     private var oldSchoolFastLoadConnectionGeneration = 0L
+    private var oldSchoolFastLoadTrainerAddress: String? = null
     val oldSchoolFastLoadReview = oldSchoolFastLoadAdmission.review
+
+    /**
+     * Ends Fast load consent when the trainer goes away or is a different one. The connection
+     * StateFlow conflates, so a quick swap can arrive as Connected(A) -> Connected(B) with no gap;
+     * the start path therefore also calls this directly before it relies on the consent.
+     */
+    private fun observeOldSchoolFastLoadConnection(state: ConnectionState = bleRepository.connectionState.value) {
+        val address = (state as? ConnectionState.Connected)?.deviceAddress
+        val previous = oldSchoolFastLoadTrainerAddress
+        if (address != null) oldSchoolFastLoadTrainerAddress = address
+        if (address != null && (previous == null || previous == address)) return
+        oldSchoolFastLoadConnectionGeneration++
+        oldSchoolFastLoadAdmission.updateConnectionGeneration(oldSchoolFastLoadConnectionGeneration)
+        oldSchoolFastLoadAdmission.cancelReview()
+    }
+
+    /** Fast-load write fence: consent is one-set and bound to the connection that confirmed it. */
+    private fun requireOldSchoolFastLoadConsent(admissionId: Long?) {
+        if (admissionId == null) return
+        observeOldSchoolFastLoadConnection()
+        check(!oldSchoolFastLoadAdmission.isRevoked(admissionId)) {
+            "the trainer connection changed, so the Fast load set was not started"
+        }
+    }
 
     fun armOldSchoolFastLoad(): OldSchoolFastLoadReview? {
         if (!oldSchoolFastLoadPolicy.enabled) return null
@@ -661,9 +686,15 @@ class ActiveSessionEngine(
         if (!params.isJustLift || params.programMode !is ProgramMode.OldSchool) return null
         if (bleRepository.connectionState.value !is ConnectionState.Connected) return null
         if (coordinator._workoutState.value !is WorkoutState.Idle) return null
-        cancelAutoStartTimer()
+        observeOldSchoolFastLoadConnection()
         oldSchoolFastLoadAdmission.updateConnectionGeneration(oldSchoolFastLoadConnectionGeneration)
-        return oldSchoolFastLoadAdmission.arm(params)
+        val review = oldSchoolFastLoadAdmission.arm(params) ?: return null
+        // The review owns the next start: drop a running countdown and any start still queued
+        // behind the previous set's reset, which would otherwise run underneath it.
+        cancelAutoStartTimer()
+        executionGuard.supersedeQueuedSuccessors()
+        supersedePendingResetStart()
+        return review
     }
 
     fun cancelOldSchoolFastLoad(token: Long? = null) {
@@ -672,6 +703,8 @@ class ActiveSessionEngine(
 
     fun confirmOldSchoolFastLoad(token: Long): Boolean {
         if (!oldSchoolFastLoadPolicy.enabled || isRemoteSetControlHoldActive()) return false
+        if (coordinator.finalRestDecision.value != null || coordinator.currentRoutineSessionId in finishRetries.value) return false
+        observeOldSchoolFastLoadConnection()
         val current = coordinator._workoutParameters.value
         if (!current.isJustLift || current.programMode !is ProgramMode.OldSchool ||
             bleRepository.connectionState.value !is ConnectionState.Connected ||
@@ -5609,11 +5642,7 @@ class ActiveSessionEngine(
     init {
         scope.launch {
             bleRepository.connectionState.collect { state ->
-                if (state !is ConnectionState.Connected) {
-                    oldSchoolFastLoadConnectionGeneration++
-                    oldSchoolFastLoadAdmission.updateConnectionGeneration(oldSchoolFastLoadConnectionGeneration)
-                    oldSchoolFastLoadAdmission.cancelReview()
-                }
+                observeOldSchoolFastLoadConnection(state)
             }
         }
 
@@ -9756,6 +9785,9 @@ class ActiveSessionEngine(
                 var activationAllowed = false
                 var configurationCompletion: MachineConfigurationCompletion = MachineConfigurationCompletion.Rejected
                 val configFailure: Exception? = try {
+                    // Before the safety row is armed: a start refused here must leave no hazard
+                    // behind to block the next set.
+                    requireOldSchoolFastLoadConsent(oldSchoolFastLoadAdmissionId)
                     if (!isBodyweight && !(machineSafetyCoordinator?.armBeforeMachineCommand(
                             executionId = lease.executionId,
                             profileId = readyProfile.profile.id,
@@ -9818,10 +9850,12 @@ class ActiveSessionEngine(
                         )
                     }
                     Logger.d { "Built ${command.size}-byte workout command for ${commandParams.programMode}" }
-                    // Fast-load write fence: consent is one-set and bound to the connection that
-                    // confirmed it. If that connection changed before this write, send nothing.
-                    if (oldSchoolFastLoadAdmissionId?.let(oldSchoolFastLoadAdmission::isRevoked) == true) {
-                        throw IllegalStateException("Old School fast load consent revoked by a connection change")
+                    // Arming suspends, so the connection can still have changed since the check above.
+                    try {
+                        requireOldSchoolFastLoadConsent(oldSchoolFastLoadAdmissionId)
+                    } catch (error: IllegalStateException) {
+                        machineSafetyCoordinator?.resolveArmedExecution(lease.executionId)
+                        throw error
                     }
                     configMayHaveReachedMachine = true
                     bleRepository.sendWorkoutCommand(command).getOrThrow()
@@ -10037,7 +10071,6 @@ class ActiveSessionEngine(
                     failStart(lease, priorWorkoutState)
                 }
             } finally {
-                oldSchoolFastLoadAdmissionId?.let(oldSchoolFastLoadAdmission::finish)
                 if (retryRequest != null &&
                     !retryStartCommitted &&
                     ownsAcceptedRetryStartClaim(retryRequest) &&
@@ -10050,6 +10083,10 @@ class ActiveSessionEngine(
                     }
                 }
             }
+        }.also { job ->
+            // Not in the job's finally: a job cancelled before its body runs never reaches it, and a
+            // reservation left behind would block every later Just Lift start.
+            oldSchoolFastLoadAdmissionId?.let { id -> job.invokeOnCompletion { oldSchoolFastLoadAdmission.finish(id) } }
         }
         return lease
     }
