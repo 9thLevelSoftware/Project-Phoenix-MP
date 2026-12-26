@@ -768,6 +768,7 @@ class SqlDelightWorkoutRepository(
                     deletedAt = currentTimeMillis(),
                 )
                 if (scope == WorkoutDeletionScope.WORKOUT) {
+                    session.routineSessionId?.let { queries.deleteRoutineEffort(session.profile_id, it) }
                     queries.hardDeleteProfileWorkoutPortalParent(
                         profileId = session.profile_id,
                         portalSessionId = portalSessionId,
@@ -796,6 +797,7 @@ class SqlDelightWorkoutRepository(
                     componentSessionId = null,
                     deletedAt = currentTimeMillis(),
                 )
+                queries.deleteRoutineEffort(profileId, routineSessionId)
                 queries.hardDeleteProfileWorkoutPortalParent(
                     profileId = profileId,
                     portalSessionId = routineSessionId,
@@ -821,6 +823,7 @@ class SqlDelightWorkoutRepository(
                         deletedAt = deletedAt,
                     )
                 }
+                queries.deleteRoutineEffortsForProfile(profileId)
                 queries.hardDeleteAllWorkoutSessionsForProfile(profileId)
             }
         }
@@ -1697,6 +1700,37 @@ class SqlDelightWorkoutRepository(
             mapper = ::mapToSession,
         ).executeAsList()
     }
+
+    override suspend fun isRoutineEffortEligible(profileId: String, routineSessionId: String): Boolean =
+        withContext(Dispatchers.IO) {
+            profileId.isNotBlank() && routineSessionId.isNotBlank() &&
+                queries.selectRoutineEffortEligibility(profileId, routineSessionId).executeAsOne()
+        }
+
+    override suspend fun saveRoutineEffort(profileId: String, routineSessionId: String, score: Int): Boolean {
+        require(profileId.isNotBlank() && routineSessionId.isNotBlank())
+        require(score in 6..10)
+        return withContext(Dispatchers.IO) {
+            db.transactionWithResult {
+                if (!queries.selectRoutineEffortEligibility(profileId, routineSessionId).executeAsOne()) {
+                    false
+                } else {
+                    queries.insertRoutineEffortIgnore(profileId, routineSessionId, score.toLong())
+                    queries.updateRoutineEffort(score.toLong(), profileId, routineSessionId)
+                    true
+                }
+            }
+        }
+    }
+
+    override suspend fun getRoutineEfforts(profileId: String): Map<String, Int> = withContext(Dispatchers.IO) {
+        queries.selectVisibleRoutineEfforts(profileId).executeAsList()
+            .associate { it.routine_session_id to it.score.toInt() }
+    }
+
+    override fun observeRoutineEfforts(profileId: String): Flow<Map<String, Int>> =
+        queries.selectVisibleRoutineEfforts(profileId).asFlow().mapToList(Dispatchers.IO)
+            .map { rows -> rows.associate { it.routine_session_id to it.score.toInt() } }
 
     override suspend fun markRoutineWorkoutComplete(
         profileId: String,

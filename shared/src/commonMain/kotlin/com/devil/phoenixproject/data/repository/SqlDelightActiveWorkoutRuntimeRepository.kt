@@ -34,6 +34,8 @@ class SqlDelightActiveWorkoutRuntimeRepository internal constructor(
             val loadResult = decode(row.document_version, row.runtime_json, row.updated_at_epoch_ms)
             val matchesSelectedRoutine = when (loadResult) {
                 ActiveWorkoutRuntimeLoadResult.Missing -> false
+                is ActiveWorkoutRuntimeLoadResult.Started -> loadResult.document.profileId == profileId &&
+                    loadResult.document.routineId == routineId && loadResult.document.routineSessionId == row.routine_session_id
 
                 is ActiveWorkoutRuntimeLoadResult.Loaded ->
                     loadResult.document.profileId == profileId && loadResult.document.routineId == routineId
@@ -63,6 +65,22 @@ class SqlDelightActiveWorkoutRuntimeRepository internal constructor(
             ?: return@withContext ActiveWorkoutRuntimeLoadResult.Missing
         decode(row.document_version, row.runtime_json, row.updated_at_epoch_ms)
     }
+
+    override suspend fun insertRunStart(document: RoutineRunStartDocument): ActiveWorkoutRuntimeRowRevision? = withContext(Dispatchers.IO) {
+        insertRunStartTransaction(document)
+    }
+
+    private fun insertRunStartTransaction(document: RoutineRunStartDocument): ActiveWorkoutRuntimeRowRevision? = queries.transactionWithResult {
+        if (queries.selectActiveWorkoutRuntime(document.profileId, document.routineSessionId).executeAsOneOrNull() != null) {
+            return@transactionWithResult null
+        }
+        val payload = startJson.encodeToString(document)
+        val revision = ActiveWorkoutRuntimeRowRevision(document.version.toLong(), nowEpochMs(), payload)
+        queries.replaceActiveWorkoutRuntime(document.profileId, document.routineSessionId, revision.documentVersion, payload, revision.updatedAtEpochMs)
+        revision
+    }
+
+    private val startJson = Json { encodeDefaults = true }
 
     override suspend fun replace(
         profileId: String,
@@ -152,6 +170,14 @@ class SqlDelightActiveWorkoutRuntimeRepository internal constructor(
             )
         }
 
+        if (storedVersion == payloadVersion.toLong() &&
+            (payloadVersion == RoutineRunStartDocument.VERSION || payloadVersion == RoutineRunStartDocument.LEGACY_VERSION)) {
+            return try {
+                ActiveWorkoutRuntimeLoadResult.Started(startJson.decodeFromString<RoutineRunStartDocument>(payload), rowRevision)
+            } catch (_: IllegalArgumentException) {
+                ActiveWorkoutRuntimeLoadResult.Rejected(ActiveWorkoutRuntimeRejection.CORRUPT_JSON, rowRevision, attribution)
+            }
+        }
         if (
             storedVersion != ActiveWorkoutRuntimeDocument.CURRENT_VERSION.toLong() ||
             payloadVersion != ActiveWorkoutRuntimeDocument.CURRENT_VERSION

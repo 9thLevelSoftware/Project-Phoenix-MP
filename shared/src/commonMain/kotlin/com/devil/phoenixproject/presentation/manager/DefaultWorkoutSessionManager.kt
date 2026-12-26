@@ -270,6 +270,7 @@ class DefaultWorkoutSessionManager(
     private val recentJustLiftExerciseStore: RecentJustLiftExerciseStore? = null,
     private val biomechanicsDispatcher: CoroutineDispatcher = Dispatchers.Default,
     powerLossControlSource: PowerLossControlSource? = null,
+    private val oldSchoolFastLoadPolicy: OldSchoolFastLoadPolicy = OldSchoolFastLoadPolicy(false),
     private val biomechanicsRepProcessor: BiomechanicsRepProcessor = BiomechanicsRepProcessor.Default,
     private val beforeVbtCommit: (executionId: Long, sessionId: String, repNumber: Int) -> Unit = { _, _, _ -> },
     private val afterVbtDecisionCommit: (executionId: Long, sessionId: String, repNumber: Int) -> Unit = { _, _, _ -> },
@@ -395,6 +396,8 @@ class DefaultWorkoutSessionManager(
             override fun <T> captureConfigurationInputs(block: () -> T): ConfigurationInputCapture<T> = activeSessionEngine.captureConfigurationInputs(block)
             override fun resolveOccurrenceSetWeight(exercise: RoutineExercise, setIndex: Int): Float = activeSessionEngine.resolveOccurrenceSetWeight(exercise, setIndex)
             override fun beginRoutineCompletedRuntimeCleanup() = activeSessionEngine.beginRoutineCompletedRuntimeCleanup()
+            override fun currentRoutineEffortRun() = activeSessionEngine.routineEffortRun.value.value
+            override fun beginRoutineRun() = activeSessionEngine.beginRoutineRun()
             override fun beginRoutineAbandonmentRuntimeCleanup() = activeSessionEngine.beginRoutineAbandonmentRuntimeCleanup()
             override fun completeRoutineRun(backupTag: String) = activeSessionEngine.completeRoutineRun(backupTag = backupTag)
             override fun invalidateSkippedExecutionLease(lease: ExecutionLease) = activeSessionEngine.invalidateSkippedExecutionLease(lease)
@@ -430,6 +433,7 @@ class DefaultWorkoutSessionManager(
         biomechanicsDispatcher = biomechanicsDispatcher,
         biomechanicsRepProcessor = biomechanicsRepProcessor,
         powerLossControlSource = powerLossControlSource ?: RepositoryPowerLossControlSource(bleRepository),
+        oldSchoolFastLoadPolicy = oldSchoolFastLoadPolicy,
         beforeVbtCommit = beforeVbtCommit,
         afterVbtDecisionCommit = afterVbtDecisionCommit,
         afterCompletionClaim = afterCompletionClaim,
@@ -485,6 +489,9 @@ class DefaultWorkoutSessionManager(
                 publicationStillCurrent = publicationStillCurrent,
                 reportUnavailable = reportUnavailable,
             )
+            override fun publishRecoveredRunStart(preparation: RoutineRecoveryPreparation, commit: (() -> Unit) -> Boolean) =
+                routineFlowManager.publishRecoveredRunStart(preparation, commit)
+
             override suspend fun prepareRoutineForRecovery(
                 routine: Routine,
                 exerciseIndex: Int,
@@ -1182,6 +1189,21 @@ class DefaultWorkoutSessionManager(
     fun updateWorkoutParameters(params: WorkoutParameters) {
         publishPowerLossRuntimeSettingsFrom(params)
         activeSessionEngine.updateWorkoutParameters(params)
+    }
+    val oldSchoolFastLoadReview get() = activeSessionEngine.oldSchoolFastLoadReview
+    fun armOldSchoolFastLoad() = activeSessionEngine.armOldSchoolFastLoad()
+    fun cancelOldSchoolFastLoad(token: Long? = null) = activeSessionEngine.cancelOldSchoolFastLoad(token)
+    fun confirmOldSchoolFastLoad(token: Long): Boolean {
+        val tracker = profileRecoveryActivityTracker
+        if (tracker?.setWorkoutActive(true) == false) return false
+        val started = try {
+            activeSessionEngine.confirmOldSchoolFastLoad(token)
+        } catch (error: Throwable) {
+            tracker?.setWorkoutActive(isWorkoutRecoveryBlocking(coordinator._workoutState.value))
+            throw error
+        }
+        if (!isWorkoutRecoveryBlocking(coordinator._workoutState.value)) tracker?.setWorkoutActive(false)
+        return started
     }
     fun setWorkoutParametersInternal(params: WorkoutParameters) = activeSessionEngine.setWorkoutParametersInternal(params)
     fun updateActiveRackSelection(itemIds: List<String>) = activeSessionEngine.updateActiveRackSelection(itemIds)

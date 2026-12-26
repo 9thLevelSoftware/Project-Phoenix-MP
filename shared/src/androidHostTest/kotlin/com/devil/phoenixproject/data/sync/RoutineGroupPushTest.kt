@@ -687,6 +687,46 @@ class RoutineGroupPushTest {
     }
 
     @Test
+    fun `an LWW-rejected session that only gained its unit marker is re-sent with the marker`() = runTest {
+        // RCA #552: an app version without markers uploaded this workout, so the stored hash
+        // describes the same values with no marker.
+        insertRoutineSet("set-1", groupId = GROUP, timestamp = baseTime, withLocalData = true)
+        manager.sync()
+        val marked = lastSessionPayload(GROUP)
+        assertEquals(2, marked.metricUnitVersion, "a locally recorded row sends its own stored marker")
+        tokenStorage.setSessionSentHash(
+            "user-1",
+            profileId,
+            GROUP,
+            manager.sessionContentFingerprint(marked.copy(metricUnitVersion = null), emptyList()),
+        )
+
+        server.writeWebNote(GROUP, "typed on the website", updatedAt = baseTime + 60 * 60_000L)
+        database.phoenixDatabaseQueries.markWorkoutComponentDirty("set-1")
+        apiClient.pushPayloads.clear()
+
+        manager.sync()
+
+        val resent = apiClient.pushPayloads.drop(1).flatMap { it.sessions }.single { it.id == GROUP }
+        assertEquals(2, resent.metricUnitVersion, "the re-push must deliver the marker the portal does not have")
+        assertEquals("typed on the website", server.session(GROUP)?.notes)
+    }
+
+    @Test
+    fun `a group holding a portal-pulled row is pushed without a session unit marker`() = runTest {
+        // RCA #552: the pulled row stores a literal 2, which is not proof of its origin.
+        insertRoutineSet("pulled-set", groupId = GROUP, timestamp = baseTime, stampedAt = baseTime + 10, withLocalData = true)
+        database.phoenixDatabaseQueries.markSessionPulled("pulled-set")
+        insertRoutineSet("local-set", groupId = GROUP, timestamp = baseTime + 1_000, withLocalData = true)
+
+        manager.sync()
+
+        val sent = lastSessionPayload(GROUP)
+        assertEquals(listOf("pulled-set", "local-set"), sent.exercises.map { it.id })
+        assertNull(sent.metricUnitVersion, "a row of unproven origin must leave the whole group unmarked")
+    }
+
+    @Test
     fun `a never-accepted grouped row is not stamped when the portal rejects it`() = runTest {
         // The portal already holds a newer copy, and this row was never uploaded, so
         // there is no sent hash. The unchanged-content branch must not claim it —

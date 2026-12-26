@@ -16,6 +16,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -41,6 +43,67 @@ class HistoryManagerTest {
         fakeWorkoutRepository = FakeWorkoutRepository()
         fakePersonalRecordRepository = FakePersonalRecordRepository()
         fakeUserProfileRepository = FakeUserProfileRepository()
+    }
+
+    @Test
+    fun `grouped history attaches profile scoped routine effort without changing sets`() = runTest {
+        fakeUserProfileRepository.seedReadyProfileForTest("profile-a")
+        val sessions = listOf(
+            WorkoutSession(id = "a1", profileId = "profile-a", routineSessionId = "run", totalReps = 8, rpe = 7),
+            WorkoutSession(id = "a2", profileId = "profile-a", routineSessionId = "run", totalReps = 5),
+            WorkoutSession(id = "a3", profileId = "profile-a", routineSessionId = "skipped", totalReps = 4),
+            WorkoutSession(id = "b1", profileId = "profile-b", routineSessionId = "run", totalReps = 6),
+        )
+        fakeWorkoutRepository.addSessions(sessions)
+        val repository = object : com.devil.phoenixproject.data.repository.WorkoutRepository by fakeWorkoutRepository {
+            override suspend fun getRoutineEfforts(profileId: String): Map<String, Int> =
+                if (profileId == "profile-a") mapOf("run" to 9) else mapOf("run" to 6)
+            override fun observeRoutineEfforts(profileId: String) =
+                flowOf(if (profileId == "profile-a") mapOf("run" to 9) else mapOf("run" to 6))
+        }
+        val managerScope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val manager = HistoryManager(repository, fakePersonalRecordRepository, fakeUserProfileRepository, managerScope)
+            val collectJob = launch { manager.groupedWorkoutHistory.collect() }
+            advanceUntilIdle()
+            val groups = manager.groupedWorkoutHistory.value.filterIsInstance<GroupedRoutineHistoryItem>()
+            assertEquals(9, groups.single { it.routineSessionId == "run" }.routineEffort)
+            assertEquals(sessions.take(2), groups.single { it.routineSessionId == "run" }.sessions)
+            assertNull(groups.single { it.routineSessionId == "skipped" }.routineEffort)
+            fakeUserProfileRepository.seedReadyProfileForTest("profile-b")
+            advanceUntilIdle()
+            assertEquals(6, manager.groupedWorkoutHistory.value.filterIsInstance<GroupedRoutineHistoryItem>().single().routineEffort)
+            collectJob.cancel()
+        } finally {
+            managerScope.cancel()
+        }
+    }
+
+    @Test
+    fun `open grouped history updates when effort is saved`() = runTest {
+        fakeUserProfileRepository.seedReadyProfileForTest("profile-a")
+        fakeWorkoutRepository.addSession(WorkoutSession(id = "a", profileId = "profile-a", routineSessionId = "run", totalReps = 8))
+        val ratings = MutableStateFlow<Map<String, Int>>(emptyMap())
+        val repository = object : com.devil.phoenixproject.data.repository.WorkoutRepository by fakeWorkoutRepository {
+            override fun observeRoutineEfforts(profileId: String) = ratings
+            override suspend fun saveRoutineEffort(profileId: String, routineSessionId: String, score: Int): Boolean {
+                ratings.value = mapOf(routineSessionId to score)
+                return true
+            }
+        }
+        val managerScope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val manager = HistoryManager(repository, fakePersonalRecordRepository, fakeUserProfileRepository, managerScope)
+            val collectJob = launch { manager.groupedWorkoutHistory.collect() }
+            advanceUntilIdle()
+            assertNull(manager.groupedWorkoutHistory.value.filterIsInstance<GroupedRoutineHistoryItem>().single().routineEffort)
+            repository.saveRoutineEffort("profile-a", "run", 9)
+            advanceUntilIdle()
+            assertEquals(9, manager.groupedWorkoutHistory.value.filterIsInstance<GroupedRoutineHistoryItem>().single().routineEffort)
+            collectJob.cancel()
+        } finally {
+            managerScope.cancel()
+        }
     }
 
     @Test
@@ -251,7 +314,8 @@ class HistoryManagerTest {
             val newestRoutine = assertIs<GroupedRoutineHistoryItem>(projected.first())
             assertEquals(2, newestRoutine.sessions.size)
             assertEquals(10, newestRoutine.totalReps)
-            assertEquals(0, fakeWorkoutRepository.historyVisibleSessionQueryCount)
+            // History now uses the repository's persisted-set-aware visibility flow.
+            assertEquals(1, fakeWorkoutRepository.historyVisibleSessionQueryCount)
 
             val rawSetControl = projectHomeRecentActivities(
                 sessions.filter { it.routineSessionId != null }.map(::SingleSessionHistoryItem),

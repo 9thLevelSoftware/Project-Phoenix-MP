@@ -39,6 +39,7 @@ import com.devil.phoenixproject.domain.usecase.RoutineSetWeightResolver
 import com.devil.phoenixproject.presentation.powerloss.powerLossExecutionConfig
 import com.devil.phoenixproject.presentation.powerloss.powerLossRuntimeSettingsFor
 import com.devil.phoenixproject.util.CommandLimits
+import com.devil.phoenixproject.data.repository.RunStartSelection
 import com.devil.phoenixproject.util.Constants
 import com.devil.phoenixproject.util.rethrowIfCancellation
 import kotlinx.coroutines.CancellationException
@@ -93,6 +94,7 @@ internal data class RoutineRecoveryPreparation(
     val launchOrigin: RoutineLaunchOrigin,
     val cycleId: String?,
     val cycleDayNumber: Int?,
+    val startSelection: RunStartSelection? = null,
 )
 
 /**
@@ -184,6 +186,11 @@ class RoutineFlowManager(
         /** Capture persisted-runtime cleanup before routine completion mutates identity. */
         fun beginRoutineCompletedRuntimeCleanup()
 
+        fun currentRoutineEffortRun(): RoutineEffortRun? = null
+
+        /** Capture under the configuration guard; perform persistence after releasing it. */
+        fun beginRoutineRun(): (() -> Unit)? = null
+
         /** Capture persisted-runtime cleanup before intentionally abandoning/replacing a routine. */
         fun beginRoutineAbandonmentRuntimeCleanup()
 
@@ -203,7 +210,7 @@ class RoutineFlowManager(
      * Set by DWSM after construction.
      */
     internal lateinit var lifecycleDelegate: WorkoutLifecycleDelegate
-
+    internal var routineEffortCompletion: RoutineEffortCompletion? = null
 
     private fun shouldPreserveRestEditedProgression(): Boolean = coordinator._userAdjustedWeightDuringRest &&
         (
@@ -992,7 +999,7 @@ class RoutineFlowManager(
         val hasVariableWarmups = firstExercise.warmupSets.isNotEmpty() && !isFirstBodyweight
 
         val publish: () -> Unit = {
-            publishRoutineRunIdentity(normalized, continuation)
+            publishRoutineRunIdentity(normalized, continuation, cleanReplacedRun = publicationStillCurrent != null || coordinator.currentRoutineSessionId != null)
             if (resumeLaunchOrigin != null) {
                 coordinator.routineLaunchOrigin = resumeLaunchOrigin
                 if (continuation != null || resumeLaunchOrigin != RoutineLaunchOrigin.DAILY_ROUTINES) {
@@ -1037,7 +1044,6 @@ class RoutineFlowManager(
         } else {
             lifecycleDelegate.mutateConfigurationInputsIf(publicationStillCurrent) {
                 pendingOverview = null
-                lifecycleDelegate.beginRoutineAbandonmentRuntimeCleanup()
                 publish()
             }
         }
@@ -1126,6 +1132,7 @@ class RoutineFlowManager(
     private var pendingOverview: RoutineReplacementRequest? = null
 
     private fun beginRoutineReplacement(): RoutineReplacementRequest {
+        routineEffortCompletion?.hide()
         lateinit var request: RoutineReplacementRequest
         lifecycleDelegate.mutateConfigurationInputs {
             request = RoutineReplacementRequest(lifecycleDelegate.captureConfigurationInputs { Unit }.configurationInputEpoch)
@@ -1242,7 +1249,7 @@ class RoutineFlowManager(
             coordinator._workoutState.value == WorkoutState.Idle && !hasCurrentRoutineReplacement()
     }
 
-    private fun publishRoutineRunIdentity(routine: Routine, continuation: ManualResumeContinuation?) {
+    private fun publishRoutineRunIdentity(routine: Routine, continuation: ManualResumeContinuation?, cleanReplacedRun: Boolean = false) {
         // During RESET the outgoing run remains visible until guarded start assigns the
         // different routine a fresh session. A same-routine reload must still clear it.
         val outgoing = coordinator._loadedRoutine.value
@@ -1251,6 +1258,7 @@ class RoutineFlowManager(
             lifecycleDelegate.hasOwnedResetTeardown(routine.profileId)
         ) return
 
+        if (continuation == null && cleanReplacedRun) lifecycleDelegate.beginRoutineAbandonmentRuntimeCleanup()
         coordinator.currentRoutineId = continuation?.routineId
         coordinator.currentRoutineSessionId = continuation?.routineSessionId
         coordinator.currentRoutineName = if (continuation == null) null else routine.name
@@ -1428,6 +1436,7 @@ class RoutineFlowManager(
             exercise, exerciseIndex, 0, adjustedWeight, adjustedReps,
             initializeWarmups = exerciseIndex != coordinator._currentExerciseIndex.value,
             callerLabel = "launchOverviewExercise",
+            isOverviewStart = true,
             adjustedEchoLevel = adjustedEchoLevel,
             adjustedEccentricLoad = adjustedEccentricLoad,
         ) {
@@ -1437,6 +1446,34 @@ class RoutineFlowManager(
                 exerciseIndex == (if (autoStart) 0 else overview.selectedExerciseIndex)
         }
     }
+
+    internal fun publishRecoveredRunStart(
+        preparation: RoutineRecoveryPreparation,
+        commit: (() -> Unit) -> Boolean,
+    ): Boolean = publishSetReadyState(
+        exercise = preparation.sourceExercise,
+        exerciseIndex = preparation.sourceExerciseIndex,
+        setIndex = preparation.sourceSetIndex,
+        defaultWeight = preparation.startSelection?.weightPerCableKg ?: preparation.programmedBaseWeightPerCableKg,
+        defaultReps = preparation.startSelection?.reps ?: preparation.sourceExercise.setReps[preparation.sourceSetIndex] ?: preparation.sourceExercise.reps,
+        restoredProgression = preparation.startSelection?.progressionKg,
+        adjustedEchoLevel = preparation.startSelection?.echoLevel,
+        adjustedEccentricLoad = preparation.startSelection?.eccentricLoad,
+        initializeWarmups = preparation.sourceSetIndex == 0,
+        callerLabel = "resumeRoutineStart",
+        commitRecovery = { publish -> commit {
+            coordinator._loadedRoutine.value = preparation.resolvedRoutine
+            resetSessionBodyweightStateForRoutine(preparation.resolvedRoutine)
+            coordinator._completedRoutineSetKeys.value = emptySet()
+            coordinator._completedExercises.value = emptySet()
+            coordinator._skippedExercises.value = emptySet()
+            coordinator._workoutState.value = WorkoutState.Idle
+            coordinator.routineLaunchOrigin = preparation.launchOrigin
+            coordinator.activeCycleId = preparation.cycleId
+            coordinator.activeCycleDayNumber = preparation.cycleDayNumber
+            publish()
+        } },
+    )
 
     private fun publishSetReadyState(
         exercise: RoutineExercise,
@@ -1448,11 +1485,14 @@ class RoutineFlowManager(
         callerLabel: String,
         adjustedEchoLevel: EchoLevel? = null,
         adjustedEccentricLoad: EccentricLoad? = null,
+        commitRecovery: ((() -> Unit) -> Boolean)? = null,
+        isOverviewStart: Boolean = false,
+        restoredProgression: Float? = null,
         candidateStillCurrent: () -> Boolean = { true },
     ): Boolean {
         val rackSelection = resolveDefaultRackSelection(exercise)
         val preserveRestEditedProgression = shouldPreserveRestEditedProgression()
-        val defaultProgressionKg = if (preserveRestEditedProgression) {
+        val defaultProgressionKg = restoredProgression ?: if (preserveRestEditedProgression) {
             coordinator._workoutParameters.value.progressionRegressionKg
         } else {
             exercise.progressionKg
@@ -1514,7 +1554,8 @@ class RoutineFlowManager(
                 isBodyweight = exercise.exercise.isBodyweight,
             ),
         )
-        val accepted = lifecycleDelegate.mutateConfigurationInputsIf(candidateStillCurrent) {
+        var persistStart: (() -> Unit)? = null
+        val publish: () -> Unit = {
             coordinator._currentExerciseIndex.value = exerciseIndex
             coordinator._currentSetIndex.value = setIndex
             publishRackSelection(rackSelection)
@@ -1529,6 +1570,11 @@ class RoutineFlowManager(
             coordinator._workoutParameters.value = nextParams.withPublishedRackSelection(
                 coordinator._workoutParameters.value,
             )
+            val freshCycle = coordinator.routineLaunchOrigin == RoutineLaunchOrigin.TRAINING_CYCLES &&
+                coordinator.currentRoutineSessionId.isNullOrBlank()
+            if (commitRecovery == null && (isOverviewStart || freshCycle)) {
+                persistStart = lifecycleDelegate.beginRoutineRun()
+            }
             // Normal and adjusted set-ready paths both publish the effective rep target.
             publishPowerLossRuntimeSettings(
                 exercise,
@@ -1536,7 +1582,9 @@ class RoutineFlowManager(
             )
         }
 
+        val accepted = commitRecovery?.invoke(publish) ?: lifecycleDelegate.mutateConfigurationInputsIf(candidateStillCurrent, publish)
         if (!accepted) return false
+        persistStart?.invoke()
         partnerPolicy?.takeIf { it === coordinator.partnerPolicy }?.onSetReadyPublished(routineDefaults)
         Logger.d {
             "$callerLabel: exercise=${exercise.exercise.name}, set=$setIndex, isAMRAP=$isSetAmrap, stallDetection=${exercise.stallDetectionEnabled}"
@@ -1689,6 +1737,7 @@ class RoutineFlowManager(
      * so reading the destination afterwards always returns the default (DailyRoutines).
      */
     fun exitRoutineFlow() {
+        routineEffortCompletion?.hide()
         lifecycleDelegate.beginRoutineAbandonmentRuntimeCleanup()
         lifecycleDelegate.mutateConfigurationInputs {
             pendingOverview = null
@@ -1721,19 +1770,35 @@ class RoutineFlowManager(
         }
         val routine = coordinator._loadedRoutine.value
         val routineSessionId = coordinator.currentRoutineSessionId
+        val capturedRun = lifecycleDelegate.currentRoutineEffortRun()?.takeIf { it.run == routineSessionId }
+        val effortRun = capturedRun?.takeIf {
+            it.mode == com.devil.phoenixproject.data.preferences.RoutineEffortMode.AT_END &&
+                coordinator.partnerPolicy == null && !coordinator._workoutParameters.value.isJustLift
+        }
+        val effortCompletion = routineEffortCompletion
+        effortCompletion?.hide()
         val completedAtMs = currentTimeMillis()
         if (routine != null && routineSessionId != null) {
-            val profileId = userProfileRepository.activeProfile.value?.id ?: routine.profileId ?: "default"
-            scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                try {
+            val profileId = capturedRun?.owner ?: userProfileRepository.activeProfile.value?.id ?: routine.profileId ?: "default"
+            // Capture all writer inputs before cleanup, including the original completion time.
+            if (effortRun != null && effortCompletion != null) {
+                effortCompletion.open(effortRun.owner, effortRun.run) {
                     workoutRepository.markRoutineWorkoutComplete(profileId, routineSessionId, completedAtMs)
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    Logger.e(error) { "Failed to save routine completion for portal sync" }
-                    return@launch
+                    // Sync is a consequence of the commit, not a condition of its success.
+                    scope.launch { syncTriggerManager?.onWorkoutCompleted() }
                 }
-                syncTriggerManager?.onWorkoutCompleted()
+            } else {
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    try {
+                        workoutRepository.markRoutineWorkoutComplete(profileId, routineSessionId, completedAtMs)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Logger.e(error) { "Failed to save routine completion for portal sync" }
+                        return@launch
+                    }
+                    syncTriggerManager?.onWorkoutCompleted()
+                }
             }
         }
         lifecycleDelegate.beginRoutineCompletedRuntimeCleanup()
@@ -1769,6 +1834,7 @@ class RoutineFlowManager(
     }
 
     fun clearLoadedRoutine() {
+        routineEffortCompletion?.hide()
         lifecycleDelegate.beginRoutineAbandonmentRuntimeCleanup()
         clearCycleContext()
         lifecycleDelegate.mutateConfigurationInputs {

@@ -894,7 +894,10 @@ selectHistoryVisibleSessions:
 SELECT * FROM WorkoutSession
 WHERE profile_id = :profileId
 AND deletedAt IS NULL
-AND (workingReps > 0 OR totalReps > 0)
+AND (workingReps > 0 OR totalReps > 0 OR EXISTS (
+    SELECT 1 FROM CompletedSet c WHERE c.session_id = WorkoutSession.id
+    AND c.set_type IN ('STANDARD', 'AMRAP') AND c.set_end_reason = 'TIMER_EXPIRED'
+))
 ORDER BY timestamp DESC;
 
 selectRecentCompletedSessionsForExercise:
@@ -1080,7 +1083,10 @@ SELECT * FROM WorkoutSession
 WHERE profile_id = :profileId
 AND routineSessionId = :routineSessionId
 AND deletedAt IS NULL
-AND (workingReps > 0 OR totalReps > 0)
+AND (workingReps > 0 OR totalReps > 0 OR EXISTS (
+    SELECT 1 FROM CompletedSet c WHERE c.session_id = WorkoutSession.id
+    AND c.set_type IN ('STANDARD', 'AMRAP') AND c.set_end_reason = 'TIMER_EXPIRED'
+))
 ORDER BY timestamp ASC;
 
 selectCompletedHealthExportCandidates:
@@ -1899,6 +1905,12 @@ SELECT * FROM PhaseStatistics WHERE sessionId IN ?;
 selectAllPhaseStats:
 SELECT * FROM PhaseStatistics ORDER BY timestamp DESC;
 
+-- RCA #552: unit markers for the portal push, gated on origin. A portal-pulled row
+-- (portalOrigin = 1) carries the portal's own marker, which mobile never receives, so it is
+-- never reported here. An id missing from the result means unknown, and its key is omitted.
+selectSessionUnitMarkersForIds:
+SELECT id, metric_unit_version FROM WorkoutSession WHERE id IN ? AND portalOrigin = 0;
+
 -- ==================== REP METRIC QUERIES ====================
 
 insertRepMetric:
@@ -2012,6 +2024,7 @@ purgeProfileOwnedRows {
     DELETE FROM ProfileExerciseBaseline WHERE profile_id = :profileId;
     DELETE FROM CycleConflictDraft WHERE original_profile_id = :profileId;
     DELETE FROM RoutineRecovery WHERE profile_id = :profileId;
+    DELETE FROM RoutineEffortRating WHERE profile_id = :profileId;
     DELETE FROM RoutineGroup WHERE profile_id = :profileId;
     DELETE FROM ActiveWorkoutRuntime WHERE profile_id = :profileId;
     DELETE FROM ExternalActivity WHERE profileId = :profileId;
@@ -2965,8 +2978,12 @@ WHERE ws.exerciseId = :exerciseId
       AND TRIM(ws.routineId) <> ''
       AND ws.routineSessionId IS NOT NULL
       AND TRIM(ws.routineSessionId) <> ''
-      AND rx.routineId = ws.routineId
-      AND rx.exerciseId = ws.exerciseId
+      AND cs.routine_exercise_id IS NOT NULL
+      AND TRIM(cs.routine_exercise_id) <> ''
+      AND (
+        rx.id IS NULL
+        OR (rx.routineId = ws.routineId AND rx.exerciseId = ws.exerciseId)
+      )
     )
   )
   AND ws.isJustLift = 0
@@ -3738,6 +3755,10 @@ SET workout_completed_at_ms = :completedAtMs,
 WHERE profile_id = :profileId AND routineSessionId = :routineSessionId AND deletedAt IS NULL
   AND workout_completed_at_ms IS NULL;
 
+restoreSessionCompletion:
+UPDATE WorkoutSession SET workout_completed_at_ms = :completedAtMs
+WHERE id = :id AND profile_id = :profileId AND deletedAt IS NULL;
+
 markWorkoutPortalParentDirty:
 UPDATE WorkoutSession
 SET local_sync_generation = local_sync_generation + 1
@@ -3819,6 +3840,16 @@ WHERE profile_id = :profileId
       (scope = 'COMPONENT' AND component_session_id = :componentSessionId)
   )
 LIMIT 1;
+
+selectWorkoutComponentsForDeletion:
+SELECT * FROM WorkoutSession
+WHERE COALESCE(NULLIF(routineSessionId, ''), id) = :portalSessionId
+ORDER BY timestamp, id;
+
+selectAllSessionsForRoutineOwner:
+SELECT * FROM WorkoutSession
+WHERE profile_id = :profileId AND routineSessionId = :routineSessionId
+ORDER BY timestamp, id;
 
 selectLiveWorkoutComponentsForDeletion:
 SELECT * FROM WorkoutSession
@@ -3913,6 +3944,73 @@ CREATE TABLE PendingProfileContextRecovery (
     created_profile_id TEXT,
     enqueued_at INTEGER NOT NULL
 );
+
+-- Local-only annotation for one completed routine run; no child-session FK.
+CREATE TABLE RoutineEffortRating (
+    profile_id TEXT NOT NULL,
+    routine_session_id TEXT NOT NULL,
+    score INTEGER NOT NULL CHECK(typeof(score) = 'integer' AND score BETWEEN 6 AND 10),
+    PRIMARY KEY (profile_id, routine_session_id)
+);
+
+-- Eligibility is checked inside the same write transaction as the upsert.
+selectRoutineEffortEligibility:
+SELECT EXISTS (
+  SELECT 1 FROM WorkoutSession s JOIN CompletedSet c ON c.session_id = s.id
+  WHERE s.profile_id = :profileId AND s.routineSessionId = :routineSessionId
+    AND s.deletedAt IS NULL AND s.workout_completed_at_ms IS NOT NULL
+    AND c.set_type IN ('STANDARD', 'AMRAP')
+    AND c.set_end_reason != 'USER_STOPPED'
+    AND (c.actual_reps > 0 OR c.set_end_reason = 'TIMER_EXPIRED')
+);
+
+insertRoutineEffortIgnore:
+INSERT OR IGNORE INTO RoutineEffortRating(profile_id, routine_session_id, score)
+VALUES (:profileId, :routineSessionId, :score);
+
+updateRoutineEffort:
+UPDATE RoutineEffortRating SET score = :score
+WHERE profile_id = :profileId AND routine_session_id = :routineSessionId;
+
+selectVisibleRoutineEfforts:
+SELECT r.routine_session_id, r.score FROM RoutineEffortRating r
+WHERE r.profile_id = :profileId AND EXISTS (
+  SELECT 1 FROM WorkoutSession s WHERE s.profile_id = r.profile_id
+    AND s.routineSessionId = r.routine_session_id AND s.deletedAt IS NULL
+    AND s.workout_completed_at_ms IS NOT NULL
+);
+
+hasRoutineComponents:
+SELECT EXISTS (SELECT 1 FROM WorkoutSession WHERE profile_id = :profileId AND routineSessionId = :runId);
+
+hasRoutineEffort:
+SELECT EXISTS (SELECT 1 FROM RoutineEffortRating WHERE profile_id = :profileId AND routine_session_id = :runId);
+
+-- Move annotations only when the last component has left the old owner. A
+-- destination annotation wins collisions; both operations share the caller's transaction.
+adoptRoutineEffortIfGroupMoved:
+INSERT OR IGNORE INTO RoutineEffortRating(profile_id, routine_session_id, score)
+SELECT :targetProfileId, r.routine_session_id, r.score FROM RoutineEffortRating r
+WHERE r.profile_id = :sourceProfileId AND r.routine_session_id = :routineSessionId
+  AND NOT EXISTS (SELECT 1 FROM WorkoutSession s WHERE s.profile_id = :sourceProfileId
+                  AND s.routineSessionId = :routineSessionId)
+  AND EXISTS (SELECT 1 FROM WorkoutSession s WHERE s.profile_id = :targetProfileId
+              AND s.routineSessionId = :routineSessionId);
+
+selectAllRoutineEffortRatings:
+SELECT * FROM RoutineEffortRating;
+
+deleteRoutineEffort:
+DELETE FROM RoutineEffortRating WHERE profile_id = :profileId AND routine_session_id = :routineSessionId;
+
+deleteOrphanRoutineEffort:
+DELETE FROM RoutineEffortRating
+WHERE profile_id = :profileId AND routine_session_id = :routineSessionId
+  AND NOT EXISTS (SELECT 1 FROM WorkoutSession s
+                  WHERE s.profile_id = :profileId AND s.routineSessionId = :routineSessionId);
+
+deleteRoutineEffortsForProfile:
+DELETE FROM RoutineEffortRating WHERE profile_id = :profileId;
 
 CREATE TABLE ActiveWorkoutRuntime (
     profile_id TEXT NOT NULL,

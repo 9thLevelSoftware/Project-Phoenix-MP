@@ -45,6 +45,55 @@ class BlePacketFactoryTest {
     // ========== Program Parameters Tests ==========
 
     @Test
+    fun `fast load changes only the old school slow drop gain tuple`() {
+        val params = WorkoutParameters(
+            programMode = ProgramMode.OldSchool,
+            reps = 8,
+            weightPerCableKg = 32f,
+            isJustLift = true,
+        )
+        val ordinary = BlePacketFactory.createProgramParams(params, CommandLimits.TRAINER_PLUS_MAX_WEIGHT_PER_CABLE_KG)
+        val fast = BlePacketFactory.createProgramParams(
+            params,
+            CommandLimits.TRAINER_PLUS_MAX_WEIGHT_PER_CABLE_KG,
+            oldSchoolFastLoad = true,
+        )
+        assertContentEquals(
+            ordinary.copyOf().also {
+                it[0x48] = 0x9C.toByte()
+                it[0x49] = 0xFF.toByte()
+                it[0x4A] = 0xCE.toByte()
+                it[0x4B] = 0xFF.toByte()
+                val bits = 20f.toRawBits()
+                it[0x4C] = bits.toByte()
+                it[0x4D] = (bits shr 8).toByte()
+                it[0x4E] = (bits shr 16).toByte()
+                it[0x4F] = (bits shr 24).toByte()
+            },
+            fast,
+        )
+        assertEquals(-100, getInt16LE(fast, 0x48))
+        assertEquals(-50, getInt16LE(fast, 0x4A))
+        assertEquals(20f, getFloatLE(fast, 0x4C))
+    }
+
+    @Test
+    fun `fast load does not alter non old school or echo profiles`() {
+        for (mode in listOf(ProgramMode.Pump, ProgramMode.TUT, ProgramMode.TUTBeast, ProgramMode.EccentricOnly)) {
+            val params = WorkoutParameters(programMode = mode, reps = 8, weightPerCableKg = 32f, isJustLift = true)
+            val ordinary = BlePacketFactory.createProgramParams(params, CommandLimits.TRAINER_PLUS_MAX_WEIGHT_PER_CABLE_KG)
+            val fast = BlePacketFactory.createProgramParams(
+                params,
+                CommandLimits.TRAINER_PLUS_MAX_WEIGHT_PER_CABLE_KG,
+                oldSchoolFastLoad = true,
+            )
+            assertContentEquals(ordinary, fast, "$mode must keep its existing profile")
+        }
+        val echoFrame = BlePacketFactory.createEchoControl(EchoLevel.HARD, warmupReps = 0, targetReps = 8, isJustLift = true)
+        assertEquals(0x4E.toByte(), echoFrame[0])
+    }
+
+    @Test
     fun `createProgramParams returns 96-byte frame`() {
         val params = WorkoutParameters(
             programMode = ProgramMode.OldSchool,

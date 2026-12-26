@@ -182,8 +182,7 @@ interface DataBackupManager {
 internal const val NO_SESSIONS_FOR_ROUTINE_MESSAGE = "No sessions found for routine: "
 
 /** True when an export failed only because the routine run has no saved sessions to back up. */
-internal fun isNoSessionsForRoutineFailure(error: Throwable): Boolean =
-    error is IllegalArgumentException && error.message?.startsWith(NO_SESSIONS_FOR_ROUTINE_MESSAGE) == true
+internal fun isNoSessionsForRoutineFailure(error: Throwable): Boolean = error.message?.startsWith(NO_SESSIONS_FOR_ROUTINE_MESSAGE) == true
 
 /**
  * Common implementation that handles database operations.
@@ -334,6 +333,7 @@ abstract class BaseDataBackupManager(
             "workoutSessions",
             "metricSamples",
             "completedSets",
+            "routineEffortRatings",
             "powerLossSetCompanions",
             "powerLossObservationCompanions",
             "powerLossExerciseConfigs",
@@ -372,6 +372,7 @@ abstract class BaseDataBackupManager(
             "workoutSessions",
             "metricSamples",
             "completedSets",
+            "routineEffortRatings",
             // Issue #1392: power-loss companions after their session parents and
             // completed sets (set_id ties to completed sets); configs after
             // routineExercises (FK parent). Restore is additive (insert-if-absent),
@@ -579,6 +580,7 @@ abstract class BaseDataBackupManager(
             data = BackupContent(
                 customExercises = customExercises.map(::mapCustomExerciseToBackup),
                 workoutSessions = sessions.map { session -> mapSessionToBackup(session, routineNameResolutionContext) },
+                routineEffortRatings = routineEffortRatingsFor(sessions),
                 metricSamples = metrics.map { mapMetricToBackup(it) },
                 routines = routines.map { mapRoutineToBackup(it) },
                 routineExercises = routineExercises.map { mapRoutineExerciseToBackup(it) },
@@ -864,6 +866,7 @@ abstract class BaseDataBackupManager(
             }
             "cycleConflictDrafts" -> json.decodeFromString<CycleConflictDraftBackup>(raw)
             "workoutSessions" -> json.decodeFromString<WorkoutSessionBackup>(raw)
+            "routineEffortRatings" -> json.decodeFromString<RoutineEffortRatingBackup>(raw)
             "metricSamples" -> json.decodeFromString<MetricSampleBackup>(raw)
             "completedSets" -> json.decodeFromString<CompletedSetBackup>(raw)
             "powerLossSetCompanions" -> json.decodeFromString<PowerLossSetCompanionBackup>(raw)
@@ -906,6 +909,12 @@ abstract class BaseDataBackupManager(
         // Restored sessions whose sync markers must be (re)applied once every child section
         // has restored, because metric/set/note restores re-dirty their session.
         val restoredSessionSyncMarkers = mutableListOf<WorkoutSessionBackup>()
+        val restoredRatingParents = mutableMapOf<Pair<String, String>, MutableSet<Pair<String, String>>>()
+        fun recordRatingParent(sourceProfileId: String?, targetProfileId: String, runId: String?) {
+            if (runId == null) return
+            val sourceKey = (sourceProfileId ?: targetProfileId) to runId
+            restoredRatingParents.getOrPut(sourceKey) { linkedSetOf() } += targetProfileId to runId
+        }
         // Sessions that already existed and matched the backup, where both the target row and the
         // backup show nothing pending. The source's acknowledged push already delivered these
         // children (and the rep summaries a backup lacks), so restoring the missing children
@@ -1141,6 +1150,7 @@ abstract class BaseDataBackupManager(
                 null
             }
 
+            val checkedLegacySessionAdoptions = mutableSetOf<Triple<String, String, String>>()
             fun recordParent(namespace: String, id: String, status: BackupParentStatus) {
                 try {
                     staging.recordParentStatus(namespace, id, status)
@@ -1757,6 +1767,10 @@ abstract class BaseDataBackupManager(
                                                     )
                                                 }
                                                 if (inserted != null) {
+                                                    recordRatingParent(session.profileId, sessionProfileId, resolvedRoutineSessionId)
+                                                    session.workoutCompletedAtMs?.let { completedAt ->
+                                                        queries.restoreSessionCompletion(completedAt, session.id, sessionProfileId)
+                                                    }
                                                     queries.updateSessionRoutineModifierApplied(
                                                         id = session.id,
                                                         // Imported backup records have no trusted load provenance.
@@ -1807,6 +1821,8 @@ abstract class BaseDataBackupManager(
                                                     updatedAt = normalizedSession.updatedAt,
                                                     portalOrigin = normalizedSession.portalOrigin,
                                                     syncAcknowledged = normalizedSession.syncAcknowledged,
+                                                    // Completion is additive metadata; absent old-file values never clear local state.
+                                                    workoutCompletedAtMs = normalizedSession.workoutCompletedAtMs,
                                                 )
                                                 val legacyProfileOnlyAdoption = backupVersion < 6 &&
                                                     existingSession.profile_id != sessionProfileId &&
@@ -1819,7 +1835,31 @@ abstract class BaseDataBackupManager(
                                                     continue
                                                 }
                                                 if (legacyProfileOnlyAdoption) {
+                                                    val runId = existingSession.routineSessionId?.takeIf { it.isNotBlank() }
+                                                    val key = runId?.let { Triple(existingSession.profile_id, sessionProfileId, it) }
+                                                    if (key != null && key !in checkedLegacySessionAdoptions) {
+                                                        val occupied = queries.selectAllSessionsForRoutineOwner(sessionProfileId, runId).executeAsList().isNotEmpty() ||
+                                                            queries.selectAllRoutineEffortRatings().executeAsList().any {
+                                                                it.profile_id == sessionProfileId && it.routine_session_id == runId
+                                                            }
+                                                        if (occupied) {
+                                                            entitiesWithErrors++
+                                                            recordParent("session", session.id, BackupParentStatus.UNAVAILABLE)
+                                                            Logger.w { "Backup restore cannot adopt session id=${session.id}: destination run occupied" }
+                                                            continue
+                                                        }
+                                                        checkedLegacySessionAdoptions.add(key)
+                                                    }
                                                     queries.adoptSessionProfile(profileId = sessionProfileId, id = session.id)
+                                                    existingSession.routineSessionId?.takeIf { it.isNotBlank() }?.let { runId ->
+                                                        queries.adoptRoutineEffortIfGroupMoved(sessionProfileId, existingSession.profile_id, runId)
+                                                        queries.deleteOrphanRoutineEffort(existingSession.profile_id, runId)
+                                                    }
+                                                }
+                                                if (existingSession.workout_completed_at_ms == null) {
+                                                    session.workoutCompletedAtMs?.let { completedAt ->
+                                                        queries.restoreSessionCompletion(completedAt, session.id, sessionProfileId)
+                                                    }
                                                 }
                                                 if (normalizedSession.syncAcknowledged &&
                                                     existingSession.synced_sync_generation >= existingSession.local_sync_generation
@@ -1831,11 +1871,34 @@ abstract class BaseDataBackupManager(
                                                 }
                                                 sessionsSkipped++
                                                 recordParent("session", session.id, BackupParentStatus.MATCHING)
+                                                recordRatingParent(session.profileId, sessionProfileId, resolvedRoutineSessionId)
                                             }
                                         }
                                         nav.endArray()
                                     }
                                     onProgress(BackupProgress(BackupPhase.SESSIONS, sessionsImported.toLong(), sessionsImported.toLong()))
+                                }
+
+                                "routineEffortRatings" -> {
+                                    committedTransaction {
+                                        nav.beginArray()
+                                        while (nav.hasNextInArray()) {
+                                            val rating = json.decodeFromString<RoutineEffortRatingBackup>(nav.nextValueAsString())
+                                            val runId = sanitizeRoutineSessionId(rating.routineSessionId)
+                                            if (rating.score !in 6..10 || runId == null || runId != rating.routineSessionId) continue
+                                            val mapped = restoredRatingParents[rating.profileId to runId]?.singleOrNull() ?: continue
+                                            // Two source owners collapsing onto one local key are ambiguous.
+                                            if (restoredRatingParents.count { mapped in it.value } != 1) continue
+                                            val (targetProfileId, targetRunId) = mapped
+                                            if (!profileParentAvailable(targetProfileId) ||
+                                                !ownershipClaimAllows("WORKOUT", targetRunId, targetProfileId) ||
+                                                !queries.selectRoutineEffortEligibility(targetProfileId, targetRunId).executeAsOne()
+                                            ) continue
+                                            // Import is additive: a local selection is never overwritten by an old file.
+                                            queries.insertRoutineEffortIgnore(targetProfileId, targetRunId, rating.score.toLong())
+                                        }
+                                        nav.endArray()
+                                    }
                                 }
 
                                 // --- metricSamples ---
@@ -3531,6 +3594,11 @@ abstract class BaseDataBackupManager(
         writer.write("],")
         writer.flush()
 
+        writeJsonArray(writer, "routineEffortRatings", routineEffortRatingsFor(sessions).map {
+            json.encodeToString(RoutineEffortRatingBackup.serializer(), it)
+        })
+        writer.write(",")
+
         // Phase 3: Metrics (critical path -- per-session to avoid OOM)
         onProgress(BackupProgress(BackupPhase.METRICS, 0, metricCount))
         writer.write("\"metricSamples\":[")
@@ -4007,6 +4075,7 @@ abstract class BaseDataBackupManager(
             maxTorsoPitchDeg = session.maxTorsoPitchDeg?.toFloat(),
             maxTorsoRollDeg = session.maxTorsoRollDeg?.toFloat(),
             routineModifierApplied = session.routineModifierApplied == 1L,
+            workoutCompletedAtMs = session.workout_completed_at_ms,
         )
     }
 
@@ -4850,6 +4919,16 @@ abstract class BaseDataBackupManager(
                 ?.let(::mapCustomExerciseToBackup)
         }
 
+    private fun routineEffortRatingsFor(sessions: List<com.devil.phoenixproject.database.WorkoutSession>): List<RoutineEffortRatingBackup> {
+        val ownersAndRuns = sessions.mapNotNull { session ->
+            session.routineSessionId?.let { session.profile_id to it }
+        }.toSet()
+        return queries.selectAllRoutineEffortRatings().executeAsList().mapNotNull { row ->
+            if ((row.profile_id to row.routine_session_id) !in ownersAndRuns) null
+            else RoutineEffortRatingBackup(row.profile_id, row.routine_session_id, row.score.toInt())
+        }
+    }
+
     // -- Per-session auto-backup (Phase 36) --
 
     override suspend fun getBackupStats(): BackupStats = withContext(Dispatchers.IO) {
@@ -4864,24 +4943,30 @@ abstract class BaseDataBackupManager(
         try {
             val session = queries.selectSessionById(sessionId).executeAsOneOrNull()
                 ?: return@withContext Result.failure(Exception("Session not found: $sessionId"))
+            if (!deletedProfileFilter().keep("workoutSessions", json.encodeToJsonElement(WorkoutSessionBackup.serializer(), mapSessionToBackup(session)).jsonObject)) {
+                return@withContext Result.failure(Exception("Session belongs to a deleted profile"))
+            }
 
+            // A rated session backup must carry its qualifying siblings and their
+            // real sets, otherwise restore correctly rejects the now-orphaned score.
+            val runId = session.routineSessionId?.takeIf { it.isNotBlank() }
+            val hasRating = runId != null && queries.selectAllRoutineEffortRatings().executeAsList().any {
+                it.profile_id == session.profile_id && it.routine_session_id == runId
+            }
+            val sessions = if (hasRating && session.deletedAt == null) {
+                queries.selectAllSessionsForRoutineOwner(session.profile_id, requireNotNull(runId))
+                    .executeAsList().filter { it.deletedAt == null }
+            } else listOf(session)
             val metrics = if (includeRawTelemetryInBackups) {
-                queries.selectMetricsBySession(sessionId).executeAsList()
-            } else {
-                emptyList()
-            }
+                sessions.flatMap { queries.selectMetricsBySession(it.id).executeAsList() }
+            } else emptyList()
             val beatSamples = if (includeRawTelemetryInBackups) {
-                queries.selectPolarBeatSamplesBySession(sessionId).executeAsList()
-            } else {
-                emptyList()
-            }
+                sessions.flatMap { queries.selectPolarBeatSamplesBySession(it.id).executeAsList() }
+            } else emptyList()
             val ecgSegments = if (includeRawTelemetryInBackups) {
-                queries.selectPolarEcgSegmentsBySession(sessionId).executeAsList()
-            } else {
-                emptyList()
-            }
-            val completedSets = queries.selectCompletedSetsBySession(sessionId).executeAsList()
-            val sessions = listOf(session)
+                sessions.flatMap { queries.selectPolarEcgSegmentsBySession(it.id).executeAsList() }
+            } else emptyList()
+            val completedSets = sessions.flatMap { queries.selectCompletedSetsBySession(it.id).executeAsList() }
 
             // Session payload plus the profile/custom-exercise parents v6 restore requires.
             // Note: mapSessionToBackup called without routineNameResolutionContext.
@@ -4898,18 +4983,18 @@ abstract class BaseDataBackupManager(
                     userProfiles = referencedUserProfiles(sessions.map { it.profile_id }),
                     customExercises = referencedCustomExercises(sessions.map { it.exerciseId }),
                     workoutSessions = sessions.map { mapSessionToBackup(it) },
+                    routineEffortRatings = if (session.deletedAt == null) routineEffortRatingsFor(sessions) else emptyList(),
                     metricSamples = metrics.map { mapMetricToBackup(it) },
                     completedSets = completedSets.map { mapCompletedSetToBackup(it) },
                     polarBeatSamples = beatSamples.map(::mapPolarBeatSampleToBackup),
                     polarEcgSegments = ecgSegments.map(::mapPolarEcgSegmentToBackup),
                     // Issue #1392: session-scoped power-loss sections. Summary facts
                     // always ride; per-rep observation rows need the raw-telemetry opt-in.
-                    powerLossSetCompanions = queries.selectPowerLossSetCompanionsBySession(sessionId)
-                        .executeAsList()
-                        .map { mapPowerLossSetCompanionToBackup(it) },
+                    powerLossSetCompanions = sessions.flatMap {
+                        queries.selectPowerLossSetCompanionsBySession(it.id).executeAsList()
+                    }.map { mapPowerLossSetCompanionToBackup(it) },
                     powerLossObservationCompanions = if (includeRawTelemetryInBackups) {
-                        queries.selectPowerLossAttemptCompanionsBySession(sessionId)
-                            .executeAsList()
+                        sessions.flatMap { queries.selectPowerLossAttemptCompanionsBySession(it.id).executeAsList() }
                             .map { mapPowerLossObservationCompanionToBackup(it) }
                     } else {
                         emptyList()
@@ -4966,6 +5051,9 @@ abstract class BaseDataBackupManager(
     override suspend fun exportRoutine(routineSessionId: String, profileId: String): Result<String> = withContext(Dispatchers.IO) {
         try {
             require(profileId.isNotBlank()) { "Profile ID must not be blank" }
+            if (!deletedProfileFilter().keep("routineEffortRatings", json.encodeToJsonElement(RoutineEffortRatingBackup.serializer(), RoutineEffortRatingBackup(profileId, routineSessionId, 6)).jsonObject)) {
+                return@withContext Result.failure(Exception("Routine belongs to a deleted profile"))
+            }
             val backupData = readRoutineBackup(routineSessionId, profileId)
             val sessions = backupData.data.workoutSessions
             val jsonString = json.encodeToString(backupData)
@@ -4987,10 +5075,12 @@ abstract class BaseDataBackupManager(
     private fun readRoutineBackup(routineSessionId: String, profileId: String): BackupData =
         database.transactionWithResult {
             val privacy = backupPrivacy()
-            val sessions = queries.selectSessionsByRoutineSessionId(
+            // Preserve all live components, including those whose completed sets
+            // contain the only evidence despite stale/zero session aggregates.
+            val sessions = queries.selectAllSessionsForRoutineOwner(
                 profileId = profileId,
                 routineSessionId = routineSessionId,
-            ).executeAsList()
+            ).executeAsList().filter { it.deletedAt == null }
 
             require(sessions.isNotEmpty()) { "$NO_SESSIONS_FOR_ROUTINE_MESSAGE$routineSessionId" }
 

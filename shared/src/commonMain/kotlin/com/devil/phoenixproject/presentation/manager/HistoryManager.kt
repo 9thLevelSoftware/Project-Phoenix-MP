@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -42,6 +43,7 @@ data class GroupedRoutineHistoryItem(
     val totalReps: Int,
     val exerciseCount: Int,
     override val timestamp: Long,
+    val routineEffort: Int? = null,
 ) : HistoryItem()
 
 /** LazyColumn key used by [HistoryTab]; prefixed by item type to avoid id/routineSessionId collisions. */
@@ -72,7 +74,7 @@ internal fun filterGroupedHistoryForActiveProfile(
         filterRecentActivityHistoryForProfile(items, profile?.id ?: "default")
     }
 
-private fun groupHistorySessions(sessions: List<WorkoutSession>): List<HistoryItem> {
+private fun groupHistorySessions(sessions: List<WorkoutSession>, efforts: Map<String, Int>): List<HistoryItem> {
     val groupedByRoutine = sessions.filter { it.routineSessionId != null }
         .groupBy { it.routineSessionId!! }
         .map { (id, sessionList) ->
@@ -88,6 +90,7 @@ private fun groupHistorySessions(sessions: List<WorkoutSession>): List<HistoryIt
                 totalReps = sessionList.sumOf { it.totalReps },
                 exerciseCount = sessionList.mapNotNull { it.exerciseId }.distinct().count(),
                 timestamp = sessionList.minOf { it.timestamp },
+                routineEffort = efforts[id],
             )
         }
     val singleSessions = sessions.filter { it.routineSessionId == null }
@@ -120,18 +123,12 @@ class HistoryManager(
                 initialValue = emptyList(),
             )
 
-    /**
-     * Issue #591: Analytics / History-visible sessions.
-     *
-     * `allWorkoutSessions` already reads the active profile's non-deleted rows. Filter out
-     * incomplete zero-rep captures here so History and Home share that one database flow
-     * instead of issuing a second full-history query for the same profile.
-     */
+    /** History visibility is derived from persisted reps or completed timed working sets. */
     val historyVisibleSessions: StateFlow<List<WorkoutSession>> =
-        combine(userProfileRepository.activeProfile, allWorkoutSessions) { profile, sessions ->
+        userProfileRepository.activeProfile.flatMapLatest { profile ->
             val profileId = profile?.id ?: "default"
-            sessions.filter { session ->
-                session.profileId == profileId && (session.workingReps > 0 || session.totalReps > 0)
+            workoutRepository.getHistoryVisibleSessions(profileId).map { sessions ->
+                sessions.filter { it.profileId == profileId }
             }
         }.stateIn(
             scope = scope,
@@ -142,7 +139,16 @@ class HistoryManager(
     val groupedWorkoutHistory: StateFlow<List<HistoryItem>> =
         filterGroupedHistoryForActiveProfile(
             activeProfile = userProfileRepository.activeProfile,
-            groupedHistory = historyVisibleSessions.map(::groupHistorySessions),
+            groupedHistory = userProfileRepository.activeProfile.flatMapLatest { profile ->
+                val profileId = profile?.id ?: "default"
+                val efforts = workoutRepository.observeRoutineEfforts(profileId).catch { e ->
+                    Logger.e(e) { "Error loading routine effort history" }
+                    emit(emptyMap())
+                }
+                combine(historyVisibleSessions, efforts) { sessions, ratings ->
+                    groupHistorySessions(sessions.filter { it.profileId == profileId }, ratings)
+                }
+            },
         ).stateIn(
             scope = scope,
             started = SharingStarted.WhileSubscribed(5000),

@@ -17,6 +17,29 @@ import platform.Foundation.NSUUID
 class Utf8TempFileAndCsvExporterIosTest {
 
     @Test
+    fun abandonedHistoryDoesNotOverwriteOrRemoveOtherExports() = runTest {
+        val exporter = IosCsvExporter()
+        val rows = listOf(WorkoutSession(id = "first", timestamp = 1, exerciseName = "First workout"))
+        val other = listOf(WorkoutSession(id = "second", timestamp = 2, exerciseName = "Second workout"))
+        fun prepare(sessions: List<WorkoutSession>) =
+            exporter.prepareTargetedWorkoutHistory(sessions, emptyMap(), WeightUnit.KG) { w, _ -> "$w" }
+        val first = prepare(rows)
+        val second = prepare(other)
+        val legacy = exporter.exportWorkoutHistory(rows, emptyMap(), WeightUnit.KG) { w, _ -> "$w" }.getOrThrow()
+        try {
+            assertTrue(first.path != second.path)
+            assertEquals(assertNotNull(readUriContent(legacy)), readUriContent(first.path))
+            assertTrue(!first.shareIfCurrent { false })
+            first.discardIfUnshared()
+            assertTrue(!NSFileManager.defaultManager.fileExistsAtPath(first.path))
+            assertTrue(assertNotNull(readUriContent(second.path)).contains("Second workout"))
+            assertTrue(NSFileManager.defaultManager.fileExistsAtPath(legacy))
+        } finally {
+            listOf(first.path, second.path, legacy).forEach { NSFileManager.defaultManager.removeItemAtPath(it, null) }
+        }
+    }
+
+    @Test
     fun writeUtf8TempFileOverwritesExistingFileAndPreservesUtf8() = runTest {
         val fileName = "utf8_temp_test_${NSUUID().UUIDString}.txt"
         val firstPath = assertNotNull(writeUtf8TempFile(fileName, "old-content"))

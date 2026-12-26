@@ -722,6 +722,34 @@ class SqlDelightUserProfileRepositoryTest {
     }
 
     @Test
+    fun deleteProfilePurgesLocalRoutineEffortPreference() = runTest {
+        ready()
+        val created = repository.createAndActivateProfile("Effort Owner", 1)
+        val effortStore = com.devil.phoenixproject.data.preferences.SettingsRoutineEffortPreferenceStore(settings)
+        effortStore.write(created.id, com.devil.phoenixproject.data.preferences.RoutineEffortMode.AT_END)
+        effortStore.write("default", com.devil.phoenixproject.data.preferences.RoutineEffortMode.AT_END)
+
+        assertTrue(repository.deleteProfile(created.id))
+
+        assertEquals(com.devil.phoenixproject.data.preferences.RoutineEffortMode.AFTER_EACH_SET, effortStore.read(created.id))
+        assertEquals(com.devil.phoenixproject.data.preferences.RoutineEffortMode.AT_END, effortStore.read("default"))
+    }
+
+    @Test
+    fun permanentlyDeletingProfilePurgesLocalRoutineEffortPreference() = runTest {
+        ready()
+        val created = repository.createAndActivateProfile("Permanent Effort Owner", 1)
+        val effortStore = com.devil.phoenixproject.data.preferences.SettingsRoutineEffortPreferenceStore(settings)
+        effortStore.write(created.id, com.devil.phoenixproject.data.preferences.RoutineEffortMode.AT_END)
+        effortStore.write("default", com.devil.phoenixproject.data.preferences.RoutineEffortMode.AT_END)
+
+        assertTrue(repository.deleteActiveProfilePermanently(created.id))
+
+        assertEquals(com.devil.phoenixproject.data.preferences.RoutineEffortMode.AFTER_EACH_SET, effortStore.read(created.id))
+        assertEquals(com.devil.phoenixproject.data.preferences.RoutineEffortMode.AT_END, effortStore.read("default"))
+    }
+
+    @Test
     fun deleteProfileRemovesPreferencesAndPublishesMatchingDefaultContext() = runTest {
         ready()
         val created = repository.createAndActivateProfile("Jordan", 1)

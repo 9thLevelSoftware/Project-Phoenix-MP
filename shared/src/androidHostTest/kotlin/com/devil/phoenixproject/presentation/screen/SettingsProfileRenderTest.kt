@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
+import com.devil.phoenixproject.data.preferences.RoutineEffortMode
 import com.devil.phoenixproject.data.ble.ContactReportState
 import com.devil.phoenixproject.data.ble.InnodigymP1Diagnostics
 import com.devil.phoenixproject.data.ble.HrmBleManager
@@ -169,7 +170,7 @@ class SettingsProfileRenderTest {
     }
 
     @androidx.compose.runtime.Composable
-    private fun Settings() {
+    private fun Settings(routineEffort: Pair<String, RoutineEffortMode>? = null) {
         Surface {
             SettingsTab(
                 enableVideoPlayback = true,
@@ -200,6 +201,7 @@ class SettingsProfileRenderTest {
                 onLanguageChange = {},
                 weightTextScale = WeightTextScale.STANDARD,
                 onWeightTextScaleChange = {},
+                routineEffortSelection = routineEffort,
             )
         }
     }
@@ -221,6 +223,20 @@ class SettingsProfileRenderTest {
     fun settingsNarrowLargeText() {
         rule.setScreen(ThemeMode.DARK, fontScale = 1.3f) { Settings() }
         rule.saveScreen("settings-narrow.png")
+    }
+
+    @Test
+    fun routineEffortSettingsAfterEachSet() {
+        rule.setScreen(ThemeMode.DARK) { Settings("default" to RoutineEffortMode.AFTER_EACH_SET) }
+        rule.onNodeWithText("Rate routine effort").assertIsDisplayed()
+        rule.saveScreen("routine-effort-settings-after-each-set.png")
+    }
+
+    @Test
+    fun routineEffortSettingsAtEnd() {
+        rule.setScreen(ThemeMode.DARK) { Settings("default" to RoutineEffortMode.AT_END) }
+        rule.onNodeWithText("Rate routine effort").assertIsDisplayed()
+        rule.saveScreen("routine-effort-settings-at-end.png")
     }
 
     @androidx.compose.runtime.Composable

@@ -147,6 +147,9 @@ actual val platformModule: Module = module {
             recentJustLiftExerciseStore = get(),
             hrmBleManager = getOrNull(),
             profilePreferencesRepository = get(),
+            routineEffortStore = com.devil.phoenixproject.data.preferences.SettingsRoutineEffortPreferenceStore(get()),
+            routineEffortCompletion = get(),
+            oldSchoolFastLoadPolicy = get(),
         )
     }
 }

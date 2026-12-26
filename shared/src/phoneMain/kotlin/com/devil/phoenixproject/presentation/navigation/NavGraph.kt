@@ -479,6 +479,7 @@ fun NavGraph(
         ) {
             val globalSettings by viewModel.globalSettings.collectAsState()
             val backupStats by viewModel.backupStats.collectAsState()
+            val routineEffortSelection by viewModel.routineEffortSelection.collectAsState()
             LaunchedEffect(globalSettings.backupDestination) { viewModel.refreshBackupStats() }
             SettingsTab(
                 enableVideoPlayback = globalSettings.enableVideoPlayback,
@@ -518,6 +519,8 @@ fun NavGraph(
                 onLanguageChange = viewModel::setLanguage,
                 weightTextScale = globalSettings.weightTextScale,
                 onWeightTextScaleChange = viewModel::setWeightTextScale,
+                routineEffortSelection = routineEffortSelection,
+                onRoutineEffortModeChange = viewModel::setRoutineEffortMode,
             )
         }
 
