@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -80,6 +81,16 @@ class ExerciseConfigWeightTextScaleRuntimeTest {
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
         return results.single()
     }
+
+    /**
+     * Stepper button by action and field. The measured fit layout names buttons
+     * "<action> <set>, <field>"; the fallback names them "<action> <field>". Match either.
+     */
+    private fun stepperButton(action: String, field: String) =
+        rule.onNode(
+            hasContentDescription(action, substring = true) and
+                hasContentDescription(field, substring = true),
+        )
 
     @Test
     fun `weight CompactNumberPicker scales textSize monotonically and caps at 2x`() {
@@ -299,8 +310,8 @@ class ExerciseConfigWeightTextScaleRuntimeTest {
         val stdPickerSizes = stdPickers.map { it.textSize }
         val stdRepsLabelFont = textLayoutResult("Reps").layoutInput.style.fontSize.value
         val stdWeightLabelFont = textLayoutResult("Weight per Cable").layoutInput.style.fontSize.value
-        val stdDecWeightSize = rule.onNodeWithContentDescription("Decrease Set 1, Weight per Cable").fetchSemanticsNode().size
-        val stdIncRepsSize = rule.onNodeWithContentDescription("Increase Reps").fetchSemanticsNode().size
+        val stdDecWeightSize = stepperButton("Decrease", "Weight per Cable").fetchSemanticsNode().size
+        val stdIncRepsSize = stepperButton("Increase", "Reps").fetchSemanticsNode().size
 
         scaleState.value = WeightTextScale.LARGE
         rule.waitForIdle()
@@ -333,13 +344,13 @@ class ExerciseConfigWeightTextScaleRuntimeTest {
         assertTrue(xlRepsLabelFont > stdRepsLabelFont, "Reps label should scale at Extra large")
         assertTrue(xlWeightLabelFont > stdWeightLabelFont, "Weight per Cable label should scale at Extra large")
 
-        val decWeightInteraction = rule.onNodeWithContentDescription("Decrease Set 1, Weight per Cable")
+        val decWeightInteraction = stepperButton("Decrease", "Weight per Cable")
         decWeightInteraction.performScrollTo()
         val decWeightNode = decWeightInteraction.fetchSemanticsNode()
         val xlDecWeightSize = decWeightNode.size
         val xlDecWeightBounds = decWeightNode.boundsInRoot
 
-        val incRepsInteraction = rule.onNodeWithContentDescription("Increase Reps")
+        val incRepsInteraction = stepperButton("Increase", "Reps")
         incRepsInteraction.performScrollTo()
         val incRepsNode = incRepsInteraction.fetchSemanticsNode()
         val xlIncRepsSize = incRepsNode.size
