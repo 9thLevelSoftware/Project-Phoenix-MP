@@ -40,7 +40,7 @@ internal class DWSMTerminalSummaryHoldTest {
 
     @Test
     fun `terminal summary is presented and held under Automatic`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             harness.setActiveSummaryCountdownSeconds(-1) // Automatic: skip summary
             completeSingleSetOfTerminalRoutine(harness)
@@ -63,7 +63,7 @@ internal class DWSMTerminalSummaryHoldTest {
 
     @Test
     fun `timed terminal summary advances into held final rest`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             harness.setActiveSummaryCountdownSeconds(5) // timed: auto-advance after 5s
             completeSingleSetOfTerminalRoutine(harness)
@@ -87,7 +87,7 @@ internal class DWSMTerminalSummaryHoldTest {
 
     @Test
     fun `terminal summary behaviour under Manual is unchanged`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             harness.setActiveSummaryCountdownSeconds(0) // Manual: hold until the user acts
             completeSingleSetOfTerminalRoutine(harness)
@@ -108,7 +108,7 @@ internal class DWSMTerminalSummaryHoldTest {
 
     @Test
     fun `intermediate summaries still skip under Automatic`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             harness.setActiveSummaryCountdownSeconds(-1)
             completeFirstSetOfMultiSetRoutine(harness)
@@ -128,7 +128,7 @@ internal class DWSMTerminalSummaryHoldTest {
 
     @Test
     fun `intermediate summaries still auto-advance under a timed countdown`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             harness.setActiveSummaryCountdownSeconds(5)
             completeFirstSetOfMultiSetRoutine(harness)
@@ -151,7 +151,7 @@ internal class DWSMTerminalSummaryHoldTest {
 
     @Test
     fun `intermediate summaries still hold under Manual`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             harness.setActiveSummaryCountdownSeconds(0)
             completeFirstSetOfMultiSetRoutine(harness)
@@ -171,7 +171,7 @@ internal class DWSMTerminalSummaryHoldTest {
     @Test
     fun `explicit Complete Routine proceeds from the held terminal summary`() = runTest {
         for (summarySeconds in listOf(-1, 5, 0)) {
-            val harness = DWSMTestHarness(this)
+            val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
             try {
                 harness.setActiveSummaryCountdownSeconds(summarySeconds)
                 completeSingleSetOfTerminalRoutine(harness)
@@ -205,7 +205,7 @@ internal class DWSMTerminalSummaryHoldTest {
 
     @Test
     fun `iOS manager auto-advance job is not armed at the terminal summary`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             val routine = WorkoutStateFixtures.createTestRoutine(exerciseCount = 2, setsPerExercise = 2)
 
@@ -250,7 +250,7 @@ internal class DWSMTerminalSummaryHoldTest {
 
     @Test
     fun `Add Exercise at the held terminal summary stays session-only`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             harness.setActiveSummaryCountdownSeconds(-1) // held under Automatic now
             val routine = completeSingleSetOfTerminalRoutine(harness)
@@ -292,7 +292,7 @@ internal class DWSMTerminalSummaryHoldTest {
 
     @Test
     fun `failed then ambiguously acknowledged append beats concurrent end without starting`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             harness.setActiveSummaryCountdownSeconds(0)
             val template = completeSingleSetOfTerminalRoutine(harness)
@@ -340,7 +340,7 @@ internal class DWSMTerminalSummaryHoldTest {
 
     @Test
     fun `cold manager restores draft as held and accepted rows as waiting without an execution`() = runTest {
-        val live = DWSMTestHarness(this)
+        val live = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             live.setActiveSummaryCountdownSeconds(0)
             val routine = completeSingleSetOfTerminalRoutine(live)
@@ -358,7 +358,7 @@ internal class DWSMTerminalSummaryHoldTest {
                 val saved = assertNotNull(live.fakeWorkoutRepo.getSession(document.sourceStableSessionId))
                 live.fakeCompletedSetRepo.setSessionRoutine(saved.id, assertNotNull(saved.routineSessionId))
                 assertTrue(live.fakeCompletedSetRepo.isAttemptDurable(saved.id, document.logicalSetKey, document.sourceAttemptNumber))
-                val cold = DWSMTestHarness(this, workoutRepositoryOverride = live.fakeWorkoutRepo, completedSetRepositoryOverride = live.fakeCompletedSetRepo)
+                val cold = DWSMTestHarness(this, finalRestAddExerciseEnabled = true, workoutRepositoryOverride = live.fakeWorkoutRepo, completedSetRepositoryOverride = live.fakeCompletedSetRepo)
                 try {
                     runCurrent()
                     cold.fakeActiveWorkoutRuntimeRepository.replace(routine.profileId, held.runId, document)
@@ -377,7 +377,7 @@ internal class DWSMTerminalSummaryHoldTest {
     @Test
     fun `unacknowledged End fences competing final rest actions`() = runTest {
         for (phase in FinalRestPhase.entries) {
-            val harness = DWSMTestHarness(this)
+            val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
             try {
                 harness.setActiveSummaryCountdownSeconds(0)
                 completeSingleSetOfTerminalRoutine(harness)
@@ -412,7 +412,7 @@ internal class DWSMTerminalSummaryHoldTest {
 
     @Test
     fun `retry of a failed legacy set publishes the saved summary`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             val routine = WorkoutStateFixtures.createTestRoutine(exerciseCount = 1, setsPerExercise = 1)
             harness.dwsm.loadRoutine(routine)

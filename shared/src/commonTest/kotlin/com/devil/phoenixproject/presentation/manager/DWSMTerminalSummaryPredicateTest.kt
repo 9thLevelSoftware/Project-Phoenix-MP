@@ -36,7 +36,7 @@ internal class DWSMTerminalSummaryPredicateTest {
 
     @Test
     fun `T3 non-terminal superset summary is not terminal even when current exercise is the last flat-list entry`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             val routine = supersetFirstRoutine()
             installSummaryState(harness, routine, exerciseIndex = routine.exercises.lastIndex, setIndex = 1)
@@ -61,7 +61,7 @@ internal class DWSMTerminalSummaryPredicateTest {
 
     @Test
     fun `T3 terminal linear summary is terminal`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             val routine = WorkoutStateFixtures.createTestRoutine(exerciseCount = 2, setsPerExercise = 2)
             installSummaryState(harness, routine, exerciseIndex = 1, setIndex = 1)
@@ -78,7 +78,7 @@ internal class DWSMTerminalSummaryPredicateTest {
 
     @Test
     fun `T3 Just Lift temp-single non-summary and completed flow are never terminal`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             val routine = WorkoutStateFixtures.createTestRoutine(exerciseCount = 1, setsPerExercise = 1)
             installSummaryState(harness, routine, exerciseIndex = 0, setIndex = 0)
@@ -121,7 +121,7 @@ internal class DWSMTerminalSummaryPredicateTest {
 
     @Test
     fun `invalid summary cursor cannot authorize terminal decision or append`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             val routine = WorkoutStateFixtures.createTestRoutine(exerciseCount = 1, setsPerExercise = 1)
             for ((exerciseIndex, setIndex) in listOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1)) {
@@ -141,7 +141,7 @@ internal class DWSMTerminalSummaryPredicateTest {
 
     @Test
     fun `T10 second extra is offered after the first extra reaches its own terminal summary`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             val routine = WorkoutStateFixtures.createTestRoutine(exerciseCount = 1, setsPerExercise = 1)
             harness.enterFinalRest(routine, 0, 0)
@@ -174,7 +174,7 @@ internal class DWSMTerminalSummaryPredicateTest {
 
     @Test
     fun `T11 completed sets of an appended exercise are visible to the completion export input`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             harness.fakeBleRepo.simulateConnect("Vee_Test")
             harness.setActiveSummaryCountdownSeconds(0) // manual summary shows the SetSummary state

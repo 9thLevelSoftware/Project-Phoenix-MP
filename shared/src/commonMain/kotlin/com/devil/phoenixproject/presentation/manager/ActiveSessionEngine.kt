@@ -602,6 +602,9 @@ internal const val SUMMARY_COMMIT_WAIT_MS = 5_000L
  */
 class ActiveSessionEngine(
     val coordinator: WorkoutCoordinator,
+    // Issue #1522: only phone surfaces that can offer Add Exercise on final rest hold
+    // the terminal rest. TV and every other surface keep normal immediate completion.
+    private val finalRestAddExerciseEnabled: Boolean = false,
     private val bleRepository: BleRepository,
     private val workoutRepository: WorkoutRepository,
     private val exerciseRepository: ExerciseRepository,
@@ -13229,7 +13232,9 @@ class ActiveSessionEngine(
                     Logger.d("Routine mode: Parent-aligned - no polling restart/auto-start during rest")
 
                     if (!isRemoteSetControlHoldActive()) startRestTimer(completion)
-                } else if (summaryDelayMs > 0 && !isSingleExerciseMode(coordinator)) {
+                } else if (summaryDelayMs > 0 && !isSingleExerciseMode(coordinator) &&
+                    (finalRestAddExerciseEnabled || !holdTerminalRoutineSummary)
+                ) {
                     // Issue #320: Auto-advance from summary via proceedFromSummary() which handles
                     // full bookkeeping: clearing RPE, marking exercises completed, checking routine
                     // completion, and starting rest timer. Direct startRestTimer() would bypass this.
@@ -13861,7 +13866,9 @@ class ActiveSessionEngine(
         }
         if (document.isRestPaused) return@withLock null
 
-        val terminal = (plan is RestTransitionPlan.NormalAdvance || plan is RestTransitionPlan.Declined) && isTerminalRoutineStep()
+        val terminal = finalRestAddExerciseEnabled &&
+            (plan is RestTransitionPlan.NormalAdvance || plan is RestTransitionPlan.Declined) &&
+            isTerminalRoutineStep()
         val persistedDocument = if (document.restDeadlineEpochMs == null || (terminal && document.heldPhase() == null)) {
             val timerDocument = document.copy(
                 extension = if (terminal && document.heldPhase() == null) WorkoutExtensionSnapshot(

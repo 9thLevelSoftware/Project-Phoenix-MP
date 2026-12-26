@@ -2067,7 +2067,6 @@
     <string name="just_lift_auto_stop_ready">ARRÊT AUTO PRÊT</string>
     <string name="routine_overview_est_prefix">Est. </string>
     <string name="routine_overview_est_suffix"> (est.)</string>
-    <string name="workout_complete_routine">Terminer la routine</string>
     <string name="workout_next_set">Série suivante</string>
     <string name="workout_start_next_exercise">Commencer l'exercice suivant</string>
     <string name="workout_start_new">Démarrer un nouvel entraînement</string>

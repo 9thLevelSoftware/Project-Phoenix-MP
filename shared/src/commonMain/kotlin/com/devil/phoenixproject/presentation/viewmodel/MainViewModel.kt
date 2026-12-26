@@ -548,6 +548,8 @@ internal fun routineResumeDiscardUiDecision(
 
 class MainViewModel(
     private val bleRepository: BleRepository,
+    // Issue #1522: true only for phone composition (Android/iOS); TV keeps the default.
+    private val finalRestAddExerciseEnabled: Boolean = false,
     val workoutRepository: WorkoutRepository,
     val exerciseRepository: ExerciseRepository,
     val personalRecordRepository: PersonalRecordRepository,
@@ -755,6 +757,7 @@ class MainViewModel(
     // === Phase 3: WorkoutSessionManager (extracted from this class) ===
     val workoutSessionManager = DefaultWorkoutSessionManager(
         bleRepository = bleRepository,
+        finalRestAddExerciseEnabled = finalRestAddExerciseEnabled,
         workoutRepository = workoutRepository,
         exerciseRepository = exerciseRepository,
         personalRecordRepository = personalRecordRepository,

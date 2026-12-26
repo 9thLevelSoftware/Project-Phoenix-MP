@@ -10163,7 +10163,7 @@ class DWSMWorkoutLifecycleTest {
      */
     @Test
     fun `session append refusals return false and leave the loaded routine unchanged`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             val routine = createTestRoutine(exerciseCount = 2, setsPerExercise = 2, weightKg = 25f)
             routine.exercises.forEach { harness.fakeExerciseRepo.addExercise(it.exercise) }
@@ -10233,7 +10233,7 @@ class DWSMWorkoutLifecycleTest {
      */
     @Test
     fun `session append never writes the saved routine template and normalizes the row`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             val routine = createTestRoutine(exerciseCount = 2, setsPerExercise = 2, weightKg = 25f)
             routine.exercises.forEach { harness.fakeExerciseRepo.addExercise(it.exercise) }
@@ -10287,7 +10287,7 @@ class DWSMWorkoutLifecycleTest {
      */
     @Test
     fun `session append rebinds the cached terminal successor and advance enters the new exercise`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             harness.fakeBleRepo.simulateConnect("Vee_Test")
             harness.setActiveSummaryCountdownSeconds(0) // manual summary: no auto-advance, autoplay off
@@ -10359,7 +10359,7 @@ class DWSMWorkoutLifecycleTest {
      */
     @Test
     fun `session append without cache proceeds through the live successor lookup`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             harness.setActiveSummaryCountdownSeconds(0) // autoplay off: direct SetReady path
             val routine = createTestRoutine(exerciseCount = 1, setsPerExercise = 1, weightKg = 25f)
@@ -10381,7 +10381,7 @@ class DWSMWorkoutLifecycleTest {
     /** T8: completed-set index sets are not renumbered by the append. */
     @Test
     fun `session append preserves completed-set indices`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             val routine = createTestRoutine(exerciseCount = 2, setsPerExercise = 2, weightKg = 25f)
             routine.exercises.forEach { harness.fakeExerciseRepo.addExercise(it.exercise) }
@@ -10413,7 +10413,7 @@ class DWSMWorkoutLifecycleTest {
      */
     @Test
     fun `cancelSummaryAutoAdvance prevents the summary auto-advance from proceeding`() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             harness.fakeBleRepo.simulateConnect("Vee_Test")
             harness.setActiveSummaryCountdownSeconds(5)

@@ -2094,7 +2094,6 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="just_lift_auto_stop_ready">AUTO-STOPP BEREIT</string>
     <string name="routine_overview_est_prefix">Ca. </string>
     <string name="routine_overview_est_suffix"> (ca.)</string>
-    <string name="workout_complete_routine">Routine abschließen</string>
     <string name="workout_next_set">Nächster Satz</string>
     <string name="workout_start_next_exercise">Nächste Übung starten</string>
     <string name="workout_start_new">Neues Training starten</string>

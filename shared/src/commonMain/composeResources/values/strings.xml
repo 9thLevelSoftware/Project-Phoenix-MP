@@ -2180,7 +2180,6 @@
     <string name="just_lift_auto_stop_ready">AUTO-STOP READY</string>
     <string name="routine_overview_est_prefix">Est. </string>
     <string name="routine_overview_est_suffix"> (est.)</string>
-    <string name="workout_complete_routine">Complete Routine</string>
     <string name="workout_next_set">Next Set</string>
     <string name="workout_start_next_exercise">Start Next Exercise</string>
     <string name="workout_start_new">Start New Workout</string>

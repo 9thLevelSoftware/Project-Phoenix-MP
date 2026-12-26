@@ -113,6 +113,7 @@ actual val platformModule: Module = module {
     viewModel {
         MainViewModel(
             bleRepository = get(),
+            finalRestAddExerciseEnabled = true,
             workoutRepository = get(),
             exerciseRepository = get(),
             personalRecordRepository = get(),

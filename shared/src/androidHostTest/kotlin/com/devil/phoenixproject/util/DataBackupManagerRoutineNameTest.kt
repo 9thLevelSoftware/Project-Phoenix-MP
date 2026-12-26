@@ -100,9 +100,16 @@ class DataBackupManagerRoutineNameTest {
         val automaticBackup = object : DataBackupManager by exporter {
             override suspend fun exportRoutine(routineSessionId: String): Result<String> =
                 exporter.exportRoutine(routineSessionId).also { exported.complete(it) }
+            // Issue #1522: the finishing commit barrier exports through the profile-bound overload
+            // so the export is bound to the finishing profile and run; observe that production path.
+            override suspend fun exportRoutine(routineSessionId: String, profileId: String): Result<String> =
+                exporter.exportRoutine(routineSessionId, profileId).also { exported.complete(it) }
         }
         fun harness() = DWSMTestHarness(
             testScope = this, workoutRepositoryOverride = workoutRepository,
+            // Issue #1522: phone sessions hold the terminal rest for Add Exercise; this test
+            // exercises that held final rest and its explicit End (Continue) before export.
+            finalRestAddExerciseEnabled = true,
             activeWorkoutRuntimeRepositoryOverride = SqlDelightActiveWorkoutRuntimeRepository(database),
             completedSetRepositoryOverride = sets, dataBackupManager = automaticBackup,
             // JDBC uses real IO while runTest skips delays. Freeze both engine clocks so
@@ -211,11 +218,12 @@ class DataBackupManagerRoutineNameTest {
             target.activeSessionEngine.handleSetCompletion(second, SetEndReason.TARGET_REPS_REACHED)
             awaitState("terminal summary") { target.coordinator._workoutState.value is WorkoutState.SetSummary }
             target.dwsm.proceedFromSummary()
-            // The frozen clocks also hold the final rest. Consume it through the normal UI action.
+            // The frozen clocks also hold the final rest. Issue #1522: a timer skip cannot finish a
+            // held final rest (timer controls affect time only), so the explicit End is the choice.
             awaitState("terminal rest") {
                 (target.coordinator._workoutState.value as? WorkoutState.Resting)?.isLastExercise == true
             }
-            target.dwsm.skipRest()
+            assertTrue(target.dwsm.endFinalRest(assertNotNull(target.dwsm.finalRestDecision.value)))
             awaitState("automatic routine export") { exported.isCompleted }
             assertIs<RoutineFlowState.Complete>(target.coordinator._routineFlowState.value)
             val file = File(exported.await().getOrThrow())

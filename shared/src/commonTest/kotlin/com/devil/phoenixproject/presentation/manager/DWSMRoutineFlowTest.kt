@@ -2355,7 +2355,7 @@ class DWSMRoutineFlowTest {
      */
     @Test
     fun sessionAppend_linearRoutine_getNextStepFromOldLastSetReturnsAppendedExercise() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             val routine = WorkoutStateFixtures.createTestRoutine(exerciseCount = 2, setsPerExercise = 2)
             harness.enterFinalRest(routine, exerciseIndex = 1, setIndex = 1)
@@ -2384,7 +2384,7 @@ class DWSMRoutineFlowTest {
      */
     @Test
     fun sessionAppend_supersetTail_getNextStepReturnsStandaloneAfterSuperset() = runTest {
-        val harness = DWSMTestHarness(this)
+        val harness = DWSMTestHarness(this, finalRestAddExerciseEnabled = true)
         try {
             val routine = supersetTailRoutine()
             harness.enterFinalRest(routine, exerciseIndex = 2, setIndex = 2)

@@ -84,7 +84,7 @@ class PartnerSessionControllerTest {
         setWeights: List<Float> = emptyList(),
         partnerBodyWeightKg: Float? = null,
     ): Rig {
-        val h = DWSMTestHarness(this, hrmBleManager = hrm, onRoutineBoundary = {})
+        val h = DWSMTestHarness(this, hrmBleManager = hrm, onRoutineBoundary = {}, finalRestAddExerciseEnabled = true)
         h.fakeExerciseRepo.addExercise(exercise)
         h.fakeBleRepo.simulateConnect("Vee_Test")
         h.setActiveSummaryCountdownSeconds(summaryCountdownSeconds)

@@ -2078,7 +2078,6 @@
     <string name="just_lift_auto_stop_ready">AUTO-PARADA LISTO</string>
     <string name="routine_overview_est_prefix">Est. </string>
     <string name="routine_overview_est_suffix"> (est.)</string>
-    <string name="workout_complete_routine">Completar rutina</string>
     <string name="workout_next_set">Siguiente serie</string>
     <string name="workout_start_next_exercise">Iniciar siguiente ejercicio</string>
     <string name="workout_start_new">Iniciar nuevo entrenamiento</string>

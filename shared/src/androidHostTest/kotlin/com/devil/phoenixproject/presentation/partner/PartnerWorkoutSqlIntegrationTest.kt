@@ -74,6 +74,7 @@ class PartnerWorkoutSqlIntegrationTest {
         val workouts = SqlDelightWorkoutRepository(database, FakeExerciseRepository())
         val completedSets = SqlDelightCompletedSetRepository(database)
         val h = DWSMTestHarness(
+            finalRestAddExerciseEnabled = true,
             testScope = this,
             workoutRepositoryOverride = workouts,
             completedSetRepositoryOverride = completedSets,

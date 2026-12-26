@@ -260,6 +260,7 @@ class DefaultWorkoutSessionManager(
     private val healthIntegration: HealthIntegration? = null,
     private val externalActivityRepository: ExternalActivityRepository? = null,
     private val workoutServiceController: WorkoutServiceController,
+    private val finalRestAddExerciseEnabled: Boolean = false,
     private val healthExportCursorRepository: IntegrationSyncCursorRepository? = null,
     private val scope: CoroutineScope,
     private val machineSafetyCoordinator: MachineSafetyCoordinator? = null,
@@ -404,6 +405,7 @@ class DefaultWorkoutSessionManager(
     // ===== ActiveSessionEngine: Handles workout lifecycle, BLE, auto-stop, rest timer =====
     val activeSessionEngine = ActiveSessionEngine(
         coordinator = coordinator,
+        finalRestAddExerciseEnabled = finalRestAddExerciseEnabled,
         bleRepository = bleRepository,
         workoutRepository = workoutRepository,
         exerciseRepository = exerciseRepository,
