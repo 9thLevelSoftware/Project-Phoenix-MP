@@ -587,7 +587,10 @@ fun JustLiftScreen(navController: NavController, viewModel: MainViewModel) {
                             Text(
                                 stringResource(
                                     Res.string.just_lift_fast_load_target,
-                                    viewModel.formatWeight(review.parameters.weightPerCableKg, weightUnit),
+                                    stringResource(
+                                        Res.string.summary_unit_per_cable,
+                                        viewModel.formatWeight(review.parameters.weightPerCableKg, weightUnit),
+                                    ),
                                 ),
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
