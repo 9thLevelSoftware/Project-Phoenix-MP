@@ -5110,6 +5110,7 @@ abstract class BaseDataBackupManager(
                     userProfiles = referencedUserProfiles(sessions.map { it.profile_id }),
                     customExercises = referencedCustomExercises(sessions.map { it.exerciseId }),
                     workoutSessions = sessions.map { mapSessionToBackup(it) },
+                    routineEffortRatings = routineEffortRatingsFor(sessions),
                     metricSamples = allMetrics.map { mapMetricToBackup(it) },
                     completedSets = allCompletedSets.map { mapCompletedSetToBackup(it) },
                     polarBeatSamples = allBeatSamples.map(::mapPolarBeatSampleToBackup),
