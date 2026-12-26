@@ -13,6 +13,30 @@ import kotlin.test.assertTrue
 class AndroidCsvExporterTest {
 
     @Test
+    fun abandonedHistoryDeletesOnlyItsOwnUniqueFile() {
+        val cache = java.nio.file.Files.createTempDirectory("targeted-history").toFile()
+        try {
+            val exporter = AndroidCsvExporter(TestContext(cache))
+            val rows = listOf(WorkoutSession(id = "first", timestamp = 1, exerciseName = "First workout"))
+            val other = listOf(WorkoutSession(id = "second", timestamp = 2, exerciseName = "Second workout"))
+            fun prepare(sessions: List<WorkoutSession>) =
+                exporter.prepareTargetedWorkoutHistory(sessions, emptyMap(), WeightUnit.KG) { w, _ -> "$w" }
+            val first = prepare(rows)
+            val second = prepare(other)
+            val legacy = exporter.exportWorkoutHistory(rows, emptyMap(), WeightUnit.KG) { w, _ -> "$w" }.getOrThrow()
+            assertTrue(first.path != second.path)
+            assertEquals(File(legacy).readText(), File(first.path).readText())
+            assertTrue(!first.shareIfCurrent { false })
+            first.discardIfUnshared()
+            assertTrue(!File(first.path).exists())
+            assertTrue(File(second.path).readText().contains("Second workout"))
+            assertTrue(File(legacy).exists())
+        } finally {
+            cache.deleteRecursively()
+        }
+    }
+
+    @Test
     fun exportsQuoteSpecialTextAndKeepNumericColumnsRaw() {
         val cache = File.createTempFile("phoenix-csv", "dir").apply {
             delete()

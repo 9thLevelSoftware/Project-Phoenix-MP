@@ -69,24 +69,17 @@ import org.jetbrains.compose.resources.stringResource
 import projectphoenix.shared.generated.resources.*
 import projectphoenix.shared.generated.resources.Res
 
-/**
- * Issue #1226: the auto-continue decision for [SetSummaryCard]'s countdown, extracted so
- * the scheduler contract is host-testable without a Compose UI test. The countdown runs
- * only for a live, autoplaying, timed summary that is not held by the Add Exercise flow
- * and is not the routine's terminal summary (which is held like a Manual one).
- */
+/** A timed summary advances to rest; the explicit final decision is held there. */
 internal fun shouldAutoContinueSetSummary(
     autoplayEnabled: Boolean,
     summaryCountdownSeconds: Int,
     isHistoryView: Boolean,
     holdAutoContinue: Boolean,
-    isTerminalSummary: Boolean,
 ): Boolean =
     autoplayEnabled &&
         summaryCountdownSeconds > 0 &&
         !isHistoryView &&
-        !holdAutoContinue &&
-        !isTerminalSummary
+        !holdAutoContinue
 
 /**
  * Enhanced Set Summary Card
@@ -112,19 +105,6 @@ fun SetSummaryCard(
     // null the section keeps the Change-only treatment.
     onClearExerciseLabel: (() -> Unit)? = null,
     buttonLabel: String = "Done", // Contextual label: "Next Set", "Next Exercise", "Complete Routine"
-    // Issue #1018: optional secondary action above the primary button (terminal routine
-    // summary only). Null keeps today's card byte-for-byte, including history. The label
-    // comes from the caller; blank falls back to the existing translated add_exercise key.
-    onAddExercise: (() -> Unit)? = null,
-    addExerciseLabel: String = "",
-    // Issue #1018: holds the auto-continue countdown while the Add Exercise dialogs are
-    // open. Set by the caller before the picker opens and never cleared on dialog dismiss —
-    // a restarted countdown could complete the routine out from under the user.
-    holdAutoContinue: Boolean = false,
-    // Issue #1226: the terminal routine summary is held like a Manual one for every
-    // summary preference, so this card's auto-continue countdown must be inert there.
-    // An explicit tap (onContinue) still proceeds. Non-terminal summaries are unchanged.
-    isTerminalSummary: Boolean = false,
     hrmBleManager: HrmBleManager? = null,
     workoutRepository: WorkoutRepository? = null,
     // Issue #1392: power-loss set-summary facts. `WorkoutState.SetSummary.powerLoss`
@@ -135,7 +115,6 @@ fun SetSummaryCard(
     // State for RPE tracking
     var loggedRpe by remember { mutableStateOf<Int?>(null) }
     val isCooldownActive = hrmBleManager?.isCooldownActive?.collectAsState()?.value ?: false
-    val effectiveHoldAutoContinue = holdAutoContinue || isCooldownActive
 
     // Issue #142: Use a unique key derived from the summary to ensure countdown resets for each new set.
     // Using durationMs and repCount as a composite identifier since these are unique per set completion.
@@ -148,8 +127,7 @@ fun SetSummaryCard(
                     autoplayEnabled = autoplayEnabled,
                     summaryCountdownSeconds = summaryCountdownSeconds,
                     isHistoryView = isHistoryView,
-                    holdAutoContinue = effectiveHoldAutoContinue,
-                    isTerminalSummary = isTerminalSummary,
+                    holdAutoContinue = isCooldownActive,
                 )
             ) {
                 summaryCountdownSeconds
@@ -163,16 +141,12 @@ fun SetSummaryCard(
     // The summaryKey ensures this effect restarts for each unique set completion.
     // Note: LaunchedEffect is automatically cancelled when composable leaves composition,
     // so we don't need explicit isActive checks - delay() will throw CancellationException.
-    // Issue #1018: keyed on holdAutoContinue and inert while the hold is set, so opening
-    // Add Exercise stops the countdown and a dialog dismiss never restarts it.
-    // Issue #1226: also inert at the terminal routine summary (isTerminalSummary).
-    LaunchedEffect(summaryKey, autoplayEnabled, summaryCountdownSeconds, effectiveHoldAutoContinue, isTerminalSummary) {
+    LaunchedEffect(summaryKey, autoplayEnabled, summaryCountdownSeconds, isCooldownActive) {
         if (shouldAutoContinueSetSummary(
                 autoplayEnabled = autoplayEnabled,
                 summaryCountdownSeconds = summaryCountdownSeconds,
                 isHistoryView = isHistoryView,
-                holdAutoContinue = effectiveHoldAutoContinue,
-                isTerminalSummary = isTerminalSummary,
+                holdAutoContinue = isCooldownActive,
             )
         ) {
             autoCountdown = summaryCountdownSeconds
@@ -538,29 +512,6 @@ fun SetSummaryCard(
 
         // Done/Continue button - only show in live view
         if (!isHistoryView) {
-            // Issue #1018: secondary Add Exercise action above the primary button (terminal
-            // routine summary only). Null onAddExercise keeps the card unchanged, including
-            // history. Label is caller-supplied; blank falls back to the translated
-            // add_exercise key (no new hardcoded English label).
-            val addExerciseAction = onAddExercise
-            if (addExerciseAction != null) {
-                OutlinedButton(
-                    onClick = addExerciseAction,
-                    // Issue #1385: min height — a fixed 56dp clipped the scaled label.
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp),
-                    shape = MaterialTheme.shapes.large,
-                ) {
-                    Text(
-                        text = addExerciseLabel.ifBlank { stringResource(Res.string.add_exercise) },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-            }
             Button(
                 onClick = onContinue,
                 // Issue #1385: min height — a fixed 56dp clipped the scaled label.
@@ -574,7 +525,7 @@ fun SetSummaryCard(
             ) {
                 val resolvedButtonLabel = if (buttonLabel == "Done") stringResource(Res.string.assessment_done) else buttonLabel
                 Text(
-                    text = if (autoplayEnabled && summaryCountdownSeconds > 0 && autoCountdown > 0 && !holdAutoContinue) {
+                    text = if (autoplayEnabled && summaryCountdownSeconds > 0 && autoCountdown > 0 && !isCooldownActive) {
                         stringResource(Res.string.summary_button_countdown, resolvedButtonLabel, autoCountdown)
                     } else {
                         resolvedButtonLabel

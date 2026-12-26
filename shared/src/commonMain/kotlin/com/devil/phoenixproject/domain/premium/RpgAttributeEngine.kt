@@ -13,7 +13,7 @@ import com.devil.phoenixproject.domain.model.RpgProfile
  * classifies the user into a CharacterClass based on dominant attribute.
  *
  * Ceiling constants are tuned for the Phoenix Trainer per-cable loads
- * (100kg per-cable V-Form / 110kg per-cable Trainer+).
+ * (100kg per-cable on V-Form and Trainer+).
  */
 object RpgAttributeEngine {
 

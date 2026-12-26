@@ -29,6 +29,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.runtime.collectAsState
+import com.devil.phoenixproject.domain.analytics.TotalVolumePeriod
+import com.devil.phoenixproject.domain.analytics.buildTotalVolumeSeries
+import com.devil.phoenixproject.presentation.manager.FullHistoryState
+import com.devil.phoenixproject.presentation.components.DashboardVolumeBucket
+import com.devil.phoenixproject.presentation.components.DashboardVolumeCard
+import com.devil.phoenixproject.presentation.components.DashboardVolumePeriod
+import com.devil.phoenixproject.presentation.components.DashboardVolumeSeries
+import com.devil.phoenixproject.presentation.components.DashboardVolumeState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.plus
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -95,8 +112,40 @@ fun InsightsTab(
     exerciseRepository: ExerciseRepository,
     modifier: Modifier = Modifier,
     weightUnit: WeightUnit = WeightUnit.KG,
+    fullHistoryState: FullHistoryState,
+    activeProfileId: String,
+    onRetryFullHistory: () -> Unit,
 ) {
     var selectedPeriod by remember { mutableStateOf(HistoryTimePeriod.ALL) }
+    var volumePeriod by remember { mutableStateOf(DashboardVolumePeriod.WEEK) }
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    var clockTick by remember { mutableStateOf(0L) }
+    LaunchedEffect(lifecycleState) {
+        if (lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) {
+            while (true) {
+                clockTick++
+                val zone = TimeZone.currentSystemDefault()
+                val now = Instant.fromEpochMilliseconds(currentTimeMillis())
+                val nextMidnight = now.toLocalDateTime(zone).date.plus(1, DateTimeUnit.DAY).atStartOfDayIn(zone)
+                delay((nextMidnight.toEpochMilliseconds() - now.toEpochMilliseconds()).coerceIn(1L, 60_000L))
+            }
+        }
+    }
+    var volumeState by remember(fullHistoryState, activeProfileId, volumePeriod) { mutableStateOf<DashboardVolumeState>(DashboardVolumeState.Loading) }
+    LaunchedEffect(fullHistoryState, activeProfileId, volumePeriod, clockTick) {
+        volumeState = when {
+            fullHistoryState.profileId != activeProfileId -> DashboardVolumeState.Loading
+            fullHistoryState is FullHistoryState.Failed -> DashboardVolumeState.Failed
+            fullHistoryState is FullHistoryState.Ready -> {
+                val rows = fullHistoryState.sessions
+                val result = withContext(Dispatchers.Default) {
+                    buildTotalVolumeSeries(rows, TotalVolumePeriod.valueOf(volumePeriod.name), Instant.fromEpochMilliseconds(currentTimeMillis()), TimeZone.currentSystemDefault())
+                }
+                DashboardVolumeState.Ready(DashboardVolumeSeries(result.startDate.toString(), result.endDate.toString(), result.workoutCount, result.totalVolumeKg, result.buckets.map { DashboardVolumeBucket(it.startDate.toString(), it.endDate.toString(), it.volumeKg) }))
+            }
+            else -> DashboardVolumeState.Loading
+        }
+    }
 
     // Filter sessions by selected time period
     val filteredSessions = remember(workoutSessions, selectedPeriod) {
@@ -180,15 +229,6 @@ fun InsightsTab(
                 }
             }
 
-            // Total Volume Trend
-            item {
-                InsightWithTakeaway(
-                    selectedPeriod.label,
-                    stringResource(Res.string.insights_volume_history_so_what),
-                ) {
-                    TotalVolumeCard(workoutSessions = filteredSessions, weightUnit = weightUnit)
-                }
-            }
 
             // Workout mode breakdown
             item {
@@ -201,8 +241,17 @@ fun InsightsTab(
             }
         }
 
+        item {
+            ResponsiveCardWrapper {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                    DashboardVolumeCard(volumeState, volumePeriod, { volumePeriod = it }, weightUnit, onRetryFullHistory)
+                    PhoenixMutedText(stringResource(Res.string.insights_volume_history_so_what), modifier = Modifier.padding(horizontal = 2.dp))
+                }
+            }
+        }
+
         // Empty state
-        if (prs.isEmpty() && workoutSessions.isEmpty()) {
+        if (prs.isEmpty() && workoutSessions.isEmpty() && fullHistoryState.profileId == activeProfileId && (fullHistoryState as? FullHistoryState.Ready)?.sessions?.isEmpty() == true) {
             item {
                 ResponsiveCardWrapper {
                     PhoenixFlatCard(

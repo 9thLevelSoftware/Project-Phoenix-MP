@@ -41,6 +41,19 @@ internal class IosCsvExporter : CsvExporter {
         PhoenixCsvCodec.encodePrProgression(personalRecords, exerciseNames, weightUnit, formatWeight)
     }
 
+    override fun prepareTargetedWorkoutHistory(
+        workoutSessions: List<WorkoutSession>, exerciseNames: Map<String, String>, weightUnit: WeightUnit,
+        formatWeight: (Float, WeightUnit) -> String,
+    ): PreparedHistoryCsv {
+        val path = writeToTempFile("workout_history_${NSUUID().UUIDString}.csv",
+            PhoenixCsvCodec.encodeWorkoutHistory(workoutSessions, exerciseNames, weightUnit, formatWeight))
+        return PreparedHistoryCsv(path, present = { owns ->
+            val presented = presentShareSheetNow(listOf(NSURL.fileURLWithPath(path)), {}, owns)
+            check(presented || !owns()) { "No active window for CSV sharing" }
+            presented
+        }, discard = { NSFileManager.defaultManager.removeItemAtPath(path, null) })
+    }
+
     override fun shareCSV(fileUri: String, fileName: String) {
         presentShareSheet(
             items = listOf(NSURL.fileURLWithPath(fileUri)),

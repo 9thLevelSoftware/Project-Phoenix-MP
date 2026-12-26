@@ -51,6 +51,19 @@ class ActiveWorkoutRuntimeCodecInvariantTest {
     }
 
     @Test
+    fun routineEffortModeDefaultsForOldSnapshotsAndRoundTripsEndMode() {
+        val oldPayload = JsonObject(documentJson() - "routineEffortMode")
+        val restored = json.decodeFromJsonElement<ActiveWorkoutRuntimeDocument>(oldPayload)
+        assertEquals(JsonPrimitive("AFTER_EACH_SET"), json.encodeToJsonElement(restored).jsonObject["routineEffortMode"])
+
+        val endPayload = oldPayload.with("routineEffortMode", JsonPrimitive("AT_END"))
+        val endRestored = json.decodeFromJsonElement<ActiveWorkoutRuntimeDocument>(endPayload)
+        assertEquals(JsonPrimitive("AT_END"), json.encodeToJsonElement(endRestored).jsonObject["routineEffortMode"])
+        assertEquals(oldPayload["profileId"], endPayload["profileId"])
+        assertEquals(oldPayload["routineSessionId"], endPayload["routineSessionId"])
+    }
+
+    @Test
     fun everyTopLevelCurrentDocumentInvariantRejectsCorruptJsonByName() = runTest {
         val source = documentJson()
         val logicalKey = source.getValue("logicalSetKey").jsonObject
@@ -625,6 +638,20 @@ class ActiveWorkoutRuntimeCodecInvariantTest {
         )
 
         assertEveryDocumentCaseIsCorrupt(cases)
+    }
+
+    @Test
+    fun heldDecisionWithoutAPreviousRestPlanIsDiscoverable() = runTest {
+        val source = documentJson()
+        val held = Json.parseToJsonElement("""{"generation":1,"phase":"HELD","rows":[]}""")
+        insertRaw(source.with("extension", held))
+        val found = assertIs<ActiveWorkoutRuntimeDiscoveryResult.Found>(repository.discover("profile-a", "routine-a"))
+        val loaded = assertIs<ActiveWorkoutRuntimeLoadResult.Loaded>(found.loadResult)
+        assertEquals(held, json.encodeToJsonElement(loaded.document).jsonObject["extension"])
+        assertEveryDocumentCaseIsCorrupt(listOf(
+            case("up next without accepted row", source.with("extension", held.jsonObject.with("phase", JsonPrimitive("UP_NEXT")))),
+            case("unknown phase", source.with("extension", held.jsonObject.with("phase", JsonPrimitive("DRAFT")))),
+        ))
     }
 
     private suspend fun assertEveryDocumentCaseIsCorrupt(cases: List<NamedPayload>) {

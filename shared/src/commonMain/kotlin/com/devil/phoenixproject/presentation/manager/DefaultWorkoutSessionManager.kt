@@ -260,6 +260,7 @@ class DefaultWorkoutSessionManager(
     private val healthIntegration: HealthIntegration? = null,
     private val externalActivityRepository: ExternalActivityRepository? = null,
     private val workoutServiceController: WorkoutServiceController,
+    private val finalRestAddExerciseEnabled: Boolean = false,
     private val healthExportCursorRepository: IntegrationSyncCursorRepository? = null,
     private val scope: CoroutineScope,
     private val machineSafetyCoordinator: MachineSafetyCoordinator? = null,
@@ -269,6 +270,7 @@ class DefaultWorkoutSessionManager(
     private val recentJustLiftExerciseStore: RecentJustLiftExerciseStore? = null,
     private val biomechanicsDispatcher: CoroutineDispatcher = Dispatchers.Default,
     powerLossControlSource: PowerLossControlSource? = null,
+    private val oldSchoolFastLoadPolicy: OldSchoolFastLoadPolicy = OldSchoolFastLoadPolicy(false),
     private val biomechanicsRepProcessor: BiomechanicsRepProcessor = BiomechanicsRepProcessor.Default,
     private val beforeVbtCommit: (executionId: Long, sessionId: String, repNumber: Int) -> Unit = { _, _, _ -> },
     private val afterVbtDecisionCommit: (executionId: Long, sessionId: String, repNumber: Int) -> Unit = { _, _, _ -> },
@@ -394,8 +396,9 @@ class DefaultWorkoutSessionManager(
             override fun <T> captureConfigurationInputs(block: () -> T): ConfigurationInputCapture<T> = activeSessionEngine.captureConfigurationInputs(block)
             override fun resolveOccurrenceSetWeight(exercise: RoutineExercise, setIndex: Int): Float = activeSessionEngine.resolveOccurrenceSetWeight(exercise, setIndex)
             override fun beginRoutineCompletedRuntimeCleanup() = activeSessionEngine.beginRoutineCompletedRuntimeCleanup()
+            override fun currentRoutineEffortRun() = activeSessionEngine.routineEffortRun.value.value
+            override fun beginRoutineRun() = activeSessionEngine.beginRoutineRun()
             override fun beginRoutineAbandonmentRuntimeCleanup() = activeSessionEngine.beginRoutineAbandonmentRuntimeCleanup()
-            override fun rebindTerminalSuccessor(newExerciseIndex: Int): Boolean = activeSessionEngine.rebindTerminalSuccessor(newExerciseIndex)
             override fun completeRoutineRun(backupTag: String) = activeSessionEngine.completeRoutineRun(backupTag = backupTag)
             override fun invalidateSkippedExecutionLease(lease: ExecutionLease) = activeSessionEngine.invalidateSkippedExecutionLease(lease)
             override fun clearRestTransitionForExerciseSkip() = activeSessionEngine.clearRestTransitionForExerciseSkip()
@@ -405,6 +408,7 @@ class DefaultWorkoutSessionManager(
     // ===== ActiveSessionEngine: Handles workout lifecycle, BLE, auto-stop, rest timer =====
     val activeSessionEngine = ActiveSessionEngine(
         coordinator = coordinator,
+        finalRestAddExerciseEnabled = finalRestAddExerciseEnabled,
         bleRepository = bleRepository,
         workoutRepository = workoutRepository,
         exerciseRepository = exerciseRepository,
@@ -429,6 +433,7 @@ class DefaultWorkoutSessionManager(
         biomechanicsDispatcher = biomechanicsDispatcher,
         biomechanicsRepProcessor = biomechanicsRepProcessor,
         powerLossControlSource = powerLossControlSource ?: RepositoryPowerLossControlSource(bleRepository),
+        oldSchoolFastLoadPolicy = oldSchoolFastLoadPolicy,
         beforeVbtCommit = beforeVbtCommit,
         afterVbtDecisionCommit = afterVbtDecisionCommit,
         afterCompletionClaim = afterCompletionClaim,
@@ -484,6 +489,9 @@ class DefaultWorkoutSessionManager(
                 publicationStillCurrent = publicationStillCurrent,
                 reportUnavailable = reportUnavailable,
             )
+            override fun publishRecoveredRunStart(preparation: RoutineRecoveryPreparation, commit: (() -> Unit) -> Boolean) =
+                routineFlowManager.publishRecoveredRunStart(preparation, commit)
+
             override suspend fun prepareRoutineForRecovery(
                 routine: Routine,
                 exerciseIndex: Int,
@@ -493,7 +501,9 @@ class DefaultWorkoutSessionManager(
                 cycleDayNumber: Int?,
                 publicationStillCurrent: suspend () -> Boolean,
                 publishWeightFailure: suspend (RoutineWeightFailure?) -> Boolean,
+                runtime: com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeDocument?,
             ): RoutineRecoveryPreparation? = routineFlowManager.prepareRoutineForRecovery(
+                runtime = runtime,
                 routine = routine,
                 exerciseIndex = exerciseIndex,
                 setIndex = setIndex,
@@ -1180,6 +1190,21 @@ class DefaultWorkoutSessionManager(
         publishPowerLossRuntimeSettingsFrom(params)
         activeSessionEngine.updateWorkoutParameters(params)
     }
+    val oldSchoolFastLoadReview get() = activeSessionEngine.oldSchoolFastLoadReview
+    fun armOldSchoolFastLoad() = activeSessionEngine.armOldSchoolFastLoad()
+    fun cancelOldSchoolFastLoad(token: Long? = null) = activeSessionEngine.cancelOldSchoolFastLoad(token)
+    fun confirmOldSchoolFastLoad(token: Long): Boolean {
+        val tracker = profileRecoveryActivityTracker
+        if (tracker?.setWorkoutActive(true) == false) return false
+        val started = try {
+            activeSessionEngine.confirmOldSchoolFastLoad(token)
+        } catch (error: Throwable) {
+            tracker?.setWorkoutActive(isWorkoutRecoveryBlocking(coordinator._workoutState.value))
+            throw error
+        }
+        if (!isWorkoutRecoveryBlocking(coordinator._workoutState.value)) tracker?.setWorkoutActive(false)
+        return started
+    }
     fun setWorkoutParametersInternal(params: WorkoutParameters) = activeSessionEngine.setWorkoutParametersInternal(params)
     fun updateActiveRackSelection(itemIds: List<String>) = activeSessionEngine.updateActiveRackSelection(itemIds)
     fun updateActiveRackBehaviorOverrides(
@@ -1271,6 +1296,14 @@ class DefaultWorkoutSessionManager(
 
     // ===== Rest/Flow Control — delegated to ActiveSessionEngine =====
 
+    val finalRestDecision get() = coordinator.finalRestDecision
+    suspend fun beginFinalRestEdit(expected: FinalRestDecision) = activeSessionEngine.beginFinalRestEdit(expected)
+    suspend fun cancelFinalRestEdit(expected: FinalRestDecision) = activeSessionEngine.cancelFinalRestEdit(expected)
+    suspend fun confirmFinalRestEdit(expected: FinalRestDecision, exercise: RoutineExercise) =
+        activeSessionEngine.confirmFinalRestEdit(expected, exercise)
+    suspend fun continueFinalRest(expected: FinalRestDecision) = activeSessionEngine.consumeFinalRest(expected, end = false)
+    suspend fun endFinalRest(expected: FinalRestDecision) = activeSessionEngine.consumeFinalRest(expected, end = true)
+
     fun skipRest() = activeSessionEngine.skipRest()
     fun applyRestTransition(command: RestTransitionCommand) = activeSessionEngine.applyRestTransition(command)
     suspend fun discoverRoutineResume(
@@ -1359,22 +1392,6 @@ class DefaultWorkoutSessionManager(
         )
     }
 
-    // ===== Issue #1018: session-only "Add Exercise" from the terminal set summary =====
-
-    /**
-     * Append one extra exercise to the active session's in-memory routine and rebind the
-     * cached terminal successor, refusing while a summary proceed is already in flight so a
-     * proceed that has passed the cache read cannot race a late rebind.
-     * Session-only: the saved routine template is never written (see
-     * [RoutineFlowManager.appendExerciseToActiveSession]).
-     */
-    fun appendExerciseToActiveSession(exercise: RoutineExercise): Boolean {
-        if (coordinator.proceedFromSummaryInProgress.value) {
-            Logger.d { "SESSION_APPEND: refused - proceedFromSummary already in progress" }
-            return false
-        }
-        return routineFlowManager.appendExerciseToActiveSession(exercise)
-    }
 
     /**
      * Cancel the manager-level summary auto-advance countdown and hold every remaining

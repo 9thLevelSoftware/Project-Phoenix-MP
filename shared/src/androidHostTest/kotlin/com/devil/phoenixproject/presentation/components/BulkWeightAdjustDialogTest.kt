@@ -45,7 +45,7 @@ class BulkWeightAdjustDialogTest {
     @Test
     fun upperBoundClamp_displaysClampedSuffix() {
         val exercises = listOf(
-            routineExercise(id = "ex-max", name = "Heavy Press", weightKg = 108f),
+            routineExercise(id = "ex-max", name = "Heavy Press", weightKg = 98f),
         )
 
         rule.setContent {
@@ -63,7 +63,7 @@ class BulkWeightAdjustDialogTest {
         rule.onNodeWithText("+10%").performClick()
         rule.waitForIdle()
 
-        rule.onNodeWithText("110 kg").assertIsDisplayed()
+        rule.onNodeWithText("100 kg").assertIsDisplayed()
         rule.onNodeWithText(" (clamped)").assertIsDisplayed()
     }
 

@@ -48,6 +48,21 @@ class AndroidCsvExporter(private val context: Context) : CsvExporter {
         PhoenixCsvCodec.encodePrProgression(personalRecords, exerciseNames, weightUnit, formatWeight)
     }
 
+    override fun prepareTargetedWorkoutHistory(
+        workoutSessions: List<WorkoutSession>, exerciseNames: Map<String, String>, weightUnit: WeightUnit,
+        formatWeight: (Float, WeightUnit) -> String,
+    ): PreparedHistoryCsv {
+        val csv = PhoenixCsvCodec.encodeWorkoutHistory(workoutSessions, exerciseNames, weightUnit, formatWeight)
+        val file = File.createTempFile("targeted_workout_history_", ".csv", exportDir)
+        try {
+            file.writeText(csv, Charsets.UTF_8)
+            return PreparedHistoryCsv(file.absolutePath, { owns -> launchShare(file, "workout_history.csv", owns) }, { file.delete() })
+        } catch (e: Exception) {
+            file.delete()
+            throw e
+        }
+    }
+
     override fun shareCSV(fileUri: String, fileName: String) {
         try {
             val file = File(fileUri)
@@ -56,21 +71,22 @@ class AndroidCsvExporter(private val context: Context) : CsvExporter {
                 return
             }
 
-            val uri: Uri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                file,
-            )
-            context.launchFileProviderShareChooser(
-                uri = uri,
-                mimeType = "text/csv",
-                chooserTitle = "Share CSV",
-                subject = "Project Phoenix Export: $fileName",
-                newTaskOnSendIntent = true,
-            )
+            launchShare(file, fileName) { true }
         } catch (e: Exception) {
             android.util.Log.e("CsvExporter", "Failed to share CSV: ${e.message}", e)
         }
+    }
+
+    private fun launchShare(file: File, fileName: String, owns: () -> Boolean): Boolean {
+        val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        return context.launchFileProviderShareChooser(
+            uri = uri,
+            mimeType = "text/csv",
+            chooserTitle = "Share CSV",
+            subject = "Project Phoenix Export: $fileName",
+            newTaskOnSendIntent = true,
+            isCurrent = owns,
+        )
     }
 
     private fun writeCsv(fileName: String, csv: () -> String): Result<String> = try {

@@ -79,6 +79,10 @@ internal class CompositionGattFake(
     // Issue #1392: tests that need a per-read sequence replace this; by default each read
     // returns a copy of [monitorData].
     var monitorResponse: () -> ByteArray = { monitorData.copyOf() }
+    var operationDelayMs: Long = 10L
+    var monitorReadTimes = mutableListOf<Long>()
+    var virtualTimeMs: () -> Long = { 0L }
+    var versionData: ByteArray = byteArrayOf()
     var writeFailure: Exception? = null
     var heartbeatAckGate: CompletableDeferred<Unit>? = null
 
@@ -178,7 +182,7 @@ internal class CompositionGattFake(
         maxConcurrentOperations = maxOf(maxConcurrentOperations, activeOperations)
         return try {
             // Successful monitor reads have no production delay; emulate asynchronous GATT I/O.
-            delay(10)
+            delay(operationDelayMs)
             block()
         } finally {
             activeOperations--
@@ -193,12 +197,14 @@ internal class CompositionGattFake(
                 BleConstants.MONITOR_UUID -> {
                     monitorReadFailure?.let { throw it }
                     readGate?.await()
+                    monitorReadTimes += virtualTimeMs()
                     monitorResponse()
                 }
                 BleConstants.DIAGNOSTIC_UUID -> ByteArray(18).also {
                     it[0] = 42
                     it[12] = 25
                 }
+                BleConstants.VERSION_UUID -> versionData.copyOf()
                 BleConstants.FIRMWARE_REVISION_UUID -> "composition-fixture".encodeToByteArray()
                 BleConstants.Hrm.BATTERY_LEVEL_UUID -> byteArrayOf(87)
                 else -> byteArrayOf()

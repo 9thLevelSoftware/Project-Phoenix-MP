@@ -13,6 +13,9 @@ import com.devil.phoenixproject.domain.model.SetType
 import com.devil.phoenixproject.domain.model.WorkoutParameters
 import com.devil.phoenixproject.domain.powerloss.TargetMode
 import com.devil.phoenixproject.presentation.manager.RestTransitionPlan
+import com.devil.phoenixproject.util.CommandLimits
+import com.devil.phoenixproject.util.Constants
+import com.devil.phoenixproject.util.WorkoutCommandValidator
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -372,6 +375,12 @@ data class ActiveWorkoutRuntimeDocument(
      */
     val cycleId: String? = null,
     val cycleDayNumber: Int? = null,
+    /** Null preserves the strict legacy payload for runs without a terminal decision. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val extension: WorkoutExtensionSnapshot? = null,
+    /** Local run-scoped policy; documents written before #1514 default to per-set. */
+    val routineEffortMode: String = "AFTER_EACH_SET",
 ) {
     init {
         require(version == CURRENT_VERSION)
@@ -461,7 +470,54 @@ data class ActiveWorkoutRuntimeDocument(
     }
 }
 
+/** The accepted Set Ready values, not the template's programmed load and reps. */
+@Serializable
+data class RunStartSelection(
+    val weightPerCableKg: Float,
+    val reps: Int,
+    val progressionKg: Float,
+    val echoLevel: EchoLevel,
+    val eccentricLoad: EccentricLoad,
+) {
+    init {
+        require(weightPerCableKg in 0f..Constants.MAX_WEIGHT_PER_CABLE_KG)
+        require(reps in 0..WorkoutCommandValidator.MAX_FINITE_REP_BYTE) // 0 can represent an AMRAP target.
+        require(progressionKg == CommandLimits.clampProgressionKg(progressionKg))
+    }
+}
+
+@Serializable
+data class RoutineRunStartDocument(
+    val profileId: String,
+    val routineId: String,
+    val routineSessionId: String,
+    val routineExerciseId: String,
+    val sourceExerciseIndex: Int,
+    val sourceSetIndex: Int,
+    val routineEffortMode: String,
+    val cycleId: String?,
+    val cycleDayNumber: Int?,
+    val selection: RunStartSelection? = null, // Absent in legacy version 3 documents.
+    val version: Int = if (selection == null) LEGACY_VERSION else VERSION,
+) {
+    init {
+        require(version == if (selection == null) LEGACY_VERSION else VERSION)
+        require(profileId.isNotBlank() && routineId.isNotBlank())
+        require(routineSessionId.isNotBlank() && routineExerciseId.isNotBlank())
+        require(sourceExerciseIndex >= 0 && sourceSetIndex >= 0)
+        require((cycleId == null) == (cycleDayNumber == null))
+        require(cycleId == null || cycleId.isNotBlank())
+        require(cycleDayNumber == null || cycleDayNumber > 0)
+    }
+    companion object {
+        const val LEGACY_VERSION = 3
+        const val VERSION = 4
+    }
+}
+
 interface ActiveWorkoutRuntimeRepository {
+    /** Insert only: a late start must never overwrite a promoted rest document. */
+    suspend fun insertRunStart(document: RoutineRunStartDocument): ActiveWorkoutRuntimeRowRevision?
     suspend fun discover(profileId: String, routineId: String): ActiveWorkoutRuntimeDiscoveryResult
     suspend fun load(profileId: String, routineSessionId: String): ActiveWorkoutRuntimeLoadResult
     suspend fun replace(profileId: String, routineSessionId: String, document: ActiveWorkoutRuntimeDocument)
@@ -500,6 +556,7 @@ class ManualResumeContinuation internal constructor(
 )
 
 sealed interface ActiveWorkoutRuntimeResumeResult {
+    data object RestoredSetReady : ActiveWorkoutRuntimeResumeResult
     data object RestoredRest : ActiveWorkoutRuntimeResumeResult
     data class ManualSetReady(
         val exerciseIndex: Int,
@@ -518,6 +575,7 @@ sealed interface ActiveWorkoutRuntimeResumeResult {
 }
 
 sealed interface ActiveWorkoutRuntimeLoadResult {
+    data class Started(val document: RoutineRunStartDocument, val rowRevision: ActiveWorkoutRuntimeRowRevision) : ActiveWorkoutRuntimeLoadResult
     data object Missing : ActiveWorkoutRuntimeLoadResult
     data class Loaded(
         val document: ActiveWorkoutRuntimeDocument,

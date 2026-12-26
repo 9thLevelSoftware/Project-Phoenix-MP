@@ -113,6 +113,13 @@ data class PortalWorkoutSessionDto(
     val echoLevel: Int? = null,
     val warmupReps: Int? = null,
     val workingReps: Int? = null,
+    /**
+     * Unit marker for this session's own measurements (RCA #552): 1 = legacy, 2 = corrected.
+     * Null (omitted on the wire) when the origin cannot be proven. Never inherited from a
+     * sibling row or the parent.
+     */
+    @SerialName(METRIC_UNIT_VERSION_WIRE_KEY)
+    val metricUnitVersion: Int? = null,
 )
 
 // ─── Level 2: Exercise (within a session) ───────────────────────────
@@ -219,6 +226,9 @@ data class PortalRepSummaryDto(
     val rightForceAvg: Float? = null, // cable B → right
     val asymmetryPct: Float? = null,
     val vbtZone: String? = null, // e.g., "EXPLOSIVE", "STRENGTH"
+    /** Scalar-row marker (RCA #552). Describes the scalars only, never the curve samples. */
+    @SerialName(METRIC_UNIT_VERSION_WIRE_KEY)
+    val metricUnitVersion: Int? = null,
 )
 
 // ─── Level 4b: Rep Telemetry (raw force curves) ────────────────────
@@ -242,7 +252,16 @@ data class PortalRepTelemetryDto(
     val positionMm: Float? = null,
     /** Canonical BLE cable identifier: "A" (left actuator) or "B" (right actuator). */
     val cable: String? = null,
+    /**
+     * Curve-sample marker (RCA #552). Present only when the samples are proven legacy (1).
+     * A corrected row's curves may be historical, so they are sent without a marker.
+     */
+    @SerialName(METRIC_UNIT_VERSION_WIRE_KEY)
+    val metricUnitVersion: Int? = null,
 )
+
+/** Exact wire key for the RCA #552 unit marker. Do not rename: the portal reads this key. */
+internal const val METRIC_UNIT_VERSION_WIRE_KEY = "metric_unit_version"
 
 // ─── Routine Sync DTOs ──────────────────────────────────────────────
 

@@ -221,6 +221,9 @@
     <string name="create_new_routine">Créer une nouvelle routine</string>
     <string name="add_exercise">Ajouter un exercice</string>
     <string name="add_to_workout">Ajouter à l'entraînement</string>
+    <string name="workout_continue_to_rest">Passer au repos</string>
+    <string name="for_this_workout_only">Pour cet entraînement uniquement</string>
+    <string name="final_rest_action_failed">La modification n’a pas pu être enregistrée. Réessayez.</string>
     <string name="delete_routine">Supprimer la routine</string>
     <string name="delete_routine_message">Êtes-vous sûr de vouloir supprimer « %1$s » ?</string>
     <!-- #772: routine CSV import and export -->
@@ -2064,11 +2067,14 @@
     <string name="just_lift_auto_stop_ready">ARRÊT AUTO PRÊT</string>
     <string name="routine_overview_est_prefix">Est. </string>
     <string name="routine_overview_est_suffix"> (est.)</string>
-    <string name="workout_complete_routine">Terminer la routine</string>
     <string name="workout_next_set">Série suivante</string>
     <string name="workout_start_next_exercise">Commencer l'exercice suivant</string>
     <string name="workout_start_new">Démarrer un nouvel entraînement</string>
     <string name="chart_period_week">Semaine</string>
+    <string name="dashboard_volume_to_date">Volume à ce jour dans votre fuseau horaire local. Cette carte utilise ses propres dates, et non le filtre du tableau de bord.</string>
+    <string name="dashboard_volume_range">%1$s – %2$s</string>
+    <string name="dashboard_volume_bucket">%1$s : %2$s</string>
+    <string name="dashboard_volume_empty">Aucun entraînement pendant cette période.</string>
     <string name="chart_period_month">Mois</string>
     <string name="chart_period_year">Année</string>
     <string name="rpe_label_easy">Facile</string>
@@ -2354,4 +2360,28 @@
     <string name="power_loss_rom_percent_of_reference">%1$d % de la référence</string>
     <string name="power_loss_trigger_only_row">Tentative de travail %1$d • observation déclencheuse, aucune répétition terminée enregistrée</string>
     <string name="exercise_edit_pending_percent_weight">Attendez la valeur de référence, choisissez une valeur disponible ou désactivez la mise à l'échelle en pourcentage et saisissez à nouveau vos poids manuellement. La désactivation restaure les poids saisis manuellement auparavant.</string>
+    <string name="settings_routine_effort">Évaluer l’effort de la routine</string>
+    <string name="settings_routine_effort_description">S’applique aux prochaines routines.</string>
+    <string name="settings_routine_effort_after_set">Après chaque série</string>
+    <string name="settings_routine_effort_at_end">À la fin</string>
+    <string name="routine_effort_prompt">Quel effort a demandé toute la routine ?</string>
+    <string name="routine_effort_optional">Facultatif. Choisissez une note de 6 à 10.</string>
+    <string name="routine_effort_choice">%1$d / 10</string>
+    <string name="routine_effort_history">Effort de la routine : %1$d / 10</string>
+    <string name="routine_effort_saving">Enregistrement…</string>
+    <string name="routine_effort_saved">Effort de la routine enregistré.</string>
+    <string name="routine_effort_error">Impossible d’enregistrer l’effort.</string>
+    <string name="routine_effort_unavailable">Impossible de noter l’effort. Réessayez ou terminez sans donner de note.</string>
+    <string name="routine_effort_retry">Réessayer</string>
+    <string name="just_lift_fast_load">Charge rapide</string>
+    <string name="just_lift_fast_load_intent">Conçu pour augmenter la résistance plus rapidement près du haut de chaque répétition</string>
+    <string name="just_lift_fast_load_review">Old School · Charge rapide · Cette série uniquement</string>
+    <string name="just_lift_fast_load_target">Objectif : %1$s</string>
+    <string name="just_lift_fast_load_start">Démarrer</string>
+    <string name="just_lift_fast_load_this_set_only">Cette série uniquement</string>
+    <string name="just_lift_manual_start_title">DÉMARRAGE MANUEL</string>
+    <string name="just_lift_manual_start_hint">Appuyez sur Démarrer pour commencer</string>
+    <string name="exercise_filter_body_part">Partie du corps</string>
+    <string name="exercise_filter_gear">Équipement</string>
+    <string name="exercise_filter_count">%1$s (%2$d)</string>
 </resources>

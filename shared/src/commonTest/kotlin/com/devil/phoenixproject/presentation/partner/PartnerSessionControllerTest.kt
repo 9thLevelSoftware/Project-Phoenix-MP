@@ -14,6 +14,7 @@ import com.devil.phoenixproject.domain.model.SetEndReason
 import com.devil.phoenixproject.domain.model.TrainingCycle
 import com.devil.phoenixproject.domain.model.WorkoutState
 import com.devil.phoenixproject.presentation.manager.MachineSafetyUiState
+import com.devil.phoenixproject.presentation.manager.finishHeldRoutine
 import com.devil.phoenixproject.presentation.manager.SetPersistence
 import com.devil.phoenixproject.presentation.partner.PartnerSessionController.Companion.GUEST_PROFILE_ID
 import com.devil.phoenixproject.presentation.partner.PartnerSessionController.Companion.PARTNER_ID
@@ -83,7 +84,7 @@ class PartnerSessionControllerTest {
         setWeights: List<Float> = emptyList(),
         partnerBodyWeightKg: Float? = null,
     ): Rig {
-        val h = DWSMTestHarness(this, hrmBleManager = hrm, onRoutineBoundary = {})
+        val h = DWSMTestHarness(this, hrmBleManager = hrm, onRoutineBoundary = {}, finalRestAddExerciseEnabled = true)
         h.fakeExerciseRepo.addExercise(exercise)
         h.fakeBleRepo.simulateConnect("Vee_Test")
         h.setActiveSummaryCountdownSeconds(summaryCountdownSeconds)
@@ -198,6 +199,8 @@ class PartnerSessionControllerTest {
             assertEquals(12f, rig.ready.adjustedWeight)
             val partnerSecond = liftSet(h)
             h.dwsm.proceedFromSummary()
+            runCurrent()
+            h.finishHeldRoutine()
             advanceUntilIdle()
 
             assertIs<RoutineFlowState.Complete>(h.coordinator.routineFlowState.value)
@@ -263,6 +266,8 @@ class PartnerSessionControllerTest {
             assertEquals(PRIMARY_ID, rig.state.currentLifter?.id)
             val ownerSet = liftSet(h)
             h.dwsm.proceedFromSummary()
+            runCurrent()
+            h.finishHeldRoutine()
             advanceUntilIdle()
 
             assertIs<RoutineFlowState.Complete>(h.coordinator.routineFlowState.value)
@@ -431,6 +436,8 @@ class PartnerSessionControllerTest {
             val ownerSet = liftSet(h)
             assertNull(h.activeSessionEngine.currentExecutionLeaseForTest().attribution)
             h.dwsm.proceedFromSummary()
+            runCurrent()
+            h.finishHeldRoutine()
             advanceUntilIdle()
 
             assertIs<RoutineFlowState.Complete>(h.coordinator.routineFlowState.value)
@@ -522,6 +529,8 @@ class PartnerSessionControllerTest {
             val solo = liftSet(h)
             assertNull(h.activeSessionEngine.currentExecutionLeaseForTest().attribution)
             h.dwsm.proceedFromSummary()
+            runCurrent()
+            h.finishHeldRoutine()
             advanceUntilIdle()
             assertIs<RoutineFlowState.Complete>(h.coordinator.routineFlowState.value)
             assertEquals("default", h.fakeWorkoutRepo.allSessions().single { it.id == solo }.profileId)
@@ -575,9 +584,9 @@ class PartnerSessionControllerTest {
             assertEquals(setOf(0 to 0), h.coordinator._completedRoutineSetKeys.value)
 
             val second = liftSetLettingTheSummaryRun(h)
-            // The routine's final summary is held until the lifter continues.
-            assertIs<WorkoutState.SetSummary>(h.coordinator.workoutState.value)
-            h.dwsm.proceedFromSummary()
+            // The timed summary has advanced, but the final decision waits for the lifter.
+            assertIs<WorkoutState.Resting>(h.coordinator.workoutState.value)
+            h.finishHeldRoutine()
             advanceUntilIdle()
             assertIs<RoutineFlowState.Complete>(h.coordinator.routineFlowState.value)
             val sessions = h.fakeWorkoutRepo.allSessions().associateBy { it.id }
@@ -696,6 +705,8 @@ class PartnerSessionControllerTest {
                 assertEquals(PARTNER_ID, rig.state.currentLifter?.id)
                 liftSet(h)
                 h.dwsm.proceedFromSummary()
+                runCurrent()
+                h.finishHeldRoutine()
                 advanceUntilIdle()
                 assertIs<RoutineFlowState.Complete>(h.coordinator.routineFlowState.value)
 
@@ -762,6 +773,8 @@ class PartnerSessionControllerTest {
             assertEquals(PARTNER_ID, rig.state.currentLifter?.id)
             liftSet(h)
             h.dwsm.proceedFromSummary()
+            runCurrent()
+            h.finishHeldRoutine()
             advanceUntilIdle()
             assertIs<RoutineFlowState.Complete>(h.coordinator.routineFlowState.value)
             assertEquals(
@@ -859,6 +872,8 @@ class PartnerSessionControllerTest {
             assertEquals(0 to 1, rig.ready.exerciseIndex to rig.ready.setIndex)
             val second = liftSet(h)
             h.dwsm.proceedFromSummary()
+            runCurrent()
+            h.finishHeldRoutine()
             advanceUntilIdle()
             assertIs<RoutineFlowState.Complete>(h.coordinator.routineFlowState.value)
             val sessions = h.fakeWorkoutRepo.allSessions()

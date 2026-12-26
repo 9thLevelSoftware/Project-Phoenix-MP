@@ -88,10 +88,12 @@ import com.devil.phoenixproject.presentation.manager.HistoryManager
 import com.devil.phoenixproject.presentation.manager.JustLiftDefaults
 import com.devil.phoenixproject.presentation.manager.MachineTeardownState
 import com.devil.phoenixproject.presentation.manager.MachineSafetyCoordinator
+import com.devil.phoenixproject.presentation.manager.OldSchoolFastLoadPolicy
 import com.devil.phoenixproject.presentation.manager.MachineSafetyHazardIdentity
 import com.devil.phoenixproject.presentation.manager.MachineSafetyRecoveryRequestResult
 import com.devil.phoenixproject.presentation.manager.MachineSafetyUiState
 import com.devil.phoenixproject.presentation.manager.RestActionIdentity
+import com.devil.phoenixproject.presentation.manager.FinalRestDecision
 import com.devil.phoenixproject.presentation.manager.RestTransitionCommand
 import com.devil.phoenixproject.presentation.manager.RoutineResumeDiscardResult
 import com.devil.phoenixproject.presentation.manager.RoutineResumeDiscovery
@@ -227,6 +229,7 @@ internal class RoutineResumeOperationGate {
 }
 
 internal sealed interface RoutineResumeUiDecision {
+    data object NavigateRecoveredSetReady : RoutineResumeUiDecision
     data object ResumeInMemory : RoutineResumeUiDecision
     data object NavigateActiveWorkout : RoutineResumeUiDecision
     data class NavigateManualSetReady(
@@ -253,6 +256,7 @@ internal sealed interface RoutineResumeUiOperation {
 }
 
 internal sealed interface RoutineResumeUiOutcome {
+    data object NavigateRecoveredSetReady : RoutineResumeUiOutcome
     data object NavigateActiveWorkout : RoutineResumeUiOutcome
     data object StartAndNavigateActiveWorkout : RoutineResumeUiOutcome
     data class EnterSetReady(val exerciseIndex: Int, val setIndex: Int) : RoutineResumeUiOutcome
@@ -345,6 +349,7 @@ private suspend fun routeRoutineResumeUiDecision(
     authority: RoutineResumeActionAuthority,
     port: RoutineResumeUiPort,
 ): RoutineResumeUiOutcome = when (decision) {
+    RoutineResumeUiDecision.NavigateRecoveredSetReady -> RoutineResumeUiOutcome.NavigateRecoveredSetReady
     RoutineResumeUiDecision.NavigateActiveWorkout ->
         RoutineResumeUiOutcome.NavigateActiveWorkout
 
@@ -496,6 +501,9 @@ internal fun routineResumeUiDecision(
     handle: RoutineResumeHandle,
     result: ActiveWorkoutRuntimeResumeResult,
 ): RoutineResumeUiDecision = when (result) {
+    ActiveWorkoutRuntimeResumeResult.RestoredSetReady -> if (handle is RoutineResumeHandle.Persisted) {
+        RoutineResumeUiDecision.NavigateRecoveredSetReady
+    } else RoutineResumeUiDecision.DismissDialog
     ActiveWorkoutRuntimeResumeResult.RestoredRest ->
         if (handle is RoutineResumeHandle.Persisted) {
             RoutineResumeUiDecision.NavigateActiveWorkout
@@ -547,6 +555,8 @@ internal fun routineResumeDiscardUiDecision(
 
 class MainViewModel(
     private val bleRepository: BleRepository,
+    // Issue #1522: true only for phone composition (Android/iOS); TV keeps the default.
+    private val finalRestAddExerciseEnabled: Boolean = false,
     val workoutRepository: WorkoutRepository,
     val exerciseRepository: ExerciseRepository,
     val personalRecordRepository: PersonalRecordRepository,
@@ -594,6 +604,9 @@ class MainViewModel(
     private val biomechanicsDispatcher: CoroutineDispatcher = Dispatchers.Default,
     // Issue #1428: a partner's own body weight for their bodyweight sets.
     private val profilePreferencesRepository: ProfilePreferencesRepository? = null,
+    private val routineEffortStore: com.devil.phoenixproject.data.preferences.SettingsRoutineEffortPreferenceStore? = null,
+    val routineEffortCompletion: com.devil.phoenixproject.presentation.manager.RoutineEffortCompletion? = null,
+    private val oldSchoolFastLoadPolicy: OldSchoolFastLoadPolicy = OldSchoolFastLoadPolicy(false),
 ) : ViewModel() {
 
     // Shared haptic events flow - created here, passed to both GamificationManager and WorkoutSessionManager
@@ -603,7 +616,10 @@ class MainViewModel(
     )
 
     // === Phase 1b: SettingsManager (extracted from this class) ===
-    private val settingsManager = SettingsManager(preferencesManager, userProfileRepository, viewModelScope)
+    private val settingsManager = SettingsManager(preferencesManager, userProfileRepository, viewModelScope, routineEffortStore)
+    val routineEffortSelection get() = settingsManager.routineEffortSelection
+    fun setRoutineEffortMode(profileId: String, mode: com.devil.phoenixproject.data.preferences.RoutineEffortMode) =
+        settingsManager.setRoutineEffortMode(mode, profileId)
 
     // === Phase 1a: HistoryManager (extracted from this class) ===
     val historyManager = HistoryManager(workoutRepository, personalRecordRepository, userProfileRepository, viewModelScope)
@@ -754,6 +770,7 @@ class MainViewModel(
     // === Phase 3: WorkoutSessionManager (extracted from this class) ===
     val workoutSessionManager = DefaultWorkoutSessionManager(
         bleRepository = bleRepository,
+        finalRestAddExerciseEnabled = finalRestAddExerciseEnabled,
         workoutRepository = workoutRepository,
         exerciseRepository = exerciseRepository,
         personalRecordRepository = personalRecordRepository,
@@ -785,7 +802,8 @@ class MainViewModel(
         recentJustLiftExerciseStore = recentJustLiftExerciseStore,
         hrmBleManager = hrmBleManager,
         biomechanicsDispatcher = biomechanicsDispatcher,
-    )
+        oldSchoolFastLoadPolicy = oldSchoolFastLoadPolicy,
+    ).also { it.routineFlowManager.routineEffortCompletion = routineEffortCompletion }
 
     /** Issue #1428: the partner workout running on top of the routine engine, if any. */
     internal val partnerSession = PartnerSessionController(
@@ -891,6 +909,11 @@ class MainViewModel(
     val repRanges: StateFlow<com.devil.phoenixproject.domain.usecase.RepRanges?> get() = workoutSessionManager.coordinator.repRanges
     val autoStopState: StateFlow<AutoStopUiState> get() = workoutSessionManager.coordinator.autoStopState
     val autoStartCountdown: StateFlow<Int?> get() = workoutSessionManager.coordinator.autoStartCountdown
+    val oldSchoolFastLoadAvailable: Boolean get() = oldSchoolFastLoadPolicy.enabled
+    val oldSchoolFastLoadReview get() = workoutSessionManager.oldSchoolFastLoadReview
+    fun armOldSchoolFastLoad() = workoutSessionManager.armOldSchoolFastLoad()
+    fun cancelOldSchoolFastLoad(token: Long? = null) = workoutSessionManager.cancelOldSchoolFastLoad(token)
+    fun confirmOldSchoolFastLoad(token: Long) = workoutSessionManager.confirmOldSchoolFastLoad(token)
     val hapticEvents: SharedFlow<HapticEvent> get() = workoutSessionManager.coordinator.hapticEvents
     val userFeedbackEvents: SharedFlow<String> get() = workoutSessionManager.coordinator.userFeedbackEvents
 
@@ -1003,6 +1026,8 @@ class MainViewModel(
 
     val workoutHistory: StateFlow<List<WorkoutSession>> get() = historyManager.workoutHistory
     val allWorkoutSessions: StateFlow<List<WorkoutSession>> get() = historyManager.allWorkoutSessions
+    val fullHistoryState get() = historyManager.fullHistoryState
+    fun retryFullHistory() = historyManager.retryFullHistory()
 
     /**
      * Recent sessions for a specific exercise, filtered by profile.
@@ -1183,11 +1208,12 @@ class MainViewModel(
     fun resetForNewWorkout() = workoutSessionManager.resetForNewWorkout()
     fun proceedFromSummary() = workoutSessionManager.proceedFromSummary()
 
-    // ===== Issue #1018: session-only "Add Exercise" from the terminal set summary =====
-    fun appendExerciseToActiveSession(exercise: RoutineExercise): Boolean =
-        workoutSessionManager.appendExerciseToActiveSession(exercise)
-
-    fun cancelSummaryAutoAdvance() = workoutSessionManager.cancelSummaryAutoAdvance()
+    val finalRestDecision get() = workoutSessionManager.finalRestDecision
+    suspend fun beginFinalRestEdit(expected: FinalRestDecision) = workoutSessionManager.beginFinalRestEdit(expected)
+    suspend fun cancelFinalRestEdit(expected: FinalRestDecision) = workoutSessionManager.cancelFinalRestEdit(expected)
+    suspend fun confirmFinalRestEdit(expected: FinalRestDecision, exercise: RoutineExercise) = workoutSessionManager.confirmFinalRestEdit(expected, exercise)
+    suspend fun continueFinalRest(expected: FinalRestDecision) = workoutSessionManager.continueFinalRest(expected)
+    suspend fun endFinalRest(expected: FinalRestDecision) = workoutSessionManager.endFinalRest(expected)
 
     fun isTerminalRoutineSummary(): Boolean = workoutSessionManager.isTerminalRoutineSummary()
     fun skipRest() = workoutSessionManager.skipRest()

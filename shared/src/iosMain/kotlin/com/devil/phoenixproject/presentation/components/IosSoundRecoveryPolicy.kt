@@ -9,25 +9,25 @@ internal interface IosSoundRecoveryHost {
     fun activateSession(): Boolean
 
     /**
-     * Full pool rebuild through the existing `stopAndClearPlayers()` +
-     * `loadAllSounds()` path (the same path the media-services-reset rebuild
-     * uses). [reason] names the arming event for diagnostics.
+     * Stops and discards every cached player (the same path the
+     * media-services-reset rebuild uses), so the next cue creates a fresh one.
+     * [reason] names the arming event for diagnostics.
      */
     fun rebuildPlayers(reason: String)
-
-    /** Re-primes the cached pool in place (`prepareToPlay()` on every player). */
-    fun reprepareCachedPlayers()
 
     /** Diagnostic hook for every recovery pass. */
     fun recordRecovery(trigger: String, outcome: IosSoundRecoveryOutcome)
 }
 
 internal enum class IosSoundRecoveryOutcome {
-    /** Session activated and the player pool was rebuilt. */
+    /** Session activated and the cached players were discarded. */
     REBUILT,
 
-    /** Session activated and the cached pool was re-primed in place. */
-    REPREPARED,
+    /**
+     * Session activated; no rebuild was armed. Nothing is re-prepared: players
+     * are prepared per cue (#1490).
+     */
+    REACTIVATED,
 
     /** Activation failed; flags stay set so the next foreground cue retries. */
     ACTIVATION_FAILED,
@@ -55,6 +55,8 @@ internal enum class IosCuePlaybackOutcome {
  * Focus-loss recovery used to reactivate the session and re-prepare the
  * cached `AVAudioPlayer` pool, but never rebuilt it, so a pool invalidated
  * while the app was backgrounded stayed silent until a process restart.
+ * Since #1490 the cached players are created lazily per cue, so a rebuild
+ * only discards them.
  *
  * Arming events set [playersNeedRebuild]: a background transition, an
  * interruption Began, a cue that arrives while the app is not active, and the
@@ -64,8 +66,8 @@ internal enum class IosCuePlaybackOutcome {
  *
  * Rebuild cap: one rebuild per arming event. Consecutive `play() == false`
  * results do not re-arm until a cue plays successfully, so a persistent
- * failure only reactivates the session and retries; it never reloads the
- * ~124-player pool on every cue.
+ * failure only reactivates the session and retries; it never discards the
+ * cached players on every cue.
  */
 internal class IosSoundRecoveryPolicy(private val host: IosSoundRecoveryHost) {
     var sessionNeedsRecovery: Boolean = false
@@ -117,8 +119,7 @@ internal class IosSoundRecoveryPolicy(private val host: IosSoundRecoveryHost) {
             }
             else -> {
                 sessionNeedsRecovery = false
-                host.reprepareCachedPlayers()
-                IosSoundRecoveryOutcome.REPREPARED
+                IosSoundRecoveryOutcome.REACTIVATED
             }
         }
         host.recordRecovery(trigger, outcome)

@@ -30,6 +30,10 @@ import com.devil.phoenixproject.domain.model.IntegrationProvider
 import com.devil.phoenixproject.domain.model.WeightUnit
 import com.devil.phoenixproject.isIosPlatform
 import com.devil.phoenixproject.presentation.components.PhoenixDialogActions
+import com.devil.phoenixproject.presentation.components.WorkoutExportPicker1534
+import com.devil.phoenixproject.presentation.components.select
+import com.devil.phoenixproject.presentation.viewmodel.StrongExportPhase
+import com.devil.phoenixproject.util.StrongExportSaver
 import com.devil.phoenixproject.presentation.components.DestructiveConfirmDialog
 import com.devil.phoenixproject.presentation.components.LoadingIndicator
 import com.devil.phoenixproject.presentation.components.LoadingIndicatorSize
@@ -328,6 +332,66 @@ fun IntegrationsScreen(
     // ── Weight unit toggle for CSV export ─────────────────────────────────────
     var csvWeightUnit by remember(weightUnit) { mutableStateOf(weightUnit) }
 
+    val strong = viewModel.strongExport
+    val target by strong.state.collectAsState()
+    DisposableEffect(strong) { onDispose { strong.state.value?.let { strong.dismiss(it.id) } } }
+    val strongFormat = stringResource(Res.string.strong_export_format)
+    target?.let { draft -> key(draft.id) {
+        SideEffect { strong.updateUnit(draft.id, csvWeightUnit) }
+        val dismiss = { strong.dismiss(draft.id) }
+        val unitLabel = stringResource(if (draft.unit == WeightUnit.KG) Res.string.label_kg else Res.string.label_lbs)
+        val formatAndUnit = "$strongFormat · $unitLabel"
+        // Keep the picker mounted underneath native sheets/disclosures. Its exact
+        // dates or radio selection survive a revalidation failure or cancelled save.
+        WorkoutExportPicker1534(
+            index = draft.index,
+            formatLabel = if (draft.failed) "$formatAndUnit · ${stringResource(Res.string.strong_export_retry)}" else formatAndUnit,
+            busy = draft.phase != StrongExportPhase.Picker,
+            changed = draft.changed,
+            loading = draft.phase == StrongExportPhase.Loading || draft.phase == StrongExportPhase.LoadFailed,
+            onConfirm = { scope, preview -> strong.confirm(draft.id, scope::select, preview) },
+            onDismiss = dismiss,
+        )
+        when (draft.phase) {
+            StrongExportPhase.Warning -> PhoenixModalDialogFrame(
+                title = stringResource(Res.string.power_loss_legacy_export_title),
+                onDismiss = dismiss,
+                actions = {
+                    PhoenixDialogActions(
+                        confirmLabel = stringResource(Res.string.power_loss_legacy_export_continue),
+                        onConfirm = { strong.continueCsv(draft.id) },
+                        dismissLabel = stringResource(Res.string.power_loss_export_entry),
+                        onDismiss = { strong.choosePower(draft.id) },
+                        stacked = isCompactAccessibilityLayout(),
+                    )
+                },
+            ) { PhoenixMutedText(stringResource(Res.string.power_loss_legacy_export_disclosure)) }
+            StrongExportPhase.ConfirmPower -> PhoenixModalDialogFrame(
+                title = stringResource(Res.string.strong_export_power_title),
+                onDismiss = { strong.backToWarning(draft.id) },
+                confirmLabel = stringResource(Res.string.strong_export_confirm_json),
+                onConfirm = { strong.confirmPower(draft.id) },
+                dismissLabel = stringResource(Res.string.action_back),
+            ) {
+                PhoenixMutedText(stringResource(Res.string.strong_export_power_detail))
+                if (draft.failed) PhoenixMutedText(stringResource(Res.string.strong_export_retry))
+            }
+            StrongExportPhase.LoadFailed -> PhoenixModalDialogFrame(
+                title = strongFormat, onDismiss = dismiss,
+                confirmLabel = stringResource(Res.string.action_retry), onConfirm = { strong.retryLoad(draft.id) },
+                dismissLabel = stringResource(Res.string.action_cancel),
+            ) { PhoenixMutedText(stringResource(Res.string.strong_export_load_failed)) }
+            StrongExportPhase.Save -> draft.output?.let { output -> key(output) {
+                StrongExportSaver(output.fileName, output.content, output.json, { strong.canSave(draft.id, output) }) { saved ->
+                    if (strong.finishSave(draft.id, output, saved) && saved) {
+                        scope.launch { snackbarHostState.showSnackbar(if (output.json) powerSavedMessage else csvSavedMessage) }
+                    }
+                }
+            } }
+            else -> Unit
+        }
+    } }
+
     // ── Main content ─────────────────────────────────────────────────────────
     PhoenixScreenBackground(modifier) {
         Column(
@@ -605,6 +669,12 @@ fun IntegrationsScreen(
                             loading = uiState.isImporting,
                         )
                     }
+                    PhoenixButton(
+                        label = stringResource(Res.string.workout_export_1534_title),
+                        onClick = { strong.open(csvWeightUnit) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = target == null && !uiState.isExporting && !uiState.isPowerExporting,
+                    )
                     // Issue #1392: power-loss results live only on this device and leave it
                     // through backup or this versioned power-data export.
                     PhoenixButton(
@@ -634,6 +704,18 @@ fun IntegrationsScreen(
                     },
                 ) {
                     PhoenixMutedText(stringResource(Res.string.power_loss_legacy_export_disclosure))
+                }
+            }
+
+            if (uiState.powerExportConfirmationVisible) {
+                PhoenixModalDialogFrame(
+                    title = stringResource(Res.string.strong_export_power_title),
+                    onDismiss = { viewModel.backFromPowerExportConfirmation() },
+                    confirmLabel = stringResource(Res.string.strong_export_confirm_json),
+                    onConfirm = { viewModel.confirmFullProfilePowerExport() },
+                    dismissLabel = stringResource(Res.string.action_back),
+                ) {
+                    PhoenixMutedText(stringResource(Res.string.strong_export_power_detail))
                 }
             }
 

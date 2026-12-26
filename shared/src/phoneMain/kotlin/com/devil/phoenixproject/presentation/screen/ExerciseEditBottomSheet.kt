@@ -181,6 +181,7 @@ fun ExerciseEditBottomSheet(
     // caller supplies the LAST connected trainer's ceiling (widest hardware when unknown).
     planningMaxWeightPerCableKg: Float = Constants.MAX_WEIGHT_PER_CABLE_KG,
     primaryActionEnabled: Boolean = true,
+    scopeLabel: String? = null,
     primaryActionSupportingContent: (@Composable () -> Unit)? = null,
 ) {
     // Use the same DI-configured resolver as workout-start weight resolution.
@@ -394,6 +395,9 @@ fun ExerciseEditBottomSheet(
                     subtitle = exercise.exercise.displayName,
                     onClose = dismissSheet,
                 )
+                if (scopeLabel != null) {
+                    Text(scopeLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
             }
 
             Spacer(modifier = Modifier.height(Spacing.small))

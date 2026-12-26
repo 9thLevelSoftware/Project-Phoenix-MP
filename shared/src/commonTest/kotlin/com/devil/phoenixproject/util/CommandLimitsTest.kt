@@ -16,20 +16,19 @@ import kotlin.test.assertTrue
 class CommandLimitsTest {
 
     @Test
-    fun `per-cable ceiling is the connected models and unknown fails closed`() {
+    fun `every model is capped at 100 kg per cable`() {
+        // The advertised name cannot tell the models apart, so no guess may raise the ceiling.
         assertEquals(100f, CommandLimits.maxWeightPerCableKg(PhoenixModel.VFormTrainer))
-        assertEquals(110f, CommandLimits.maxWeightPerCableKg(PhoenixModel.TrainerPlus))
+        assertEquals(100f, CommandLimits.maxWeightPerCableKg(PhoenixModel.TrainerPlus))
         assertEquals(100f, CommandLimits.maxWeightPerCableKg(PhoenixModel.Unknown))
         assertEquals(100f, CommandLimits.maxWeightPerCableKg(null))
     }
 
     @Test
-    fun `planning ceiling opens up when the model is unknown`() {
-        // The editor is used offline: a Trainer+ owner must be able to plan 110 before
-        // ever connecting. A known V-Form is still held to its own ceiling.
-        assertEquals(110f, CommandLimits.planningMaxWeightPerCableKg(null))
-        assertEquals(110f, CommandLimits.planningMaxWeightPerCableKg(PhoenixModel.Unknown))
-        assertEquals(110f, CommandLimits.planningMaxWeightPerCableKg(PhoenixModel.TrainerPlus))
+    fun `planning ceiling matches the command ceiling for every model`() {
+        assertEquals(100f, CommandLimits.planningMaxWeightPerCableKg(null))
+        assertEquals(100f, CommandLimits.planningMaxWeightPerCableKg(PhoenixModel.Unknown))
+        assertEquals(100f, CommandLimits.planningMaxWeightPerCableKg(PhoenixModel.TrainerPlus))
         assertEquals(100f, CommandLimits.planningMaxWeightPerCableKg(PhoenixModel.VFormTrainer))
     }
 
@@ -54,8 +53,8 @@ class CommandLimitsTest {
         assertTrue(vForm.weightCapped)
 
         val trainerPlus = CommandLimits.resolve(105f, 0f, PhoenixModel.TrainerPlus)
-        assertEquals(105f, trainerPlus.weightPerCableKg)
-        assertFalse(trainerPlus.weightCapped)
+        assertEquals(100f, trainerPlus.weightPerCableKg)
+        assertTrue(trainerPlus.weightCapped)
 
         val unknown = CommandLimits.resolve(105f, 0f, PhoenixModel.Unknown)
         assertEquals(100f, unknown.weightPerCableKg)

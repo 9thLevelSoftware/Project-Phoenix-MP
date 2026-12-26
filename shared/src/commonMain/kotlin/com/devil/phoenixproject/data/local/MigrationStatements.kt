@@ -1889,6 +1889,16 @@ WHERE gs.rowid = (
         )""",
     )
 
+    // Migration 73: local-only routine effort, keyed by owner and execution.
+    73 -> listOf(
+        """CREATE TABLE IF NOT EXISTS RoutineEffortRating (
+            profile_id TEXT NOT NULL,
+            routine_session_id TEXT NOT NULL,
+            score INTEGER NOT NULL CHECK(typeof(score) = 'integer' AND score BETWEEN 6 AND 10),
+            PRIMARY KEY (profile_id, routine_session_id)
+        )""",
+    )
+
     else -> emptyList()
 }
 

@@ -146,7 +146,7 @@ class RecommendWeightAdjustmentUseCaseTest {
             input(
                 targetReps = 10,
                 actualReps = 10,
-                currentWeight = 110f,
+                currentWeight = 100f,
                 increment = 2.5f,
                 quality = qualitySummary(scores = listOf(95, 92, 90)),
             ),

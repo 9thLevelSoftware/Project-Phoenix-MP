@@ -1,0 +1,20 @@
+<resources>
+    <string name="workout_export_1534_title">Trainingen kiezen voor CSV-export</string>
+    <string name="workout_export_1534_one">Eén training</string>
+    <string name="workout_export_1534_dates">Eigen datumbereik</string>
+    <string name="workout_export_1534_from">Van</string>
+    <string name="workout_export_1534_through">Tot en met</string>
+    <string name="workout_export_1534_from_value">Van: %1$s</string>
+    <string name="workout_export_1534_through_value">Tot en met: %1$s</string>
+    <string name="workout_export_1534_not_set">Niet ingesteld</string>
+    <string name="workout_export_1534_choose_one">Kies een training om te exporteren.</string>
+    <string name="workout_export_1534_no_history">Er zijn geen trainingen om te exporteren.</string>
+    <string name="workout_export_1534_missing">Kies een begin- en einddatum.</string>
+    <string name="workout_export_1534_reversed">De einddatum mag niet vóór de begindatum liggen.</string>
+    <string name="workout_export_1534_empty">Geen trainingen in deze periode. Probeer andere datums.</string>
+    <string name="workout_export_1534_count">Geselecteerde trainingen: %1$d · Sets: %2$d</string>
+    <string name="workout_export_1534_context">Oefeningen: %1$d · Sets: %2$d</string>
+    <string name="workout_export_1534_unknown">Training</string>
+    <string name="workout_export_1534_export">CSV exporteren</string>
+    <string name="workout_export_1534_changed">De trainingen zijn gewijzigd. Controleer de bijgewerkte selectie en bevestig opnieuw.</string>
+</resources>

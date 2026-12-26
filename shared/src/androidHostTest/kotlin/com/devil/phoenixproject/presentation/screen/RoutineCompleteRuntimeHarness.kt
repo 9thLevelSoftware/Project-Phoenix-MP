@@ -59,7 +59,9 @@ import kotlinx.coroutines.cancel
  * Robolectric + Compose runtime harness: real state collection, real layout
  * measurement, real semantics, real exit action order.
  */
-internal class RoutineCompleteRuntimeFixture {
+internal class RoutineCompleteRuntimeFixture(
+    routineEffortCompletion: com.devil.phoenixproject.presentation.manager.RoutineEffortCompletion? = null,
+) {
     val fakeBleRepository = FakeBleRepository()
     val fakeWorkoutRepository = FakeWorkoutRepository()
     val fakeExerciseRepository = FakeExerciseRepository()
@@ -77,6 +79,7 @@ internal class RoutineCompleteRuntimeFixture {
         ProfileEquipmentRackRepository(fakeUserProfileRepository, equipmentRackScope)
 
     val viewModel: MainViewModel = MainViewModel(
+        routineEffortCompletion = routineEffortCompletion,
         bleRepository = fakeBleRepository,
         workoutRepository = fakeWorkoutRepository,
         exerciseRepository = fakeExerciseRepository,

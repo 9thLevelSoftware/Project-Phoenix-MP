@@ -7,7 +7,6 @@ import com.devil.phoenixproject.domain.model.PhoenixModel
 import com.devil.phoenixproject.domain.model.ProgramMode
 import com.devil.phoenixproject.domain.model.WorkoutParameters
 import com.devil.phoenixproject.util.BlePacketFactory
-import com.devil.phoenixproject.util.CommandLimits
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -31,15 +30,16 @@ class FakeBleRepositoryTest {
     }
 
     @Test
-    fun `connect resolves hardwareModel from device name and enforces VForm 100kg ceiling`() = runTest {
+    fun `connect resolves hardwareModel from device name and enforces the 100kg ceiling for every model`() = runTest {
         val repository = FakeBleRepository()
-        val overVFormFrame = BlePacketFactory.createProgramParams(
+        val overweightFrame = BlePacketFactory.createProgramParams(
             params = WorkoutParameters(
                 programMode = ProgramMode.OldSchool,
                 reps = 10,
                 weightPerCableKg = 105f,
             ),
-            maxWeightPerCableKg = CommandLimits.TRAINER_PLUS_MAX_WEIGHT_PER_CABLE_KG,
+            // Built past the real ceiling on purpose; the repository must refuse it.
+            maxWeightPerCableKg = 110f,
         )
 
         val vFormConnect = repository.connect(ScannedDevice("Vee_VForm", "AA:BB:CC:DD:EE:FF", -55))
@@ -50,7 +50,7 @@ class FakeBleRepositoryTest {
             (repository.connectionState.value as ConnectionState.Connected).hardwareModel,
         )
         assertFailsWith<AssertionError> {
-            repository.sendWorkoutCommand(overVFormFrame)
+            repository.sendWorkoutCommand(overweightFrame)
         }
 
         val trainerPlusConnect = repository.connect(ScannedDevice("VIT_TrainerPlus", "11:22:33:44:55:66", -50))
@@ -60,7 +60,9 @@ class FakeBleRepositoryTest {
             PhoenixModel.TrainerPlus,
             (repository.connectionState.value as ConnectionState.Connected).hardwareModel,
         )
-        assertTrue(repository.sendWorkoutCommand(overVFormFrame).isSuccess)
+        assertFailsWith<AssertionError> {
+            repository.sendWorkoutCommand(overweightFrame)
+        }
 
         val unknownConnect = repository.connect(ScannedDevice("Unknown_Unit", "22:33:44:55:66:77", -60))
         assertTrue(unknownConnect.isSuccess)
@@ -70,7 +72,7 @@ class FakeBleRepositoryTest {
             (repository.connectionState.value as ConnectionState.Connected).hardwareModel,
         )
         assertFailsWith<AssertionError> {
-            repository.sendWorkoutCommand(overVFormFrame)
+            repository.sendWorkoutCommand(overweightFrame)
         }
 
         val scanConnect = repository.scanAndConnect(timeoutMs = 1_000L)

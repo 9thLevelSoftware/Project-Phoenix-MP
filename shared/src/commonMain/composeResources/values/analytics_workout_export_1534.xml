@@ -1,0 +1,4 @@
+<resources>
+    <string name="analytics_targeted_history_action">Choose workouts for Phoenix History CSV</string>
+    <string name="analytics_targeted_history_format">Phoenix History CSV</string>
+</resources>

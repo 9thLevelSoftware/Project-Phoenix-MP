@@ -155,6 +155,10 @@ object BleConstants {
         // Sample validation
         const val MIN_POSITION = -10000 // Valid position range
         const val MAX_POSITION = 10000 // Valid position range
+
+        // Sanity bound for MEASURED load, not a weight limit. A program frame sends
+        // forceMax = target + 10 kg of headroom, so a 100 kg set may read up to 110 kg.
+        const val MAX_MEASURED_LOAD_PER_CABLE_KG = 110f
         const val POSITION_JUMP_THRESHOLD = 200.0f // Max allowed position change between samples (mm)
 
         // Handle state hysteresis - Issue #176: Dynamic baseline threshold for overhead pulley setups

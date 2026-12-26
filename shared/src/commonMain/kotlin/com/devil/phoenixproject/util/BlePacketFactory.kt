@@ -63,6 +63,7 @@ object BlePacketFactory {
         // counter and the app agree on when the set is finite. Null/REP keeps the
         // historical encoding byte-for-byte.
         targetPlan: com.devil.phoenixproject.domain.powerloss.ExecutionTargetPlan? = null,
+        oldSchoolFastLoad: Boolean = false,
     ): ByteArray {
         WorkoutCommandValidator.validateProgramParams(params, maxWeightPerCableKg, targetPlan).getOrThrow()
 
@@ -144,7 +145,7 @@ object BlePacketFactory {
         frame[0x2f] = 0x00
 
         // Get the mode profile block (32 bytes for offsets 0x30-0x4F)
-        val profile = getActivationPhases(profileMode)
+        val profile = getActivationPhases(profileMode, oldSchoolFastLoad && params.programMode is ProgramMode.OldSchool && !params.isEchoMode)
         profile.copyInto(frame, 0x30)
 
         // The activation force config block keeps the selected force separate
@@ -154,8 +155,8 @@ object BlePacketFactory {
         // with force/progression leaves EccentricOnly unable to apply weight.
         val targetWeightPerCable = params.weightPerCableKg
         // forceMax (0x54) is the firmware's force-limit headroom, not a commanded load: it is
-        // deliberately targetWeight + 10 and therefore sits ABOVE the per-cable ceiling (110 on
-        // a V-Form clamped to 100). The machine never pulls it; A-001 records that firmware caps
+        // deliberately targetWeight + 10 and therefore sits ABOVE the per-cable ceiling (110 for a
+        // 100 kg target). The machine never pulls it; A-001 records that firmware caps
         // force. It is the one field the model ceiling does not bound, so FakeBleRepository
         // records it without asserting on it.
         val effectiveKg = targetWeightPerCable + 10.0f
@@ -344,7 +345,7 @@ object BlePacketFactory {
      * Returns 32 bytes: 16 bytes concentric phase + 16 bytes eccentric phase.
      * Each phase contains velocity ramp shorts and smoothing floats matching the machine protocol.
      */
-    private fun getActivationPhases(mode: ProgramMode): ByteArray {
+    private fun getActivationPhases(mode: ProgramMode, oldSchoolFastLoad: Boolean = false): ByteArray {
         val buffer = ByteArray(32)
 
         when (mode) {
@@ -358,9 +359,9 @@ object BlePacketFactory {
                 putShortLE(buffer, 0x10, -1300)
                 putShortLE(buffer, 0x12, -1200)
                 putFloatLE(buffer, 0x14, 100.0f)
-                putShortLE(buffer, 0x18, -260)
-                putShortLE(buffer, 0x1a, -110)
-                putFloatLE(buffer, 0x1c, 0.0f)
+                putShortLE(buffer, 0x18, if (oldSchoolFastLoad && mode is ProgramMode.OldSchool) -100 else -260)
+                putShortLE(buffer, 0x1a, if (oldSchoolFastLoad && mode is ProgramMode.OldSchool) -50 else -110)
+                putFloatLE(buffer, 0x1c, if (oldSchoolFastLoad && mode is ProgramMode.OldSchool) 20.0f else 0.0f)
             }
 
             is ProgramMode.Pump -> {
