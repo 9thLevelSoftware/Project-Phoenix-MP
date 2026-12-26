@@ -680,6 +680,27 @@ class SqlDelightWorkoutRepositoryTest {
         }
     }
 
+    @Test
+    fun `full profile history observes inserts and soft deletion beyond recent limit`() = runTest {
+        repeat(21) { i ->
+            repository.saveSession(workoutSession("volume-$i", "a", "bench", 1_000L + i, workingReps = 5)
+                .copy(totalVolumeKg = 1f, routineSessionId = if (i == 0) "oldest" else null))
+        }
+        repository.saveSession(workoutSession("other-volume", "b", "bench", 2_000L, workingReps = 5).copy(totalVolumeKg = 100f))
+        repository.getAllSessions("a").test {
+            assertEquals(21.0, awaitItem().sumOf { it.totalVolumeKg!!.toDouble() })
+            repository.saveSession(workoutSession("volume-new", "a", "bench", 3_000L, workingReps = 5)
+                .copy(totalVolumeKg = 2f))
+            assertEquals(23.0, awaitItem().sumOf { it.totalVolumeKg!!.toDouble() })
+            database.phoenixDatabaseQueries.softDeleteSessionsByRoutineSessionId(1L, 1L, "oldest")
+            var afterDelete = awaitItem()
+            while (afterDelete.any { it.id == "volume-0" }) afterDelete = awaitItem()
+            assertEquals(22.0, afterDelete.sumOf { it.totalVolumeKg!!.toDouble() })
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertEquals(100.0, repository.getAllSessions("b").first().sumOf { it.totalVolumeKg!!.toDouble() })
+    }
+
     // ========== F-034: targeted history queries ==========
 
     @Test
