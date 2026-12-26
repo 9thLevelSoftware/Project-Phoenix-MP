@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -82,10 +83,11 @@ class RoutinesRenderTest {
     )
 
     @Composable
-    private fun Tab(routines: List<Routine>, withProfiles: Boolean = false) {
+    private fun Tab(routines: List<Routine>, withProfiles: Boolean = false, activeProfileId: String = "default") {
         Box(Modifier.fillMaxSize().background(screenBackgroundBrush())) {
             RoutinesTab(
                 routines = routines,
+                activeProfileId = activeProfileId,
                 routineGroups = if (routines.isEmpty()) emptyList() else listOf(RoutineGroup(id = "ppl", name = "Push / Pull / Legs")),
                 profiles = if (withProfiles) listOf(UserProfile(id = "other", name = "Sam", colorIndex = 1, createdAt = 0L, isActive = false)) else emptyList(),
                 onMoveToProfile = { ids, target -> events += "moveProfile:${ids.sorted()}:$target" },
@@ -113,6 +115,11 @@ class RoutinesRenderTest {
         rule.onNodeWithText("Create New Routine").performClick()
         rule.onNodeWithContentDescription("Import routines from CSV").performClick()
         rule.onNodeWithText("Ungrouped").assertIsDisplayed()
+        // Named groups start closed: heading and ungrouped row only, no child rows (#1536).
+        rule.onNodeWithText("Push / Pull / Legs").assertIsDisplayed()
+        rule.onNodeWithText("Leg Day A").assertDoesNotExist()
+        rule.onNodeWithText("Full Body Express").assertIsDisplayed()
+        rule.onNodeWithText("Push / Pull / Legs").performClick()
         rule.onNodeWithText("Leg Day A").performClick()
         rule.saveScreen(shot)
         rule.onNodeWithText("Start Workout").performClick()
@@ -129,6 +136,7 @@ class RoutinesRenderTest {
     @Test
     fun selectionMovesActionsToTheBottomBar() {
         rule.setScreen(ThemeMode.DARK) { Tab(routines) }
+        rule.onNodeWithText("Push / Pull / Legs").performClick()
         rule.onNodeWithText("Leg Day A").performTouchInput { longClick() }
         rule.onNodeWithText("Pull Day").performClick()
         rule.onNodeWithText("Create New Routine").assertDoesNotExist()
@@ -143,6 +151,7 @@ class RoutinesRenderTest {
     @Test
     fun duplicateAndProfilePickerUseTheDialogButtons() {
         rule.setScreen(ThemeMode.LIGHT) { Tab(routines, withProfiles = true) }
+        rule.onNodeWithText("Push / Pull / Legs").performClick()
         rule.onNodeWithText("Pull Day").performTouchInput { longClick() }
         rule.onNodeWithContentDescription("Copy selected").performClick()
         rule.saveDialog("routines-duplicate-dialog.png")
@@ -151,6 +160,39 @@ class RoutinesRenderTest {
         rule.saveDialog("routines-profile-picker.png")
         rule.onNodeWithText("Sam").performClick()
         assertEquals(listOf("moveProfile:[pull]:other"), events)
+    }
+
+    @Test
+    fun groupsStartClosedAndResetOnProfileSwitch() {
+        val profileId = mutableStateOf("default")
+        rule.setScreen(ThemeMode.LIGHT) { Tab(routines, activeProfileId = profileId.value) }
+        rule.onNodeWithText("Leg Day A").assertDoesNotExist()
+        rule.onNodeWithText("Push / Pull / Legs").performClick()
+        rule.onNodeWithText("Leg Day A").assertIsDisplayed()
+        rule.runOnIdle { profileId.value = "other" }
+        // Same group IDs under the new profile start closed again.
+        rule.onNodeWithText("Leg Day A").assertDoesNotExist()
+        rule.onNodeWithText("Full Body Express").assertIsDisplayed()
+        rule.saveScreen("daily-routines-profile-switch-closed.png")
+    }
+
+    /** Visual evidence states for #1536 (PNGs land in build/reports/design-realignment). */
+    @Test
+    fun dailyRoutinesGroupStatesForReview() {
+        rule.setScreen(ThemeMode.LIGHT) { Tab(routines) }
+        rule.onNodeWithText("Push / Pull / Legs").assertIsDisplayed()
+        rule.saveScreen("daily-routines-fresh-closed.png")
+        rule.onNodeWithText("Push / Pull / Legs").performClick()
+        rule.onNodeWithText("Leg Day A").assertIsDisplayed()
+        rule.saveScreen("daily-routines-one-open.png")
+    }
+
+    @Test
+    fun dailyRoutinesLargeTextOneOpen() {
+        rule.setScreen(ThemeMode.LIGHT, 1.3f) { Tab(routines) }
+        rule.onNodeWithText("Push / Pull / Legs").performClick()
+        rule.onNodeWithText("Leg Day A").assertIsDisplayed()
+        rule.saveScreen("daily-routines-large-text.png")
     }
 
     @Test
@@ -176,6 +218,7 @@ class RoutinesRenderTest {
     @Config(qualifiers = "de-$RENDER_NARROW")
     fun narrowGermanAtLargeText() {
         rule.setScreen(ThemeMode.DARK, 1.3f) { Tab(routines) }
+        rule.onNodeWithText("Push / Pull / Legs").performClick()
         rule.onNodeWithText("Leg Day A").performClick()
         rule.saveScreen("routines-list-narrow-de.png")
         rule.onNodeWithText("Full Body Express").performTouchInput { longClick() }
@@ -186,6 +229,7 @@ class RoutinesRenderTest {
     @Config(qualifiers = "de-w360dp-h900dp-xhdpi")
     fun narrowGermanAtNormalText() {
         rule.setScreen(ThemeMode.LIGHT) { Tab(routines, withProfiles = true) }
+        rule.onNodeWithText("Push / Pull / Legs").performClick()
         rule.onNodeWithText("Leg Day A").performClick()
         rule.saveScreen("routines-card-de-360.png")
         rule.onNodeWithText("Pull Day").performTouchInput { longClick() }
