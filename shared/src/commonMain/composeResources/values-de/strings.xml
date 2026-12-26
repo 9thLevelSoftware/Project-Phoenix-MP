@@ -2393,4 +2393,7 @@ Erstelle zuerst eine Routine, um Trainingstage hinzuzufügen.</string>
     <string name="routine_effort_error">Anstrengung konnte nicht gespeichert werden.</string>
     <string name="routine_effort_unavailable">Die Bewertung ist nicht verfügbar. Versuche es erneut oder beende die Routine ohne Bewertung.</string>
     <string name="routine_effort_retry">Erneut versuchen</string>
+    <string name="exercise_filter_body_part">Körperteil</string>
+    <string name="exercise_filter_gear">Ausrüstung</string>
+    <string name="exercise_filter_count">%1$s (%2$d)</string>
 </resources>

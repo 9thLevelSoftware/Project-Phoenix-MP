@@ -88,6 +88,7 @@ fun ExerciseFilterShelf(
     showMuscleAndEquipmentFilters: Boolean = true,
     showClearFilter: Boolean = true,
     showSelectedCheckmark: Boolean = false,
+    filterPresentation: ExerciseFilterPresentation = ExerciseFilterPresentation.PillRows,
 ) {
     val muscleGroups = listOf("Chest", "Back", "Legs", "Shoulders", "Arms", "Core")
     // Issue #883: see EQUIPMENT_FILTER_CHIPS for the chip contract and retired chips.
@@ -185,8 +186,12 @@ fun ExerciseFilterShelf(
         }
 
         if (showMuscleAndEquipmentFilters) {
-            FilterPillRow(muscleGroups, selectedMuscles, onToggleMuscle)
-            FilterPillRow(equipmentTypes, selectedEquipment, onToggleEquipment)
+            if (filterPresentation == ExerciseFilterPresentation.CompactMenus) {
+                CompactFilterMenus(muscleGroups, selectedMuscles, onToggleMuscle, equipmentTypes, selectedEquipment, onToggleEquipment)
+            } else {
+                FilterPillRow(muscleGroups, selectedMuscles, onToggleMuscle)
+                FilterPillRow(equipmentTypes, selectedEquipment, onToggleEquipment)
+            }
         }
     }
 }

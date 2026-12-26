@@ -2382,4 +2382,7 @@
     <string name="routine_effort_error">Could not save routine effort.</string>
     <string name="routine_effort_unavailable">Routine effort is unavailable. Retry or finish without a rating.</string>
     <string name="routine_effort_retry">Retry</string>
+    <string name="exercise_filter_body_part">Body part</string>
+    <string name="exercise_filter_gear">Gear</string>
+    <string name="exercise_filter_count">%1$s (%2$d)</string>
 </resources>

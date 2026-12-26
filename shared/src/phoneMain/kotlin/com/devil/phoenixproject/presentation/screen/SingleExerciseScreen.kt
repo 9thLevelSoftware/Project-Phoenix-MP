@@ -34,6 +34,7 @@ import com.devil.phoenixproject.domain.model.generateUUID
 import com.devil.phoenixproject.presentation.components.CreateExerciseDialog
 import com.devil.phoenixproject.presentation.components.ExerciseMediaSaveCoordinator
 import com.devil.phoenixproject.presentation.components.ExercisePickerContent
+import com.devil.phoenixproject.presentation.components.exercisepicker.ExerciseFilterPresentation
 import com.devil.phoenixproject.presentation.components.LoadingIndicator
 import com.devil.phoenixproject.presentation.components.LoadingIndicatorSize
 import com.devil.phoenixproject.presentation.components.StartGateLabel
@@ -305,6 +306,7 @@ fun SingleExerciseScreen(
         ) {
             // Always show the picker content as the background
             ExercisePickerContent(
+                filterPresentation = ExerciseFilterPresentation.CompactMenus,
                 exercises = exercises,
                 customEquipmentOverlay = customEquipmentOverlay,
                 searchQuery = searchQuery,

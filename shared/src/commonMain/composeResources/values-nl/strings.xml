@@ -2386,4 +2386,7 @@
     <string name="routine_effort_error">Kon de inspanning niet opslaan.</string>
     <string name="routine_effort_unavailable">De inspanning kan niet worden beoordeeld. Probeer het opnieuw of rond af zonder beoordeling.</string>
     <string name="routine_effort_retry">Opnieuw proberen</string>
+    <string name="exercise_filter_body_part">Lichaamsdeel</string>
+    <string name="exercise_filter_gear">Uitrusting</string>
+    <string name="exercise_filter_count">%1$s (%2$d)</string>
 </resources>
