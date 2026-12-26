@@ -155,6 +155,13 @@ interface SyncRepository {
     suspend fun getSessionNotesForIds(portalSessionIds: Collection<String>): Map<String, String?> = emptyMap()
 
     /**
+     * RCA #552 unit markers (1 or 2) for the given local session ids, read from each row's
+     * own stored `metric_unit_version`. Portal-pulled rows and unknown values are absent, so
+     * their wire key is omitted. The default is empty (every marker unknown).
+     */
+    suspend fun getSessionUnitMarkersForIds(sessionIds: Collection<String>): Map<String, Int> = emptyMap()
+
+    /**
      * Get full Routine domain objects modified since timestamp, scoped to profile.
      * Returns rich objects with exercises, supersets, etc. needed by PortalSyncAdapter.toPortalRoutine().
      */

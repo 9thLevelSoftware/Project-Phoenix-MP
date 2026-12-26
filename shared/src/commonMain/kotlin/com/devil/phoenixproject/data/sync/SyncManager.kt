@@ -2183,6 +2183,9 @@ class SyncManager(
             .filter { it !in snapshotCompletedSetsBySessionId }
         val completedSetsBySessionId =
             snapshotCompletedSetsBySessionId + logicalSetCompletedSetsBySessionId(missingCompletedSetSessionIds)
+        // RCA #552: each session's own stored unit marker, already origin-gated in SQL
+        // (portal-pulled rows and unknown values are absent and their key is omitted).
+        val unitMarkersBySessionId = syncRepository.getSessionUnitMarkersForIds(sessions.map { it.id })
         val sessionsWithReps = sessions.map { session ->
             val snapshotReps = snapshotRepsBySessionId[session.id].orEmpty()
             val repMetrics = if (telemetryAllowed) {
@@ -2229,6 +2232,7 @@ class SyncManager(
                     completedSetsBySessionId[session.id].orEmpty(),
                 ),
                 isPendingUpload = session.id in deltaIds,
+                sessionMetricUnitVersion = unitMarkersBySessionId[session.id],
             )
         }
         // Each PR is paired with the session key it belongs to so its DTO carries the

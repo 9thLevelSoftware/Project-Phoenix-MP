@@ -49,6 +49,7 @@ import com.devil.phoenixproject.util.CycleDayBackup
 import com.devil.phoenixproject.util.CycleProgressBackup
 import com.devil.phoenixproject.util.CycleProgressionBackup
 import com.devil.phoenixproject.util.TrainingCycleBackup
+import com.devil.phoenixproject.util.metricUnitVersionWire
 import kotlin.math.roundToLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -1088,6 +1089,17 @@ class SqlDelightSyncRepository(
             }
         }
         notes
+    }
+
+    override suspend fun getSessionUnitMarkersForIds(sessionIds: Collection<String>): Map<String, Int> = withContext(Dispatchers.IO) {
+        if (sessionIds.isEmpty()) return@withContext emptyMap()
+        val markers = mutableMapOf<String, Int>()
+        sessionIds.distinct().chunked(BATCH_LOOKUP_CHUNK_SIZE).forEach { chunk ->
+            queries.selectSessionUnitMarkersForIds(chunk).executeAsList().forEach { row ->
+                metricUnitVersionWire(row.metric_unit_version.toInt())?.let { markers[row.id] = it }
+            }
+        }
+        markers
     }
 
     override suspend fun getDeletedRoutineIdsSince(timestamp: Long, profileId: String): List<String> = withContext(Dispatchers.IO) {
