@@ -57,6 +57,7 @@ import com.devil.phoenixproject.data.repository.ExerciseImageEntity
 import com.devil.phoenixproject.data.repository.ExerciseRepository
 import com.devil.phoenixproject.domain.model.Exercise
 import com.devil.phoenixproject.presentation.components.exercisepicker.ExerciseFilterShelf
+import com.devil.phoenixproject.presentation.components.exercisepicker.ExerciseFilterPresentation
 import com.devil.phoenixproject.presentation.components.exercisepicker.ExerciseListEmptyState
 import com.devil.phoenixproject.presentation.components.exercisepicker.ExercisePickerFilterState
 import com.devil.phoenixproject.presentation.components.exercisepicker.GroupedExerciseList
@@ -465,6 +466,7 @@ fun ExercisePickerContent(
     /** Issue #1358 SD9: forwarded to rows so a same-id media edit re-queries images. */
     mediaRefreshTick: Int = 0,
     onDismiss: (() -> Unit)? = null,
+    filterPresentation: ExerciseFilterPresentation = ExerciseFilterPresentation.PillRows,
 ) {
     var showVideoDialog by remember { mutableStateOf(false) }
     var videoDialogExercise by remember { mutableStateOf<Exercise?>(null) }
@@ -564,6 +566,7 @@ fun ExercisePickerContent(
 
             // Unified filter shelf
             ExerciseFilterShelf(
+                filterPresentation = filterPresentation,
                 showFavoritesOnly = showFavoritesOnly,
                 onToggleFavorites = onToggleFavorites,
                 showCustomOnly = showCustomOnly,
