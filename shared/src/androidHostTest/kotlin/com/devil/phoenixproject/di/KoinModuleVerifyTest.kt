@@ -97,7 +97,9 @@ class KoinModuleVerifyTest {
                 CoroutineScope::class,
                 // Issue #1358: platform-provided exercise media store (phoneMain)
                 com.devil.phoenixproject.data.media.ExerciseMediaStore::class,
-                // Constructor scalar for the immutable production-disabled Fast load policy.
+                // Old School Fast load policy: bound per platform in platformModule (issue #1521).
+                com.devil.phoenixproject.presentation.manager.OldSchoolFastLoadPolicy::class,
+                // Boolean scalars used by appModule constructors.
                 Boolean::class,
                 // Lambda types used in constructor injection (e.g. PortalApiClient tokenProvider)
                 Function0::class,

@@ -21,6 +21,7 @@ import com.devil.phoenixproject.data.repository.KableBleRepository
 import com.devil.phoenixproject.domain.voice.AndroidSafeWordListenerFactory
 import com.devil.phoenixproject.domain.voice.SafeWordListenerFactory
 import com.devil.phoenixproject.presentation.manager.AndroidWorkoutServiceController
+import com.devil.phoenixproject.presentation.manager.OldSchoolFastLoadPolicy
 import com.devil.phoenixproject.presentation.manager.WorkoutServiceController
 import com.devil.phoenixproject.presentation.viewmodel.MainViewModel
 import com.devil.phoenixproject.util.AndroidBackupDestinationResolver
@@ -47,6 +48,8 @@ private data class AndroidPreferenceStores(
 )
 
 actual val platformModule: Module = module {
+    // Old School Fast load is available on the Android phone app (issue #1521 phase 2).
+    single { OldSchoolFastLoadPolicy(enabled = true) }
     single { DriverFactory(androidContext()) }
 
     single {
