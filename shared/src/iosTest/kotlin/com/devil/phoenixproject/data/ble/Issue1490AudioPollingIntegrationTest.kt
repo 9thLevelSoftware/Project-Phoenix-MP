@@ -74,7 +74,6 @@ class Issue1490AudioPollingIntegrationTest {
             val policy = IosSoundRecoveryPolicy(object : IosSoundRecoveryHost {
                 override fun activateSession() = false
                 override fun rebuildPlayers(reason: String) { loads++ }
-                override fun reprepareCachedPlayers() = Unit
                 override fun recordRecovery(trigger: String, outcome: IosSoundRecoveryOutcome) = Unit
             })
             val engine = MetricPollingEngine(scope = scope, bleQueue = queue,
