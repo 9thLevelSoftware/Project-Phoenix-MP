@@ -15,6 +15,7 @@ import com.devil.phoenixproject.data.sync.SupabaseConfig
 import com.devil.phoenixproject.domain.voice.IosSafeWordListenerFactory
 import com.devil.phoenixproject.domain.voice.SafeWordListenerFactory
 import com.devil.phoenixproject.presentation.manager.NoOpWorkoutServiceController
+import com.devil.phoenixproject.presentation.manager.OldSchoolFastLoadPolicy
 import com.devil.phoenixproject.presentation.manager.WorkoutServiceController
 import com.devil.phoenixproject.presentation.viewmodel.MainViewModel
 import com.devil.phoenixproject.util.BackupDestinationResolver
@@ -36,6 +37,8 @@ import platform.Foundation.NSBundle
 import platform.Foundation.NSUserDefaults
 
 actual val platformModule: Module = module {
+    // Old School Fast load is available on the iOS phone app (issue #1521 phase 2).
+    single { OldSchoolFastLoadPolicy(enabled = true) }
     // Runs when the module is built (inside startKoin), before any single can
     // create the database; a lazily-resolved check would see the DB that this
     // launch just created and mistake a fresh install for an upgrade.
