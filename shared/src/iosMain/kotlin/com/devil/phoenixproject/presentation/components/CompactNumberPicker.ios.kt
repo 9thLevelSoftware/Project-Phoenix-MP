@@ -396,11 +396,12 @@ actual fun CompactNumberPicker(
 
     // Commit the edited value
     // Issue #4 Fix: Sanitize input and handle parse failure gracefully
-    fun commitEdit() {
+    // releaseFocus = false is used by the focus-loss path so the newly focused field keeps focus.
+    fun commitEdit(releaseFocus: Boolean = true) {
         if (!isEditing) return
         isEditing = false
         if (values.isEmpty()) {
-            focusManager.clearFocus()
+            if (releaseFocus) focusManager.clearFocus()
             return
         }
 
@@ -428,7 +429,7 @@ actual fun CompactNumberPicker(
             onValueChange(currentValue)
             Logger.w { "CompactNumberPicker: Failed to parse '$inputText', keeping current value" }
         }
-        focusManager.clearFocus()
+        if (releaseFocus) focusManager.clearFocus()
     }
 
     fun cancelEdit() {
@@ -799,7 +800,16 @@ actual fun CompactNumberPicker(
                             .fillMaxWidth()
                             .semantics { contentDescription = exerciseLayout.fieldName }
                             .focusRequester(focusRequester)
-                            .onFocusChanged { if (it.isFocused) hasFocusedOnce = true },
+                            .onFocusChanged { focusState ->
+                                if (focusState.isFocused) {
+                                    hasFocusedOnce = true
+                                } else if (editSessionReady && hasFocusedOnce && isEditing) {
+                                    // Focus moved away (another field, or Edit on a sibling): commit the
+                                    // typed value exactly once, as the legacy editor does. Do not clear
+                                    // focus here, or the newly focused field would lose it.
+                                    commitEdit(releaseFocus = false)
+                                }
+                            },
                     )
                 }
 
