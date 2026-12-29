@@ -136,6 +136,17 @@ interface PreferencesManager {
 class SettingsPreferencesManager(private val settings: Settings) : PreferencesManager {
 
     companion object {
+        /** Markers that describe database rows. Forget them when the database itself is gone. */
+        internal fun forgetDatabaseMarkers(settings: Settings) {
+            listOf(
+                KEY_EXERCISE_CATALOG_SOURCE,
+                KEY_VELOCITY_1RM_BACKFILL_DONE,
+                KEY_TELEMETRY_COMPACTION_POLICY_VERSION,
+                KEY_TELEMETRY_COMPACTION_WATERMARK_TS,
+                KEY_TELEMETRY_COMPACTION_WATERMARK_SESSION,
+            ).forEach(settings::remove)
+        }
+
         // Preference keys
         private const val KEY_WEIGHT_UNIT = "weight_unit"
 

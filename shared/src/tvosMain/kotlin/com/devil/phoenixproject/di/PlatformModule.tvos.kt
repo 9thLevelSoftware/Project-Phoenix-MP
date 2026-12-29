@@ -10,9 +10,9 @@ import com.devil.phoenixproject.data.local.DatabaseFileNames
 import com.devil.phoenixproject.data.local.DriverFactory
 import com.devil.phoenixproject.data.local.phoenixDatabasePath
 import com.devil.phoenixproject.data.repository.BleRepository
-import com.devil.phoenixproject.data.sync.PortalTokenStorage
 import com.devil.phoenixproject.data.sync.SupabaseConfig
 import com.devil.phoenixproject.data.sync.SyncTriggerManager
+import com.devil.phoenixproject.data.sync.forgetStateOfLostDatabase
 import com.devil.phoenixproject.presentation.manager.NoOpWorkoutServiceController
 import com.devil.phoenixproject.presentation.manager.WorkoutServiceController
 import com.devil.phoenixproject.presentation.tv.offlineSyncTriggerManager
@@ -30,12 +30,17 @@ import platform.Foundation.NSBundle
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSUserDefaults
 
+@OptIn(ExperimentalSettingsImplementation::class)
 actual val platformModule: Module = module {
     clearKeychainOnFreshInstall()
-    // Read before anything opens the database: tvOS may have purged Caches since the last launch.
-    val databaseMissingAtLaunch = runCatching {
-        !NSFileManager.defaultManager.fileExistsAtPath(phoenixDatabasePath(DatabaseFileNames.TARGET))
-    }.getOrDefault(false)
+    // Before anything opens the database: tvOS may have purged Caches since the last launch.
+    forgetStateOfLostDatabase(
+        databaseMissing = runCatching {
+            !NSFileManager.defaultManager.fileExistsAtPath(phoenixDatabasePath(DatabaseFileNames.TARGET))
+        }.getOrDefault(false),
+        settings = NSUserDefaultsSettings(NSUserDefaults.standardUserDefaults),
+        secureSettings = { KeychainSettings(service = KEYCHAIN_SERVICE_NAME) },
+    )
 
     single {
         val bundle = NSBundle.mainBundle
@@ -54,7 +59,6 @@ actual val platformModule: Module = module {
     single<Settings>(SecureSettingsQualifier) {
         val secure = KeychainSettings(service = KEYCHAIN_SERVICE_NAME)
         migrateTokensToKeychain(get(), secure)
-        if (databaseMissingAtLaunch) PortalTokenStorage.forgetPullCursors(secure)
         secure
     }
     single { OAuthLauncher() }
