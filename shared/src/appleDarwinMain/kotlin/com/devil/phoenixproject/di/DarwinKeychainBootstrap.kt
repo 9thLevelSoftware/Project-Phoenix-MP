@@ -1,9 +1,9 @@
 package com.devil.phoenixproject.di
 
 import co.touchlab.kermit.Logger
-import co.touchlab.sqliter.DatabaseFileContext
 import com.devil.phoenixproject.data.local.DatabaseFileNames
 import com.devil.phoenixproject.data.local.legacyLibraryRootPath
+import com.devil.phoenixproject.data.local.phoenixDatabasePath
 import com.devil.phoenixproject.data.sync.resetSecureStorageOnFreshInstall
 import com.russhwolf.settings.ExperimentalSettingsImplementation
 import com.russhwolf.settings.KeychainSettings
@@ -65,7 +65,7 @@ private fun anyLocalDatabaseExists(): Boolean {
         DatabaseFileNames.LEGACY,
         DatabaseFileNames.STAGING,
         DatabaseFileNames.RECOVERY,
-    ).map { DatabaseFileContext.databasePath(it, null) }
+    ).map { phoenixDatabasePath(it) }
     return (sqliterPaths + legacyLibraryRootPath()).any { fileManager.fileExistsAtPath(it) }
 }
 
