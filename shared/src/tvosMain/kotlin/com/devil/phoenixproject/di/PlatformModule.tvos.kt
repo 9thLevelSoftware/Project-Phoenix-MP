@@ -6,10 +6,13 @@ import com.devil.phoenixproject.data.garmin.GarminCompanionTransport
 import com.devil.phoenixproject.data.garmin.NoOpGarminCompanionTransport
 import com.devil.phoenixproject.data.integration.HealthIntegration
 import com.devil.phoenixproject.data.integration.HealthWorkoutWriter
+import com.devil.phoenixproject.data.local.DatabaseFileNames
 import com.devil.phoenixproject.data.local.DriverFactory
+import com.devil.phoenixproject.data.local.phoenixDatabasePath
 import com.devil.phoenixproject.data.repository.BleRepository
 import com.devil.phoenixproject.data.sync.SupabaseConfig
 import com.devil.phoenixproject.data.sync.SyncTriggerManager
+import com.devil.phoenixproject.data.sync.forgetStateOfLostDatabase
 import com.devil.phoenixproject.presentation.manager.NoOpWorkoutServiceController
 import com.devil.phoenixproject.presentation.manager.WorkoutServiceController
 import com.devil.phoenixproject.presentation.tv.offlineSyncTriggerManager
@@ -24,10 +27,20 @@ import com.russhwolf.settings.Settings
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import platform.Foundation.NSBundle
+import platform.Foundation.NSFileManager
 import platform.Foundation.NSUserDefaults
 
+@OptIn(ExperimentalSettingsImplementation::class)
 actual val platformModule: Module = module {
     clearKeychainOnFreshInstall()
+    // Before anything opens the database: tvOS may have purged Caches since the last launch.
+    forgetStateOfLostDatabase(
+        databaseMissing = runCatching {
+            !NSFileManager.defaultManager.fileExistsAtPath(phoenixDatabasePath(DatabaseFileNames.TARGET))
+        }.getOrDefault(false),
+        settings = NSUserDefaultsSettings(NSUserDefaults.standardUserDefaults),
+        secureSettings = { KeychainSettings(service = KEYCHAIN_SERVICE_NAME) },
+    )
 
     single {
         val bundle = NSBundle.mainBundle

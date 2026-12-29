@@ -4,7 +4,6 @@ import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.native.NativeSqliteDriver
 import co.touchlab.sqliter.DatabaseConfiguration
-import co.touchlab.sqliter.DatabaseFileContext
 import co.touchlab.sqliter.NO_VERSION_CHECK
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -39,7 +38,7 @@ internal class IosDatabaseFileOperations(
             journal = fileManager.fileExistsAtPath("$path-journal"),
         )
         fun artifactPresence(artifact: DatabaseArtifact): DatabasePresence =
-            presence(DatabaseFileContext.databasePath(name(artifact), null))
+            presence(phoenixDatabasePath(name(artifact)))
         return DatabasePresenceSnapshot(
             libraryLegacy = presence(legacyLibraryRootPath()),
             sqliterLegacy = artifactPresence(DatabaseArtifact.LEGACY),
@@ -221,6 +220,7 @@ internal class IosDatabaseFileOperations(
                         name = scratchName,
                         version = NO_VERSION_CHECK,
                         create = {},
+                        extendedConfig = DatabaseConfiguration.Extended(basePath = phoenixDatabaseBasePath),
                     ),
                 )
                 try {
@@ -297,6 +297,7 @@ internal class IosDatabaseFileOperations(
             name = name(artifact),
             version = NO_VERSION_CHECK,
             create = {},
+            extendedConfig = DatabaseConfiguration.Extended(basePath = phoenixDatabaseBasePath),
         ),
     )
 
@@ -532,7 +533,7 @@ internal class IosDatabaseFileOperations(
 
     private fun path(artifact: DatabaseArtifact): String = path(name(artifact))
 
-    private fun path(name: String): String = DatabaseFileContext.databasePath(name, null)
+    private fun path(name: String): String = phoenixDatabasePath(name)
 
     private fun name(artifact: DatabaseArtifact): String = when (artifact) {
         DatabaseArtifact.LEGACY -> DatabaseFileNames.LEGACY

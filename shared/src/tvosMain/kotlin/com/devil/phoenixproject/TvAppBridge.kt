@@ -136,13 +136,19 @@ data class TvAppSnapshot(
     val actionError: String?,
 )
 
+// NSLog is variadic: Kotlin/Native passes a String vararg as a C string, so "%@" reads the
+// bytes as an object pointer and segfaults. Pass one escaped format string instead.
+internal fun logTvStartup(message: String) {
+    NSLog(message.replace("%", "%%"))
+}
+
 /** Native SwiftUI boundary. Shared Kotlin remains authoritative for all domain and machine commands. */
 class TvAppBridge internal constructor(
     private val scope: CoroutineScope,
     private val initializeKoin: () -> Unit = ::doInitTvosKoin,
     private val getKoin: () -> org.koin.core.Koin = { KoinPlatform.getKoin() },
     private val mainFactory: (org.koin.core.Koin, CoroutineScope, SyncTriggerManager) -> MainViewModel = ::createTvMainViewModel,
-    private val startupLog: (String) -> Unit = { NSLog("%@", it) },
+    private val startupLog: (String) -> Unit = ::logTvStartup,
     private val blockingDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val controllerFactory: (() -> TvSessionController) -> TvSessionController = { construct -> construct() },
 ) {

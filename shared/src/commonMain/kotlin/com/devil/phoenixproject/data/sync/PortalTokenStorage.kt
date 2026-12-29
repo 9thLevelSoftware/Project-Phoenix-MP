@@ -64,6 +64,19 @@ class PortalTokenStorage(private val settings: Settings) {
     )
 
     companion object {
+        /**
+         * For a lost local database: pull everything again, rescan phase records and drop refusals of
+         * rows that are gone. Push watermarks and the routine-group repair state deliberately stay.
+         */
+        internal fun forgetDatabaseMarkers(settings: Settings) {
+            val prefixes = listOf(
+                KEY_PULL_CURSOR_PREFIX,
+                KEY_PHASE_PR_BACKFILL_CHECKPOINT_PREFIX,
+                KEY_OWNERSHIP_CONFLICT_PREFIX,
+            )
+            settings.keys.filter { key -> prefixes.any(key::startsWith) }.forEach { settings.remove(it) }
+        }
+
         private const val KEY_TOKEN = "portal_auth_token"
         private const val KEY_USER_ID = "portal_user_id"
         private const val KEY_USER_EMAIL = "portal_user_email"
@@ -498,6 +511,10 @@ class PortalTokenStorage(private val settings: Settings) {
             else settings[KEY_OWNERSHIP_CONFLICT_PREFIX + userId] = message
         }
     }
+
+    /** True once any push for [userId] succeeded. Unlike [lastSyncTimestamp] it survives a lost database. */
+    fun hasPushWatermark(userId: String): Boolean =
+        settings.keys.any { it.startsWith("$KEY_PUSH_WATERMARK_PREFIX$userId:") && settings[it, 0L] > 0L }
 
     /** Server-clock cursor of the last completed pull. 0 / absent = next pull is a full pull. */
     fun getPullCursor(userId: String, profileId: String): Long =

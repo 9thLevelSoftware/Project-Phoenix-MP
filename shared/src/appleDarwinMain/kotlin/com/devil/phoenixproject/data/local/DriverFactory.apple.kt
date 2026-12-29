@@ -6,7 +6,6 @@ import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlSchema
 import app.cash.sqldelight.driver.native.NativeSqliteDriver
 import co.touchlab.sqliter.DatabaseConfiguration
-import co.touchlab.sqliter.DatabaseFileContext
 import com.devil.phoenixproject.database.PhoenixDatabase
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSLog
@@ -28,6 +27,7 @@ actual class DriverFactory {
                 config.copy(
                     extendedConfig = DatabaseConfiguration.Extended(
                         foreignKeyConstraints = false,
+                        basePath = phoenixDatabaseBasePath,
                     ),
                 )
             },
@@ -91,7 +91,7 @@ actual class DriverFactory {
             DatabaseFileNames.STAGING,
             DatabaseFileNames.RECOVERY,
         ).flatMap { name ->
-            val path = DatabaseFileContext.databasePath(name, null)
+            val path = phoenixDatabasePath(name)
             listOf(path, "$path-wal", "$path-shm")
         }
         val fileManager = NSFileManager.defaultManager

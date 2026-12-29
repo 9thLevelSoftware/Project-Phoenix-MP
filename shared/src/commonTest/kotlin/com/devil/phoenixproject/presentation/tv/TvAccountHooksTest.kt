@@ -413,6 +413,39 @@ class TvAccountHooksTest {
         } finally { h.close(); Dispatchers.resetMain() }
     }
 
+    // A purged database clears the pull cursors, so lastSyncTime is 0 although this TV has synced.
+    @Test
+    fun restoredSessionKeepsAutomaticSyncAfterItsPullCursorsAreForgotten() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val h = AccountFixture(owner = "owner-b") { storage ->
+            storage.saveGoTrueAuth(restoredSignIn("owner-b"))
+            storage.setPushWatermark("owner-b", "default", 1_000L)
+        }
+        try {
+            assertEquals(0L, h.link.lastSyncTime.value)
+            h.tv.onForeground()
+            advanceUntilIdle()
+            assertTrue(h.api.pullCallCount > 0, "A previously synced TV must pull its history back")
+        } finally { h.close(); Dispatchers.resetMain() }
+    }
+
+    @Test
+    fun restoredSessionThatNeverSyncedStillWaitsForSyncNow() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val h = AccountFixture(owner = "owner-b") { storage ->
+            storage.saveGoTrueAuth(restoredSignIn("owner-b"))
+            // Another account's push is not consent for this one.
+            storage.setPushWatermark("owner-a", "default", 1_000L)
+        }
+        try {
+            h.tv.onForeground()
+            h.tv.syncTrigger.onWorkoutCompleted()
+            advanceUntilIdle()
+            assertEquals(0, h.api.pushCallCount)
+            assertEquals(0, h.api.pullCallCount)
+        } finally { h.close(); Dispatchers.resetMain() }
+    }
+
     @Test
     fun tvCompletionUsesAuthoritativeMissingAndFailedAckHandling() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -452,9 +485,15 @@ class TvAccountHooksTest {
     }
 }
 
-private class AccountFixture(owner: String = "owner-a") {
+private fun restoredSignIn(userId: String) = GoTrueAuthResponse(
+    accessToken = "test-access", tokenType = "bearer", expiresIn = 3600,
+    expiresAt = currentTimeMillis() / 1000 + 3600, refreshToken = "test-refresh",
+    user = GoTrueUser(userId, "b@example.com"),
+)
+
+private class AccountFixture(owner: String = "owner-a", restored: (PortalTokenStorage) -> Unit = {}) {
     val profiles = FakeUserProfileRepository().apply { setActiveProfileForTest(supabaseUserId = owner) }
-    val storage = PortalTokenStorage(MapSettings())
+    val storage = PortalTokenStorage(MapSettings()).also(restored)
     var signInResponse: CompletableDeferred<Result<GoTrueAuthResponse>>? = null
     var signInCleanup: CompletableDeferred<Unit>? = null
     var pullEntered: CompletableDeferred<Unit>? = null

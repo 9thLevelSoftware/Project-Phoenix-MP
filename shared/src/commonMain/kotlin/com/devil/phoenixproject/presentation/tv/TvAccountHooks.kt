@@ -11,7 +11,7 @@ import kotlinx.coroutines.Job
 /** TV entry points only; account binding, ACKs and persistence remain in the shared sync core. */
 internal class TvAccountHooks(
     val link: LinkAccountViewModel,
-    syncManager: com.devil.phoenixproject.data.sync.SyncManager,
+    private val syncManager: com.devil.phoenixproject.data.sync.SyncManager,
     isOnline: () -> Boolean,
     private val migrations: RequiredMigrationGate,
     private val sessionOpen: () -> Boolean,
@@ -19,7 +19,7 @@ internal class TvAccountHooks(
 ) {
     // A restored, previously synced identity may refresh. Any login/identity decision
     // on this launch revokes that permission until the user explicitly selects Sync Now.
-    private var explicitAccountId = link.currentUser.value?.id?.takeIf { link.lastSyncTime.value > 0 }
+    private var explicitAccountId = link.currentUser.value?.id?.takeIf(::syncedBefore)
     private val migrationsReady get() = migrations.requiredMigrationState.value is RequiredMigrationState.Ready
     private val identityReady get() = link.isAuthenticated.value &&
         link.uiState.value !is com.devil.phoenixproject.ui.sync.LinkAccountUiState.Loading &&
@@ -71,7 +71,8 @@ internal class TvAccountHooks(
     }
 
     suspend fun onForeground() {
-        if (sessionOpen() || !automaticSyncAllowed || link.lastSyncTime.value == 0L) return
+        if (sessionOpen() || !automaticSyncAllowed) return
+        if (!syncedBefore(explicitAccountId ?: return)) return
         if (!admission.tryAccountMutation()) return
         try {
             // This suspend call awaits entitlement refresh and sync, not a detached launch.
@@ -110,6 +111,9 @@ internal class TvAccountHooks(
             explicitAccountId = accountId
         }
     }
+
+    // lastSyncTime comes from pull cursors, which are forgotten with a purged tvOS database.
+    private fun syncedBefore(accountId: String) = link.lastSyncTime.value > 0 || syncManager.hasPushed(accountId)
 
     private fun fail(message: String): Boolean { error = message; return false }
 }

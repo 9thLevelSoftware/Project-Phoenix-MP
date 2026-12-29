@@ -520,6 +520,9 @@ class SyncManager(
      */
     override val lastSyncTime: StateFlow<Long> = tokenStorage.lastSyncTimestamp
 
+    /** True once a push for this account succeeded on this device. */
+    internal fun hasPushed(userId: String): Boolean = tokenStorage.hasPushWatermark(userId)
+
     private val _serverDeletionNotice = MutableStateFlow<ServerDeletionNotice?>(null)
 
     /**
