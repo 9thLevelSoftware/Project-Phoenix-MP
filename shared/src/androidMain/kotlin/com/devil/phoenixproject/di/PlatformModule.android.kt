@@ -95,6 +95,8 @@ actual val platformModule: Module = module {
     single { HealthIntegration(androidContext()) }
     single<HealthWorkoutWriter> { get<HealthIntegration>() }
     single<WorkoutServiceController> { AndroidWorkoutServiceController(androidContext()) }
+    // Issue #1549: Wear OS watch identity is the phone's package name (same signing key as the watch).
+    single<String>(org.koin.core.qualifier.named("wearAppId")) { androidContext().packageName }
     // Garmin watch-button companion transport (issue #1391): CIQ companion app SDK over
     // the Garmin Connect Mobile service relay. The production watch-app UUID comes from
     // GarminControlPreferences and stays lazy so the graph resolves even before that

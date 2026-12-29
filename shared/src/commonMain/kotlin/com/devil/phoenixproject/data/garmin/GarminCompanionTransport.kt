@@ -74,6 +74,12 @@ sealed class GarminDeviceSelectionResult {
 }
 
 interface GarminCompanionTransport {
+    /**
+     * Watch families this transport can serve (issue #1549). Garmin-only transports keep the
+     * default; the Android router overrides it to include WEAR_OS. iOS and tvOS inherit the default.
+     */
+    val supportedFamilies: Set<WatchFamily> get() = setOf(WatchFamily.GARMIN)
+
     /** Connection/capability state of the SDK + Garmin Connect Mobile client. */
     val state: StateFlow<GarminTransportState>
 

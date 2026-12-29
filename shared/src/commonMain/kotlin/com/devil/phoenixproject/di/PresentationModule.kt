@@ -25,7 +25,12 @@ val presentationModule = module {
     // composed by MainViewModel (which owns the single session manager) and published
     // through GarminSessionControllerHolder; these bindings let the phone UI resolve it
     // with koinInject() without a second session manager entering the graph.
-    single { com.devil.phoenixproject.data.garmin.GarminControlPreferences(get()) }
+    single {
+        com.devil.phoenixproject.data.garmin.GarminControlPreferences(
+            get(),
+            wearAppId = getOrNull<String>(org.koin.core.qualifier.named("wearAppId")),
+        )
+    }
     single { com.devil.phoenixproject.presentation.garmin.GarminSessionControllerHolder() }
     factory<com.devil.phoenixproject.presentation.garmin.GarminSessionController> {
         get<com.devil.phoenixproject.presentation.garmin.GarminSessionControllerHolder>().requireController()

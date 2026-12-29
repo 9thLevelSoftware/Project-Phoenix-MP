@@ -16,7 +16,19 @@ import com.russhwolf.settings.Settings
 class GarminControlPreferences(
     private val settings: Settings,
     private val defaultWatchAppUuid: String? = GarminWatchAppIdentity.APP_UUID,
+    /** Wear OS app id (the phone package name on Android). Null outside Android. */
+    private val wearAppId: String? = null,
 ) {
+
+    /**
+     * Selected watch family (issue #1549). Missing or unknown stored values read as GARMIN, so
+     * existing installs keep the shipped Garmin behaviour.
+     */
+    var watchFamily: WatchFamily
+        get() = watchFamilyFromStorage(settings.getStringOrNull(KEY_WATCH_FAMILY))
+        set(value) {
+            settings.putString(KEY_WATCH_FAMILY, value.name)
+        }
 
     var enabled: Boolean
         get() = settings.getBoolean(KEY_ENABLED, false)
@@ -39,7 +51,12 @@ class GarminControlPreferences(
      * controller permanently unavailable.
      */
     var watchAppUuid: String?
-        get() = settings.getStringOrNull(KEY_WATCH_APP_UUID)?.takeIf { it.isNotBlank() } ?: defaultWatchAppUuid
+        get() = when (watchFamily) {
+            // Wear OS identity is the phone package; the stored Garmin override never applies.
+            WatchFamily.WEAR_OS -> wearAppId
+            WatchFamily.GARMIN ->
+                settings.getStringOrNull(KEY_WATCH_APP_UUID)?.takeIf { it.isNotBlank() } ?: defaultWatchAppUuid
+        }
         set(value) {
             if (value == null) settings.remove(KEY_WATCH_APP_UUID)
             else settings.putString(KEY_WATCH_APP_UUID, value)
@@ -48,7 +65,8 @@ class GarminControlPreferences(
     /**
      * Forget association (Forget device / logout): clears the selection, opt-in and any stored
      * app UUID override, keeping nothing authoritative. The build's watch-app identity is not an
-     * association and still applies after a fresh opt-in and device selection.
+     * association and still applies after a fresh opt-in and device selection. The watch family
+     * is a user choice, not an association, so it is kept.
      */
     fun forgetAssociation() {
         settings.remove(KEY_SELECTED_DEVICE_REF)
@@ -60,5 +78,6 @@ class GarminControlPreferences(
         const val KEY_ENABLED = "garmin_controls_enabled"
         const val KEY_SELECTED_DEVICE_REF = "garmin_selected_device_ref"
         const val KEY_WATCH_APP_UUID = "garmin_watch_app_uuid"
+        const val KEY_WATCH_FAMILY = "watch_controls_family"
     }
 }
