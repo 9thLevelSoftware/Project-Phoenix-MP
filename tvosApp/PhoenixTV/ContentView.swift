@@ -132,7 +132,7 @@ struct ContentView: View {
             }
             Text("Strength training, built for the big screen.")
                 .font(.title2).foregroundStyle(.secondary)
-            betaNotice
+            safetyNotice
             if snapshot?.connectionState == "connected" {
                 statusPill("TRAINER CONNECTED", color: .green)
             } else {
@@ -161,7 +161,7 @@ struct ContentView: View {
 
     private var eulaGate: some View {
         VStack(alignment: .leading, spacing: 26) {
-            title("PHOENIX", subtitle: "Apple TV companion beta")
+            title("PHOENIX", subtitle: "Apple TV companion")
             Text("This Apple TV app is not a certified emergency stop. Stay within reach of your trainer's physical controls during every set.")
                 .font(.title3).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Button("Accept and Continue") { model.bridge.acceptEula(); model.refresh() }
@@ -175,7 +175,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 20) {
             title("PHOENIX", subtitle: "Preparing Phoenix…")
             ProgressView().tint(phoenixOrange)
-            betaNotice
+            safetyNotice
         }
         .padding(72).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).background(background)
     }
@@ -217,8 +217,8 @@ struct ContentView: View {
         .accessibilityIdentifier(id)
     }
 
-    private var betaNotice: some View {
-        Label("APPLE TV BETA · NOT AN EMERGENCY STOP", systemImage: "exclamationmark.triangle.fill")
+    private var safetyNotice: some View {
+        Label("NOT AN EMERGENCY STOP", systemImage: "exclamationmark.triangle.fill")
             .font(.caption.weight(.bold)).tracking(1.1).foregroundStyle(phoenixOrange)
     }
 
