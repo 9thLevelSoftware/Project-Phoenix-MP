@@ -57,7 +57,7 @@ GitHub secrets before the next release.
 | `PROVISION_PROFILE_BASE64` | Provisioning profile as base64 | See Step 2 below |
 | `KEYCHAIN_PASSWORD` | Any random password | Generate: `openssl rand -base64 32` |
 | `TEAM_ID` | 10-character Apple Team ID | See Step 3 below |
-| `PROVISIONING_PROFILE_NAME` | Name of the provisioning profile | `macdevil` (already in `iosApp/ExportOptions.plist`) |
+| `PROVISIONING_PROFILE_NAME` | Name of the provisioning profile | `macdevil 2027` (already in `iosApp/ExportOptions.plist`) |
 
 ### App Store Connect Secrets (TestFlight only)
 
@@ -109,14 +109,14 @@ Both TestFlight workflows use the API key secrets and `APP_APPLE_ID`; `ios-testf
 4. Select your App ID: `com.devil.phoenixproject.projectphoenix`
    - If it doesn't exist, create it under **Identifiers** first
 5. Select your Distribution certificate
-6. Name it `macdevil` (the name already committed in `iosApp/ExportOptions.plist`)
+6. Name it `macdevil 2027` (the name already committed in `iosApp/ExportOptions.plist`)
 7. Download the `.mobileprovision` file
 8. Convert to base64:
    ```bash
    base64 -i macdevil.mobileprovision | pbcopy
    ```
 9. Paste into GitHub secret `PROVISION_PROFILE_BASE64`
-10. Save the profile name `macdevil` as `PROVISIONING_PROFILE_NAME`
+10. Save the profile name `macdevil 2027` as `PROVISIONING_PROFILE_NAME`
 
 ### Step 3: Find Your Team ID
 
@@ -152,7 +152,7 @@ Both TestFlight workflows use the API key secrets and `APP_APPLE_ID`; `ios-testf
 <key>provisioningProfiles</key>
 <dict>
     <key>com.devil.phoenixproject.projectphoenix</key>
-    <string>macdevil</string>
+    <string>macdevil 2027</string>
 </dict>
 ```
 
@@ -259,7 +259,7 @@ P12_PASSWORD                = password for .p12
 PROVISION_PROFILE_BASE64    = base64 of .mobileprovision
 KEYCHAIN_PASSWORD           = random string (e.g., openssl rand -base64 32)
 TEAM_ID                     = BDJDR669ZV (matches ExportOptions.plist teamID)
-PROVISIONING_PROFILE_NAME   = macdevil (matches ExportOptions.plist)
+PROVISIONING_PROFILE_NAME   = macdevil 2027 (matches ExportOptions.plist)
 
 SUPABASE_URL                = Supabase project URL
 SUPABASE_ANON_KEY           = Supabase anon key
