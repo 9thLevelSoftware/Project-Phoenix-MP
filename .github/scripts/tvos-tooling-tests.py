@@ -835,6 +835,21 @@ class ToolingTests(unittest.TestCase):
                                "version": "26.2", "supportedDeviceTypes": [{"identifier": "Apple-TV-4K", "name": "Apple TV 4K"}]}]}
         self.assertEqual(sim.select_runtime(data), ("com.apple.CoreSimulator.SimRuntime.tvOS-26-2", "Apple-TV-4K"))
 
+    def test_simulator_selection_never_exceeds_the_selected_sdk(self):
+        # The xcode-27 image installs newer (and prerelease) runtimes than Xcode 27.0 can drive.
+        spec = importlib.util.spec_from_file_location("tvos_simulator", ROOT / ".github/scripts/tvos-simulator.py")
+        assert spec is not None and spec.loader is not None
+        sim = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sim)
+        device = [{"identifier": "Apple-TV-4K", "name": "Apple TV 4K"}]
+        data = {"runtimes": [{"identifier": f"com.apple.CoreSimulator.SimRuntime.tvOS-{version.replace('.', '-')}",
+                              "isAvailable": True, "version": version, "supportedDeviceTypes": device}
+                             for version in ("26.5", "27.0.1", "27.2", "27.3")]}
+        self.assertEqual(sim.select_runtime(data, "27.0")[0], "com.apple.CoreSimulator.SimRuntime.tvOS-27-0-1")
+        self.assertEqual(sim.select_runtime(data, "27.2")[0], "com.apple.CoreSimulator.SimRuntime.tvOS-27-2")
+        with self.assertRaises(ValueError):
+            sim.select_runtime(data, "25.0")
+
     def test_framework_rejects_unknown_platform_before_gradle(self):
         env = os.environ | {"SRCROOT": str(self.root), "PLATFORM_NAME": "iphoneos", "CONFIGURATION": "Release"}
         result = subprocess.run(["bash", str(ROOT / ".github/scripts/tvos-framework.sh")], env=env, capture_output=True)
@@ -965,7 +980,7 @@ class WorkflowContractTests(unittest.TestCase):
     def assert_serial_release_heap(self, job):
         # K/N links in the Gradle JVM; gradlew would split a multi-flag
         # org.gradle.jvmargs in GRADLE_OPTS, so it lives in the user-home file.
-        self.assertRegex(job, r"(?m)^    runs-on: macos-26$")
+        self.assertRegex(job, r"(?m)^    runs-on: xcode-27$")
         for setting in ("org.gradle.jvmargs=-Xmx5g -XX:+UseSerialGC", "org.gradle.workers.max=1",
                         "org.gradle.parallel=false",
                         "kotlin.native.disableCompilerDaemon=false",
@@ -979,7 +994,7 @@ class WorkflowContractTests(unittest.TestCase):
         text = self.workflow("tvos-build.yml")
         device = self.job(text, "native-tv-device")
         self.assertNotRegex(device, r"(?m)^    needs:")
-        self.assertIn("DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer", device)
+        self.assertIn("DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer", device)
         self.assertIn('test -d "$DEVELOPER_DIR"', device)
         self.assertIn("xcrun --sdk appletvos --show-sdk-version", device)
         self.assertNotIn('test "$(uname -m)" = arm64', device)
@@ -1011,7 +1026,7 @@ class WorkflowContractTests(unittest.TestCase):
     def test_native_tests_and_ui_remain_on_arm64_runner_without_device_release(self):
         text = self.workflow("tvos-build.yml")
         native = self.job(text, "native-tv")
-        self.assertRegex(native, r"(?m)^    runs-on: macos-26$")
+        self.assertRegex(native, r"(?m)^    runs-on: xcode-27$")
         self.assertIn('test "$(uname -m)" = arm64', native)
         self.assertIn("-Dorg.gradle.project.kotlin.native.jvmArgs=-Xmx4g", native)
         self.assertIn('scratch="$RUNNER_TEMP/phoenix-tv-tmp"', native)
@@ -1029,7 +1044,7 @@ class WorkflowContractTests(unittest.TestCase):
         text = self.workflow("tvos-testflight.yml")
         archive = self.job(text, "archive")
         self.assert_serial_release_heap(archive)
-        self.assertIn("sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer", archive)
+        self.assertIn("sudo xcode-select -s /Applications/Xcode_27.app/Contents/Developer", archive)
         self.assertIn("tvos-release.py archive", archive)
         self.assertIn("BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}", archive)
         self.assertIn("TVOS_PROVISION_PROFILE_BASE64: ${{ secrets.TVOS_PROVISION_PROFILE_BASE64 }}", archive)
@@ -1041,7 +1056,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("TVOS_SOURCE_SHA: ${{ inputs.source_sha || github.sha }}", text)
 
         simulator = self.job(text, "simulator-tests")
-        self.assertRegex(simulator, r"(?m)^    runs-on: macos-26$")
+        self.assertRegex(simulator, r"(?m)^    runs-on: xcode-27$")
         self.assertIn('test "$(uname -m)" = arm64', simulator)
         self.assertIn("-Dorg.gradle.project.kotlin.native.jvmArgs=-Xmx4g", simulator)
         upload = self.job(text, "upload")

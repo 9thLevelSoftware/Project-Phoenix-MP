@@ -42,11 +42,11 @@ jobs:
 
   build:
     needs: tests
-    # Kotlin/Native 2.5 runs only on arm64 Macs. The free standard macos-26 image
+    # Kotlin/Native 2.5 runs only on arm64 Macs. The free standard xcode-27 image
     # (3 CPU, 7 GB) fits the release link with the heap set below, swapping during
-    # the LLVM phase (about 70 minutes in all). Larger runners (macos-26-xlarge)
+    # the LLVM phase (about 70 minutes in all). Larger runners (xcode-27-xlarge)
     # are always billed and drain the spending limit.
-    runs-on: macos-26
+    runs-on: xcode-27
     outputs:
       build_number: ${{ steps.build_number.outputs.build_number }}
 
@@ -135,8 +135,8 @@ jobs:
 
       # Compose Multiplatform 1.11 links UIKit symbols from the iOS 26 SDK.
       # Gradle/Kotlin Native and xcodebuild must use that same SDK.
-      - name: Select Xcode 26.2
-        run: sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
+      - name: Select Xcode 27.0
+        run: sudo xcode-select -s /Applications/Xcode_27.app/Contents/Developer
 
       - name: Build shared framework and resources
         run: |
@@ -258,7 +258,7 @@ jobs:
             python3 -m py_compile "$RUNNER_TEMP/$script"
           done
 
-      - name: Download IPA from Xcode 26 build
+      - name: Download IPA from Xcode 27 build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: testflight-ipa-${{ github.run_id }}

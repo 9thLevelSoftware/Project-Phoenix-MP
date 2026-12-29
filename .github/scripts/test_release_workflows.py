@@ -203,7 +203,7 @@ class ReleaseWorkflowContracts(unittest.TestCase):
                 self.assertIn(restore_prefix, text)
                 self.assertNotRegex(text, r"konan-\d+\.\d+\.\d+")
 
-    def test_ios_archives_use_xcode_26_sdk(self) -> None:
+    def test_ios_archives_use_xcode_27_sdk(self) -> None:
         for name in (
             "ios-release-ipa.yml",
             "ios-testflight.yml",
@@ -212,9 +212,9 @@ class ReleaseWorkflowContracts(unittest.TestCase):
             with self.subTest(workflow=name):
                 text = workflow(name)
                 build_section = text.split("- name: Build shared framework", 1)[0]
-                self.assertIn("runs-on: macos-26", build_section)
+                self.assertIn("runs-on: xcode-27", build_section)
                 self.assertIn(
-                    "xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer",
+                    "xcode-select -s /Applications/Xcode_27.app/Contents/Developer",
                     build_section,
                 )
 
@@ -248,7 +248,7 @@ class ReleaseWorkflowContracts(unittest.TestCase):
         ):
             with self.subTest(workflow=name):
                 text = workflow(name)
-                self.assertRegex(text, r"(?m)^    runs-on: macos-26$")
+                self.assertRegex(text, r"(?m)^    runs-on: xcode-27$")
                 self.assertIn("releaseFramework/shared.framework/shared ]]", text)
 
     def test_ios_archives_free_gradle_memory_before_xcodebuild(self) -> None:
@@ -279,7 +279,7 @@ class ReleaseWorkflowContracts(unittest.TestCase):
                 # test_release_workflow_actions_are_sha_pinned.
                 self.assertRegex(
                     text,
-                    r"(?ms)^  build:.*?runs-on: macos-26.*?uses: actions/upload-artifact@[0-9a-f]{40}",
+                    r"(?ms)^  build:.*?runs-on: xcode-27.*?uses: actions/upload-artifact@[0-9a-f]{40}",
                 )
                 self.assertRegex(
                     text,

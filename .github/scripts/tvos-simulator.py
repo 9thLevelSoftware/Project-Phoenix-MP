@@ -9,10 +9,16 @@ import subprocess
 import sys
 
 
-def select_runtime(data):
+def major_minor(version):
+    return tuple(map(int, version.split(".")[:2]))
+
+
+def select_runtime(data, sdk_version=None):
+    """Newest TV runtime, never newer than the selected Xcode's simulator SDK."""
     runtimes = [runtime for runtime in data["runtimes"]
                 if ".tvOS-" in runtime["identifier"] and runtime.get("isAvailable")
-                and int(runtime["version"].split(".")[0]) >= 17]
+                and int(runtime["version"].split(".")[0]) >= 17
+                and (sdk_version is None or major_minor(runtime["version"]) <= major_minor(sdk_version))]
     if not runtimes:
         raise ValueError("The selected Xcode has no available tvOS 17+ runtime")
     runtime = max(runtimes, key=lambda value: tuple(map(int, value["version"].split("."))))
@@ -41,7 +47,8 @@ def main():
         if marker.exists():
             raise ValueError("Owned simulator marker already exists; refusing to orphan it")
         data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "runtimes", "--json"], text=True))
-        runtime, device = select_runtime(data)
+        sdk = subprocess.check_output(["xcrun", "--sdk", "appletvsimulator", "--show-sdk-version"], text=True).strip()
+        runtime, device = select_runtime(data, sdk)
         udid = subprocess.check_output(["xcrun", "simctl", "create", "Phoenix TV CI", device, runtime], text=True).strip()
         if not re.fullmatch(r"[0-9A-Fa-f-]{36}", udid):
             raise ValueError("simctl did not return a simulator UDID")
