@@ -64,6 +64,11 @@ class PortalTokenStorage(private val settings: Settings) {
     )
 
     companion object {
+        /** A lost local database (tvOS purges Caches) must be followed by a full pull. */
+        internal fun forgetPullCursors(settings: Settings) {
+            settings.keys.filter { it.startsWith(KEY_PULL_CURSOR_PREFIX) }.forEach { settings.remove(it) }
+        }
+
         private const val KEY_TOKEN = "portal_auth_token"
         private const val KEY_USER_ID = "portal_user_id"
         private const val KEY_USER_EMAIL = "portal_user_email"

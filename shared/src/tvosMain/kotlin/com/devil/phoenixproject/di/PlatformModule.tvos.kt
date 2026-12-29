@@ -6,8 +6,11 @@ import com.devil.phoenixproject.data.garmin.GarminCompanionTransport
 import com.devil.phoenixproject.data.garmin.NoOpGarminCompanionTransport
 import com.devil.phoenixproject.data.integration.HealthIntegration
 import com.devil.phoenixproject.data.integration.HealthWorkoutWriter
+import com.devil.phoenixproject.data.local.DatabaseFileNames
 import com.devil.phoenixproject.data.local.DriverFactory
+import com.devil.phoenixproject.data.local.phoenixDatabasePath
 import com.devil.phoenixproject.data.repository.BleRepository
+import com.devil.phoenixproject.data.sync.PortalTokenStorage
 import com.devil.phoenixproject.data.sync.SupabaseConfig
 import com.devil.phoenixproject.data.sync.SyncTriggerManager
 import com.devil.phoenixproject.presentation.manager.NoOpWorkoutServiceController
@@ -24,10 +27,15 @@ import com.russhwolf.settings.Settings
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import platform.Foundation.NSBundle
+import platform.Foundation.NSFileManager
 import platform.Foundation.NSUserDefaults
 
 actual val platformModule: Module = module {
     clearKeychainOnFreshInstall()
+    // Read before anything opens the database: tvOS may have purged Caches since the last launch.
+    val databaseMissingAtLaunch = runCatching {
+        !NSFileManager.defaultManager.fileExistsAtPath(phoenixDatabasePath(DatabaseFileNames.TARGET))
+    }.getOrDefault(false)
 
     single {
         val bundle = NSBundle.mainBundle
@@ -46,6 +54,7 @@ actual val platformModule: Module = module {
     single<Settings>(SecureSettingsQualifier) {
         val secure = KeychainSettings(service = KEYCHAIN_SERVICE_NAME)
         migrateTokensToKeychain(get(), secure)
+        if (databaseMissingAtLaunch) PortalTokenStorage.forgetPullCursors(secure)
         secure
     }
     single { OAuthLauncher() }
