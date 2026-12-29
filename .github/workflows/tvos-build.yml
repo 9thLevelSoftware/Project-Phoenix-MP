@@ -34,13 +34,13 @@ concurrency:
 
 jobs:
   native-tv:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 120
     defaults:
       run:
         shell: bash
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
       # Apply to the framework phase's Gradle subprocess too, without editing the
       # shared gradle.properties (whose phone release heaps exceed this runner).
       GRADLE_OPTS: >-
@@ -198,13 +198,13 @@ jobs:
 
   native-tv-device:
     # Kotlin/Native 2.5 runs only on arm64 Macs; this is the free 7 GB standard image.
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 120
     defaults:
       run:
         shell: bash
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
       CODE_SIGNING_ALLOWED: 'NO'
       CODE_SIGNING_REQUIRED: 'NO'
       PYTHONDONTWRITEBYTECODE: '1'

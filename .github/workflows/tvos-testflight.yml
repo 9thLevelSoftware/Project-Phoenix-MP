@@ -84,7 +84,7 @@ jobs:
 
   simulator-tests:
     needs: acceptance
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 90
     env:
       # Match the unsigned TV runner's bounds; never alter phone heap defaults.
@@ -110,7 +110,7 @@ jobs:
       - name: Select the same SDK toolchain as the archive
         run: |
           test "$(uname -m)" = arm64
-          sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
+          sudo xcode-select -s /Applications/Xcode_27.app/Contents/Developer
       - name: Create a fresh deterministic TV simulator
         run: |
           python3 .github/scripts/tvos-simulator.py create
@@ -136,7 +136,7 @@ jobs:
     needs: simulator-tests
     # Reuse the phone's archive runner/SDK, but TV signing and artifacts are separate.
     # Kotlin/Native 2.5 runs only on arm64 Macs; this is the free 7 GB standard image.
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -165,8 +165,8 @@ jobs:
           kotlin.compiler.execution.strategy=in-process
           kotlin.native.disableCompilerDaemon=false
           PROPS
-      - name: Select Xcode 26.2
-        run: sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
+      - name: Select Xcode 27.0
+        run: sudo xcode-select -s /Applications/Xcode_27.app/Contents/Developer
       - name: Signed TV archive and export (never phone profile)
         env:
           BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
