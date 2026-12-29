@@ -7,6 +7,7 @@ import com.devil.phoenixproject.data.garmin.GarminInboundEnvelope
 import com.devil.phoenixproject.data.garmin.GarminTransportState
 import com.devil.phoenixproject.domain.model.RoutineFlowState
 import com.devil.phoenixproject.domain.model.WorkoutState
+import com.devil.phoenixproject.domain.model.elapsedRealtimeMillis
 import com.devil.phoenixproject.presentation.manager.DefaultWorkoutSessionManager
 import com.devil.phoenixproject.presentation.manager.MachineTeardownState
 import com.devil.phoenixproject.presentation.manager.RemoteSetControlTerminal
@@ -123,13 +124,17 @@ sealed class GarminControlEvent {
 /** Process-local owner fence. A null profile means switching, recovery, or unresolved identity. */
 data class GarminOwnerSnapshot(val accountGeneration: Long, val profileId: String?, val profileGeneration: Long = 0)
 
+/** Renew a grant or confirmation once less than this much lifetime is left (#1549 F1, F2). */
+private const val RENEW_BELOW_MS = 1_000L
+
 class GarminSessionController(
     private val transport: GarminCompanionTransport,
     private val preferences: GarminControlPreferences,
     private val session: DefaultWorkoutSessionManager,
     private val scope: CoroutineScope,
     private val readOwner: () -> GarminOwnerSnapshot,
-    private val monotonicNowMs: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
+    // Grant and confirmation lifetimes use the monotonic clock, never wall time (#1549 F3).
+    private val monotonicNowMs: () -> Long = { elapsedRealtimeMillis() },
 ) {
     private val _connectionState = MutableStateFlow(GarminConnectionUiState())
     val connectionState: StateFlow<GarminConnectionUiState> = _connectionState.asStateFlow()
@@ -156,6 +161,12 @@ class GarminSessionController(
     private var actionGrant: String? = null
     private var actionGrantIssuedAt = 0L
     private var grantSeq = 0L
+
+    // The grant issued before the current one stays valid until its own TTL ends, so a Stop
+    // already in flight with it is not rejected by a renewal (#1549 F1). At most one is kept:
+    // renewal happens only under 1 s of lifetime left, so a grant older than that has expired.
+    private var previousGrant: String? = null
+    private var previousGrantIssuedAt = 0L
 
     private data class ConfirmationRecord(
         val token: String,
@@ -481,7 +492,7 @@ class GarminSessionController(
         // HELLO is handshake only, never Arm. It earns a fresh STATE; when armed the
         // STATE carries a fresh single-gesture grant.
         refreshConnectionState()
-        pushState(targetDevice = envelope.deviceRef)
+        pushState(targetDevice = envelope.deviceRef, renewConfirmation = true)
     }
 
     private fun handleCommand(msg: Map<String, Any?>, envelope: GarminInboundEnvelope) {
@@ -575,7 +586,9 @@ class GarminSessionController(
 
         // Freshness: the phone-issued 3 s grant, bound to this epoch.
         val grant = actionGrant
-        if (grant == null || grant != cmd.actionGrant || now - actionGrantIssuedAt > GarminProtocol.GRANT_TTL_MS) {
+        val grantAccepted = (grant != null && grant == cmd.actionGrant && withinTtl(actionGrantIssuedAt, GarminProtocol.GRANT_TTL_MS, now)) ||
+            (previousGrant != null && previousGrant == cmd.actionGrant && withinTtl(previousGrantIssuedAt, GarminProtocol.GRANT_TTL_MS, now))
+        if (!grantAccepted) {
             reject(cmd, GarminProtocol.REASON_STALE_STATE, record = record)
             return
         }
@@ -595,7 +608,7 @@ class GarminSessionController(
             val c = confirmation
             val valid = c != null && c.token == cmd.confirmationToken &&
                 c.controlEpoch == cmd.controlEpoch && c.contextId == cmd.contextId &&
-                c.revision == semanticRevision && now - c.issuedAt <= GarminProtocol.CONFIRMATION_TTL_MS
+                c.revision == semanticRevision && withinTtl(c.issuedAt, GarminProtocol.CONFIRMATION_TTL_MS, now)
             if (!valid) {
                 reject(cmd, GarminProtocol.REASON_CONFIRMATION_EXPIRED, record = record)
                 return
@@ -894,17 +907,32 @@ class GarminSessionController(
     private fun rotateEpoch() {
         controlEpoch = kotlin.uuid.Uuid.random().toString()
         actionGrant = null
+        previousGrant = null
         confirmation = null
         dedupe.clear()
     }
 
-    private fun grantExpired(now: Long = monotonicNowMs()): Boolean =
-        actionGrant == null || now - actionGrantIssuedAt > GarminProtocol.GRANT_TTL_MS
+    /** True while [issuedAt] + [ttlMs] has not passed. A clock that stepped backwards fails closed. */
+    private fun withinTtl(issuedAt: Long, ttlMs: Long, now: Long): Boolean =
+        now >= issuedAt && now - issuedAt <= ttlMs
 
-    private fun issueGrant() {
+    /** Lifetime left after [issuedAt] + [ttlMs], clamped to 0..ttlMs. */
+    private fun remainingMs(issuedAt: Long, ttlMs: Long, now: Long): Long {
+        if (now < issuedAt) return 0L
+        return (ttlMs - (now - issuedAt)).coerceIn(0L, ttlMs)
+    }
+
+    private fun grantRenewalDue(now: Long): Boolean =
+        actionGrant == null || remainingMs(actionGrantIssuedAt, GarminProtocol.GRANT_TTL_MS, now) < RENEW_BELOW_MS
+
+    private fun renewGrant(now: Long) {
+        actionGrant?.let {
+            previousGrant = it
+            previousGrantIssuedAt = actionGrantIssuedAt
+        }
         grantSeq += 1
         actionGrant = "grant-$grantSeq"
-        actionGrantIssuedAt = monotonicNowMs()
+        actionGrantIssuedAt = now
     }
 
     /**
@@ -1144,18 +1172,27 @@ class GarminSessionController(
     // ---- STATE emission ----
 
     /**
-     * Builds and sends the current STATE. When armed, each STATE carries a fresh-enough
-     * single-gesture grant (3 s) and, when cancel is admissible, a confirmation token
-     * bound to epoch + context + semantic revision (10 s, display-only label).
+     * Builds and sends the current STATE. When armed, each STATE carries a single-gesture
+     * grant (3 s) and, when cancel is admissible, a confirmation token bound to epoch +
+     * context + semantic revision (10 s, display-only label). Both are renewed when under
+     * [RENEW_BELOW_MS] of lifetime is left, and the confirmation is renewed on every HELLO.
+     * Each STATE sends the remaining lifetime, not the full one (#1549 F1, F2).
      */
-    private fun pushState(targetDevice: String? = null) {
+    private fun pushState(targetDevice: String? = null, renewConfirmation: Boolean = false) {
         if (!watchAppMatched()) return
         val deviceRef = targetDevice ?: preferences.selectedDeviceRef ?: return
         val epoch = controlEpoch
         val contextId = currentContextId()
-        if (armed && grantExpired()) issueGrant()
+        val now = monotonicNowMs()
+        if (armed && grantRenewalDue(now)) renewGrant(now)
         val allowed = allowedActionsNow()
-        if (armed && confirmation == null && GarminProtocol.ACTION_CANCEL_EXERCISE in allowed) {
+        val cancelOffered = armed && GarminProtocol.ACTION_CANCEL_EXERCISE in allowed
+        val current = confirmation
+        if (cancelOffered && (
+                current == null || renewConfirmation ||
+                    remainingMs(current.issuedAt, GarminProtocol.CONFIRMATION_TTL_MS, now) < RENEW_BELOW_MS
+                )
+        ) {
             confirmationSeq += 1
             confirmation = ConfirmationRecord(
                 token = "confirm-$confirmationSeq",
@@ -1163,7 +1200,7 @@ class GarminSessionController(
                 contextId = contextId,
                 revision = semanticRevision,
                 exerciseLabel = currentExerciseLabel().take(64),
-                issuedAt = monotonicNowMs(),
+                issuedAt = now,
             )
         }
         val confirmationNow = confirmation
@@ -1180,9 +1217,13 @@ class GarminSessionController(
                 displayLabel = currentExerciseLabel(),
                 actionLabel = actionLabelFor(session.coordinator.workoutState.value, allowed),
                 actionGrant = if (armed) actionGrant else null,
-                grantTtlMs = if (armed) GarminProtocol.GRANT_TTL_MS.toInt() else null,
+                grantTtlMs = if (armed) remainingMs(actionGrantIssuedAt, GarminProtocol.GRANT_TTL_MS, now).toInt() else null,
                 confirmationToken = confirmationNow?.token,
-                confirmationTtlMs = if (confirmationNow != null) GarminProtocol.CONFIRMATION_TTL_MS.toInt() else null,
+                confirmationTtlMs = if (confirmationNow != null) {
+                    remainingMs(confirmationNow.issuedAt, GarminProtocol.CONFIRMATION_TTL_MS, now).toInt()
+                } else {
+                    null
+                },
                 confirmationLabel = confirmationNow?.exerciseLabel,
             ),
         )

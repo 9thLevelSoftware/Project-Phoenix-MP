@@ -811,6 +811,65 @@ class GarminSessionControllerTest {
         assertEquals(GarminProtocol.REASON_CONFIRMATION_EXPIRED, ctx.transport.results().last().reason)
     }
 
+    // Garmin controller fixes (#1549 P0). Each test failed before the fix.
+
+    @Test
+    fun stateRenewedNearLapseLetsStopPressedAfterOriginalGrantTtlThrough() = runControllerTest { ctx ->
+        prepareActiveSet(ctx)
+        enableAndPrepare(ctx)
+        ctx.advanceClock(2_900)
+        emitHello(ctx) // under 1 s of the grant's 3 s left: a fresh grant is issued
+        ctx.advanceClock(1_000) // Stop pressed 3.9 s after the first grant was issued
+        emitCommand(ctx, GarminProtocol.ACTION_STOP_SET, "cmd-stop-late")
+        settle()
+        assertEquals(
+            listOf(GarminProtocol.STAGE_ACCEPTED, GarminProtocol.STAGE_APPLIED),
+            ctx.transport.results().map { it.stage },
+        )
+    }
+
+    @Test
+    fun previousGrantStaysValidUntilItsOwnTtlAfterRenewal() = runControllerTest { ctx ->
+        prepareActiveSet(ctx)
+        enableAndPrepare(ctx)
+        val previous = assertNotNull(ctx.currentState().actionGrant)
+        ctx.advanceClock(2_900)
+        emitHello(ctx) // renews: the previous grant must not be revoked early
+        ctx.advanceClock(50) // 2.95 s after the previous grant was issued
+        emitCommand(ctx, GarminProtocol.ACTION_STOP_SET, "cmd-stop-inflight", grant = previous)
+        settle()
+        assertEquals(
+            listOf(GarminProtocol.STAGE_ACCEPTED, GarminProtocol.STAGE_APPLIED),
+            ctx.transport.results().map { it.stage },
+        )
+    }
+
+    @Test
+    fun confirmationRenewedOnHelloStaysAcceptedAfterTenSeconds() = runControllerTest { ctx ->
+        prepareRoutineSetReady(ctx)
+        enableAndPrepare(ctx)
+        ctx.advanceClock(GarminProtocol.CONFIRMATION_TTL_MS + 1_000) // 11 s after issue
+        emitHello(ctx) // fresh STATE carries a renewed confirmation token and grant
+        val token = assertNotNull(ctx.currentState().confirmationToken)
+        emitCommand(ctx, GarminProtocol.ACTION_CANCEL_EXERCISE, "cmd-cancel-late", token = token)
+        settle()
+        assertEquals(
+            listOf(GarminProtocol.STAGE_ACCEPTED, GarminProtocol.STAGE_APPLIED),
+            ctx.transport.results().map { it.stage },
+        )
+    }
+
+    @Test
+    fun grantFailsClosedWhenMonotonicClockMovesBackwards() = runControllerTest { ctx ->
+        prepareRoutineSetReady(ctx)
+        enableAndPrepare(ctx)
+        val st = ctx.currentState()
+        ctx.advanceClock(-60_000) // a backwards step must not extend the grant
+        emitCommand(ctx, GarminProtocol.ACTION_START_NEXT, "cmd-clock-back", grant = st.actionGrant)
+        settle()
+        assertEquals(GarminProtocol.REASON_STALE_STATE, ctx.transport.results().last().reason)
+    }
+
     // =====================================================================
     //  JustLift and background
     // =====================================================================
