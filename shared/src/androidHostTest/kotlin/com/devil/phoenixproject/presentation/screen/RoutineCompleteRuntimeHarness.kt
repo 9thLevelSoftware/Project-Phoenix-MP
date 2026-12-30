@@ -61,6 +61,7 @@ import kotlinx.coroutines.cancel
  */
 internal class RoutineCompleteRuntimeFixture(
     routineEffortCompletion: com.devil.phoenixproject.presentation.manager.RoutineEffortCompletion? = null,
+    oldSchoolFastLoadEnabled: Boolean = false,
 ) {
     val fakeBleRepository = FakeBleRepository()
     val fakeWorkoutRepository = FakeWorkoutRepository()
@@ -168,6 +169,7 @@ internal class RoutineCompleteRuntimeFixture(
             nowEpochMs = { System.currentTimeMillis() },
         ),
         recentJustLiftExerciseStore = recentStore,
+        oldSchoolFastLoadPolicy = com.devil.phoenixproject.presentation.manager.OldSchoolFastLoadPolicy(oldSchoolFastLoadEnabled),
     )
 
     /**

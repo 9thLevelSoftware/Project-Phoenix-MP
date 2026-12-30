@@ -12,6 +12,7 @@ import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeRejection
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeRepository
 import com.devil.phoenixproject.data.repository.RoutineRunStartDocument
 import com.devil.phoenixproject.data.repository.ActiveWorkoutRuntimeRowRevision
+import com.devil.phoenixproject.data.repository.BleRepository
 import com.devil.phoenixproject.data.repository.BleRepositoryMachineSafetyTransport
 import com.devil.phoenixproject.data.repository.CompletedSetRepository
 import com.devil.phoenixproject.data.repository.ProfileEquipmentRackRepository
@@ -331,6 +332,8 @@ internal class DWSMTestHarness(
     resolveWeightsUseCaseOverride: ResolveRoutineWeightsUseCase? = null,
     activeWorkoutRuntimeRepositoryOverride: ActiveWorkoutRuntimeRepository? = null,
     oldSchoolFastLoadEnabled: Boolean = false,
+    /** Issue #1521: lets simulator tests run the real engine over the Phantom trainer instead of [fakeBleRepo]. */
+    bleRepositoryOverride: BleRepository? = null,
     onPostSaveComputed: suspend (exerciseId: String, profileId: String, sessionMcvMmS: Float?) -> Unit = { _, _, _ -> },
 ) {
     companion object {
@@ -356,6 +359,7 @@ internal class DWSMTestHarness(
         get() = TEST_WALL_CLOCK_EPOCH_MS + testScope.testScheduler.currentTime
 
     val fakeBleRepo = FakeBleRepository()
+    private val bleRepository: BleRepository = bleRepositoryOverride ?: fakeBleRepo
     val fakeWorkoutRepo = FakeWorkoutRepository()
     val fakeExerciseRepo = FakeExerciseRepository()
     val fakePRRepo = FakePersonalRecordRepository()
@@ -425,7 +429,7 @@ internal class DWSMTestHarness(
     val machineSafetyCoordinator: MachineSafetyCoordinator? = if (machineSafetyBarrier) {
         MachineSafetyCoordinator(
             repository = machineSafetyStore,
-            transport = BleRepositoryMachineSafetyTransport(fakeBleRepo),
+            transport = BleRepositoryMachineSafetyTransport(bleRepository),
             scope = dwsmScope,
             nowEpochMs = { nowMs },
             persistMachineArming = true,
@@ -436,7 +440,7 @@ internal class DWSMTestHarness(
 
     val dwsm = DefaultWorkoutSessionManager(
         finalRestAddExerciseEnabled = finalRestAddExerciseEnabled,
-        bleRepository = fakeBleRepo,
+        bleRepository = bleRepository,
         workoutRepository = workoutRepository,
         exerciseRepository = fakeExerciseRepo,
         personalRecordRepository = fakePRRepo,
@@ -484,7 +488,7 @@ internal class DWSMTestHarness(
 
     // BleConnectionManager receives errors via coordinator.bleErrorEvents (no circular dependency)
     val bleConnectionManager = BleConnectionManager(
-        fakeBleRepo,
+        bleRepository,
         settingsManager,
         dwsm,
         dwsm.coordinator.bleErrorEvents,

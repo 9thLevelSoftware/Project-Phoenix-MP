@@ -14,6 +14,7 @@ import com.devil.phoenixproject.data.sync.SupabaseConfig
 import com.devil.phoenixproject.data.sync.SyncTriggerManager
 import com.devil.phoenixproject.data.sync.forgetStateOfLostDatabase
 import com.devil.phoenixproject.presentation.manager.NoOpWorkoutServiceController
+import com.devil.phoenixproject.presentation.manager.OldSchoolFastLoadPolicy
 import com.devil.phoenixproject.presentation.manager.WorkoutServiceController
 import com.devil.phoenixproject.presentation.tv.offlineSyncTriggerManager
 import com.devil.phoenixproject.presentation.viewmodel.MainViewModel
@@ -41,6 +42,9 @@ actual val platformModule: Module = module {
         settings = NSUserDefaultsSettings(NSUserDefaults.standardUserDefaults),
         secureSettings = { KeychainSettings(service = KEYCHAIN_SERVICE_NAME) },
     )
+
+    // Old School Fast load stays disabled on tvOS (issue #1521 phase 2 keeps TV out of scope).
+    single { OldSchoolFastLoadPolicy(enabled = false) }
 
     single {
         val bundle = NSBundle.mainBundle

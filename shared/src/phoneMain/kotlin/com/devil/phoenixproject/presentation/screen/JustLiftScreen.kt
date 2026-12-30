@@ -519,24 +519,24 @@ fun JustLiftScreen(navController: NavController, viewModel: MainViewModel) {
                         }
                     }
 
-                    Text(
-                        when (selectedMode) {
-                            is WorkoutMode.OldSchool -> if (fastLoadReview != null) {
-                                stringResource(Res.string.just_lift_fast_load_intent)
-                            } else {
-                                stringResource(Res.string.just_lift_mode_old_school_desc)
-                            }
-                            is WorkoutMode.Pump -> stringResource(Res.string.just_lift_mode_pump_desc)
-                            is WorkoutMode.TUTBeast -> stringResource(Res.string.config_mode_tut_beast_desc)
-                            is WorkoutMode.TUT -> stringResource(Res.string.config_mode_tut_desc)
-                            is WorkoutMode.Echo -> stringResource(Res.string.just_lift_mode_echo_desc)
-                            else -> selectedMode.displayName
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    // During a Fast load review the card below describes the set in full; "constant
+                    // resistance" would contradict it and one ellipsized line would only repeat it.
+                    if (fastLoadReview == null) {
+                        Text(
+                            when (selectedMode) {
+                                is WorkoutMode.OldSchool -> stringResource(Res.string.just_lift_mode_old_school_desc)
+                                is WorkoutMode.Pump -> stringResource(Res.string.just_lift_mode_pump_desc)
+                                is WorkoutMode.TUTBeast -> stringResource(Res.string.config_mode_tut_beast_desc)
+                                is WorkoutMode.TUT -> stringResource(Res.string.config_mode_tut_desc)
+                                is WorkoutMode.Echo -> stringResource(Res.string.just_lift_mode_echo_desc)
+                                else -> selectedMode.displayName
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 

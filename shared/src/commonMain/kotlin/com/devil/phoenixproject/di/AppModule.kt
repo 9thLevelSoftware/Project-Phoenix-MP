@@ -2,7 +2,6 @@ package com.devil.phoenixproject.di
 
 import com.devil.phoenixproject.data.sync.SupabaseConfig
 import com.devil.phoenixproject.database.PhoenixDatabase
-import com.devil.phoenixproject.presentation.manager.OldSchoolFastLoadPolicy
 import com.russhwolf.settings.Settings
 import org.koin.core.module.Module
 import org.koin.dsl.module
@@ -11,7 +10,8 @@ expect val platformModule: Module
 
 val appModule = module {
     includes(dataModule, syncModule, domainModule, presentationModule)
-    single { OldSchoolFastLoadPolicy(enabled = false) }
+    // OldSchoolFastLoadPolicy is provided per platform (phone: enabled, tvOS: disabled); see the
+    // platform PlatformModule actuals. It must not be defined here.
 
     // Resolving this singleton is the persisted-file startup boundary. The
     // values are intentionally resolved in this order so no feature dependency
