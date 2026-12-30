@@ -1269,6 +1269,8 @@
     <string name="insights_workload_intensity_so_what">Lorsque le poids max augmente alors que le volume baisse, envisagez une séance de récupération plus légère.</string>
     <string name="insights_volume_history_so_what">Augmentez le volume progressivement (5 à 10 % par semaine) pour éviter la fatigue excessive.</string>
     <string name="insights_mode_dist_so_what">Utilisez la répartition des modes pour vérifier la variété entre Echo, Old School et les modes spécialisés.</string>
+    <string name="trends_moving_title">Les tendances déménagent</string>
+    <string name="trends_moving_message">Lors de la prochaine mise à jour, les tendances et analyses d'entraînement passeront sur le Phoenix Portal. Votre historique, vos records personnels, le résumé de la semaine et la préparation à l'entraînement restent dans cette application.</string>
     <string name="insights_no_insights_title">Pas encore d'analyses</string>
     <string name="insights_no_insights_message">Terminez des entraînements pour débloquer les analyses</string>
     <string name="smart_insights_readiness_title">Préparation à l'entraînement</string>

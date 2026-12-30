@@ -1342,6 +1342,8 @@
     <string name="insights_workload_intensity_so_what">When peak weight rises alongside dropping volume, consider a lighter recovery session.</string>
     <string name="insights_volume_history_so_what">Build volume gradually (5–10% per week) to avoid excess fatigue.</string>
     <string name="insights_mode_dist_so_what">Use mode distribution to verify variety across Echo, Old School, and specialty modes.</string>
+    <string name="trends_moving_title">Trends Are Moving</string>
+    <string name="trends_moving_message">In the next app update, training trends and insights move to the Phoenix Portal. Your workout history, personal records, weekly summary and training readiness stay in this app.</string>
     <string name="insights_no_insights_title">No Insights Yet</string>
     <string name="insights_no_insights_message">Complete workouts to unlock insights</string>
     <string name="smart_insights_readiness_title">Training Readiness</string>

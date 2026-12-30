@@ -1264,6 +1264,8 @@
     <string name="insights_workload_intensity_so_what">Quando il peso massimo sale mentre il volume cala, valuta una sessione di recupero più leggera.</string>
     <string name="insights_volume_history_so_what">Aumenta il volume gradualmente (5–10% a settimana) per evitare affaticamento eccessivo.</string>
     <string name="insights_mode_dist_so_what">Usa la distribuzione delle modalità per verificare la varietà tra Echo, Old School e modalità speciali.</string>
+    <string name="trends_moving_title">Le tendenze si spostano</string>
+    <string name="trends_moving_message">Con il prossimo aggiornamento, le tendenze e i consigli di allenamento passeranno al Phoenix Portal. Cronologia, record personali, riepilogo settimanale e prontezza all'allenamento restano in questa app.</string>
     <string name="insights_no_insights_title">Nessun consiglio ancora</string>
     <string name="insights_no_insights_message">Completa gli allenamenti per sbloccare i consigli</string>
     <string name="smart_insights_readiness_title">Prontezza all’allenamento</string>

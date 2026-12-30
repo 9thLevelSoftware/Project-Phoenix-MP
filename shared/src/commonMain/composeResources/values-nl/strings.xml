@@ -1289,6 +1289,8 @@
     <string name="insights_workload_intensity_so_what">Als het piekgewicht stijgt terwijl het volume daalt, overweeg dan een lichtere herstelsessie.</string>
     <string name="insights_volume_history_so_what">Bouw het volume geleidelijk op (5–10% per week) om overbelasting te voorkomen.</string>
     <string name="insights_mode_dist_so_what">Gebruik de modusverdeling om afwisseling tussen Echo, Old School en speciale modi te controleren.</string>
+    <string name="trends_moving_title">Trends verhuizen</string>
+    <string name="trends_moving_message">Met de volgende app-update verhuizen trainingstrends en inzichten naar het Phoenix Portal. Je trainingsgeschiedenis, persoonlijke records, weekoverzicht en trainingsparaatheid blijven in deze app.</string>
     <string name="insights_no_insights_title">Nog geen inzichten</string>
     <string name="insights_no_insights_message">Voltooi trainingen om inzichten te ontgrendelen</string>
     <string name="smart_insights_readiness_title">Trainingsparaatheid</string>

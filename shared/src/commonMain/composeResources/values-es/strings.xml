@@ -1280,6 +1280,8 @@
     <string name="insights_workload_intensity_so_what">Si el peso máximo sube mientras baja el volumen, valora una sesión de descarga más ligera.</string>
     <string name="insights_volume_history_so_what">Aumenta el volumen de forma gradual (5–10% semanal) para evitar fatiga excesiva.</string>
     <string name="insights_mode_dist_so_what">Usa la distribución de modos para comprobar la variedad entre Echo, Old School y los modos especiales.</string>
+    <string name="trends_moving_title">Las tendencias se trasladan</string>
+    <string name="trends_moving_message">En la próxima actualización, las tendencias y perspectivas de entrenamiento pasarán al Phoenix Portal. Tu historial, tus récords personales, el resumen semanal y la preparación para entrenar seguirán en esta app.</string>
     <string name="insights_no_insights_title">Sin perspectivas todavía</string>
     <string name="insights_no_insights_message">Completa entrenamientos para desbloquear perspectivas</string>
     <string name="smart_insights_readiness_title">Preparación para entrenar</string>

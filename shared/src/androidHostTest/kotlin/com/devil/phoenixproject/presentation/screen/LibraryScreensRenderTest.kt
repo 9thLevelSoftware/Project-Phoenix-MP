@@ -216,8 +216,9 @@ class LibraryScreensRenderTest {
 
         rule.onNodeWithText("Last 7 days • ", substring = true).assertExists()
         rule.onNodeWithText("Lat Pulldown").assertExists()
-        rule.onNodeWithText("Curl", substring = true).assertExists()
+        rule.onNodeWithText("Trends Are Moving").assertExists()
         save(fileName)
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Curl", substring = true))
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Acute 7d vs Chronic 28d • ", substring = true))
     }
 
