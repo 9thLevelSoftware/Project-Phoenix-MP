@@ -285,6 +285,7 @@ class AnalyticsRenderTest {
     fun dashboardDark() {
         seed()
         render()
+        rule.onNodeWithText("Trends Are Moving").assertExists()
         rule.saveScreen("analytics-dashboard-dark.png")
     }
 

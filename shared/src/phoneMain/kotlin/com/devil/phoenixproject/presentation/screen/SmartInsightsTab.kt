@@ -61,6 +61,7 @@ import com.devil.phoenixproject.presentation.components.PhoenixScreenDefaults
 import com.devil.phoenixproject.presentation.components.PhoenixSectionTitle
 import com.devil.phoenixproject.presentation.components.PhoenixStatusDot
 import com.devil.phoenixproject.presentation.components.ReadinessBriefingCard
+import com.devil.phoenixproject.presentation.components.TrendsMovingNotice
 import com.devil.phoenixproject.presentation.util.SmartInsightsWeightText
 import com.devil.phoenixproject.presentation.util.isCompactAccessibilityLayout
 import com.devil.phoenixproject.ui.theme.AccessibilityTheme
@@ -248,6 +249,7 @@ private fun SmartInsightsContent(
             contentPadding = PhoenixScreenDefaults.ContentPadding,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            item { TrendsMovingNotice(blockModifier) }
             // Section A: Weekly Volume (SUGG-01)
             item { WeeklyVolumeSection(weeklyVolume, weightUnit, blockModifier) }
             // Section B: Balance Analysis (SUGG-02)

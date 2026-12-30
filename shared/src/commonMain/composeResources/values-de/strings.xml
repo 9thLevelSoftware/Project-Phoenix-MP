@@ -1295,6 +1295,8 @@ WIR GEWÄHRLEISTEN NICHT, DASS DIE FUNKTIONEN DER ANWENDUNG DEINEN ANFORDERUNGEN
     <string name="insights_workload_intensity_so_what">Wenn das Maximalgewicht bei sinkendem Volumen steigt, plane eine leichtere Erholungseinheit ein.</string>
     <string name="insights_volume_history_so_what">Steigere das Volumen schrittweise (5–10 % pro Woche), um Überlastung zu vermeiden.</string>
     <string name="insights_mode_dist_so_what">Nutze die Modusverteilung, um Abwechslung zwischen Echo, Old School und Spezialmodi sicherzustellen.</string>
+    <string name="trends_moving_title">Trends ziehen um</string>
+    <string name="trends_moving_message">Mit dem nächsten App-Update ziehen Trainingstrends und Einblicke ins Phoenix Portal um. Trainingsverlauf, persönliche Rekorde, Wochenübersicht und Trainingsbereitschaft bleiben in dieser App.</string>
     <string name="insights_no_insights_title">Noch keine Einblicke</string>
     <string name="insights_no_insights_message">Schließe Trainings ab, um Einblicke freizuschalten</string>
     <string name="smart_insights_readiness_title">Trainingsbereitschaft</string>

@@ -59,6 +59,7 @@ import com.devil.phoenixproject.presentation.components.ConsistencyGaugeCard
 import com.devil.phoenixproject.presentation.components.MuscleBalanceRadarCard
 import com.devil.phoenixproject.presentation.components.ThisWeekSummaryCard
 import com.devil.phoenixproject.presentation.components.TotalVolumeCard
+import com.devil.phoenixproject.presentation.components.TrendsMovingNotice
 import com.devil.phoenixproject.presentation.components.VolumeVsIntensityCard
 import com.devil.phoenixproject.presentation.components.WorkoutModeDistributionCard
 import com.devil.phoenixproject.presentation.components.charts.HistoryTimePeriod
@@ -175,6 +176,8 @@ fun InsightsTab(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(PhoenixScreenDefaults.SectionSpacing),
     ) {
+        item { ResponsiveCardWrapper { TrendsMovingNotice() } }
+
         // Time period filter pills
         item {
             ResponsiveCardWrapper {
