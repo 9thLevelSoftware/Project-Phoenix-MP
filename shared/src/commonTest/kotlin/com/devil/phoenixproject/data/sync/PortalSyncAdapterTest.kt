@@ -1752,7 +1752,7 @@ class PortalSyncAdapterTest {
         val gated = PortalSyncAdapter.toPortalWorkoutSessionsWithTelemetry(sessions, "user-1", includeTelemetry = false)
         val allowed = PortalSyncAdapter.toPortalWorkoutSessionsWithTelemetry(sessions, "user-1")
 
-        assertTrue(gated.telemetry.isEmpty(), "force curves must never be constructed below the Inferno tier")
+        assertTrue(gated.telemetry.isEmpty(), "force curves must never be constructed below the Flame tier")
         assertTrue(allowed.telemetry.isNotEmpty())
         // Rep summaries ship on every tier, so the gate must not touch them.
         assertEquals(

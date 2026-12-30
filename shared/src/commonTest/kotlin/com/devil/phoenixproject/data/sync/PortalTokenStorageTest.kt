@@ -283,7 +283,7 @@ class PortalTokenStorageTest {
 
     // ===== Subscription Tier Tests =====
     // Tier is stored independently of the isPremium boolean so SyncManager can gate
-    // tier-specific features (e.g., 50Hz telemetry sync is INFERNO-only).
+    // tier-specific features (e.g., 50Hz telemetry sync needs FLAME).
 
     @Test
     fun getSubscriptionTierReturnsNullWhenNeverSet() {

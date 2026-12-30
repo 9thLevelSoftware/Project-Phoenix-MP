@@ -477,12 +477,12 @@ class SyncManager(
         const val ROUTINE_GROUP_REPAIR_BATCH = 20
 
         /**
-         * Subscription tier that entitles a user to sync 50 Hz rep telemetry
-         * (raw force curves) to the portal. Matches the portal's "Session replay
-         * with 50 Hz telemetry" and "Force curves & VBT zones" Inferno features.
+         * Subscription tiers that entitle a user to sync 50 Hz rep telemetry
+         * (raw force curves) to the portal. Force curves are part of Flame;
+         * INFERNO is the retired higher plan, kept for anyone still on it.
          * All other tiers sync rep summaries but not per-sample telemetry.
          */
-        const val TELEMETRY_SYNC_TIER = "INFERNO"
+        val TELEMETRY_SYNC_TIERS = setOf("FLAME", "INFERNO")
 
         private fun personalRecordSessionKey(exerciseId: String, timestamp: Long): String = "$exerciseId:$timestamp"
     }
@@ -2168,15 +2168,15 @@ class SyncManager(
         val sessionIdByPrKey = sessionIdByDeltaPrKey + historicalSessionIdByPrKey
 
         // 3. Build SessionWithReps (fetch rep metrics per session, detect PRs, attach PR metadata)
-        // Telemetry gate decided BEFORE the rep-metric load: below Inferno the push
+        // Telemetry gate decided BEFORE the rep-metric load: below Flame the push
         // needs only the scalar summaries, and `getRepMetrics` deserializes the 50 Hz
         // curve arrays that are by far the bulk of a RepMetric row.
         val tier = tokenStorage.getSubscriptionTier()
-        val telemetryAllowed = tier == TELEMETRY_SYNC_TIER
+        val telemetryAllowed = tier in TELEMETRY_SYNC_TIERS
         // Prefer the gather's already-loaded maps. Dirty sessions arrive with their
         // RepMetric/CompletedSet children in the snapshot; only repair siblings (rows
         // pulled in by getWorkoutSessionsByRoutineSessionIds, outside the dirty set)
-        // need a second lookup. Below Inferno we project summaries from the snapshot's
+        // need a second lookup. Below Flame we project summaries from the snapshot's
         // rows rather than calling getRepMetrics — R-5 forbids loading the 50 Hz curves
         // a second time, not summarising rows the gather already holds.
         val snapshotRepsBySessionId = workoutSnapshot.repMetricsByComponentId
@@ -2382,15 +2382,13 @@ class SyncManager(
         }
         val velocityEstimatesByExerciseId = enrichment.velocityEstimatesByExerciseId
 
-        // Gate telemetry push behind the Inferno tier (decided above, before the rep
-        // load and the DTO build). Force-curve / 50 Hz session replay is an Inferno-only
-        // feature per the subscription matrix. Other tiers (Ember, Flame) and users
-        // whose tier is unresolved (offline login, network error during subscription
-        // check) fail closed — no telemetry on the wire. Rep summaries still ship in
-        // `sessions` regardless of tier so Ember/Flame users get full history, PRs, and
-        // analytics without the raw per-sample payload that blows past the server cap.
-        // When Inferno launches, this gate automatically opens for those subscribers
-        // with no further code changes.
+        // Gate telemetry push behind the Flame tier (decided above, before the rep
+        // load and the DTO build). Force-curve / 50 Hz session replay is a Flame
+        // feature per the subscription matrix. Ember users and users whose tier is
+        // unresolved (offline login, network error during subscription check) fail
+        // closed — no telemetry on the wire. Rep summaries still ship in `sessions`
+        // regardless of tier so Ember users get full history and PRs without the raw
+        // per-sample payload that blows past the server cap.
 
         // 7a. Notes the portal already holds for these workouts. The portal's session
         // upsert writes notes = EXCLUDED.notes on every accepted push, so a push that
@@ -2426,7 +2424,7 @@ class SyncManager(
         if (!telemetryAllowed) {
             Logger.d(tag = "SyncManager") {
                 "Telemetry push gated off: tier=${tier ?: "unknown"} " +
-                    "($TELEMETRY_SYNC_TIER required); rep summaries still sync."
+                    "(FLAME required); rep summaries still sync."
             }
         }
 
@@ -3624,7 +3622,7 @@ class SyncManager(
                 }
                 append('|')
             }
-            // Raw telemetry sent with this portal session (Inferno tier). A change to the
+            // Raw telemetry sent with this portal session (Flame tier). A change to the
             // force curve alone must not look like already-accepted content (codex #856 P1).
             telemetry.sortedWith(compareBy({ it.setId }, { it.timestampMs }, { it.id })).forEach { point ->
                 append(point.id); append('^')

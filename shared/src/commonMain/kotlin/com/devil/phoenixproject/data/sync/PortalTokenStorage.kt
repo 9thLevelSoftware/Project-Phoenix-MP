@@ -820,7 +820,7 @@ class PortalTokenStorage(private val settings: Settings) {
      * Null clears the key so callers can distinguish "not yet resolved" from "no
      * active subscription." Used by [SyncManager] to gate features whose entitlement
      * depends on a specific tier rather than the broad `isPremium` flag (e.g., 50 Hz
-     * telemetry sync is Inferno-only).
+     * telemetry sync needs Flame).
      */
     fun updateSubscriptionTier(tier: String?) {
         if (tier == null) {

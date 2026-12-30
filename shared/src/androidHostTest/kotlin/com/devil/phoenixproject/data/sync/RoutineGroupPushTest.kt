@@ -579,8 +579,8 @@ class RoutineGroupPushTest {
     }
 
     @Test
-    fun `a non-INFERNO push never loads the 50 Hz rep metrics`() = runTest {
-        // Default tier is not Inferno, so telemetry is gated off. The push still needs
+    fun `a below-FLAME push never loads the 50 Hz rep metrics`() = runTest {
+        // Default tier is below Flame, so telemetry is gated off. The push still needs
         // the scalar rep summaries, but it must not deserialize the force-curve arrays
         // to get them (plan step 2 / acceptance line 42).
         repMetricRepository.saveRepMetrics(
@@ -623,7 +623,7 @@ class RoutineGroupPushTest {
 
         manager.sync()
 
-        assertEquals(0, repMetricRepository.getRepMetricsCalls, "non-INFERNO must not load the curve arrays")
+        assertEquals(0, repMetricRepository.getRepMetricsCalls, "below FLAME must not load the curve arrays")
         assertTrue(repMetricRepository.getRepMetricSummariesCalls >= 1, "the scalar summaries must still ship")
     }
 
