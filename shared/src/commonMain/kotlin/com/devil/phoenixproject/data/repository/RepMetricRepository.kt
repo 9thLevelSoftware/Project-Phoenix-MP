@@ -20,7 +20,7 @@ interface RepMetricRepository {
     /**
      * Scalar-only projection of [getRepMetrics]: the fields the portal push's rep
      * summaries read, without deserializing the 50 Hz curve arrays. Used whenever the
-     * push will not ship telemetry (anything below the Inferno tier).
+     * push will not ship telemetry (anything below the Flame tier).
      */
     suspend fun getRepMetricSummaries(sessionId: String): List<RepMetricSummary> = emptyList()
     suspend fun deleteRepMetrics(sessionId: String)

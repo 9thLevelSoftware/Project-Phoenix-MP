@@ -423,7 +423,7 @@ open class PortalApiClient(
      * on any other HTTP or network error it returns a classified failure so callers can keep
      * the previously known premium flag and tier together.
      *
-     * [SyncManager] uses this for login and foreground refresh. Inferno-only features
+     * [SyncManager] uses this for login and foreground refresh. Flame features
      * (50 Hz force-curve telemetry sync) read the tier from the same result.
      */
     open suspend fun fetchSubscriptionEntitlement(): Result<SubscriptionEntitlement> =

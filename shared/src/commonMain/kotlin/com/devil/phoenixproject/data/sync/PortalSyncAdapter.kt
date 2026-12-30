@@ -80,7 +80,7 @@ object PortalSyncAdapter {
         val repMetrics: List<RepMetricData> = emptyList(),
         /**
          * Scalar summaries for `buildRepSummaries`. Always populated by the push so a
-         * non-Inferno sync never has to deserialize the curve arrays on [repMetrics].
+         * below-Flame sync never has to deserialize the curve arrays on [repMetrics].
          * When empty (older call sites / tests that only fill [repMetrics]), the
          * adapter falls back to projecting [RepMetricData.toSummary].
          */
@@ -203,7 +203,7 @@ object PortalSyncAdapter {
      * Standalone sessions and untouched groups keep the domain last-edit, so a portal
      * edit of a workout this device is not currently changing still wins.
      *
-     * [includeTelemetry] is false below the Inferno tier: the per-sample force curves
+     * [includeTelemetry] is false below the Flame tier: the per-sample force curves
      * would be discarded by the caller anyway, so they are never built.
      */
     fun toPortalWorkoutSessionsWithTelemetry(
@@ -477,7 +477,7 @@ object PortalSyncAdapter {
         // Build rep summaries from RepMetricData + RepBiomechanics
         val repSummaries = buildRepSummaries(swr, setId)
 
-        // Build telemetry using the SAME setId. Below the Inferno tier the caller drops
+        // Build telemetry using the SAME setId. Below the Flame tier the caller drops
         // telemetry before it reaches the wire, so don't build the points at all: a
         // 50 Hz force curve is by far the largest thing in a push payload.
         val telemetry = mutableListOf<PortalRepTelemetryDto>()

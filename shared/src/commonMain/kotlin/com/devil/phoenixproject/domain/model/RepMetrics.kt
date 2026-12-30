@@ -134,7 +134,7 @@ data class RepMetricData(
 /**
  * Scalar summary of one rep: exactly the fields `PortalSyncAdapter.buildRepSummaries`
  * reads. The 50 Hz curve arrays on [RepMetricData] are the bulk of a persisted row and
- * are only needed for the Inferno telemetry path, so a non-Inferno push loads these
+ * are only needed for the Flame telemetry path, so a below-Flame push loads these
  * instead of deserializing curves it will throw away.
  */
 data class RepMetricSummary(

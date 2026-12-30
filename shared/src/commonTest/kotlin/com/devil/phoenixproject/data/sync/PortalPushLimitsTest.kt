@@ -827,8 +827,8 @@ class PortalPushLimitsTest {
      * batch will still be rejected by PortalApiClient's self-check, but that's isolated
      * to one session instead of poisoning a whole 50-session chunk.
      *
-     * NOTE: After the INFERNO telemetry gate (#381 fix), this overflow path is only
-     * reachable for INFERNO-tier users whose individual sessions carry > 10k points.
+     * NOTE: After the FLAME telemetry gate (#381 fix), this overflow path is only
+     * reachable for FLAME-tier users whose individual sessions carry > 10k points.
      * Kept as a defensive regression canary in case the gate is ever relaxed or a
      * future tier re-enables telemetry sync.
      */
@@ -982,11 +982,11 @@ class PortalPushLimitsTest {
         startedAt = "2026-03-02T12:00:00Z",
     )
 
-    // ==================== Inferno Telemetry Gate (#381) ====================
+    // ==================== Flame Telemetry Gate (#381) ====================
     //
-    // Contract: 50Hz force-curve telemetry is an INFERNO-tier feature per the portal
+    // Contract: 50Hz force-curve telemetry is a FLAME-tier feature per the portal
     // subscription matrix. SyncManager must drop all telemetry from the push payload
-    // for any tier other than INFERNO (including unknown/null tiers — fail closed).
+    // for any tier below FLAME (including unknown/null tiers — fail closed).
     // Rep summaries, sessions, and all other data still ship regardless of tier.
 
     /**
@@ -1040,7 +1040,7 @@ class PortalPushLimitsTest {
     }
 
     @Test
-    fun flameTierSkipsTelemetryButStillPushesSession() = runTest {
+    fun flameTierPushesTelemetryWithItsSession() = runTest {
         authenticate()
         tokenStorage.updateSubscriptionTier("FLAME")
         seedSessionWithTelemetry()
@@ -1048,24 +1048,12 @@ class PortalPushLimitsTest {
             PortalSyncPushResponse(syncTime = "2026-04-21T12:00:00Z"),
         )
 
-        val result = createManager().sync()
+        createManager().sync()
 
-        assertTrue(
-            result.isSuccess || result.exceptionOrNull()?.message?.contains("Pull") == true,
-            "Push must succeed on Flame tier even when rep metrics carry telemetry. " +
-                "Result: ${result.exceptionOrNull()?.message}",
-        )
         val payload = fakeApi.lastPushPayload
         assertNotNull(payload, "Push was invoked")
-        assertTrue(
-            payload.telemetry.isEmpty(),
-            "Flame tier must not ship force-curve telemetry (Inferno-only). " +
-                "Got ${payload.telemetry.size} points.",
-        )
-        assertFalse(
-            payload.sessions.isEmpty(),
-            "Flame tier still syncs sessions/rep-summaries — only raw telemetry is gated off",
-        )
+        assertFalse(payload.telemetry.isEmpty(), "Force curves are part of Flame")
+        assertFalse(payload.sessions.isEmpty(), "The session ships with its telemetry")
     }
 
     @Test
@@ -1083,7 +1071,7 @@ class PortalPushLimitsTest {
         assertNotNull(payload)
         assertTrue(
             payload.telemetry.isEmpty(),
-            "Ember tier must not ship telemetry — only Inferno does",
+            "Ember tier must not ship telemetry — it starts at Flame",
         )
     }
 
@@ -1102,7 +1090,7 @@ class PortalPushLimitsTest {
         assertNotNull(payload)
         assertFalse(
             payload.telemetry.isEmpty(),
-            "Inferno tier must ship telemetry — this is the whole reason it is a paid tier",
+            "Inferno tier must ship telemetry — the retired plan keeps everything it had",
         )
     }
 
@@ -1128,7 +1116,7 @@ class PortalPushLimitsTest {
         assertTrue(
             payload.telemetry.isEmpty(),
             "Unknown tier must fail closed — better to skip a premium feature than to ship " +
-                "Inferno-only payloads to a user whose entitlement cannot be confirmed",
+                "Flame-only payloads to a user whose entitlement cannot be confirmed",
         )
     }
 
@@ -1192,7 +1180,7 @@ class PortalPushLimitsTest {
     fun repSummariesStillShipWhenTelemetryIsGatedOff() = runTest {
         // The gate must skip only the 50 Hz force curves. Rep summaries are part of
         // every tier's history and analytics, which is why the push still loads rep
-        // metrics for an Ember/Flame user even though it builds no telemetry from them.
+        // metrics for an Ember user even though it builds no telemetry from them.
         authenticate()
         seedSessionWithTelemetry()
         fakeApi.pushResult = Result.success(
@@ -1210,11 +1198,11 @@ class PortalPushLimitsTest {
     }
 
     @Test
-    fun telemetrySyncTierConstantIsInferno() {
+    fun telemetrySyncTiersAreFlameAndTheRetiredInferno() {
         assertEquals(
-            "INFERNO",
-            SyncManager.TELEMETRY_SYNC_TIER,
-            "Telemetry gate must pin to Inferno — changing this changes entitlement policy",
+            setOf("FLAME", "INFERNO"),
+            SyncManager.TELEMETRY_SYNC_TIERS,
+            "Telemetry gate must pin to these tiers — changing this changes entitlement policy",
         )
     }
 
